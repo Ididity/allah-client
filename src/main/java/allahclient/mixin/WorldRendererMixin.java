@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LevelRenderer.class)
 public class WorldRendererMixin {
+//#if <26.3
    @Inject(method = "addCloudsPass", at = @At("HEAD"), cancellable = true)
    private void allah$clouds(FrameGraphBuilder b, CloudStatus mode, Vec3 cam, long time, float t, int color, float height, int range, CallbackInfo ci) {
       Visual.DesertSky s = Visual.DesertSky.on();
@@ -19,4 +20,5 @@ public class WorldRendererMixin {
          ci.cancel();
       }
    }
+//#endif
 }

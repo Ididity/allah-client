@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Keys;
 import allahclient.core.Module;
@@ -499,7 +500,7 @@ public final class Movement {
 
       public void turn(double dx, double dy) {
          this.yaw += (float)dx * 0.15F;
-         this.pitch = Mth.clamp(this.pitch + (float)dy * 0.15F, -90.0F, 90.0F);
+         this.pitch = Compat.clamp(this.pitch + (float)dy * 0.15F, -90.0F, 90.0F);
       }
 
       public Vec3 frame() {
@@ -599,7 +600,7 @@ public final class Movement {
       private void hold(KeyMapping k) {
          Key key = ((KeyBindingAccessor)k).allah$key();
          int c = key.getValue();
-         k.setDown(Keys.raw(key.getType() == Type.MOUSE ? -100 - c : c));
+         k.setDown(Keys.raw(key.getType() == Type.MOUSE ? -100 - Compat.buttonIn(c) : Compat.keyIn(c)));
       }
    }
 
@@ -969,7 +970,7 @@ public final class Movement {
                this.side = -this.side;
             }
 
-            double in = Mth.clamp((this.radius.get() - r) * 0.5, -0.7, 0.7);
+            double in = Compat.clamp((this.radius.get() - r) * 0.5, -0.7, 0.7);
             double x = -dz / r * this.side + dx / r * in;
             double z = dx / r * this.side + dz / r * in;
             double l = Math.hypot(x, z);
@@ -1021,6 +1022,7 @@ public final class Movement {
       public final Setting.Bool facing;
       private int hits;
       public static int boost;
+      public static boolean skip;
 
       public Velocity() {
          super("Anti Knockback", Category.MOVEMENT, false, "Weniger oder gar kein Rückstoß, wenn dich jemand trifft.");
@@ -1059,7 +1061,7 @@ public final class Movement {
       }
 
       public Vec3 change(Vec3 v) {
-         if (!this.off() && (!this.onlyPvp.value || mc.player.hurtTime != 0 || mc.player.hurtDuration != 0)) {
+         if (!skip && !this.off() && (!this.onlyPvp.value || mc.player.hurtTime != 0 || mc.player.hurtDuration != 0)) {
             if (++this.hits % this.every.i() != 0) {
                return v;
             }

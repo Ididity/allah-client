@@ -1,5 +1,6 @@
 package allahclient.gui;
 
+import allahclient.util.Compat;
 import allahclient.core.Modules;
 import allahclient.modules.Client;
 import allahclient.render.Draw;
@@ -58,8 +59,8 @@ public abstract class UiScreen extends Screen {
       this.last = now;
       this.open = Math.min(1.0F, this.open + this.dt * 4.6F * speed());
       this.d = new Draw(ctx, delta, this.ratio());
-      this.mx = (float)(mc.mouseHandler.xpos() * mc.getWindow().getWidth() / mc.getWindow().getScreenWidth() / this.d.ratio);
-      this.my = (float)(mc.mouseHandler.ypos() * mc.getWindow().getHeight() / mc.getWindow().getScreenHeight() / this.d.ratio);
+      this.mx = (float)(Compat.mouseX() * mc.getWindow().getWidth() / mc.getWindow().getScreenWidth() / this.d.ratio);
+      this.my = (float)(Compat.mouseY() * mc.getWindow().getHeight() / mc.getWindow().getScreenHeight() / this.d.ratio);
       this.hits.clear();
       this.clip = null;
       this.tip = null;
@@ -182,7 +183,7 @@ public abstract class UiScreen extends Screen {
 
    protected static void sound(float pitch) {
       if (menu().sounds.value) {
-         mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), pitch, 0.18F));
+         mc.getSoundManager().play(Compat.ui(SoundEvents.UI_BUTTON_CLICK.value(), pitch, 0.18F));
       }
    }
 
@@ -215,8 +216,8 @@ public abstract class UiScreen extends Screen {
    @Override
    public boolean mouseDragged(MouseButtonEvent c, double dx, double dy) {
       if (this.drag != null && this.d != null) {
-         this.mx = (float)(mc.mouseHandler.xpos() * mc.getWindow().getWidth() / mc.getWindow().getScreenWidth() / this.d.ratio);
-         this.my = (float)(mc.mouseHandler.ypos() * mc.getWindow().getHeight() / mc.getWindow().getScreenHeight() / this.d.ratio);
+         this.mx = (float)(Compat.mouseX() * mc.getWindow().getWidth() / mc.getWindow().getScreenWidth() / this.d.ratio);
+         this.my = (float)(Compat.mouseY() * mc.getWindow().getHeight() / mc.getWindow().getScreenHeight() / this.d.ratio);
          this.drag.on.at(this.dragButton, this.mx, this.my);
          return true;
       } else {

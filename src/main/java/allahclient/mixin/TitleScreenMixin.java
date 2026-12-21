@@ -1,5 +1,6 @@
 package allahclient.mixin;
 
+import allahclient.util.Compat;
 import allahclient.modules.Client;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -34,7 +35,7 @@ public abstract class TitleScreenMixin extends Screen {
    private void allah$copyright(CallbackInfo ci) {
       for (GuiEventListener e : this.children()) {
          if (e instanceof PlainTextButton w) {
-            w.visible = !Client.TitleLook.noTexts();
+            Compat.visible(!Client.TitleLook.noTexts(), w);
          }
       }
    }

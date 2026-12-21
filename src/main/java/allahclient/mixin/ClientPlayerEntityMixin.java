@@ -30,4 +30,13 @@ public class ClientPlayerEntityMixin {
          ci.cancel();
       }
    }
+
+//#if >=26.3
+   @Inject(method = "displayItemActivation", at = @At("HEAD"), cancellable = true)
+   private void allah$totem(net.minecraft.world.item.ItemStack s, CallbackInfo ci) {
+      if (s.is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING) && allahclient.modules.Render.NoRender.on(n -> n.totem)) {
+         ci.cancel();
+      }
+   }
+//#endif
 }

@@ -249,8 +249,8 @@ public final class Dmg {
 
          float var17 = armor(var1);
          float var18 = toughness(var1);
-         float var19 = Mth.clamp(var17 - var16 / (2.0F + var18 / 4.0F), var17 * 0.2F, 20.0F) / 25.0F;
-         var19 = Mth.clamp(var19 - 0.15F * Inv.enchant(var2, Enchantments.BREACH), 0.0F, 1.0F);
+         float var19 = Compat.clamp(var17 - var16 / (2.0F + var18 / 4.0F), var17 * 0.2F, 20.0F) / 25.0F;
+         var19 = Compat.clamp(var19 - 0.15F * Inv.enchant(var2, Enchantments.BREACH), 0.0F, 1.0F);
          var16 *= 1.0F - var19;
          MobEffectInstance var20 = var1.getEffect(MobEffects.RESISTANCE);
          if (var20 != null) {

@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Compat;
 import allahclient.AllahClient;
 import allahclient.core.Category;
 import allahclient.core.Lang;
@@ -167,6 +168,9 @@ public final class Hud {
       var6.identity();
 
       try {
+//#if >=26.4
+         Compat.figure(var0.ctx, Math.round(var7.x), Math.round(var7.y), Math.round(var8.x), Math.round(var8.y), var11, var7.x - var10, var7.y + var9 * 0.3F, var1);
+//#else
          InventoryScreen.extractEntityInInventoryFollowsMouse(
             var0.ctx,
             Math.round(var7.x),
@@ -179,6 +183,7 @@ public final class Hud {
             var7.y + var9 * 0.3F,
             var1
          );
+//#endif
       } finally {
          var6.popMatrix();
       }
@@ -2335,7 +2340,7 @@ public final class Hud {
          } else {
             if (this.tone.value && !var2 && System.currentTimeMillis() - this.beep > 2500L) {
                this.beep = System.currentTimeMillis();
-               mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BELL_BLOCK, 1.4F));
+               mc.getSoundManager().play(Compat.ui(SoundEvents.BELL_BLOCK, 1.4F));
             }
 
             float var13 = 0.0F;

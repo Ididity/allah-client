@@ -95,7 +95,7 @@ public final class Spots {
 
    private static Vec3 target(LivingEntity var0) {
       InterpolationHandler var1 = var0.getInterpolation();
-      return var1 != null && var1.hasActiveInterpolation() ? var1.position() : var0.position();
+      return var1 != null && var1.hasActiveInterpolation() ? Compat.target(var1) : var0.position();
    }
 
    public static void tick() {
@@ -270,7 +270,7 @@ public final class Spots {
       Vec3 var10 = new Vec3(var1.x - var3.x, var1.y + var0.getEyeHeight() - var3.y, var1.z - var3.z);
       if (var8 < 1.0 && var10.lengthSqr() > 1.0E-6) {
          double var11 = Dmg.exposure(var3, var7, var6);
-         double var13 = 1.0 - Mth.clamp(var0.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE), 0.0, 1.0);
+         double var13 = 1.0 - Compat.clamp(var0.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE), 0.0, 1.0);
          var2 = var2.add(var10.normalize().scale((1.0 - var8) * var11 * var13));
       }
 
@@ -284,7 +284,7 @@ public final class Spots {
          var1 += Inv.attribute(var0.getItemBySlot(var6), var6, Attributes.KNOCKBACK_RESISTANCE);
       }
 
-      return Mth.clamp(Math.max(var0.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), var1), 0.0, 1.0);
+      return Compat.clamp(Math.max(var0.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), var1), 0.0, 1.0);
    }
 
    public static Vec3 knockback(Vec3 var0, double var1, double var3, double var5, boolean var7) {

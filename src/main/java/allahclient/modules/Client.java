@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Config;
 import allahclient.core.Lang;
@@ -241,7 +242,7 @@ public final class Client {
          if (me) {
             out.append(Component.literal("★ ").withStyle(ChatFormatting.GOLD));
             if (c.sound.value) {
-               mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 1.6F, 0.8F));
+               mc.getSoundManager().play(Compat.ui(SoundEvents.AMETHYST_BLOCK_CHIME, 1.6F, 0.8F));
             }
          }
 
@@ -621,7 +622,7 @@ public final class Client {
             Notify.LIST.removeIf(ex -> now - ex.start > life);
             if (this.sound.value && !Notify.LIST.isEmpty() && Notify.LIST.getLast().start > this.newest) {
                this.newest = Notify.LIST.getLast().start;
-               mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 1.3F, 0.5F));
+               mc.getSoundManager().play(Compat.ui(SoundEvents.AMETHYST_BLOCK_CHIME, 1.3F, 0.5F));
             }
 
             float s = this.size.f() / 100.0F;

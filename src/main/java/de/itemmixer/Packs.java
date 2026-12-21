@@ -1,5 +1,6 @@
 package de.itemmixer;
 
+import allahclient.util.Compat;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -76,7 +77,7 @@ public final class Packs {
          String id = p.getId();
          if (id.startsWith("file/") && !id.equals(skipId)) {
             try {
-               PackResources r = p.open();
+               PackResources r = Compat.pack(p);
                if (r.getRootResource("itemmixer.json") != null) {
                   r.close();
                } else {
@@ -99,7 +100,7 @@ public final class Packs {
    }
 
    public static Packs.Source vanilla(Minecraft mc) {
-      return new Packs.Source("vanilla", "Minecraft", "original", mc.getVanillaPackResources(), true);
+      return new Packs.Source("vanilla", "Minecraft", "original", Compat.vanilla(), true);
    }
 
    public static void close(List<Packs.Source> l) {

@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Lang;
 import allahclient.core.Module;
@@ -191,7 +192,7 @@ public final class Macros {
       }
 
       private boolean look(float y, float p) {
-         float py = Mth.clamp(p, -90.0F, 90.0F);
+         float py = Compat.clamp(p, -90.0F, 90.0F);
          Rot.look(() -> Rot.far(y, py), this.speed.get(), 0.0, 42);
          return Math.abs(Mth.wrapDegrees(mc.player.getYRot() - y)) < 1.5 && Math.abs(mc.player.getXRot() - py) < 1.5;
       }
@@ -296,7 +297,7 @@ public final class Macros {
                      .run(d, () -> mc.getConnection().send(new ServerboundPlayerActionPacket(Action.SWAP_ITEM_WITH_OFFHAND, BlockPos.ZERO, Direction.DOWN)));
                   break;
                case 14:
-                  this.seq.run(d, () -> mc.player.drop(false));
+                  this.seq.run(d, () -> Compat.drop());
                   break;
                case 15:
                   this.seq.run(d, () -> Client.say(this.text[k].value));

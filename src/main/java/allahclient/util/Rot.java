@@ -29,7 +29,7 @@ public final class Rot {
       if (ttl <= 0 || Rot.prio <= prio) {
          target = to;
          Rot.speed = speed;
-         Rot.smooth = Mth.clamp(smooth, 0.0, 1.0);
+         Rot.smooth = Compat.clamp(smooth, 0.0, 1.0);
          Rot.prio = prio;
          arrive = arriveTicks / 20.0;
          ttl = 2;
@@ -137,7 +137,7 @@ public final class Rot {
    private static void turn(double yaw, double pitch) {
       LocalPlayer p = mc.player;
       float y = (float)yaw;
-      float np = Mth.clamp((float)(p.getXRot() + pitch), -90.0F, 90.0F);
+      float np = Compat.clamp((float)(p.getXRot() + pitch), -90.0F, 90.0F);
       p.setYRot(p.getYRot() + y);
       p.yRotO += y;
       p.xRotO = p.xRotO + (np - p.getXRot());
@@ -152,7 +152,7 @@ public final class Rot {
 
    public static double angleTo(Vec3 to) {
       Vec3 d = to.subtract(mc.player.getEyePosition()).normalize();
-      return Math.toDegrees(Math.acos(Mth.clamp(d.dot(look()), -1.0, 1.0)));
+      return Math.toDegrees(Math.acos(Compat.clamp(d.dot(look()), -1.0, 1.0)));
    }
 
    public static Vec3 look() {

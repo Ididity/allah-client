@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Module;
 import allahclient.core.Modules;
@@ -1256,8 +1257,12 @@ public final class Pvp {
                         }
 
                         Pvp.sync();
+//#if >=26.3
+                        mc.gameMode.piercingAttack(var2x.getAttackAnimation(), var3);
+//#else
                         mc.gameMode.piercingAttack(var3);
                         mc.player.swing(InteractionHand.MAIN_HAND);
+//#endif
                         Movement.Velocity.boost = 12;
                         return true;
                      } else {

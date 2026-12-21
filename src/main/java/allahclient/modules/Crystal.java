@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Compat;
 import allahclient.AllahClient;
 import allahclient.core.Category;
 import allahclient.core.Lang;
@@ -1454,7 +1455,7 @@ public final class Crystal {
             Key var1 = InputConstants.getKey(mc.options.keyUp.saveString());
             mc.options
                .keyUp
-               .setDown(var1.getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && InputConstants.isKeyDown(mc.getWindow(), var1.getValue()));
+               .setDown(var1.getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && Compat.keyDown(Compat.keyIn(var1.getValue())));
          }
       }
 
@@ -1505,7 +1506,7 @@ public final class Crystal {
             Key var1 = InputConstants.getKey(mc.options.keySprint.saveString());
             mc.options
                .keySprint
-               .setDown(var1.getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && InputConstants.isKeyDown(mc.getWindow(), var1.getValue()));
+               .setDown(var1.getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && Compat.keyDown(Compat.keyIn(var1.getValue())));
          }
 
          this.stopWalk();

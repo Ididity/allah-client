@@ -1,5 +1,6 @@
 package allahclient.gui;
 
+import allahclient.util.Compat;
 import allahclient.core.Modules;
 import allahclient.modules.Client;
 import allahclient.render.Draw;
@@ -40,8 +41,8 @@ public final class Desert {
       float dt = Math.min(0.1F, (float)(now - last) / 1.0E9F);
       last = now;
       Window w = mc.getWindow();
-      float tx = t.move.value ? (float)Math.max(-1.0, Math.min(1.0, mc.mouseHandler.xpos() / w.getScreenWidth() * 2.0 - 1.0)) : 0.0F;
-      float ty = t.move.value ? (float)Math.max(-1.0, Math.min(1.0, mc.mouseHandler.ypos() / w.getScreenHeight() * 2.0 - 1.0)) : 0.0F;
+      float tx = t.move.value ? (float)Math.max(-1.0, Math.min(1.0, Compat.mouseX() / w.getScreenWidth() * 2.0 - 1.0)) : 0.0F;
+      float ty = t.move.value ? (float)Math.max(-1.0, Math.min(1.0, Compat.mouseY() / w.getScreenHeight() * 2.0 - 1.0)) : 0.0F;
       sx = sx + (tx - sx) * Math.min(1.0F, dt * 2.5F);
       sy = sy + (ty - sy) * Math.min(1.0F, dt * 2.5F);
       SCENE.p = 1.0F;

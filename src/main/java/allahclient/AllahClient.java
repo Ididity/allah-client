@@ -82,11 +82,26 @@ public class AllahClient implements ClientModInitializer {
          ClientLifecycleEvents.CLIENT_STOPPING.register(var0 -> Config.save());
          Identifier var1 = Identifier.fromNamespaceAndPath("allahclient", "world");
          Identifier var2 = Identifier.fromNamespaceAndPath("allahclient", "hud");
+//#if >=26.4
+         HudElementRegistry.attachElementBefore(VanillaHudElements.MISC_OVERLAYS, var1, var0 -> world(var0, var0.deltaTracker().getGameTimeDeltaPartialTick(true)));
+//#else
          HudElementRegistry.attachElementBefore(VanillaHudElements.MISC_OVERLAYS, var1, (var0, var1x) -> world(var0, var1x.getGameTimeDeltaPartialTick(true)));
+//#endif
+//#if >=26.4
+         HudElementRegistry.addLast(var2, var0 -> hud(var0, var0.deltaTracker().getGameTimeDeltaPartialTick(true)));
+//#else
          HudElementRegistry.addLast(var2, (var0, var1x) -> hud(var0, var1x.getGameTimeDeltaPartialTick(true)));
+//#endif
          ItemTooltipCallback.EVENT.register((var0, var1x, var2x, var3) -> Visual.Tooltips.append(var0, var3));
          LevelRenderEvents.COLLECT_SUBMITS.register(SkyRender::draw);
          LevelExtractionEvents.END_EXTRACTION.register(var0 -> {
+//#if >=26.3
+            Visual.DesertSky sky = Visual.DesertSky.on();
+            if (sky != null && sky.clouds.value) {
+               var0.levelState().cloudColor = 0;
+            }
+
+//#endif
             CameraRenderState var1x = var0.levelState().cameraRenderState;
             Projector.capture(var1x.pos, var1x.viewRotationMatrix, var1x.projectionMatrix);
          });
@@ -111,7 +126,11 @@ public class AllahClient implements ClientModInitializer {
             openMenu = true;
             return 1;
          })));
+//#if >=26.4
+         ScreenEvents.AFTER_INIT.register((var0, var1x, var2x, var3) -> ScreenEvents.afterExtract(var1x).register((var0x, var1xx) -> { float var4 = var1xx.partialTicks();
+//#else
          ScreenEvents.AFTER_INIT.register((var0, var1x, var2x, var3) -> ScreenEvents.afterExtract(var1x).register((var0x, var1xx, var2xx, var3x, var4) -> {
+//#endif
             if (var0x instanceof DisconnectedScreen) {
                reconnect(var1xx);
             }

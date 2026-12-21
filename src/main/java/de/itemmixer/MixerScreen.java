@@ -1,5 +1,6 @@
 package de.itemmixer;
 
+import allahclient.util.Compat;
 import allahclient.render.Theme;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.NativeImage.Format;
@@ -24,7 +25,6 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -159,7 +159,7 @@ public class MixerScreen extends Screen {
             .build()
       );
       this.folder = this.addRenderableWidget(
-         Style.builder(Component.literal("Ordner öffnen"), var1x -> Util.getPlatform().openPath(this.minecraft.getResourcePackDirectory()))
+         Style.builder(Component.literal("Ordner öffnen"), var1x -> Compat.open(this.minecraft.getResourcePackDirectory()))
             .bounds(this.width / 2 - 50, this.height / 2 + 12, 100, 20)
             .build()
       );
@@ -235,14 +235,14 @@ public class MixerScreen extends Screen {
 
    private void updateWidgets() {
       boolean var1 = this.index != null && !this.index.packs.isEmpty();
-      this.search.visible = this.filter.visible = this.clear.visible = this.make.visible = var1;
-      this.folder.visible = this.index != null && this.index.packs.isEmpty();
+      Compat.visible(var1, this.search, this.filter, this.clear, this.make);
+      Compat.visible(this.index != null && this.index.packs.isEmpty(), this.folder);
       this.clear.active = var1 && !this.choices.isEmpty() && !this.building;
       this.make.active = var1 && !this.choices.isEmpty() && !this.building;
       String var2 = this.selected == null ? null : this.choices.get(this.selected.id);
-      this.takeAll.visible = var1 && var2 != null && !var2.equals("vanilla");
+      Compat.visible(var1 && var2 != null && !var2.equals("vanilla"), this.takeAll);
       this.takeAll.active = !this.building;
-      if (this.takeAll.visible) {
+      if (Compat.isVisible(this.takeAll)) {
          String var3 = this.sourceName(var2);
          String var4 = "Alles aus „" + var3 + "“";
          if (this.font.width(var4) > this.takeAll.getWidth() - 10) {
@@ -385,7 +385,7 @@ public class MixerScreen extends Screen {
          int var7 = this.px + 8;
          int var8 = this.py + 36;
          int var9 = this.pw - 16;
-         int var10 = this.ph - 36 - (this.takeAll.visible ? 34 : 8);
+         int var10 = this.ph - 36 - (Compat.isVisible(this.takeAll) ? 34 : 8);
          int var11 = Math.max(1, (var9 + 6) / 70);
          int var12 = (var6.size() + var11 - 1) / var11;
          int var13 = Math.max(0, var12 * 90 - 6 - var10);
@@ -492,7 +492,7 @@ public class MixerScreen extends Screen {
             }
 
             var3 = Identifier.fromNamespaceAndPath("itemmixer", "vorschau/" + previewCounter++);
-            this.minecraft.getTextureManager().register(var3, new DynamicTexture(() -> "Item Mixer Vorschau", var4));
+            Compat.texture(var3, "Item Mixer Vorschau", var4);
             this.previewSize.put(var3, var5);
          }
       } catch (Exception var7) {
@@ -648,7 +648,7 @@ public class MixerScreen extends Screen {
    }
 
    private void click() {
-      this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+      this.minecraft.getSoundManager().play(Compat.ui(SoundEvents.UI_BUTTON_CLICK.value(), 1.0F));
    }
 
    private void status(String var1, int var2) {
@@ -746,7 +746,7 @@ public class MixerScreen extends Screen {
 
       for (Identifier var2 : this.previews.values()) {
          if (var2 != null) {
-            this.minecraft.getTextureManager().release(var2);
+            Compat.release(var2);
          }
       }
 

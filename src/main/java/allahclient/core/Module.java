@@ -1,5 +1,6 @@
 package allahclient.core;
 
+import allahclient.util.Compat;
 import allahclient.AllahClient;
 import allahclient.render.Draw;
 import java.util.ArrayList;
@@ -162,7 +163,7 @@ public abstract class Module {
          this.update();
          if (var2) {
             if (this.rules.sound.value) {
-               mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, var1 ? 1.2F : 0.8F));
+               mc.getSoundManager().play(Compat.ui(SoundEvents.AMETHYST_BLOCK_CHIME, var1 ? 1.2F : 0.8F));
             }
 
             if (var1 && mc.level != null && !this.allowed()) {

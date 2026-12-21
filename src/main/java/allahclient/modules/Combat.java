@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Lang;
 import allahclient.core.Module;
@@ -68,7 +69,7 @@ public final class Combat {
       Vec3 var2 = Rot.look();
       double var3 = Math.max(0.5, var0.getCenter().subtract(var1).dot(var2));
       Vec3 var5 = var1.add(var2.scale(var3));
-      return new Vec3(Mth.clamp(var5.x, var0.minX, var0.maxX), Mth.clamp(var5.y, var0.minY, var0.maxY), Mth.clamp(var5.z, var0.minZ, var0.maxZ));
+      return new Vec3(Compat.clamp(var5.x, var0.minX, var0.maxX), Compat.clamp(var5.y, var0.minY, var0.maxY), Compat.clamp(var5.z, var0.minZ, var0.maxZ));
    }
 
    static Vec3 aimPoint(Entity var0, int var1, float var2) {

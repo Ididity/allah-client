@@ -18,6 +18,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.material.FogType;
 
 public final class SkyRender {
+//#if <26.4
    private static final RenderPipeline PIPELINE = RenderPipelines.register(
       RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
          .withLocation(Identifier.fromNamespaceAndPath("allahclient", "pipeline/sky"))
@@ -28,6 +29,7 @@ public final class SkyRender {
          .withPrimitiveTopology(PrimitiveTopology.QUADS)
          .build()
    );
+//#endif
    private static RenderType layer;
    private static final SkyDome.Cache CACHE = new SkyDome.Cache();
 
@@ -43,7 +45,11 @@ public final class SkyRender {
          Minecraft mc = Minecraft.getInstance();
          if (mc.gameRenderer.mainCamera().getFluidInCamera() == FogType.NONE) {
             if (layer == null) {
+//#if >=26.4
+               layer = net.minecraft.client.renderer.rendertype.RenderTypes.debugQuads();
+//#else
                layer = RenderType.create("allah_sky", RenderSetup.builder(PIPELINE).createRenderSetup());
+//#endif
             }
 
             float far = Math.max(mc.options.getEffectiveRenderDistance() * 64.0F, mc.options.cloudRange().get().intValue() * 16.0F);

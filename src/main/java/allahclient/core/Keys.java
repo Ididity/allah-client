@@ -1,10 +1,9 @@
 package allahclient.core;
 
-import com.mojang.blaze3d.platform.InputConstants;
+import allahclient.util.Compat;
 import com.mojang.blaze3d.platform.InputConstants.Type;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.glfw.GLFW;
 
 public final class Keys {
    public static final int NONE = -1;
@@ -14,11 +13,10 @@ public final class Keys {
    }
 
    public static boolean raw(int key) {
-      Minecraft mc = Minecraft.getInstance();
       if (key == -1) {
          return false;
       } else {
-         return key <= -100 ? GLFW.glfwGetMouseButton(mc.getWindow().handle(), -100 - key) == 1 : InputConstants.isKeyDown(mc.getWindow(), key);
+         return key <= -100 ? Compat.buttonDown(-100 - key) : Compat.keyDown(key);
       }
    }
 
@@ -31,7 +29,7 @@ public final class Keys {
          return Lang.f("Maus %s", -100 - key + 1);
       }
 
-      String s = Type.KEYSYM.getOrCreate(key).getDisplayName().getString();
+      String s = Type.KEYSYM.getOrCreate(Compat.keyOut(key)).getDisplayName().getString();
       return s.length() == 1 ? s.toUpperCase(Locale.ROOT) : s;
    }
 }

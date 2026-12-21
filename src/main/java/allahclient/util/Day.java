@@ -14,6 +14,6 @@ public final class Day {
       Minecraft mc = Minecraft.getInstance();
       return mc.level == null
          ? 6000L
-         : mc.level.dimensionType().defaultClock().map(h -> mc.level.clockManager().getTotalTicks((Holder<WorldClock>)h)).orElse(6000L);
+         : mc.level.dimensionType().defaultClock().map(h -> Compat.ticks((Holder<WorldClock>)h)).orElse(6000L);
    }
 }

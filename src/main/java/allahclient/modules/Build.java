@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Lang;
 import allahclient.core.Module;
@@ -339,7 +340,7 @@ public final class Build {
                   }
 
                   mc.gameMode.continueDestroyBlock(this.now, Direction.getApproximateNearest(var11.subtract(var19)));
-                  mc.player.swing(InteractionHand.MAIN_HAND);
+                  Compat.punch();
                   if (!Act.state(this.now).isAir()) {
                      return;
                   }
@@ -578,7 +579,7 @@ public final class Build {
                         }
 
                         mc.gameMode.continueDestroyBlock(var7, Direction.UP);
-                        mc.player.swing(InteractionHand.MAIN_HAND);
+                        Compat.punch();
                         var9 = true;
                      } else if (this.berry.value && var8.getBlock() instanceof SweetBerryBushBlock && var8.getValue(SweetBerryBushBlock.AGE) >= 2) {
                         if (!this.look(Vec3.atCenterOf(var7))) {

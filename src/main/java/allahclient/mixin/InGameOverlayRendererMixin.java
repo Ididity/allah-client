@@ -21,14 +21,22 @@ public class InGameOverlayRendererMixin {
    }
 
    @Inject(method = "submitBlockSprite", at = @At("HEAD"), cancellable = true)
+//#if >=26.3
+   private static void allah$wall(net.minecraft.resources.Identifier s, float u0, float u1, float v0, float v1, PoseStack m, SubmitNodeCollector v, int light, CallbackInfo ci) {
+//#else
    private static void allah$wall(TextureAtlasSprite s, PoseStack m, SubmitNodeCollector v, int light, CallbackInfo ci) {
+//#endif
       if (Render.NoRender.on(n -> n.wall)) {
          ci.cancel();
       }
    }
 
    @Inject(method = "submitWater", at = @At("HEAD"), cancellable = true)
+//#if >=26.3
+   private static void allah$water(net.minecraft.client.renderer.state.level.PlayerRenderState.WaterOverlay c, PoseStack m, SubmitNodeCollector v, CallbackInfo ci) {
+//#else
    private static void allah$water(Minecraft c, PoseStack m, SubmitNodeCollector v, CallbackInfo ci) {
+//#endif
       if (Render.NoRender.on(n -> n.water)) {
          ci.cancel();
       }

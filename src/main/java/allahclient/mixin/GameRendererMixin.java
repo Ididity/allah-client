@@ -40,10 +40,12 @@ public class GameRendererMixin {
       }
    }
 
+//#if <26.3
    @Inject(method = "displayItemActivation", at = @At("HEAD"), cancellable = true)
    private void allah$totem(ItemStack s, CallbackInfo ci) {
       if (s.is(Items.TOTEM_OF_UNDYING) && Render.NoRender.on(n -> n.totem)) {
          ci.cancel();
       }
    }
+//#endif
 }

@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Compat;
 import allahclient.AllahClient;
 import allahclient.core.Category;
 import allahclient.core.Lang;
@@ -176,7 +177,7 @@ public final class World {
                }
 
                if (this.swing.value) {
-                  mc.player.swing(InteractionHand.MAIN_HAND);
+                  Compat.punch();
                }
 
                if (this.look.value) {
@@ -187,7 +188,7 @@ public final class World {
 
                   this.dir = -this.dir;
                   this.turnYaw = this.yaw0 + this.dir * (15.0F + mc.player.getRandom().nextFloat() * 20.0F);
-                  this.turnPitch = Mth.clamp(this.pitch0 + (mc.player.getRandom().nextFloat() - 0.5F) * 10.0F, -60.0F, 60.0F);
+                  this.turnPitch = Compat.clamp(this.pitch0 + (mc.player.getRandom().nextFloat() - 0.5F) * 10.0F, -60.0F, 60.0F);
                   this.turnTicks = 12;
                }
 
@@ -1031,7 +1032,7 @@ public final class World {
 
                Direction side = Direction.getApproximateNearest(mc.player.getEyePosition().subtract(c));
                mc.gameMode.continueDestroyBlock(this.now, side);
-               mc.player.swing(InteractionHand.MAIN_HAND);
+               Compat.punch();
                if (!Act.state(this.now).isAir()) {
                   return;
                }
@@ -1378,7 +1379,7 @@ public final class World {
                   own = false;
                }
 
-               mc.player.swing(InteractionHand.MAIN_HAND);
+               Compat.punch();
             }
          }
       }

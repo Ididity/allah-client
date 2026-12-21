@@ -85,7 +85,7 @@ public final class Act {
          deferred = false;
          mc.gameMode.attack(mc.player, var0);
          if (!deferred) {
-            mc.player.swing(InteractionHand.MAIN_HAND);
+            Compat.punch();
             Inv.used();
          }
 
@@ -101,7 +101,7 @@ public final class Act {
          InteractionResult var2 = mc.gameMode.useItemOn(mc.player, var1, var0);
          Inv.used();
          if (var2.consumesAction()) {
-            mc.player.swing(var1);
+            Compat.swingUse(var1);
             return true;
          } else {
             return false;
@@ -115,7 +115,7 @@ public final class Act {
       } else {
          Inv.used();
          if (mc.gameMode.useItem(mc.player, var0).consumesAction()) {
-            mc.player.swing(var0);
+            Compat.swingUse(var0);
          }
       }
    }
@@ -130,7 +130,7 @@ public final class Act {
       } else {
          Inv.used();
          mc.gameMode.interact(mc.player, var0, new EntityHitResult(var0), var1);
-         mc.player.swing(var1);
+         Compat.swingUse(var1);
       }
    }
 
@@ -140,7 +140,7 @@ public final class Act {
 
    public static Vec3 closest(AABB var0) {
       Vec3 var1 = mc.player.getEyePosition();
-      return new Vec3(Mth.clamp(var1.x, var0.minX, var0.maxX), Mth.clamp(var1.y, var0.minY, var0.maxY), Mth.clamp(var1.z, var0.minZ, var0.maxZ));
+      return new Vec3(Compat.clamp(var1.x, var0.minX, var0.maxX), Compat.clamp(var1.y, var0.minY, var0.maxY), Compat.clamp(var1.z, var0.minZ, var0.maxZ));
    }
 
    public static double distance(Entity var0) {

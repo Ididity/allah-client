@@ -1,0 +1,25 @@
+# Bedingung | Regex | Ersatz
+>=26.3 && <26.4 | com\.mojang\.blaze3d\.pipeline\.RenderPipeline\b | com.mojang.renderpearl.api.pipeline.RenderPipeline
+>=26.3 | com\.mojang\.blaze3d\.pipeline\.(BlendFunction|ColorTargetState|DepthStencilState)\b | com.mojang.renderpearl.api.pipeline.$1
+>=26.3 | com\.mojang\.blaze3d\.platform\.CompareOp\b | com.mojang.renderpearl.api.pipeline.CompareOp
+>=26.3 | com\.mojang\.blaze3d\.PrimitiveTopology\b | com.mojang.renderpearl.api.pipeline.PrimitiveTopology
+>=26.3 | \bType\.KEYSYM\b | Type.KEYBOARD
+>=26.3 | NativeImage\.read\(Format\.RGBA, | NativeImage.read(
+>=26.3 | \b(var1|k|input)\.key\(\) | allahclient.util.Compat.keyIn($1.key())
+>=26.3 | \b(\w+)\.button\(\) | allahclient.util.Compat.buttonIn($1.button())
+>=26.3 | withinManhattan\((.+), (\w+), \2, \2\)\) | withinManhattan($1, $2))
+>=26.4 | (public|protected) void (extract\w+)\(GuiGraphicsExtractor (\w+), int (\w+), int (\w+), float (\w+)\) \{ | $1 void $2(GuiGraphicsExtractor $3) { int $4 = $3.mouseX(); int $5 = $3.mouseY(); float $6 = $3.partialTicks();
+>=26.4 | super\.(extract\w+)\((\w+), \w+, \w+, \w+\) | super.$1($2)
+>=26.4 | net\.minecraft\.client\.renderer\.RenderPipelines\b | net.minecraft.client.gui.GuiPipeline
+>=26.4 | \bRenderPipelines\.GUI_TEXTURED\b | GuiPipeline.TEXTURED
+>=26.4 | \.getFluidInCamera\(\) | .getFogType()
+>=26.4 | \.isHoveredOrFocused\(\) | .isHighlighted()
+>=26.4 | LevelRenderContext\b | LevelSubmitContext
+>=26.3 | \{"getTotalTicks"\} | "totalTicks"
+>=26.3 && <26.4 | com/mojang/blaze3d/pipeline/RenderPipeline; | com/mojang/renderpearl/api/pipeline/RenderPipeline;
+>=26.4 | com/mojang/blaze3d/pipeline/RenderPipeline; | net/minecraft/client/gui/GuiPipeline;
+>=26.4 | GuiGraphicsExtractor c, RenderPipeline p | GuiGraphicsExtractor c, net.minecraft.client.gui.GuiPipeline p
+>=26.3 | "getCurrentSwingDuration" | "getModifiedSwingDuration"
+>=26.3 | (FLnet/minecraft/world/level/ClipContext\$Block;Z)\)Ljava/util/Collection; | $1Z)Ljava/util/Collection;
+>=26.4 | GuiGraphicsExtractor c, (DeltaTracker t|float delta|int x, int y, float delta), CallbackInfo ci | GuiGraphicsExtractor c, CallbackInfo ci
+>=26.4 | extractScoreboardSidebar\(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;\)V | extractScoreboardSidebar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V

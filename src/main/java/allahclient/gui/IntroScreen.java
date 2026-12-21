@@ -1,5 +1,6 @@
 package allahclient.gui;
 
+import allahclient.util.Compat;
 import allahclient.core.Lang;
 import allahclient.core.Modules;
 import allahclient.modules.Client;
@@ -34,7 +35,7 @@ public class IntroScreen extends Screen {
    private void sound(SoundEvent e, float pitch, float volume) {
       Client.StartAnimation s = look();
       if (s.sound.value) {
-         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(e, pitch, volume * s.volume.f() / 100.0F));
+         Minecraft.getInstance().getSoundManager().play(Compat.ui(e, pitch, volume * s.volume.f() / 100.0F));
       }
    }
 

@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Lang;
 import allahclient.core.Module;
@@ -250,7 +251,7 @@ public final class Visual {
 
       public void turn(double dx, double dy) {
          this.yaw = this.yaw + (float)(dx * 0.15 * this.sens.get() / 100.0);
-         this.pitch = Mth.clamp(this.pitch + (float)(dy * 0.15 * this.sens.get() / 100.0), -90.0F, 90.0F);
+         this.pitch = Compat.clamp(this.pitch + (float)(dy * 0.15 * this.sens.get() / 100.0), -90.0F, 90.0F);
       }
 
       @Override
@@ -319,10 +320,10 @@ public final class Visual {
                float v = this.volume.f() / 100.0F;
 
                mc.getSoundManager().play(switch (this.tone.value) {
-                  case 1 -> SimpleSoundInstance.forUI(SoundEvents.BELL_BLOCK, pi, v);
-                  case 2 -> SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, pi, v);
-                  case 3 -> SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, pi, v);
-                  default -> SimpleSoundInstance.forUI(SoundEvents.ANVIL_LAND, pi, v * 0.5F);
+                  case 1 -> Compat.ui(SoundEvents.BELL_BLOCK, pi, v);
+                  case 2 -> Compat.ui(SoundEvents.AMETHYST_BLOCK_CHIME, pi, v);
+                  case 3 -> Compat.ui(SoundEvents.EXPERIENCE_ORB_PICKUP, pi, v);
+                  default -> Compat.ui(SoundEvents.ANVIL_LAND, pi, v * 0.5F);
                });
             }
          }
@@ -751,7 +752,11 @@ public final class Visual {
 
          if (main && (this.rx.get() != 0.0 || this.ry.get() != 0.0 || this.rz.get() != 0.0)) {
             m.translate(0.5F * s, -0.4F, -0.8F);
+            //#if >=26.3
+            m.rotate(
+//#else
             m.mulPose(
+//#endif
                new Quaternionf()
                   .rotationXYZ((float)Math.toRadians(this.rx.get()), (float)Math.toRadians(this.ry.get() * s), (float)Math.toRadians(this.rz.get() * s))
             );

@@ -42,6 +42,31 @@ public class ClientPlayNetworkHandlerMixin {
       }
    }
 
+//#if >=26.4
+   // Ab 26.4 steckt der Explosions-Rückstoß in einem eigenen Paket
+   @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(
+      method = "handleAddEntityMotion",
+      at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;lerpMotion(Lnet/minecraft/world/phys/Vec3;)V")
+   )
+   private void allah$explosion(net.minecraft.world.entity.Entity e, Vec3 v, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> op) {
+      Movement.Velocity m = Modules.get(Movement.Velocity.class);
+      if (e == net.minecraft.client.Minecraft.getInstance().player && m != null && m.active()) {
+         Vec3 now = e.getDeltaMovement();
+         if (m.explosions.value) {
+            v = now.add(m.explosion(v.subtract(now)));
+         }
+
+         Movement.Velocity.skip = true;
+         try {
+            op.call(e, v);
+         } finally {
+            Movement.Velocity.skip = false;
+         }
+      } else {
+         op.call(e, v);
+      }
+   }
+//#else
    @ModifyExpressionValue(
       method = "handleExplosion",
       at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ClientboundExplodePacket;playerKnockback()Ljava/util/Optional;")
@@ -50,4 +75,5 @@ public class ClientPlayNetworkHandlerMixin {
       Movement.Velocity m = Modules.get(Movement.Velocity.class);
       return m != null && m.active() && m.explosions.value ? v.map(m::explosion) : v;
    }
+//#endif
 }

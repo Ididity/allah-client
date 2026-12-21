@@ -1,0 +1,14 @@
+// Kleiner Präprozessor: //#if >=26.3 [&& <26.4] … //#else … //#endif, dazu renames.txt (Bedingung | Regex | Ersatz)
+ext.cmpVer = { String a, String b -> def x = a.split('\\.')*.toInteger(), y = b.split('\\.')*.toInteger()
+  for (int i = 0; i < Math.max(x.size(), y.size()); i++) { int p = i < x.size() ? x[i] : 0, q = i < y.size() ? y[i] : 0; if (p != q) return p <=> q }; 0 }
+ext.verOk = { String c, String v -> c.trim().split('\\s*&&\\s*').every { t -> def m = t =~ /(>=|<=|<|>|==)\s*([\d.]+)/; m.find(); int r = cmpVer(v, m.group(2))
+  switch (m.group(1)) { case '>=': return r >= 0; case '<=': return r <= 0; case '<': return r < 0; case '>': return r > 0; default: return r == 0 } } }
+ext.ppFile = { String s, String v, List ren -> def out = new StringBuilder(); def st = []
+  s.split('\n', -1).each { l -> def t = l.trim()
+    if (t.startsWith('//#if ')) st << verOk(t.substring(6), v)
+    else if (t == '//#else') st << !st.pop()
+    else if (t == '//#endif') st.pop()
+    else if (st.every { it }) { out << l; out << '\n'; return }
+    out << '\n' }
+  def r = out.toString(); ren.each { r = r.replaceAll(it[1], it[2]) }; r }
+ext.loadRen = { File f, String v -> f.readLines().findAll { it.trim() && !it.startsWith('#') }.collect { it.split('\\s+\\|\\s+', 3) as List }.findAll { verOk(it[0], v) } }

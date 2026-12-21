@@ -28,7 +28,7 @@ public class InteractionManagerMixin {
    private ItemStack allah$used = ItemStack.EMPTY;
    private int allah$ticks;
 
-   @Inject(method = "handleInventoryMouseClick", at = @At("HEAD"), cancellable = true)
+   @Inject(method = "handleContainerInput", at = @At("HEAD"), cancellable = true)
    private void allah$click(int var1, int var2, int var3, ContainerInput var4, Player var5, CallbackInfo var6) {
       if (!Inv.selfClick && Combat.AutoTotem.locked()) {
          var6.cancel();

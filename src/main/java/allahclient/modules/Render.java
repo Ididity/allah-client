@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Lang;
 import allahclient.core.Module;
@@ -153,7 +154,7 @@ public final class Render {
                if (CHAT.keySet().stream().noneMatch(s -> s.contains((CharSequence)ex.getKey()))) {
                   Notify.warn((String)ex.getKey(), "Aus der Tab-Liste verschwunden, vielleicht unsichtbar");
                   if (this.sound.value) {
-                     mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BELL_BLOCK, 0.8F));
+                     mc.getSoundManager().play(Compat.ui(SoundEvents.BELL_BLOCK, 0.8F));
                   }
                }
 
@@ -715,7 +716,7 @@ public final class Render {
          float amp = p.walkAnimation.speed(d.partial);
          double leg = Math.cos(pos * 0.6662) * 1.3 * amp;
          double arm = Math.cos(pos * 0.6662 + Math.PI) * amp;
-         double swing = Math.sin(p.getAttackAnim(d.partial) * Math.PI) * 1.6;
+         double swing = Math.sin(Compat.swingAnim(p, d.partial) * Math.PI) * 1.6;
          Function<double[], Vec3> at = v -> o.add(sx * v[0] + fx * v[2], v[1] * k, sz * v[0] + fz * v[2]);
          Vec3 hip = at.apply(new double[]{0.0, 0.7, -lean});
          Vec3 neck = at.apply(new double[]{0.0, 1.4, lean * 0.6});

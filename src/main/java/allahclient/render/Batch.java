@@ -95,8 +95,13 @@ public final class Batch {
       }
 
       @Override
+//#if >=26.4
+      public GuiPipeline pipeline() {
+         return GuiPipeline.DEFAULT;
+//#else
       public RenderPipeline pipeline() {
          return RenderPipelines.GUI;
+//#endif
       }
 
       @Override
