@@ -93,7 +93,7 @@ public final class ServerGate {
       }
 
       ServerData s = mc.getCurrentServer();
-      return !(pretend ? !free(address()) : !confirmed || s == null || s.isRealm()) && !blockedHere();
+      return confirmed && (pretend || s != null && !s.isRealm()) && !blockedHere();
    }
 
    /** Server, auf denen Clients geduldet werden: keine Warnung, alle Module laufen. */

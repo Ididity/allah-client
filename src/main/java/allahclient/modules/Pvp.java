@@ -969,7 +969,7 @@ public final class Pvp {
          float var2 = Float.NaN;
          double var3 = Double.MAX_VALUE;
 
-         for (byte var5 = 0; var5 < 360; var5 += 15) {
+         for (int var5 = 0; var5 < 360; var5 += 15) {
             double var6 = Math.toRadians(var5);
 
             for (int var8 = 1; var8 <= this.dangerDist.i(); var8++) {

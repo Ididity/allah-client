@@ -281,7 +281,7 @@ public class MixerScreen extends Screen {
       } else {
          this.grid(var1, var2, var3);
          this.panel(var1, var2, var3);
-         byte var10 = 106;
+         int var10 = 106;
          int var6 = this.make.getX() - 8;
          List var7 = this.font.split(Component.literal(this.status), Math.max(20, var6 - var10));
          int var8 = var7.size() > 1 ? this.height - 25 : this.height - 20;

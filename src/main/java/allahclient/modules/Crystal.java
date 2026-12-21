@@ -1793,8 +1793,8 @@ public final class Crystal {
                            double var23 = var7.getXsize() / 2.0;
                            boolean var25 = false;
                            boolean var26 = false;
-                           byte var27 = 0;
-                           byte var28 = 0;
+                           int var27 = 0;
+                           int var28 = 0;
                            ArrayList var29 = new ArrayList(this.flight.size());
 
                            for (int var30 = 0; var30 < this.flight.size(); var30++) {

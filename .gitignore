@@ -3,3 +3,4 @@ build/
 versions/*/build/
 versions/*/run/
 dist/
+injector/data/mods/

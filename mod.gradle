@@ -29,3 +29,14 @@ processResources {
 }
 jar { destinationDirectory = file("$rootDir/dist/mods") }
 if (old) { remapJar { destinationDirectory = file("$rootDir/dist/mods") }; jar { destinationDirectory = layout.buildDirectory.dir('dev') } }
+if (rootProject.hasProperty('probe')) {   // ./gradlew probeJar -Pprobe
+  def pgen = layout.buildDirectory.dir('ppTest').get().asFile
+  def ppt = tasks.register('ppTest') { inputs.dir("$rootDir/test/src"); outputs.dir(pgen)
+    doLast { def ren = loadRen(file("$rootDir/renames.txt"), mc)
+      fileTree("$rootDir/test/src").visit { f -> if (!f.directory) { def o = new File(pgen, f.path); o.parentFile.mkdirs(); o.setText(ppFile(f.file.getText('UTF-8'), mc, ren), 'UTF-8') } } } }
+  sourceSets { probe { java.srcDirs = [ppt]; resources.srcDirs = ["$rootDir/test/res"]
+    compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output } }
+  def pj = tasks.register('probeDev', Jar) { from sourceSets.probe.output; archiveClassifier = 'probe-dev'; destinationDirectory = layout.buildDirectory.dir('dev') }
+  if (old) tasks.register('probeJar', net.fabricmc.loom.task.RemapJarTask) { inputFile = pj.flatMap { it.archiveFile }; archiveClassifier = 'probe'; destinationDirectory = layout.buildDirectory.dir('probe') }
+  else tasks.register('probeJar', Jar) { from sourceSets.probe.output; archiveClassifier = 'probe'; destinationDirectory = layout.buildDirectory.dir('probe') }
+}

@@ -517,7 +517,7 @@ public final class Hud {
          float var5 = (this.w - 16.0F) / this.angle.f();
          String[] var6 = new String[]{"S", "SW", "W", "NW", "N", "NO", "O", "SO"};
 
-         for (byte var7 = 0; var7 < 360; var7 += 15) {
+         for (int var7 = 0; var7 < 360; var7 += 15) {
             float var8 = Mth.wrapDegrees(var7 - var3) * var5;
             if (!(Math.abs(var8) > this.w / 2.0F - 10.0F)) {
                float var9 = 1.0F - Math.abs(var8) / (this.w / 2.0F - 10.0F);
@@ -1991,7 +1991,7 @@ public final class Hud {
          float var25 = (float)Math.sin(var21);
          float[] var26 = new float[]{0.0F, -5.0F, 3.4F, 3.6F, 0.0F, 1.8F, -3.4F, 3.6F};
 
-         for (byte var28 = 0; var28 < 8; var28 += 2) {
+         for (int var28 = 0; var28 < 8; var28 += 2) {
             float var29 = var26[var28];
             float var30 = var26[var28 + 1];
             var26[var28] = var5 + var29 * var23 - var30 * var25;

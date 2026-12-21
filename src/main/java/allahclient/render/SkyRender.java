@@ -33,7 +33,7 @@ public final class SkyRender {
 //#if >=26.0
          .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
          .withCull(false)
-         .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false))
+         .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
          .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
          .withPrimitiveTopology(PrimitiveTopology.QUADS)
 //#else
@@ -62,7 +62,9 @@ public final class SkyRender {
          if (mc.gameRenderer.mainCamera().getFluidInCamera() == FogType.NONE) {
             if (layer == null) {
 //#if >=26.4
-               layer = net.minecraft.client.renderer.rendertype.RenderTypes.debugQuads();
+               // Ohne Sortieren und ohne OIT: die Flächen liegen gewollt in Malreihenfolge übereinander.
+               layer = net.minecraft.client.renderer.rendertype.RenderType.create("allah_sky", net.minecraft.client.renderer.rendertype.RenderSetup.builder(stage -> stage != null ? null
+                  : net.minecraft.client.renderer.pipeline.RenderPipelines.debugPrimitive(new net.minecraft.client.renderer.pipeline.RenderPipelines.DebugPrimitiveParameters(net.minecraft.client.renderer.pipeline.variant.DebugPrimitiveRenderPipelineVariant.QUADS, null))).createRenderSetup());
 //#else
                layer = RenderType.create("allah_sky", RenderSetup.builder(PIPELINE).createRenderSetup());
 //#endif

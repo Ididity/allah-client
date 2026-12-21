@@ -1,0 +1,45 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Allah Client Injector</title>
+<style>
+:root{--bg:#120d09;--card:#1d150e;--line:#5a4125;--gold:#eebf73;--text:#f3e6d2;--dim:#b39a7b;--bad:#ff8f7a;--good:#a5d58a}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--text);font:16px/1.5 "Segoe UI",system-ui,sans-serif;background:linear-gradient(#a85f26 0,#5c3216 130px,var(--bg) 330px) no-repeat var(--bg)}
+main{max-width:760px;margin:auto;padding:36px 20px 48px}h1{font:600 32px/1.2 Georgia,serif;margin:0 0 4px;color:#fff1d8}h2{font-size:15px;margin:28px 0 10px;color:var(--gold);font-weight:600}
+.sub{margin:0 0 24px;color:#f0d8b8}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.big{font:600 40px/1.1 Georgia,serif;color:var(--gold)}.why{color:var(--dim);margin:4px 0 16px}label{display:block;font-size:14px;color:var(--dim);margin-bottom:4px}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1 1 220px;min-width:0}select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:#120d09;color:var(--text);font:inherit}
+button{font:inherit;border-radius:8px;padding:10px 16px;border:1px solid var(--line);background:#2a1e13;color:var(--text);cursor:pointer}button:hover{border-color:var(--gold)}button:disabled{opacity:.5;cursor:default}
+button.go{background:var(--gold);color:#241607;font-weight:600;border-color:var(--gold);padding:12px 24px}:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.act{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}#msg{margin-top:16px;min-height:24px}.bad{color:var(--bad)}.good{color:var(--good)}
+ul{list-style:none;margin:0;padding:0}li{padding:10px 0;border-top:1px solid #35271a;display:flex;gap:12px;justify-content:space-between;overflow-wrap:anywhere}li:first-child{border:0}li span:last-child{color:var(--dim);text-align:right}
+.note{color:var(--dim);font-size:14px;margin-top:24px}[hidden]{display:none!important}
+</style><main><h1>Allah Client</h1><p class="sub">Findet dein Minecraft und richtet die passende Version ein.</p>
+<section class="card"><div class="big" id="ver">Suche …</div><p class="why" id="why"></p>
+<div class="row"><div><label for="target">Wohin</label><select id="target"></select></div><div><label for="version">Version</label><select id="version"></select></div></div>
+<div class="act"><button class="go" id="install" disabled>Einrichten</button><button id="launch" hidden>Launcher öffnen</button><button id="folder" hidden>Mods-Ordner</button><button id="remove" hidden>Entfernen</button><button id="scan">Neu suchen</button></div>
+<div id="msg" role="status"></div></section>
+<h2>Gefunden</h2><ul class="card" id="found"></ul>
+<p class="note">Auf 2b2t laufen alle Module sofort. Auf anderen Servern zeigt der Client vor dem Beitritt eine Warnung. Die meisten Server bannen für solche Module.</p></main>
+<script>
+const $=i=>document.getElementById(i),T=new URLSearchParams(location.search).get('t');let S,busy=false;
+async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'X-Token':T},body:b&&JSON.stringify(b)});if(!r.ok)throw Error('Verbindung zur App verloren. Bitte neu starten.');const j=await r.json();if(j.error)throw Error(j.error);return j.ok}
+function say(t,c){$('msg').textContent=t;$('msg').className=c||''}
+const tgt=()=>S.targets.find(t=>t.id===$('target').value);
+function opt(v,t,d){const o=new Option(t,v);o.disabled=!!d;return o}
+function versions(want){const t=tgt();const l=t.version?[t.version]:S.supported;$('version').replaceChildren(...l.map(v=>opt(v,v)));if(l.includes(want))$('version').value=want;$('version').disabled=!!t.version;show()}
+function show(){const t=tgt(),v=$('version').value,inst=t.installed.includes(v);$('ver').textContent='Minecraft '+v;
+ $('why').textContent=t.id===S.best.target&&v===S.best.version?'Automatisch erkannt: '+S.best.why:'Von dir gewählt';
+ $('install').textContent=inst?'Neu einrichten':'Einrichten';$('install').disabled=busy||!t.ok;$('remove').hidden=$('folder').hidden=!inst;$('launch').hidden=!(inst&&t.kind==='launcher');if(!t.ok)say(t.note,'bad')}
+function li(a,b){const l=document.createElement('li');for(const x of[a,b]){const s=document.createElement('span');s.textContent=x;l.append(s)}return l}
+async function scan(keep){const a=keep&&$('target').value,b=keep&&$('version').value;S=await api('scan');
+ $('target').replaceChildren(...S.targets.map(t=>opt(t.id,t.kind==='launcher'?t.name:t.name+' ('+({prism:'Prism/MultiMC',curseforge:'CurseForge'})[t.kind]+', '+t.version+')',!t.ok&&t.kind!=='launcher')));
+ $('target').value=S.targets.some(t=>t.id===a)?a:S.best.target;versions(b||S.best.version);
+ const f=S.running.map(r=>li('Läuft gerade: Minecraft '+r.version,r.client?'mit Allah Client':r.ok?'nach dem Einrichten neu starten':'wird nicht unterstützt'));
+ f.push(li('Minecraft-Ordner',S.targets[0].ok?S.dir:'nicht gefunden'),li('Installierte Versionen',S.found.join(', ')||'keine'),li('Schon eingerichtet',S.targets.flatMap(t=>t.installed.map(v=>t.kind==='launcher'?v:t.name)).join(', ')||'noch nichts'));
+ for(const t of S.targets.slice(1))f.push(li(t.name,t.ok?'Minecraft '+t.version:t.note));$('found').replaceChildren(...f)}
+async function run(p){busy=true;show();say('Einen Moment …');try{const b={target:$('target').value,version:$('version').value};let m=await api(p,b);busy=false;await scan(true);
+ if(p==='install'){if(S.running.length)m+=' Beende vorher das laufende Minecraft.';if(S.launcherOpen&&tgt().kind==='launcher')m+=' Der Launcher ist offen: schließe ihn und öffne ihn neu, sonst fehlt das Profil.'}
+ say(p==='folder'?'':m,'good')}catch(e){busy=false;show();say(e.message,'bad')}}
+$('target').onchange=()=>{say('');versions($('version').value)};$('version').onchange=()=>{say('');show()};
+for(const p of['install','launch','folder','remove'])$(p).onclick=()=>run(p);
+$('scan').onclick=()=>{say('');scan().catch(e=>say(e.message,'bad'))};
+new EventSource('alive?t='+T);scan().catch(e=>say(e.message,'bad'));
+</script></html>
