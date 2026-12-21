@@ -15,7 +15,7 @@ public class ProjectionMixin {
       Visual.CameraTweaks c = Visual.CameraTweaks.on();
       if (c != null && c.stretch.get() != 100.0) {
          Minecraft mc = Minecraft.getInstance();
-         return mc.gameRenderer != null && ((CameraAccessor)mc.gameRenderer.mainCamera()).allah$projection() == this
+         return mc.gameRenderer != null && ((CameraAccessor)mc.gameRenderer.mainCamera()).allah$projection() == (Object)this
             ? m.scaleLocal(c.stretch.f() / 100.0F, 1.0F, 1.0F)
             : m;
       } else {

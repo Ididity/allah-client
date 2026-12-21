@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public class PlayerEntityMixin {
    private boolean allah$me() {
       Minecraft mc = Minecraft.getInstance();
-      return mc != null && this == mc.player;
+      return mc != null && (Object)this == mc.player;
    }
 
    @ModifyReturnValue(method = "isStayingOnGroundSurface", at = @At("RETURN"))

@@ -42,7 +42,7 @@ public final class Act {
    public static void flush() {
       if (!LATER.isEmpty()) {
          if (mc.player != null && mc.level != null && mc.gameMode != null) {
-            ArrayList var0 = new ArrayList();
+            ArrayList<Act.Later> var0 = new ArrayList<>();
             LATER.removeIf(var1 -> var1.tick() < Inv.now() && var0.add(var1));
 
             for (Act.Later var2 : var0) {

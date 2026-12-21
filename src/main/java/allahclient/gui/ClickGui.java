@@ -192,7 +192,7 @@ public class ClickGui extends UiScreen {
    }
 
    private float[][] crest(float var1, float var2, float var3, float var4, float var5, float var6) {
-      ArrayList var7 = new ArrayList();
+      ArrayList<float[]> var7 = new ArrayList<>();
       float[][] var8 = this.d.outline(var1, var2, var3, var4, var5, Theme.corners());
       float var9 = var1 + var3 / 2.0F;
       boolean var10 = false;
@@ -206,7 +206,7 @@ public class ClickGui extends UiScreen {
             float[][] var14 = new float[][]{
                {-166.7F, 0.0F}, {-103.3F, 0.0F}, {-83.3F, -3.9F}, {-56.7F, -16.2F}, {-33.3F, -27.8F}, {-13.3F, -28.6F}, {0.0F, -38.7F + var6}
             };
-            ArrayList var15 = new ArrayList();
+            ArrayList<float[]> var15 = new ArrayList<>();
             bez(var15, var14, 0);
             bez(var15, var14, 3);
             var15.add(var14[6]);
@@ -221,7 +221,7 @@ public class ClickGui extends UiScreen {
          }
       }
 
-      ArrayList var18 = new ArrayList();
+      ArrayList<float[]> var18 = new ArrayList<>();
 
       for (float[] var20 : var7) {
          if (var18.isEmpty() || Math.hypot(var20[0] - ((float[])var18.getLast())[0], var20[1] - ((float[])var18.getLast())[1]) > 0.05) {
@@ -361,7 +361,7 @@ public class ClickGui extends UiScreen {
    }
 
    private List<ClickGui.Found> found() {
-      Serializable var1 = norm(this.search.text.trim());
+      String var1 = norm(this.search.text.trim());
       String var2 = var1 + cat + Lang.german() + menu().language.value;
       if (var2.equals(this.foundFor)) {
          return this.found;
@@ -436,7 +436,7 @@ public class ClickGui extends UiScreen {
 
    private void modules() {
       boolean var1 = !this.search.text.isBlank();
-      List var2 = this.found();
+      List<ClickGui.Found> var2 = this.found();
       float var3 = this.ox + 101.3F;
       float var4 = 282.7F;
       float var5 = this.oy + 145.3F;
@@ -1058,7 +1058,7 @@ public class ClickGui extends UiScreen {
 
             float var13 = var2;
             float var14 = var3 + var5 + 1.0F;
-            List var15 = var12.options.get();
+            List<String> var15 = var12.options.get();
             if (var15.isEmpty()) {
                this.d.text(Lang.t("Noch nichts gespeichert"), var2, var14 + 9.0F, B, Theme.dim());
                return var5 + 25.0F;
@@ -2087,7 +2087,7 @@ public class ClickGui extends UiScreen {
          }
 
          ClickGui.this.d.line(var5, var4 + 33.0F, var3 + var1 - 18.0F, var4 + 33.0F, 0.8F, Draw.fade(Theme.on(), 0.7F));
-         List var6 = this.ids();
+         List<String> var6 = this.ids();
          boolean var7 = this.l.kind == Setting.Kind.ENTITY;
          float var8 = var3 + 16.0F;
          float var9 = var4 + 44.0F;
@@ -2175,7 +2175,7 @@ public class ClickGui extends UiScreen {
                      UiScreen.sound(1.0F);
                      boolean var5x = this.l.ids.containsAll(var6);
 
-                     for (String var7x : new ArrayList(var6)) {
+                     for (String var7x : new ArrayList<>(var6)) {
                         if (this.l.ids.contains(var7x) == var5x) {
                            this.l.toggle(var7x);
                         }

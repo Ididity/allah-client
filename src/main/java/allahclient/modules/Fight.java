@@ -653,7 +653,7 @@ public final class Fight {
             if (this.target != null && var22 >= 0) {
                Vec3 var23 = Spots.now(this.target);
                BlockPos var5 = BlockPos.containing(var23.x, var23.y + 0.2, var23.z);
-               List var6 = this.feet(this.target);
+               List<BlockPos> var6 = this.feet(this.target);
                if (this.self.value) {
                   for (BlockPos var8 : var6) {
                      if (mc.player.blockPosition().closerThan(var8, 1.1)) {
@@ -677,7 +677,7 @@ public final class Fight {
                   }
                }
 
-               ArrayList var26 = new ArrayList();
+               ArrayList<BlockPos> var26 = new ArrayList<>();
 
                for (BlockPos var13 : this.plan(var6)) {
                   if (Act.state(var13).canBeReplaced() && !var26.contains(var13)) {
@@ -688,7 +688,7 @@ public final class Fight {
                Vec3 var28 = new Vec3(this.target.getDeltaMovement().x, 0.0, this.target.getDeltaMovement().z);
                boolean var29 = var28.lengthSqr() > 4.0E-4;
                int var14 = ((BlockPos)var6.get(0)).getY();
-               HashMap var15 = new HashMap();
+               HashMap<BlockPos, Double> var15 = new HashMap<>();
 
                for (BlockPos var17 : var26) {
                   int var18 = var17.getY() <= var14 ? 0 : (var17.getY() == var14 + 1 ? 1 : 2);
@@ -850,7 +850,7 @@ public final class Fight {
          if (this.timer > 0) {
             this.timer--;
          } else if (Inv.ownInventory()) {
-            Predicate var1 = this.danger()
+            Predicate<ItemStack> var1 = this.danger()
                ? var0 -> var0.is(Items.TOTEM_OF_UNDYING)
                : (
                   this.gap.value && mc.options.keyUse.isDown() && mc.player.getMainHandItem().is(ItemTags.SWORDS)
@@ -928,7 +928,7 @@ public final class Fight {
          if (var1 >= 0 && mc.gui.screen() == null) {
             BlockPos var4 = mc.player.blockPosition();
             BlockPos var5 = var4.above(2);
-            ArrayList var6 = new ArrayList();
+            ArrayList<BlockPos> var6 = new ArrayList<>();
             if (this.head.value || Act.placeHit(var5) == null) {
                for (BlockPos var10 : Builder.around(var4.above())) {
                   var6.add(var10);

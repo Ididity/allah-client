@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ScreenMixin {
    @Inject(method = "extractPanorama", at = @At("HEAD"), cancellable = true)
    private void allah$desert(GuiGraphicsExtractor c, float delta, CallbackInfo ci) {
-      boolean title = this instanceof TitleScreen;
+      boolean title = (Object)this instanceof TitleScreen;
       if (Client.TitleLook.background(title)) {
          Desert.background(c, title);
          ci.cancel();

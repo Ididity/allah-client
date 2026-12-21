@@ -564,7 +564,7 @@ public final class Hud {
 
       @Override
       protected void paint(Draw var1, boolean var2) {
-         ArrayList var3 = new ArrayList();
+         ArrayList<ItemStack> var3 = new ArrayList<>();
          ArrayList var4 = new ArrayList();
          if (mc.player != null) {
             for (int var5 = 0; var5 < 37; var5++) {
@@ -1491,7 +1491,7 @@ public final class Hud {
          if (var3.isEmpty()) {
             this.idle = true;
          } else {
-            ArrayList var4 = new ArrayList();
+            ArrayList<String> var4 = new ArrayList<>();
             if (this.durability.value && var3.isDamageableItem()) {
                var4.add(var3.getMaxDamage() - var3.getDamageValue() + " / " + var3.getMaxDamage());
             }
@@ -1648,7 +1648,7 @@ public final class Hud {
          long var3 = System.nanoTime();
          float var5 = Math.min(0.1F, (float)(var3 - this.last) / 1.0E9F);
          this.last = var3;
-         ArrayList var6 = new ArrayList();
+         ArrayList<Module> var6 = new ArrayList<>();
 
          for (Module var8 : Modules.ALL) {
             boolean var9 = var8.enabled()
@@ -1757,7 +1757,7 @@ public final class Hud {
 
       @Override
       protected void paint(Draw var1, boolean var2) {
-         ArrayList var3 = new ArrayList();
+         ArrayList<Player> var3 = new ArrayList<>();
          if (mc.player != null) {
             for (Player var5 : mc.level.players()) {
                if ((var5 != mc.player || var2)
@@ -1832,7 +1832,7 @@ public final class Hud {
 
       @Override
       protected void paint(Draw var1, boolean var2) {
-         ArrayList var3 = new ArrayList();
+         ArrayList<String> var3 = new ArrayList<>();
 
          for (Setting.Str var7 : new Setting.Str[]{this.a, this.b, this.c}) {
             if (!var7.value.isBlank()) {
@@ -2277,7 +2277,7 @@ public final class Hud {
 
       @Override
       protected void paint(Draw var1, boolean var2) {
-         ArrayList var3 = new ArrayList();
+         ArrayList<String> var3 = new ArrayList<>();
          LocalPlayer var4 = mc.player;
          if (var4 != null && !var4.isCreative() && !var4.isSpectator()) {
             if (!this.hp.off() && Dmg.health(var4) < this.hp.get()) {
@@ -2378,7 +2378,7 @@ public final class Hud {
 
       @Override
       protected void paint(Draw var1, boolean var2) {
-         ArrayList var3 = new ArrayList();
+         ArrayList<String> var3 = new ArrayList<>();
          if (this.fps.value) {
             var3.add(mc.getFps() + " FPS");
          }
@@ -2426,3 +2426,4 @@ public final class Hud {
       }
    }
 }
+

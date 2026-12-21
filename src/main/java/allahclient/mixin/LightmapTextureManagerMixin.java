@@ -16,7 +16,7 @@ public abstract class LightmapTextureManagerMixin {
    private void allah$bright(LightmapRenderState state, CallbackInfo ci) {
       int c = Render.Fullbright.light();
       if (c != 0) {
-         Lightmap self = (Lightmap)this;
+         Lightmap self = (Lightmap)(Object)this;
          RenderSystem.getDevice()
             .createCommandEncoder()
             .clearColorTexture(self.getTextureView().texture(), new Vector4f((c >> 16 & 0xFF) / 255.0F, (c >> 8 & 0xFF) / 255.0F, (c & 0xFF) / 255.0F, 1.0F));

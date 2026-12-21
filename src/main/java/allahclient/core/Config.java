@@ -221,10 +221,10 @@ public final class Config {
    }
 
    public static List<String> profiles() {
-      ArrayList var0 = new ArrayList();
+      ArrayList<String> var0 = new ArrayList<>();
       if (Files.isDirectory(PROFILES)) {
-         try (Stream var1 = Files.list(PROFILES)) {
-            var1.<String>map(var0x -> var0x.getFileName().toString())
+         try (Stream<java.nio.file.Path> var1 = Files.list(PROFILES)) {
+            var1.map(var0x -> var0x.getFileName().toString())
                .filter(var0x -> var0x.endsWith(".json"))
                .map(var0x -> var0x.substring(0, var0x.length() - 5))
                .sorted()

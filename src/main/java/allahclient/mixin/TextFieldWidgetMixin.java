@@ -26,7 +26,7 @@ public class TextFieldWidgetMixin {
          return true;
       }
 
-      Desert.field(c, (AbstractWidget)this);
+      Desert.field(c, (AbstractWidget)(Object)this);
       return false;
    }
 }

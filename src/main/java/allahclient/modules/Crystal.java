@@ -858,12 +858,12 @@ public final class Crystal {
       private int placeObsidian(LivingEntity var1) {
          BlockPos var2 = this.ground(var1);
          double var3 = mc.player.blockInteractionRange();
-         ArrayList var5 = new ArrayList();
-         boolean var6 = false;
-         boolean var7 = false;
 
          record Spot(BlockPos p, BlockHitResult hit, float d) {
          }
+         ArrayList<Spot> var5 = new ArrayList<>();
+         boolean var6 = false;
+         boolean var7 = false;
 
          for (int var8 = -1; var8 <= 0; var8++) {
             for (int var9 = -2; var9 <= 2; var9++) {
@@ -1239,7 +1239,7 @@ public final class Crystal {
          Spots.State var7 = Spots.state(this.enemy, var6, var2, var4);
          this.flight = Spots.path(this.enemy, var6 + 8, var2, var4);
          this.soonest = var6 - 1;
-         List var8 = this.picks(this.enemy, var7.pos(), var7.vel(), false, null);
+         List<Crystal.AutoTTap.Pick> var8 = this.picks(this.enemy, var7.pos(), var7.vel(), false, null);
          float var9 = 0.0F;
 
          for (Crystal.AutoTTap.Pick var11 : var8) {
@@ -1653,7 +1653,7 @@ public final class Crystal {
             Vec3 var6 = var1 && var15 + 1 > var2 ? Spots.predict(this.enemy, var15 + 1, var3 ? 0.4 : 0.0, var3 ? this.hitExtra : 0.0) : null;
             this.flight = var1 ? Spots.path(this.enemy, var2 + 8, var3 ? 0.4 : 0.0, var3 ? this.hitExtra : 0.0) : null;
             this.soonest = var2 - 1;
-            List var7 = this.picks(this.enemy, var14.pos(), var14.vel(), !var1, var6);
+            List<Crystal.AutoTTap.Pick> var7 = this.picks(this.enemy, var14.pos(), var14.vel(), !var1, var6);
             if (var7.isEmpty()) {
                if (++this.waited > (!this.dtap || this.enemy.onGround() && this.waited >= 4 ? 10 : 30)) {
                   log(
@@ -1741,8 +1741,8 @@ public final class Crystal {
          AABB var8 = var7.move(var2.subtract(Spots.now(var1)));
          AABB var9 = !var4 && this.flight != null && this.flight.size() > 1 ? var7.move(this.flight.get(1).pos().subtract(Spots.now(var1))) : var8;
          double var10 = mc.player.blockInteractionRange();
-         ArrayList var12 = new ArrayList();
-         LinkedHashSet var13 = new LinkedHashSet();
+         ArrayList<Crystal.AutoTTap.Pick> var12 = new ArrayList<>();
+         LinkedHashSet<BlockPos> var13 = new LinkedHashSet<>();
 
          for (AABB var17 : new AABB[]{var8, var7, var7.move(var2.subtract(Spots.now(var1)).scale(0.5))}) {
             BlockPos var18 = Spots.support(var17);
@@ -2458,7 +2458,7 @@ public final class Crystal {
          int var1 = Inv.hotbar(Items.OBSIDIAN);
          if (var1 >= 0) {
             BlockPos var2 = this.target.blockPosition();
-            ArrayList var3 = new ArrayList();
+            ArrayList<Crystal.CrystalAura.Spot> var3 = new ArrayList<>();
 
             for (int var4 = -1; var4 <= 0; var4++) {
                for (int var5 = -2; var5 <= 2; var5++) {

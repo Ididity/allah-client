@@ -826,7 +826,7 @@ public final class Combat {
             return this.target;
          }
 
-         Comparator var3 = switch (this.priority.value) {
+         Comparator<LivingEntity> var3 = switch (this.priority.value) {
             case 1 -> Comparator.comparingDouble(Dmg::health);
             case 2 -> Comparator.comparingDouble(var0 -> Rot.angleTo(var0.getBoundingBox().getCenter()));
             default -> Comparator.comparingDouble(Act::distance);

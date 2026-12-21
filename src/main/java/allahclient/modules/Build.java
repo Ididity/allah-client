@@ -527,7 +527,7 @@ public final class Build {
             return -1;
          }
 
-         Predicate var4 = var2.getBlock() instanceof FarmlandBlock
+         Predicate<ItemStack> var4 = var2.getBlock() instanceof FarmlandBlock
             ? var0 -> var0.is(Items.WHEAT_SEEDS) || var0.is(Items.CARROT) || var0.is(Items.POTATO) || var0.is(Items.BEETROOT_SEEDS)
             : (var2.is(Blocks.SOUL_SAND) ? var0 -> var0.is(Items.NETHER_WART) : null);
          if (var4 == null) {
@@ -866,7 +866,7 @@ public final class Build {
             if (var1 != null) {
                int var2 = (int)Math.ceil(this.range.get());
                BlockPos var3 = BlockPos.containing(mc.player.getEyePosition());
-               ArrayList var4 = new ArrayList();
+               ArrayList<BlockPos> var4 = new ArrayList<>();
                this.errors.clear();
 
                for (BlockPos var6 : BlockPos.betweenClosed(var3.offset(-var2, -var2, -var2), var3.offset(var2, var2, var2))) {
@@ -893,7 +893,7 @@ public final class Build {
 
                this.missing = var4.size();
                Vec3 var19 = mc.player.getEyePosition();
-               Comparator var20 = Comparator.comparingDouble(var1x -> Vec3.atCenterOf(var1x).distanceToSqr(var19));
+               Comparator<BlockPos> var20 = Comparator.comparingDouble(var1x -> Vec3.atCenterOf(var1x).distanceToSqr(var19));
                var4.sort(
                   this.order.is(1) ? var20 : Comparator.<BlockPos>comparingInt(var1x -> this.order.is(0) ? var1x.getY() : -var1x.getY()).thenComparing(var20)
                );

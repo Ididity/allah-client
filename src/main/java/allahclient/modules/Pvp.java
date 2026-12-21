@@ -93,7 +93,7 @@ public final class Pvp {
    }
 
    private static LivingEntity nearest(Targets var0, double var1, double var3, int var5, boolean var6) {
-      Comparator var7 = switch (var5) {
+      Comparator<LivingEntity> var7 = switch (var5) {
          case 1 -> Comparator.comparingDouble(Act::distance);
          case 2 -> Comparator.comparingDouble(Dmg::health);
          default -> Comparator.comparingDouble(var0x -> Rot.angleTo(var0x.getBoundingBox().getCenter()));
@@ -621,7 +621,7 @@ public final class Pvp {
       }
 
       private boolean swap(boolean var1) {
-         Predicate var2 = var1 ? var0 -> var0.is(Items.ELYTRA) && var0.getDamageValue() < var0.getMaxDamage() - 1 : Pvp.ElytraSwap::chest;
+         Predicate<ItemStack> var2 = var1 ? var0 -> var0.is(Items.ELYTRA) && var0.getDamageValue() < var0.getMaxDamage() - 1 : Pvp.ElytraSwap::chest;
          int var3 = Inv.hotbar(var2);
          if (var3 >= 0) {
             Inv.select(var3);

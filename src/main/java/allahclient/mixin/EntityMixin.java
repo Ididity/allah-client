@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class EntityMixin {
    private boolean allah$me() {
       Minecraft mc = Minecraft.getInstance();
-      return mc != null && this == mc.player;
+      return mc != null && (Object)this == mc.player;
    }
 
    @ModifyVariable(method = "lerpMotion", at = @At("HEAD"), argsOnly = true)
@@ -70,12 +70,12 @@ public abstract class EntityMixin {
 
    @ModifyReturnValue(method = "isInvisibleTo", at = @At("RETURN"))
    private boolean allah$ghost(boolean v) {
-      return v && (!(this instanceof Player) || !Render.AntiVanish.reveal());
+      return v && (!((Object)this instanceof Player) || !Render.AntiVanish.reveal());
    }
 
    @ModifyReturnValue(method = "getTeamColor", at = @At("RETURN"))
    private int allah$glowColor(int v) {
       Render.Esp e = Modules.get(Render.Esp.class);
-      return e != null && e.glows((Entity)this) ? e.glowColor((Entity)this) : v;
+      return e != null && e.glows((Entity)(Object)this) ? e.glowColor((Entity)(Object)this) : v;
    }
 }

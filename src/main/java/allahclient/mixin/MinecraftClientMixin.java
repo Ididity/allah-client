@@ -38,7 +38,7 @@ public class MinecraftClientMixin {
    @Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)
    private void allah$breaking(boolean breaking, CallbackInfo ci) {
       if (breaking && (Pvp.HitThrough.stopBreaking() || World.ToolSaver.stop())) {
-         ((Minecraft)this).gameMode.stopDestroyBlock();
+         ((Minecraft)(Object)this).gameMode.stopDestroyBlock();
          ci.cancel();
       }
    }

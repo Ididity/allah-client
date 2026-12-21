@@ -22,7 +22,7 @@ public class SliderWidgetMixin {
    @Inject(method = "extractWidgetRenderState", at = @At("HEAD"))
    private void allah$gold(GuiGraphicsExtractor c, int x, int y, float delta, CallbackInfo ci) {
       if (Client.TitleLook.gold()) {
-         Desert.slider(c, (AbstractWidget)this, this.value);
+         Desert.slider(c, (AbstractWidget)(Object)this, this.value);
       }
    }
 
