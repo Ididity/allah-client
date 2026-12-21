@@ -23,3 +23,59 @@
 >=26.3 | (FLnet/minecraft/world/level/ClipContext\$Block;Z)\)Ljava/util/Collection; | $1Z)Ljava/util/Collection;
 >=26.4 | GuiGraphicsExtractor c, (DeltaTracker t|float delta|int x, int y, float delta), CallbackInfo ci | GuiGraphicsExtractor c, CallbackInfo ci
 >=26.4 | extractScoreboardSidebar\(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;\)V | extractScoreboardSidebar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+# ---- 1.21.11
+<26.0 | \.gui\.screen\(\) | .screen
+<26.0 | \.gui\.setScreen\( | .setScreen(
+<26.0 | \.gui\.overlay\(\) | .getOverlay()
+<26.0 | \bmc\.gui\.hud\.isHidden\(\) | mc.options.hideGui
+<26.0 | \bGuiGraphicsExtractor\b | GuiGraphics
+<26.0 | \bContainerInput\b | ClickType
+<26.0 | \bhandleContainerInput\b | handleInventoryMouseClick
+<26.0 | \bFarmlandBlock\b | FarmBlock
+<26.0 | \bEntityTypes\b | EntityType
+<26.0 | \.mainCamera\(\) | .getMainCamera()
+<26.0 | ChunkPos\.pack\( | ChunkPos.asLong(
+<26.0 | \bextractRenderState\b | render
+<26.0 | \bextractBackground\b | renderBackground
+<26.0 | \bextractContents\b | renderContents
+<26.0 | \bextractEntityInInventoryFollowsMouse\b | renderEntityInInventoryFollowsMouse
+<26.0 | \bctx\.text\( | ctx.drawString(
+<26.0 | \bvar1\.text\((\s*this\.font) | var1.drawString($1
+<26.0 | \bvar1\.centeredText\( | var1.drawCenteredString(
+<26.0 | \bctx\.item\( | ctx.renderItem(
+<26.0 | \bvar1\.item\((this\.stack) | var1.renderItem($1
+<26.0 | \bctx\.itemDecorations\( | ctx.renderItemDecorations(
+<26.0 | \b(var0|var1)\.outline\( | $1.renderOutline(
+<26.0 | net\.fabricmc\.fabric\.api\.client\.keymapping\.v1\.KeyMappingHelper | net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper
+<26.0 | KeyMappingHelper\.registerKeyMapping | KeyBindingHelper.registerKeyBinding
+<26.0 | \bClientCommands\b | ClientCommandManager
+<26.0 | net\.fabricmc\.fabric\.api\.client\.rendering\.v1\.level\.Level(Render|Extraction)Events\b | net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents
+<26.0 | \bLevel(Render|Extraction)Events\b | WorldRenderEvents
+<26.0 | rendering\.v1\.level\.LevelRenderContext | rendering.v1.world.WorldRenderContext
+<26.0 | \bLevelRenderContext\b | WorldRenderContext
+<26.0 | \bCOLLECT_SUBMITS\b | BEFORE_ENTITIES
+<26.0 | \bafterExtract\( | afterRender(
+<26.0 | ScreenEvents\.AfterExtract | ScreenEvents.AfterRender
+<26.0 | Screens\.getWidgets | Screens.getButtons
+<26.0 | net\.minecraft\.client\.renderer\.state\.level\.CameraRenderState | net.minecraft.client.renderer.state.CameraRenderState
+<26.0 | net\.minecraft\.client\.renderer\.state\.gui\.GuiElementRenderState | net.minecraft.client.gui.render.state.GuiElementRenderState
+<26.0 | net\.minecraft\.client\.multiplayer\.chat\.GuiMessageTag | net.minecraft.client.GuiMessageTag
+<26.0 | net\.minecraft\.client\.gui\.Hud; | net.minecraft.client.gui.Gui;
+<26.0 | \.chunkPosition\(\)\.([xz])\(\) | .chunkPosition().$1
+<26.0 | \bextractBlurredBackground\b | renderBlurredBackground
+<26.0 | \bextractPanorama\b | renderPanorama
+<26.0 | \bextractDefaultSprite\b | renderDefaultSprite
+<26.0 | \bextractWidgetRenderState\b | renderWidget
+<26.0 | \baddGuiElement\b | submitGuiElement
+<26.0 | \.builtInRegistryHolder\(\)\.areComponentsBound\(\) | .builtInRegistryHolder().isBound()
+<26.0 | "extract(Crosshair|TextureOverlay|PortalOverlay|ConfusionOverlay|Vignette|Effects|BossOverlay|ScoreboardSidebar) | "render$1
+<26.0 | "submitArmWithItem" | "renderArmWithItem"
+<26.0 | "render\(Lnet/minecraft/client/gui/GuiGraphics;IFI\)V" | "renderLogo(Lnet/minecraft/client/gui/GuiGraphics;IFI)V"
+<26.0 | (Lnet/minecraft/client/gui/GuiGraphics;)text\( | $1drawString(
+<26.0 | \bItemStackTemplate it : | ItemStack i :
+<26.0 | import net\.fabricmc\.fabric\.api\.client\.rendering\.v1\.world\.WorldRenderEvents\.EndExtraction; | 
+<26.0 | method = "alignWithEntity" | method = "setup"
+<26.0 | method = "extract" | method = "render"
+<26.0 | method = "submitFire" | method = "renderFire"
+<26.0 | method = "submitWater" | method = "renderWater"
+<26.0 | method = "submitBlockSprite" | method = "renderTex"

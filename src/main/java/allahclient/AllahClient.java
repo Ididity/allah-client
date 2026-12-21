@@ -94,6 +94,7 @@ public class AllahClient implements ClientModInitializer {
 //#endif
          ItemTooltipCallback.EVENT.register((var0, var1x, var2x, var3) -> Visual.Tooltips.append(var0, var3));
          LevelRenderEvents.COLLECT_SUBMITS.register(SkyRender::draw);
+//#if >=26.0
          LevelExtractionEvents.END_EXTRACTION.register(var0 -> {
 //#if >=26.3
             Visual.DesertSky sky = Visual.DesertSky.on();
@@ -105,6 +106,7 @@ public class AllahClient implements ClientModInitializer {
             CameraRenderState var1x = var0.levelState().cameraRenderState;
             Projector.capture(var1x.pos, var1x.viewRotationMatrix, var1x.projectionMatrix);
          });
+//#endif
          LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((var0, var1x) -> {
             Visual.BlockOutline var2x = Modules.get(Visual.BlockOutline.class);
             return !var2x.active() || !var2x.hide.value;

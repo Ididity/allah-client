@@ -12,7 +12,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+//#if >=26.0
 @Mixin(Hud.class)
+//#else
+@Mixin(net.minecraft.client.gui.Gui.class)
+//#endif
 public class InGameHudMixin {
    @Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)
    private void allah$crosshair(GuiGraphicsExtractor c, DeltaTracker t, CallbackInfo ci) {

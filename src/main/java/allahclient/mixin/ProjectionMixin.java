@@ -1,4 +1,5 @@
 package allahclient.mixin;
+//#if >=26.0
 
 import allahclient.modules.Visual;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
@@ -23,3 +24,24 @@ public class ProjectionMixin {
       }
    }
 }
+//#else
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+
+@Mixin(net.minecraft.client.renderer.GameRenderer.class)
+public class ProjectionMixin {
+   @ModifyReturnValue(method = "getProjectionMatrix", at = @At("RETURN"))
+   private org.joml.Matrix4f allah$stretch(org.joml.Matrix4f m) {
+      var c = allahclient.modules.Visual.CameraTweaks.on();
+      return c != null && c.stretch.get() != 100.0 ? m.scaleLocal(c.stretch.f() / 100.0F, 1.0F, 1.0F) : m;
+   }
+
+   @ModifyReturnValue(method = "getFov", at = @At("RETURN"))
+   private float allah$fov(float v, net.minecraft.client.Camera camera, float pt, boolean world) {
+      return world ? allahclient.modules.Visual.CameraTweaks.fov(v) : v;
+   }
+}
+//#endif

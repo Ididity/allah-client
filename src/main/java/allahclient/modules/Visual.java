@@ -43,7 +43,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
+//#if >=26.0
 import net.minecraft.world.item.ItemStackTemplate;
+//#endif
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -104,6 +106,16 @@ public final class Visual {
 
       public CameraTweaks() {
          super("Kamera", Category.RENDER, true, "Abstand in der 3. Person, Blick durch Wände, gestrecktes Bild und Sichtfeld.");
+      }
+
+      public static float fov(float v) {
+         Visual.CameraTweaks c = on();
+         if (c != null && !c.fov.off()) {
+            v = Math.max(20.0F, allahclient.core.ServerGate.allowed() ? c.fov.f() : Math.min(110.0F, c.fov.f()));
+         }
+
+         Render.Zoom z = Modules.get(Render.Zoom.class);
+         return z == null ? v : v / z.frame();
       }
 
       public static Visual.CameraTweaks on() {
@@ -568,7 +580,9 @@ public final class Visual {
                Map<String, Integer> m = new LinkedHashMap<>();
 
                for (ItemStackTemplate it : c.nonEmptyItems()) {
+//#if >=26.0
                   ItemStack i = it.create();
+//#endif
                   m.merge(i.getHoverName().getString(), i.getCount(), Integer::sum);
                }
 

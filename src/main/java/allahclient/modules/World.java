@@ -354,8 +354,7 @@ public final class World {
             this.t = 0;
          } else {
             if (this.t == 0 && this.coords.value) {
-               mc.player
-                  .sendSystemMessage(
+               Compat.message(
                      Component.literal(
                         "§6" + Lang.t("Gestorben bei") + " §f" + mc.player.getBlockX() + " " + mc.player.getBlockY() + " " + mc.player.getBlockZ()
                      )

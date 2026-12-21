@@ -1,4 +1,5 @@
 package allahclient.mixin;
+//#if >=26.0
 
 import allahclient.modules.Render;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -24,3 +25,23 @@ public abstract class LightmapTextureManagerMixin {
       }
    }
 }
+//#else
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+
+@Mixin(net.minecraft.client.renderer.LightTexture.class)
+public abstract class LightmapTextureManagerMixin {
+   @Inject(method = "updateLightTexture", at = @At("HEAD"), cancellable = true)
+   private void allah$bright(float pt, CallbackInfo ci) {
+      int c = allahclient.modules.Render.Fullbright.light();
+      if (c != 0) {
+         var self = (net.minecraft.client.renderer.LightTexture)(Object)this;
+         com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().clearColorTexture(self.getTextureView().texture(), c | 0xFF000000);
+         ci.cancel();
+      }
+   }
+}
+//#endif

@@ -341,4 +341,12 @@ public final class Compat {
       g.entity(s, size, new org.joml.Vector3f(0.0F, s.boundingBoxHeight / 2.0F + 0.0625F, 0.0F), rot, tilt, x0, y0, x1, y1);
    }
    //#endif
+
+   public static void message(net.minecraft.network.chat.Component c) {
+      //#if >=26.0
+      mc.player.sendSystemMessage(c);
+      //#else
+      mc.player.displayClientMessage(c, false);
+      //#endif
+   }
 }

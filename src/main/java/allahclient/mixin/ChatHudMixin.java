@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ChatComponent.class)
 public class ChatHudMixin {
+//#if >=26.0
    @Inject(method = {"addClientSystemMessage", "addServerSystemMessage"}, at = @At("HEAD"), cancellable = true)
    private void allah$system(Component t, CallbackInfo ci) {
       if (allah$hide(t)) {
@@ -23,14 +24,23 @@ public class ChatHudMixin {
       }
    }
 
+//#endif
+//#if >=26.0
    @Inject(method = "addPlayerMessage", at = @At("HEAD"), cancellable = true)
+//#else
+   @Inject(method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/GuiMessageTag;)V", at = @At("HEAD"), cancellable = true)
+//#endif
    private void allah$player(Component t, MessageSignature s, GuiMessageTag i, CallbackInfo ci) {
       if (allah$hide(t)) {
          ci.cancel();
       }
    }
 
+//#if >=26.0
    @ModifyVariable(method = {"addClientSystemMessage", "addServerSystemMessage", "addPlayerMessage"}, at = @At("HEAD"), argsOnly = true)
+//#else
+   @ModifyVariable(method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/GuiMessageTag;)V", at = @At("HEAD"), argsOnly = true)
+//#endif
    private Component allah$text(Component t) {
       return Client.Chat.change(t);
    }

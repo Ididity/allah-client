@@ -86,7 +86,11 @@ final class Things {
          return Items.AIR;
       }
 
+//#if >=26.0
       Item e = SpawnEggItem.byId(BuiltInRegistries.ENTITY_TYPE.getValue(id)).map(Holder::value).orElse(null);
+//#else
+      Item e = SpawnEggItem.byId(BuiltInRegistries.ENTITY_TYPE.getValue(id));
+//#endif
       if (e != null) {
          return e;
       }
@@ -104,7 +108,11 @@ final class Things {
          case "fishing_bobber" -> Items.FISHING_ROD;
          case "falling_block" -> Items.SAND;
          case "fireball", "small_fireball" -> Items.FIRE_CHARGE;
+//#if >=26.0
          case "lightning_bolt" -> (Item)Items.LIGHTNING_ROD.weathering().unaffected();
+//#else
+         case "lightning_bolt" -> Items.LIGHTNING_ROD;
+//#endif
          default -> Items.AIR;
       };
    }

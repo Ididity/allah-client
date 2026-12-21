@@ -39,7 +39,11 @@ public abstract class CameraMixin {
    }
 
    @Inject(method = "alignWithEntity", at = @At("TAIL"))
+//#if >=26.0
    private void allah$freecam(float pt, CallbackInfo ci) {
+//#else
+   private void allah$freecam(net.minecraft.world.level.Level l, net.minecraft.world.entity.Entity e, boolean third, boolean mirrored, float pt, CallbackInfo ci) {
+//#endif
       Movement.Freecam f = Modules.get(Movement.Freecam.class);
       if (f != null && f.active()) {
          Vec3 p = f.frame();
@@ -65,14 +69,10 @@ public abstract class CameraMixin {
       }
    }
 
+//#if >=26.0
    @ModifyReturnValue(method = "calculateFov", at = @At("RETURN"))
    private float allah$fov(float v, float pt) {
-      Visual.CameraTweaks c = Visual.CameraTweaks.on();
-      if (c != null && !c.fov.off()) {
-         v = Math.max(20.0F, ServerGate.allowed() ? c.fov.f() : Math.min(110.0F, c.fov.f()));
-      }
-
-      Render.Zoom z = Modules.get(Render.Zoom.class);
-      return z == null ? v : v / z.frame();
+      return Visual.CameraTweaks.fov(v);
    }
+//#endif
 }

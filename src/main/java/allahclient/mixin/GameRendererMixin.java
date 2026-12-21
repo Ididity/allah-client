@@ -27,14 +27,22 @@ public class GameRendererMixin {
    }
 
    @Inject(method = "bobHurt", at = @At("HEAD"), cancellable = true)
+//#if >=26.0
    private void allah$hurt(CameraRenderState s, PoseStack m, CallbackInfo ci) {
+//#else
+   private void allah$hurt(PoseStack m, float pt, CallbackInfo ci) {
+//#endif
       if (Render.NoRender.on(n -> n.hurt)) {
          ci.cancel();
       }
    }
 
    @Inject(method = "bobView", at = @At("HEAD"), cancellable = true)
+//#if >=26.0
    private void allah$bob(CameraRenderState s, PoseStack m, CallbackInfo ci) {
+//#else
+   private void allah$bob(PoseStack m, float pt, CallbackInfo ci) {
+//#endif
       if (Render.NoRender.on(n -> n.bob)) {
          ci.cancel();
       }

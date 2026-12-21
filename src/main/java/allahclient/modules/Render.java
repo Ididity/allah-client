@@ -1939,7 +1939,11 @@ public final class Render {
       private void reload() {
          this.hash = this.hash();
          if (mc.levelRenderer != null) {
+//#if >=26.0
             mc.levelRenderer.invalidateCompiledGeometry(mc.level, mc.options, mc.gameRenderer.mainCamera(), mc.getBlockColors());
+//#else
+            mc.levelRenderer.allChanged();
+//#endif
          }
       }
 

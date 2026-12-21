@@ -129,7 +129,13 @@ public final class Act {
          });
       } else {
          Inv.used();
+//#if >=26.0
          mc.gameMode.interact(mc.player, var0, new EntityHitResult(var0), var1);
+//#else
+         if (!mc.gameMode.interactAt(mc.player, var0, new EntityHitResult(var0), var1).consumesAction()) {
+            mc.gameMode.interact(mc.player, var0, var1);
+         }
+//#endif
          Compat.swingUse(var1);
       }
    }

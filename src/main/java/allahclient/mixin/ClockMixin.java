@@ -1,4 +1,5 @@
 package allahclient.mixin;
+//#if >=26.0
 
 import allahclient.util.Day;
 import net.minecraft.client.ClientClockManager;
@@ -27,3 +28,19 @@ public class ClockMixin {
       }
    }
 }
+//#else
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+
+@Mixin(net.minecraft.world.level.Level.class)
+public class ClockMixin {
+   @ModifyReturnValue(method = "getDayTime", at = @At("RETURN"))
+   private long allah$time(long v) {
+      long f = allahclient.util.Day.fake;
+      return f >= 0L && (Object)this instanceof net.minecraft.client.multiplayer.ClientLevel ? Math.floorDiv(v, 24000L) * 24000L + f : v;
+   }
+}
+//#endif
