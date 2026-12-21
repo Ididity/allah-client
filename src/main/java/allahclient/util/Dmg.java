@@ -1,0 +1,392 @@
+package allahclient.util;
+
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.CombatRules;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ServerExplosion;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+public final class Dmg {
+   private static final Minecraft mc = Minecraft.getInstance();
+   public static final float CRYSTAL = 6.0F;
+   public static final float ANCHOR = 5.0F;
+   private static final EquipmentSlot[] ARMOR = new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+   private static final Map<Integer, Dmg.Frame> frames = new HashMap<>();
+   private static final int WINDOW = 11;
+
+   private Dmg() {
+   }
+
+   public static float explosion(LivingEntity var0, Vec3 var1, float var2) {
+      return reduce(var0, explosionRaw(var0, var1, var2));
+   }
+
+   public static float explosionRaw(LivingEntity var0, Vec3 var1, float var2) {
+      if (var0 instanceof Player var3 && var3.isCreative()) {
+         return 0.0F;
+      } else {
+         double var4 = Math.sqrt(var0.distanceToSqr(var1)) / (var2 * 2.0F);
+         if (var4 > 1.0) {
+            return 0.0F;
+         }
+
+         double var6 = (1.0 - var4) * ServerExplosion.getSeenPercent(var1, var0);
+         float var8 = (float)((var6 * var6 + var6) / 2.0 * 7.0 * var2 * 2.0 + 1.0);
+         if (var0 instanceof Player) {
+            switch (mc.level.getDifficulty()) {
+               case PEACEFUL:
+                  return 0.0F;
+               case EASY:
+                  var8 = Math.min(var8 / 2.0F + 1.0F, var8);
+                  break;
+               case HARD:
+                  var8 *= 1.5F;
+            }
+         }
+
+         return var8;
+      }
+   }
+
+   public static float explosionRawAt(LivingEntity var0, Vec3 var1, Vec3 var2, float var3, BlockPos var4) {
+      if (var0 instanceof Player var5 && var5.isCreative()) {
+         return 0.0F;
+      } else {
+         double var6 = var1.distanceTo(var2) / (var3 * 2.0F);
+         if (var6 > 1.0) {
+            return 0.0F;
+         }
+
+         double var8 = (1.0 - var6) * exposure(var2, var0.getBoundingBox().move(var1.subtract(var0.position())), var4);
+         float var10 = (float)((var8 * var8 + var8) / 2.0 * 7.0 * var3 * 2.0 + 1.0);
+         if (var0 instanceof Player) {
+            switch (mc.level.getDifficulty()) {
+               case PEACEFUL:
+                  return 0.0F;
+               case EASY:
+                  var10 = Math.min(var10 / 2.0F + 1.0F, var10);
+                  break;
+               case HARD:
+                  var10 *= 1.5F;
+            }
+         }
+
+         return var10;
+      }
+   }
+
+   public static float explosionAt(LivingEntity var0, Vec3 var1, Vec3 var2, float var3, BlockPos var4) {
+      return reduce(var0, explosionRawAt(var0, var1, var2, var3, var4));
+   }
+
+   public static float exposure(Vec3 var0, AABB var1, BlockPos var2) {
+      double var3 = 1.0 / ((var1.maxX - var1.minX) * 2.0 + 1.0);
+      double var5 = 1.0 / ((var1.maxY - var1.minY) * 2.0 + 1.0);
+      double var7 = 1.0 / ((var1.maxZ - var1.minZ) * 2.0 + 1.0);
+      double var9 = (1.0 - Math.floor(1.0 / var3) * var3) / 2.0;
+      double var11 = (1.0 - Math.floor(1.0 / var7) * var7) / 2.0;
+      int var13 = 0;
+      int var14 = 0;
+
+      for (double var15 = 0.0; var15 <= 1.0; var15 += var3) {
+         for (double var17 = 0.0; var17 <= 1.0; var17 += var5) {
+            for (double var19 = 0.0; var19 <= 1.0; var19 += var7) {
+               Vec3 var21 = new Vec3(
+                  Mth.lerp(var15, var1.minX, var1.maxX) + var9, Mth.lerp(var17, var1.minY, var1.maxY), Mth.lerp(var19, var1.minZ, var1.maxZ) + var11
+               );
+               Boolean var22 = BlockGetter.traverseBlocks(var21, var0, var2, (var2x, var3x) -> {
+                  VoxelShape var4 = var3x.equals(var2x) ? Shapes.block() : mc.level.getBlockState(var3x).getCollisionShape(mc.level, var3x);
+                  return var4.clip(var21, var0, var3x) != null ? Boolean.TRUE : null;
+               }, var0x -> Boolean.FALSE);
+               if (!var22) {
+                  var13++;
+               }
+
+               var14++;
+            }
+         }
+      }
+
+      return var14 == 0 ? 0.0F : (float)var13 / var14;
+   }
+
+   public static float reduce(LivingEntity var0, float var1) {
+      if (var1 <= 0.0F) {
+         return 0.0F;
+      }
+
+      DamageSource var2 = mc.level.damageSources().explosion(null);
+      var1 = CombatRules.getDamageAfterAbsorb(var0, var1, var2, armor(var0), toughness(var0));
+      MobEffectInstance var3 = var0.getEffect(MobEffects.RESISTANCE);
+      if (var3 != null) {
+         var1 *= Math.max(0.0F, 1.0F - 0.2F * (var3.getAmplifier() + 1));
+      }
+
+      int var4 = 0;
+
+      for (EquipmentSlot var8 : ARMOR) {
+         ItemStack var9 = var0.getItemBySlot(var8);
+         var4 += Inv.enchant(var9, Enchantments.PROTECTION) + 2 * Inv.enchant(var9, Enchantments.BLAST_PROTECTION);
+      }
+
+      return CombatRules.getDamageAfterMagicAbsorb(var1, var4);
+   }
+
+   public static float armor(LivingEntity var0) {
+      double var1 = 0.0;
+
+      for (EquipmentSlot var6 : ARMOR) {
+         var1 += Inv.attribute(var0.getItemBySlot(var6), var6, Attributes.ARMOR);
+      }
+
+      return (float)Math.max(var0.getArmorValue(), var1);
+   }
+
+   public static float toughness(LivingEntity var0) {
+      double var1 = 0.0;
+
+      for (EquipmentSlot var6 : ARMOR) {
+         var1 += Inv.attribute(var0.getItemBySlot(var6), var6, Attributes.ARMOR_TOUGHNESS);
+      }
+
+      return (float)Math.max(var0.getAttributeValue(Attributes.ARMOR_TOUGHNESS), var1);
+   }
+
+   public static boolean strongArmor(LivingEntity var0) {
+      int var1 = 0;
+
+      for (EquipmentSlot var5 : ARMOR) {
+         var1 += Inv.enchant(var0.getItemBySlot(var5), Enchantments.PROTECTION);
+      }
+
+      return toughness(var0) >= 8.0F && var1 >= 8 || toughness(var0) >= 12.0F;
+   }
+
+   public static float melee(Player var0, LivingEntity var1) {
+      if (var1 instanceof Player var2 && var2.isCreative()) {
+         return 0.0F;
+      } else {
+         float var3 = meleeRaw(var0, var1);
+         if (var3 <= 0.0F) {
+            return 0.0F;
+         }
+
+         DamageSource var4 = mc.level.damageSources().playerAttack(var0);
+         var3 = CombatRules.getDamageAfterAbsorb(var1, var3, var4, armor(var1), toughness(var1));
+         MobEffectInstance var5 = var1.getEffect(MobEffects.RESISTANCE);
+         if (var5 != null) {
+            var3 *= Math.max(0.0F, 1.0F - 0.2F * (var5.getAmplifier() + 1));
+         }
+
+         int var6 = 0;
+
+         for (EquipmentSlot var10 : ARMOR) {
+            var6 += Inv.enchant(var1.getItemBySlot(var10), Enchantments.PROTECTION);
+         }
+
+         return CombatRules.getDamageAfterMagicAbsorb(var3, var6);
+      }
+   }
+
+   public static float meleeWith(Player var0, LivingEntity var1, ItemStack var2) {
+      return weapon(var0, var1, var2, 0.0, false);
+   }
+
+   public static float weapon(Player var0, LivingEntity var1, ItemStack var2, double var3, boolean var5) {
+      if (var1 instanceof Player var6 && var6.isCreative()) {
+         return 0.0F;
+      } else {
+         double var7 = 1.0 + Inv.attribute(var2, EquipmentSlot.MAINHAND, Attributes.ATTACK_DAMAGE);
+         MobEffectInstance var9 = var0.getEffect(MobEffects.STRENGTH);
+         if (var9 != null) {
+            var7 += 3 * (var9.getAmplifier() + 1);
+         }
+
+         MobEffectInstance var10 = var0.getEffect(MobEffects.WEAKNESS);
+         if (var10 != null) {
+            var7 -= 4 * (var10.getAmplifier() + 1);
+         }
+
+         var7 = Math.max(0.0, var7);
+         double var11 = 0.0;
+         int var13 = Inv.enchant(var2, Enchantments.SHARPNESS);
+         if (var13 > 0) {
+            var11 += 0.5 * var13 + 0.5;
+         }
+
+         if (var5) {
+            var7 *= 1.5;
+         }
+
+         double var14 = 0.0;
+         if (var2.is(Items.MACE) && var3 > 1.5) {
+            var14 = (var3 <= 3.0 ? 4.0 * var3 : (var3 <= 8.0 ? 12.0 + 2.0 * (var3 - 3.0) : 22.0 + var3 - 8.0))
+               + 0.5 * Inv.enchant(var2, Enchantments.DENSITY) * var3;
+         }
+
+         float var16 = (float)(var7 + var11 + var14);
+         if (var16 <= 0.0F) {
+            return 0.0F;
+         }
+
+         float var17 = armor(var1);
+         float var18 = toughness(var1);
+         float var19 = Mth.clamp(var17 - var16 / (2.0F + var18 / 4.0F), var17 * 0.2F, 20.0F) / 25.0F;
+         var19 = Mth.clamp(var19 - 0.15F * Inv.enchant(var2, Enchantments.BREACH), 0.0F, 1.0F);
+         var16 *= 1.0F - var19;
+         MobEffectInstance var20 = var1.getEffect(MobEffects.RESISTANCE);
+         if (var20 != null) {
+            var16 *= Math.max(0.0F, 1.0F - 0.2F * (var20.getAmplifier() + 1));
+         }
+
+         int var21 = 0;
+
+         for (EquipmentSlot var25 : ARMOR) {
+            var21 += Inv.enchant(var1.getItemBySlot(var25), Enchantments.PROTECTION);
+         }
+
+         return CombatRules.getDamageAfterMagicAbsorb(var16, var21);
+      }
+   }
+
+   public static float crystalAtFeet(LivingEntity var0) {
+      Vec3 var1 = var0.position().add(0.0, 0.0, 0.0);
+      BlockPos var2 = BlockPos.containing(var0.getX(), var0.getY() - 0.5, var0.getZ());
+      Vec3 var3 = new Vec3(var2.getX() + 0.5, var2.getY() + 1.0, var2.getZ() + 0.5);
+      return explosion(var0, var3.distanceTo(var1) < 3.0 ? var3 : var1, 6.0F);
+   }
+
+   public static float meleeRaw(Player var0, LivingEntity var1) {
+      float var2 = weapon(var0);
+      float var3 = var0.getAttackStrengthScale(0.5F);
+      var2 *= 0.2F + var3 * var3 * 0.8F;
+      if (var3 > 0.9F
+         && var0.fallDistance > 0.0
+         && !var0.onGround()
+         && !var0.onClimbable()
+         && !var0.isInWater()
+         && !var0.isPassenger()
+         && !var0.isSprinting()
+         && !var0.hasEffect(MobEffects.BLINDNESS)) {
+         var2 *= 1.5F;
+      }
+
+      int var4 = Inv.enchant(var0.getMainHandItem(), Enchantments.SHARPNESS);
+      if (var4 > 0) {
+         var2 += (0.5F * var4 + 0.5F) * var3;
+      }
+
+      return var2;
+   }
+
+   public static float weapon(Player var0) {
+      double var1 = 1.0 + Inv.attribute(var0.getMainHandItem(), EquipmentSlot.MAINHAND, Attributes.ATTACK_DAMAGE);
+      MobEffectInstance var3 = var0.getEffect(MobEffects.STRENGTH);
+      if (var3 != null) {
+         var1 += 3 * (var3.getAmplifier() + 1);
+      }
+
+      MobEffectInstance var4 = var0.getEffect(MobEffects.WEAKNESS);
+      if (var4 != null) {
+         var1 -= 4 * (var4.getAmplifier() + 1);
+      }
+
+      return (float)Math.max(0.0, var1);
+   }
+
+   public static void dealt(LivingEntity var0, float var1) {
+      if (mc.level != null && !(var1 <= 0.0F)) {
+         long var2 = mc.level.getGameTime();
+         Dmg.Frame var4 = frames.get(var0.getId());
+         if (var4 == null || var2 - var4.start >= 12L && (var4.seen || var2 - var4.start >= 20L)) {
+            if (var0.hurtTime > 0) {
+               frames.put(var0.getId(), new Dmg.Frame(1000000.0F, var2 - (10 - var0.hurtTime), true));
+            } else {
+               frames.put(var0.getId(), new Dmg.Frame(var1, var2, false));
+            }
+         } else {
+            frames.put(var0.getId(), new Dmg.Frame(Math.max(var4.raw, var1), var4.start, var4.seen));
+         }
+
+         if (frames.size() > 64) {
+            frames.values().removeIf(var2x -> var2 - var2x.start > 40L);
+         }
+      }
+   }
+
+   public static int protectedFor(LivingEntity var0) {
+      Dmg.Frame var1 = frames.get(var0.getId());
+      if (var1 != null && mc.level != null) {
+         long var2 = mc.level.getGameTime() - var1.start;
+         if (!var1.seen && var0.hurtTime > 0) {
+            var1.seen = true;
+         }
+
+         int var4 = (int)Math.max(0L, 12L - var2);
+         if (!var1.seen && var2 < 20L) {
+            var4 = Math.max(var4, 2);
+         }
+
+         return Math.max(var4, var0.hurtTime);
+      } else {
+         return var0.hurtTime;
+      }
+   }
+
+   public static void exploded(Vec3 var0, float var1) {
+      if (mc.level != null) {
+         for (Entity var3 : mc.level.entitiesForRendering()) {
+            if (var3 instanceof LivingEntity var4 && var4.isAlive() && var4.distanceToSqr(var0) < var1 * var1 * 4.0F) {
+               dealt(var4, explosionRaw(var4, var0, var1));
+            }
+         }
+      }
+   }
+
+   public static float counts(LivingEntity var0, float var1) {
+      if (protectedFor(var0) <= 0) {
+         return var1;
+      }
+
+      Dmg.Frame var2 = frames.get(var0.getId());
+      return var2 != null && mc.level.getGameTime() - var2.start < 20L ? Math.max(0.0F, var1 - var2.raw) : 0.0F;
+   }
+
+   public static float health(LivingEntity var0) {
+      return var0.getHealth() + var0.getAbsorptionAmount();
+   }
+
+   public static boolean holdsTotem(LivingEntity var0) {
+      return var0.getMainHandItem().is(Items.TOTEM_OF_UNDYING) || var0.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
+   }
+
+   private static final class Frame {
+      final float raw;
+      final long start;
+      boolean seen;
+
+      Frame(float var1, long var2, boolean var4) {
+         this.raw = var1;
+         this.start = var2;
+         this.seen = var4;
+      }
+   }
+}

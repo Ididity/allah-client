@@ -1,0 +1,2309 @@
+package allahclient.modules;
+
+import allahclient.core.Category;
+import allahclient.core.Module;
+import allahclient.core.Modules;
+import allahclient.core.Notify;
+import allahclient.core.Setting;
+import allahclient.mixin.InteractionManagerAccessor;
+import allahclient.mixin.LivingEntityAccessor;
+import allahclient.mixin.MinecraftClientAccessor;
+import allahclient.render.Draw;
+import allahclient.util.Act;
+import allahclient.util.Dmg;
+import allahclient.util.Inv;
+import allahclient.util.Rot;
+import allahclient.util.Seq;
+import allahclient.util.Targets;
+import java.util.Comparator;
+import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Pos;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.component.PiercingWeapon;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.equipment.Equippable;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext.Block;
+import net.minecraft.world.level.ClipContext.Fluid;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RespawnAnchorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult.Type;
+import net.minecraft.world.phys.shapes.CollisionContext;
+
+public final class Pvp {
+   private static final Minecraft MC = Minecraft.getInstance();
+   public static int busy;
+
+   private Pvp() {
+   }
+
+   private static boolean mace(ItemStack var0) {
+      return var0.is(Items.MACE);
+   }
+
+   private static boolean spear(ItemStack var0) {
+      return var0.is(ItemTags.SPEARS);
+   }
+
+   private static float charge() {
+      return MC.player.getAttackStrengthScale(0.5F) * 100.0F;
+   }
+
+   private static boolean onGcd(ItemStack var0) {
+      return MC.player.getCooldowns().isOnCooldown(var0);
+   }
+
+   private static void sync() {
+      ((InteractionManagerAccessor)MC.gameMode).allah$sync();
+   }
+
+   private static LivingEntity nearest(Targets var0, double var1, double var3, int var5, boolean var6) {
+      Comparator var7 = switch (var5) {
+         case 1 -> Comparator.comparingDouble(Act::distance);
+         case 2 -> Comparator.comparingDouble(Dmg::health);
+         default -> Comparator.comparingDouble(var0x -> Rot.angleTo(var0x.getBoundingBox().getCenter()));
+      };
+      LivingEntity var8 = null;
+
+      for (Entity var10 : MC.level.entitiesForRendering()) {
+         if (var0.ok(var10)
+            && !(Act.distance(var10) > var1)
+            && (!(var3 < 360.0) || !(Rot.angleTo(var10.getBoundingBox().getCenter()) > var3 / 2.0))
+            && (var6 || MC.player.hasLineOfSight(var10))
+            && (var8 == null || var7.compare((LivingEntity)var10, var8) < 0)) {
+            var8 = (LivingEntity)var10;
+         }
+      }
+
+      return var8;
+   }
+
+   static double maceDamage(ItemStack var0, double var1, LivingEntity var3) {
+      return Dmg.weapon(MC.player, var3, var0, var1, var1 > 0.0 && !MC.player.onGround());
+   }
+
+   static int bestMace(LivingEntity var0, int var1) {
+      int var2 = -1;
+      double var3 = -1.0;
+
+      for (int var5 = 0; var5 < 9; var5++) {
+         ItemStack var6 = Inv.get(var5);
+         if (mace(var6)) {
+            double var7 = switch (var1) {
+               case 1 -> 10 + Inv.enchant(var6, Enchantments.BREACH);
+               case 2 -> 10 + Inv.enchant(var6, Enchantments.DENSITY);
+               case 3 -> 10 - var5;
+               default -> maceDamage(var6, MC.player.fallDistance, var0);
+            };
+            if (var7 > var3) {
+               var3 = var7;
+               var2 = var5;
+            }
+         }
+      }
+
+      return var2;
+   }
+
+   public static class AutoClutch extends Module {
+      private final Setting.Num fall;
+      private final Setting.Num speed;
+      private final Setting.Num start;
+      private final Setting.Num pickDelay;
+      private final Setting.Bool water;
+      private final Setting.Bool web;
+      private final Setting.Bool snow;
+      private final Setting.Bool soft;
+      private final Setting.Bool pick;
+      private final Setting.Bool back;
+      private int old = -1;
+      private int timer;
+      private BlockPos placed;
+
+      public AutoClutch() {
+         super("Auto Clutch", Category.MACRO, false, "Rettet dich bei tiefen Stürzen mit Wasser, Netz oder Heuballen.");
+         this.fall = this.num("Ab Fallhöhe", 5.0, 3.0, 50.0, 1.0, "Blöcke");
+         this.start = this.num("Nach unten schauen ab", 14.0, 4.0, 60.0, 1.0, "Blöcke").tip("Abstand zum Boden");
+         this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").lv(1300.0, 1800.0);
+         this.header("Womit");
+         this.water = this.bool("Wassereimer", true);
+         this.web = this.bool("Spinnennetz", true);
+         this.snow = this.bool("Pulverschnee-Eimer", true);
+         this.soft = this.bool("Heuballen und Schleimblock", true);
+         this.header("Danach");
+         this.pick = this.bool("Wasser wieder aufheben", true);
+         this.pickDelay = this.num("Aufheben nach", 5.0, 1.0, 40.0, 1.0, "Ticks").<Setting>lv(3.0, 2.0).when(() -> this.pick.value);
+         this.back = this.bool("Zurückwechseln", true);
+      }
+
+      private int find() {
+         boolean var1 = mc.level.dimension() == Level.NETHER;
+         int var2 = this.water.value && !var1 ? Inv.hotbar(Items.WATER_BUCKET) : -1;
+         if (var2 < 0 && this.snow.value) {
+            var2 = Inv.hotbar(Items.POWDER_SNOW_BUCKET);
+         }
+
+         if (var2 < 0 && this.web.value) {
+            var2 = Inv.hotbar(Items.COBWEB);
+         }
+
+         if (var2 < 0 && this.soft.value) {
+            var2 = Inv.hotbar(var0 -> var0.is(Items.HAY_BLOCK) || var0.is(Items.SLIME_BLOCK));
+         }
+
+         return var2;
+      }
+
+      private void down() {
+         float var1 = mc.player.getYRot();
+         Rot.look(() -> Rot.far(var1, 90.0F), this.speed.get(), 0.0, 45);
+      }
+
+      @Override
+      public void onTick() {
+         if (this.placed == null) {
+            if (!(mc.player.fallDistance < this.fall.get())
+               && !mc.player.isFallFlying()
+               && !mc.player.getAbilities().flying
+               && !mc.player.isInWater()
+               && mc.gui.screen() == null) {
+               Vec3 var1 = mc.player.position();
+               BlockHitResult var2 = mc.level.clip(new ClipContext(var1, var1.add(0.0, -this.start.get(), 0.0), Block.COLLIDER, Fluid.ANY, mc.player));
+               if (var2.getType() == Type.BLOCK && Act.state(var2.getBlockPos()).getFluidState().isEmpty()) {
+                  int var3 = this.find();
+                  if (var3 >= 0) {
+                     this.down();
+                     Pvp.busy = 2;
+                     if (this.old < 0) {
+                        this.old = Inv.selected();
+                     }
+
+                     Inv.select(var3);
+                     if (!(var1.y - var2.getLocation().y > mc.player.blockInteractionRange() - mc.player.getEyeHeight()) && !(mc.player.getXRot() < 80.0F)) {
+                        ItemStack var4 = Inv.get(var3);
+                        if (var4.is(Items.WATER_BUCKET)) {
+                           Act.useItem(InteractionHand.MAIN_HAND);
+                        } else {
+                           Act.use(Act.top(var2.getBlockPos()), InteractionHand.MAIN_HAND);
+                        }
+
+                        this.placed = var2.getBlockPos().above();
+                        this.timer = this.pickDelay.i();
+                     }
+                  }
+               }
+            }
+         } else if ((mc.player.onGround() || mc.player.isInWater()) && this.timer-- <= 0) {
+            if (this.pick.value && mc.player.getMainHandItem().is(Items.BUCKET) && Act.state(this.placed).getFluidState().is(FluidTags.WATER)) {
+               this.down();
+               if (mc.player.getXRot() < 80.0F && this.timer > -20) {
+                  return;
+               }
+
+               Act.useItem(InteractionHand.MAIN_HAND);
+            }
+
+            this.placed = null;
+            if (this.back.value && this.old >= 0) {
+               Inv.select(this.old);
+            }
+
+            this.old = -1;
+         }
+      }
+   }
+
+   public static class AutoPot extends Module {
+      private final Setting.Num health;
+      private final Setting.Num pause;
+      private final Setting.Num speed;
+      private final Setting.Num count;
+      private final Setting.Bool buffs;
+      private final Setting.Bool refill;
+      private final Setting.Bool view;
+      private final Seq seq = new Seq();
+      private int wait;
+      private int old;
+      private float yaw;
+      private float pitch;
+      private Supplier<Vec3> to;
+
+      public AutoPot() {
+         super("Auto Pot", Category.MACRO, false, "Wirft Heiltränke unter deine Füße, wenn du wenig Leben hast.");
+         this.health = this.num("Heilen unter", 10.0, 1.0, 30.0, 0.5, "Leben");
+         this.count = this.num("Tränke auf einmal", 1.0, 1.0, 4.0, 1.0, "").lv(2.0, 2.0);
+         this.buffs = this.bool("Auch Stärke und Tempo erneuern", true);
+         this.refill = this.bool("Aus dem Inventar nachfüllen", false);
+         this.header("Ablauf");
+         this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").lv(1300.0, 1800.0);
+         this.view = this.bool("Blick zurückdrehen", true);
+         this.pause = this.num("Pause danach", 12.0, 0.0, 60.0, 1.0, "Ticks").lv(6.0, 2.0);
+      }
+
+      private static boolean has(ItemStack var0, Holder<MobEffect> var1) {
+         PotionContents var2 = var0.is(Items.SPLASH_POTION) ? var0.get(DataComponents.POTION_CONTENTS) : null;
+         if (var2 != null) {
+            for (MobEffectInstance var4 : var2.getAllEffects()) {
+               if (var4.getEffect().equals(var1)) {
+                  return true;
+               }
+            }
+         }
+
+         return false;
+      }
+
+      private Holder<MobEffect> need() {
+         if (Dmg.health(mc.player) < this.health.get()) {
+            return MobEffects.INSTANT_HEALTH;
+         } else if (this.buffs.value && !mc.player.hasEffect(MobEffects.STRENGTH) && Inv.hotbar(var0 -> has(var0, MobEffects.STRENGTH)) >= 0) {
+            return MobEffects.STRENGTH;
+         } else {
+            return this.buffs.value && !mc.player.hasEffect(MobEffects.SPEED) && Inv.hotbar(var0 -> has(var0, MobEffects.SPEED)) >= 0 ? MobEffects.SPEED : null;
+         }
+      }
+
+      @Override
+      public void onDisable() {
+         this.seq.cancel();
+      }
+
+      @Override
+      public void onTick() {
+         if (this.seq.running()) {
+            Pvp.busy = Math.max(Pvp.busy, 2);
+            if (this.to != null) {
+               Rot.look(this.to, this.speed.get(), 0.0, 34);
+            }
+
+            this.seq.tick();
+         } else if (this.wait > 0) {
+            this.wait--;
+         } else if (mc.gui.screen() == null && mc.player.onGround() && Pvp.busy <= 0) {
+            Holder var1 = this.need();
+            if (var1 != null) {
+               if (Inv.hotbar(var1x -> has(var1x, var1)) >= 0) {
+                  this.old = Inv.selected();
+                  this.yaw = mc.player.getYRot();
+                  this.pitch = mc.player.getXRot();
+                  this.to = () -> Rot.far(this.yaw, 88.0F);
+                  this.seq.start(50, () -> {
+                     this.to = null;
+                     Inv.select(this.old);
+                     this.wait = this.pause.i();
+                  }).then(0, () -> mc.player.getXRot() > 80.0F);
+
+                  for (int var2 = 0; var2 < (var1 == MobEffects.INSTANT_HEALTH ? this.count.i() : 1); var2++) {
+                     this.seq.run(1, () -> {
+                        int var1x = Inv.hotbar(var1xx -> has(var1xx, var1));
+                        if (var1x >= 0) {
+                           Inv.select(var1x);
+                           Act.useItem(InteractionHand.MAIN_HAND);
+                        }
+                     });
+                  }
+
+                  this.seq.run(1, () -> {
+                     if (this.view.value) {
+                        this.to = () -> Rot.far(this.yaw, this.pitch);
+                     }
+                  }).then(0, () -> !this.view.value || Math.abs(mc.player.getXRot() - this.pitch) < 3.0F);
+               } else if (this.refill.value && Inv.ownInventory()) {
+                  for (int var3 = 9; var3 < 36; var3++) {
+                     if (has(Inv.get(var3), var1)) {
+                        Inv.toHotbar(var3, 8);
+                        this.wait = 4;
+                        return;
+                     }
+                  }
+               }
+            }
+         }
+      }
+   }
+
+   public static class AutoSmash extends Module {
+      private final Setting.Num fall;
+      private final Setting.Num range;
+      private final Setting.Num look;
+      private final Setting.Num fov;
+      private final Setting.Num speed;
+      private final Setting.Num smooth;
+      private final Setting.Num back;
+      private final Setting.Mode time;
+      private final Setting.Mode pick;
+      private final Setting.Bool swap;
+      private final Setting.Bool rotate;
+      private final Setting.Bool walls;
+      private final Targets targets;
+      private int old = -1;
+      private int timer;
+      private double lastDist = 99.0;
+
+      public AutoSmash() {
+         super("Auto Smash", Category.MACRO, false, "Schlägt im Fallen automatisch mit dem Streitkolben zu.");
+         this.fall = this.num("Ab Fallhöhe", 2.0, 1.5, 40.0, 0.5, "Blöcke");
+         this.time = this.mode("Zeitpunkt", 0, "Sobald in Reichweite", "So spät wie möglich");
+         this.range = this.num("Schlag-Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").lv(3.0, 6.0);
+         this.look = this.num("Anvisieren ab", 6.0, 1.0, 20.0, 0.5, "Blöcke").lv(10.0, 20.0);
+         this.fov = this.num("Sichtfeld", 120.0, 10.0, 360.0, 5.0, "°").lv(220.0, 360.0);
+         this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+         this.speed = this.num("Dreh-Tempo", 360.0, 30.0, 1800.0, 10.0, "°/s").<Setting>lv(900.0, 1800.0).when(() -> this.rotate.value);
+         this.smooth = this.num("Weichheit", 0.5, 0.0, 1.0, 0.05, "").<Setting>lv(0.2, 0.0).when(() -> this.rotate.value);
+         this.walls = this.bool("Durch Wände", false).lv(0.0, 1.0);
+         this.header("Streitkolben");
+         this.swap = this.bool("Automatisch wechseln", true);
+         this.pick = this.mode("Welcher", 0, "Meister Schaden", "Breach zuerst", "Dichte zuerst", "Erster in der Hotbar").when(() -> this.swap.value);
+         this.back = this.num("Zurück nach", 4.0, 0.0, 40.0, 1.0, "Ticks").<Setting>lv(2.0, 0.0).when(() -> this.swap.value);
+         this.targets = new Targets(this, true);
+      }
+
+      @Override
+      public void onTick() {
+         if (this.old >= 0 && --this.timer <= 0) {
+            Inv.select(this.old);
+            this.old = -1;
+         }
+
+         if (mc.player.onGround() || mc.player.fallDistance < this.fall.get() || mc.player.isFallFlying() || mc.gui.screen() != null || Pvp.busy > 0) {
+            this.lastDist = 99.0;
+         } else if (Pvp.mace(mc.player.getMainHandItem()) || this.swap.value && Inv.hotbar(Items.MACE) >= 0) {
+            LivingEntity var1 = Pvp.nearest(this.targets, this.look.get(), this.fov.get(), 1, this.walls.value);
+            if (var1 == null) {
+               this.lastDist = 99.0;
+            } else {
+               if (this.rotate.value) {
+                  Rot.look(() -> var1.isAlive() ? Act.closest(var1.getBoundingBox().inflate(-0.1)) : null, this.speed.get(), this.smooth.get(), 12);
+               }
+
+               double var2 = Act.distance(var1);
+               double var4 = Act.closest(var1.getBoundingBox()).distanceTo(mc.player.getEyePosition().add(mc.player.getDeltaMovement()));
+               boolean var6 = var4 >= var2 - 0.02 || mc.player.getY() + mc.player.getDeltaMovement().y < var1.getY() + 0.2;
+               this.lastDist = var2;
+               double var7 = this.range.get() + mc.player.getDeltaMovement().length() * 2.0 + 0.3;
+               if (this.swap.value && var2 <= var7) {
+                  int var9 = Pvp.bestMace(var1, this.pick.value);
+                  if (var9 >= 0 && var9 != Inv.selected()) {
+                     if (this.old < 0) {
+                        this.old = Inv.selected();
+                     }
+
+                     Inv.select(var9);
+                  }
+
+                  this.timer = Math.max(this.timer, this.back.i() + 2);
+               }
+
+               if (!(var2 > this.range.get())
+                  && Pvp.mace(mc.player.getMainHandItem())
+                  && !Inv.changed()
+                  && (!this.time.is(1) || var6)
+                  && (!this.rotate.value || Act.aimsAt(var1, this.range.get() + 0.3, this.walls.value))) {
+                  this.timer = this.back.i() + 1;
+                  Pvp.busy = 2;
+                  Act.attack(var1);
+               }
+            }
+         }
+      }
+   }
+
+   public static class DoubleHand extends Module {
+      private final Setting.Bool pop;
+      private final Setting.Bool low;
+      private final Setting.Bool crystal;
+      private final Setting.Bool anchor;
+      private final Setting.Bool fall;
+      private final Setting.Bool back;
+      private final Setting.Bool busyOff;
+      private final Setting.Bool onlyOff;
+      private final Setting.Bool refill;
+      private final Setting.Num delay;
+      private final Setting.Num health;
+      private final Setting.Num time;
+      private final Setting.Num slot;
+      private final Setting.Num range;
+      private int timer = -1;
+      private int old = -1;
+      private int hold;
+      private int wait;
+
+      public DoubleHand() {
+         super(
+            "Auto D-Hand",
+            Category.COMBAT,
+            false,
+            "Doppeltes Totem: hält bei Gefahr auch in der Haupthand ein Totem, zum Beispiel direkt nach einem verbrauchten."
+         );
+         this.words = "Double Hand Doppel Totem DHand";
+         this.delay = this.num("Pause", 1.0, 0.0, 10.0, 1.0, "Ticks").lv(0.0, 0.0);
+         this.header("Wann");
+         this.pop = this.bool("Nach verbrauchtem Totem", true);
+         this.crystal = this.bool("Bei tödlichen Crystals", true);
+         this.range = this.num("Crystals bis Abstand", 8.0, 2.0, 14.0, 0.5, "Blöcke").when(() -> this.crystal.value);
+         this.anchor = this.bool("Bei geladenen Ankern neben mir", true);
+         this.fall = this.bool("Bei tödlichem Fall", true);
+         this.low = this.bool("Bei wenig Leben", false);
+         this.health = this.num("Unter", 6.0, 1.0, 20.0, 0.5, "Leben").when(() -> this.low.value);
+         this.onlyOff = this.bool("Nur wenn die Nebenhand kein Totem hat", true).tip("Füllt die Haupthand erst, wenn auch das Totem in der Nebenhand weg ist");
+         this.busyOff = this.bool("Nicht während ein Makro läuft", true);
+         this.header("Danach");
+         this.back = this.bool("Danach zurückwechseln", true);
+         this.time = this.num("Festhalten für", 20.0, 1.0, 100.0, 1.0, "Ticks").<Setting>lv(20.0, 10.0).when(() -> this.back.value);
+         this.header("Nachschub");
+         this.refill = this.bool("Totem in der Hotbar nachlegen", true).tip("Holt ein neues Totem aus dem Inventar");
+         this.slot = this.num("In Hotbar-Platz", 8.0, 1.0, 9.0, 1.0, "").when(() -> this.refill.value);
+      }
+
+      @Override
+      public void onDisable() {
+         if (this.old >= 0 && this.back.value) {
+            Inv.select(this.old);
+         }
+
+         this.old = -1;
+         this.timer = -1;
+      }
+
+      @Override
+      public void onTotemPop(LivingEntity var1) {
+         if (this.pop.value && var1 == mc.player) {
+            this.timer = this.delay.i();
+         }
+      }
+
+      private boolean danger() {
+         float var1 = Dmg.health(mc.player);
+         if (this.low.value && var1 < this.health.get()) {
+            return true;
+         }
+
+         if (this.fall.value && mc.player.fallDistance > 4.0 && mc.player.fallDistance - 3.0 >= var1) {
+            return true;
+         }
+
+         if (this.crystal.value) {
+            for (Entity var3 : mc.level.entitiesForRendering()) {
+               if (var3 instanceof EndCrystal && mc.player.distanceTo(var3) < this.range.get() && Dmg.explosion(mc.player, var3.position(), 6.0F) >= var1) {
+                  return true;
+               }
+            }
+         }
+
+         if (this.anchor.value && mc.level.dimension() != Level.NETHER) {
+            for (BlockPos var6 : BlockPos.betweenClosed(mc.player.blockPosition().offset(-4, -3, -4), mc.player.blockPosition().offset(4, 4, 4))) {
+               BlockState var4 = Act.state(var6);
+               if (var4.is(Blocks.RESPAWN_ANCHOR) && var4.getValue(RespawnAnchorBlock.CHARGE) > 0) {
+                  return true;
+               }
+            }
+         }
+
+         return false;
+      }
+
+      @Override
+      public void onTick() {
+         if (!this.busyOff.value || Pvp.busy <= 0 || this.old >= 0) {
+            boolean var1 = mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
+            boolean var2 = (!this.onlyOff.value || !var1) && this.danger();
+            if (this.onlyOff.value && var1) {
+               this.timer = -1;
+            }
+
+            if (var2 && this.timer < 0 && !mc.player.getMainHandItem().is(Items.TOTEM_OF_UNDYING)) {
+               this.timer = this.delay.i();
+            }
+
+            if (var2 && this.old >= 0) {
+               this.hold = this.time.i();
+            }
+
+            if (this.timer >= 0 && this.timer-- == 0) {
+               int var3 = Inv.hotbar(Items.TOTEM_OF_UNDYING);
+               if (var3 >= 0 && var3 != Inv.selected()) {
+                  if (this.old < 0) {
+                     this.old = Inv.selected();
+                  }
+
+                  Inv.select(var3);
+               }
+
+               this.hold = this.time.i();
+            }
+
+            if (this.old >= 0 && this.back.value && this.timer < 0 && this.hold-- <= 0) {
+               Inv.select(this.old);
+               this.old = -1;
+            }
+
+            if (this.refill.value && this.wait-- <= 0 && Inv.hotbar(Items.TOTEM_OF_UNDYING) < 0 && Inv.ownInventory()) {
+               for (int var4 = 9; var4 < 36; var4++) {
+                  if (Inv.get(var4).is(Items.TOTEM_OF_UNDYING)) {
+                     Inv.toHotbar(var4, this.slot.i() - 1);
+                     this.wait = 5;
+                     break;
+                  }
+               }
+            }
+         }
+      }
+   }
+
+   public static class ElytraSwap extends Pvp.Macro {
+      private final Setting.Num delay = this.num("Pause vor dem Tauschen", 1.0, 0.0, 10.0, 1.0, "Ticks").lv(0.0, 0.0);
+      private final Setting.Num rocketDelay;
+      private final Setting.Num back;
+      private final Setting.Num smashDist;
+      private final Setting.Bool rocket;
+      private final Setting.Bool land;
+      private final Setting.Bool smash;
+      private final Setting.Bool takeoff = this.bool("Gleich abheben", false).tip("Springt und öffnet die Elytra");
+      private boolean flew;
+      private int wait;
+
+      public ElytraSwap() {
+         super("Elytra Swap", -1, "Tauscht mit einer Taste zwischen Brustplatte und Elytra.");
+         this.rocket = this.bool("Danach Rakete zünden", false);
+         this.rocketDelay = this.num("Rakete nach", 4.0, 0.0, 20.0, 1.0, "Ticks").when(() -> this.rocket.value);
+         this.back = this.num("Zurückwechseln nach", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.header("Automatisch zurück zur Brustplatte");
+         this.land = this.bool("Beim Landen", true);
+         this.smash = this.bool("Über einem Gegner mit Streitkolben", true).tip("Ein Smash geht nur ohne Elytra-Flug");
+         this.smashDist = this.num("Höhe über dem Gegner", 10.0, 3.0, 30.0, 1.0, "Blöcke").when(() -> this.smash.value);
+      }
+
+      private static boolean chest(ItemStack var0) {
+         Equippable var1 = var0.get(DataComponents.EQUIPPABLE);
+         return var1 != null
+            && var1.slot() == EquipmentSlot.CHEST
+            && !var0.is(Items.ELYTRA)
+            && Inv.attribute(var0, EquipmentSlot.CHEST, Attributes.ARMOR) > 0.0;
+      }
+
+      private boolean wearing() {
+         return mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA);
+      }
+
+      private boolean swap(boolean var1) {
+         Predicate var2 = var1 ? var0 -> var0.is(Items.ELYTRA) && var0.getDamageValue() < var0.getMaxDamage() - 1 : Pvp.ElytraSwap::chest;
+         int var3 = Inv.hotbar(var2);
+         if (var3 >= 0) {
+            Inv.select(var3);
+            Act.useItem(InteractionHand.MAIN_HAND);
+            return true;
+         }
+
+         int var4 = Inv.anywhere(var2);
+         if (var4 < 0) {
+            return this.fail(var1 ? "Keine Elytra dabei" : "Keine Brustplatte dabei");
+         }
+
+         if (!Inv.ownInventory()) {
+            return false;
+         }
+
+         Inv.swap(var4, 6);
+         return true;
+      }
+
+      @Override
+      protected void fire() {
+         if (mc.gui.screen() == null) {
+            this.go(!this.wearing());
+         }
+      }
+
+      private void go(boolean var1) {
+         this.old = Inv.selected();
+         this.seq.start(60, () -> Inv.select(this.old)).run(this.delay.i(), () -> this.swap(var1));
+         if (var1 && this.takeoff.value) {
+            this.seq.run(1, () -> {
+               if (mc.player.onGround()) {
+                  mc.player.jumpFromGround();
+               }
+            }).run(3, () -> mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, Action.START_FALL_FLYING)));
+         }
+
+         if (var1 && this.rocket.value) {
+            this.seq.run(this.rocketDelay.i(), () -> {
+               int var0 = Inv.hotbar(Items.FIREWORK_ROCKET);
+               if (var0 >= 0) {
+                  Inv.select(var0);
+                  Act.useItem(InteractionHand.MAIN_HAND);
+               }
+            });
+         }
+
+         this.seq.run(this.back.i(), () -> {});
+      }
+
+      @Override
+      protected void idle() {
+         if (this.wait > 0) {
+            this.wait--;
+         }
+
+         boolean var1 = mc.player.isFallFlying();
+         if (!this.seq.running() && this.wait == 0 && this.wearing() && Inv.anywhere(Pvp.ElytraSwap::chest) >= 0) {
+            if (this.land.value && this.flew && !var1 && mc.player.onGround()) {
+               this.go(false);
+               this.wait = 20;
+            } else if (this.smash.value && var1 && mc.player.getDeltaMovement().y < -0.2 && Inv.hotbar(Items.MACE) >= 0) {
+               for (Entity var3 : mc.level.entitiesForRendering()) {
+                  if (Targets.type(var3) == Targets.Type.PLAYER
+                     && var3 != mc.player
+                     && !Targets.friend(var3)
+                     && var3.getY() < mc.player.getY()
+                     && mc.player.getY() - var3.getY() <= this.smashDist.get()
+                     && Math.hypot(var3.getX() - mc.player.getX(), var3.getZ() - mc.player.getZ()) < 5.0) {
+                     this.go(false);
+                     this.wait = 20;
+                     break;
+                  }
+               }
+            }
+         }
+
+         this.flew = var1 || this.flew && !mc.player.onGround();
+      }
+   }
+
+   public static class HitThrough extends Module {
+      private final Setting.Mode what = this.mode("Durch welche Blöcke", 0, "Nur aus der Liste", "Alles ohne Kollision", "Alles, auch Wände").lv(1.0, 2.0);
+      private final Setting.Listing blocks = this.list(
+            "Blöcke",
+            Setting.Kind.BLOCK,
+            "minecraft:cobweb",
+            "minecraft:short_grass",
+            "minecraft:tall_grass",
+            "minecraft:fern",
+            "minecraft:large_fern",
+            "minecraft:vine",
+            "minecraft:sweet_berry_bush",
+            "minecraft:sugar_cane",
+            "minecraft:fire",
+            "minecraft:snow"
+         )
+         .when(() -> this.what.is(0));
+      private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").lv(3.0, 6.0);
+      private final Setting.Num extra = this.num("Treffer-Toleranz", 0.0, 0.0, 0.6, 0.05, "Blöcke")
+         .<Setting>lv(0.1, 0.4)
+         .tip("So weit darf das Fadenkreuz daneben liegen");
+      private final Setting.Bool crystals = this.bool("Auch Crystals treffen", true);
+      private final Setting.Bool noBreak = this.bool("Block dabei nicht abbauen", true);
+      private final Setting.Bool use = this.bool("Rechtsklick geht auch durch", false).tip("Zum Beispiel Crystals auf Obsidian hinter einem Netz setzen");
+      private final Setting.Bool mark;
+      private final Setting.Color color;
+      private final Targets targets;
+      private static HitResult saved;
+
+      public HitThrough() {
+         super("Hit Through", Category.MACRO, false, "Schlägt durch Spinnweben, Gras und andere Blöcke hindurch.");
+         this.header("Anzeige");
+         this.mark = this.bool("Ziel dahinter markieren", true);
+         this.color = this.color("Farbe", -28859).when(() -> this.mark.value);
+         this.targets = new Targets(this, true);
+      }
+
+      private boolean soft(BlockState var1, BlockPos var2) {
+         if (this.what.is(2)) {
+            return true;
+         } else {
+            return this.what.is(0) ? this.blocks.has(var1.getBlock()) : var1.getCollisionShape(mc.level, var2).isEmpty();
+         }
+      }
+
+      private BlockHitResult solid(double var1) {
+         Vec3 var3 = mc.player.getEyePosition();
+         Vec3 var4 = var3.add(Rot.look().scale(var1));
+         return BlockGetter.traverseBlocks(var3, var4, var3, (var3x, var4x) -> {
+            BlockState var5 = mc.level.getBlockState(var4x);
+            return this.soft(var5, var4x) ? null : var5.getShape(mc.level, var4x, CollisionContext.of(mc.player)).clip(var3, var4, var4x);
+         }, var0 -> null);
+      }
+
+      private EntityHitResult behind() {
+         if (mc.hitResult instanceof BlockHitResult var1 && var1.getType() == Type.BLOCK && this.soft(Act.state(var1.getBlockPos()), var1.getBlockPos())) {
+            Vec3 var12 = mc.player.getEyePosition();
+            Vec3 var3 = Rot.look();
+            BlockHitResult var4 = this.solid(this.range.get());
+            double var5 = var4 == null ? this.range.get() : var4.getLocation().distanceTo(var12);
+            Vec3 var7 = var12.add(var3.scale(var5));
+            EntityHitResult var8 = null;
+
+            for (Entity var10 : mc.level
+               .getEntities(
+                  mc.player, new AABB(var12, var7).inflate(1.2), var1x -> this.targets.ok(var1x) || this.crystals.value && var1x instanceof EndCrystal
+               )) {
+               Optional var11 = Combat.Hitboxes.grow(var10, var10.getBoundingBox().inflate(var10.getPickRadius() + this.extra.get())).clip(var12, var7);
+               if (var11.isPresent() && ((Vec3)var11.get()).distanceTo(var12) < var5) {
+                  var5 = ((Vec3)var11.get()).distanceTo(var12);
+                  var8 = new EntityHitResult(var10, (Vec3)var11.get());
+               }
+            }
+
+            return var8;
+         } else {
+            return null;
+         }
+      }
+
+      private static Pvp.HitThrough on() {
+         Pvp.HitThrough var0 = Modules.get(Pvp.HitThrough.class);
+         return var0 != null && Pvp.MC.player != null && Pvp.MC.level != null && var0.active() ? var0 : null;
+      }
+
+      public static HitResult aim() {
+         Pvp.HitThrough var0 = on();
+         EntityHitResult var1 = var0 == null ? null : var0.behind();
+         return var1 != null ? var1 : Pvp.MC.hitResult;
+      }
+
+      public static HitResult aimAuto() {
+         return Combat.Hitboxes.isOn() ? aim() : Pvp.MC.hitResult;
+      }
+
+      public static void beforeAttack() {
+         saved = Pvp.MC.hitResult;
+         Pvp.MC.hitResult = aim();
+      }
+
+      public static void beforeUse() {
+         saved = Pvp.MC.hitResult;
+         Pvp.HitThrough var0 = on();
+         if (var0 != null
+            && var0.use.value
+            && saved instanceof BlockHitResult var1
+            && var1.getType() == Type.BLOCK
+            && var0.soft(Act.state(var1.getBlockPos()), var1.getBlockPos())) {
+            BlockHitResult var3 = var0.solid(Pvp.MC.player.blockInteractionRange());
+            if (var3 != null) {
+               Pvp.MC.hitResult = var3;
+            }
+         }
+      }
+
+      public static void restore() {
+         if (saved != null) {
+            Pvp.MC.hitResult = saved;
+         }
+
+         saved = null;
+      }
+
+      public static boolean stopBreaking() {
+         Pvp.HitThrough var0 = on();
+         return var0 != null && var0.noBreak.value && var0.behind() != null;
+      }
+
+      @Override
+      public void onWorldDraw(Draw var1) {
+         if (this.mark.value) {
+            EntityHitResult var2 = this.behind();
+            if (var2 != null) {
+               var1.box3d(Render.lerped(var2.getEntity(), var1.partial).inflate(0.06), 1.6F, this.color.get(), Draw.fade(this.color.get(), 0.16F));
+            }
+         }
+      }
+   }
+
+   public static class JumpReset extends Module {
+      private final Setting.Num delay;
+      private final Setting.Num range;
+      private final Setting.Bool near;
+      private final Setting.Bool moving;
+      private final Targets targets;
+      private int timer = -1;
+
+      public JumpReset() {
+         super("Jump Reset", Category.MACRO, false, "Springt genau beim Treffer und nimmt dadurch weniger Rückstoß.");
+         this.delay = this.num("Pause", 0.0, 0.0, 8.0, 1.0, "Ticks");
+         this.near = this.bool("Nur mit Gegner in der Nähe", true);
+         this.range = this.num("Abstand", 5.0, 1.0, 12.0, 0.5, "Blöcke").when(() -> this.near.value);
+         this.moving = this.bool("Nur beim Vorwärtslaufen", false);
+         this.targets = new Targets(this, false);
+      }
+
+      @Override
+      public void onTick() {
+         if (mc.player.hurtTime > 0 && mc.player.hurtTime == mc.player.hurtDuration - 1 && this.timer < 0) {
+            this.timer = this.delay.i();
+         }
+
+         if (this.timer >= 0
+            && this.timer-- <= 0
+            && mc.player.onGround()
+            && mc.gui.screen() == null
+            && (!this.moving.value || mc.options.keyUp.isDown())
+            && (!this.near.value || Pvp.nearest(this.targets, this.range.get(), 360.0, 1, true) != null)) {
+            mc.player.jumpFromGround();
+         }
+      }
+   }
+
+   public static class KbDisplace extends Pvp.Macro {
+      private final Setting.Mode dir;
+      private final Setting.Mode noKey;
+      private final Setting.Mode priority;
+      private final Setting.Mode weapon;
+      private final Setting.Num angle;
+      private final Setting.Num dangerDist;
+      private final Setting.Num drop;
+      private final Setting.Num range;
+      private final Setting.Num fov;
+      private final Setting.Num speed;
+      private final Setting.Num hitDelay;
+      private final Setting.Num stay;
+      private final Setting.Num backSpeed;
+      private final Setting.Num cooldown;
+      private final Setting.Num slot;
+      private final Setting.Num limit;
+      private final Setting.Bool lava;
+      private final Setting.Bool web;
+      private final Setting.Bool walls;
+      private final Setting.Bool back;
+      private final Setting.Bool sprint;
+      private final Setting.Bool swapBack;
+      private final Setting.Bool arrow;
+      private final Setting.Color color;
+      private final Targets targets;
+      private LivingEntity target;
+      private float yaw;
+      private float oldYaw;
+      private float oldPitch;
+      private Supplier<Vec3> view;
+      private double viewSpeed;
+      private long shown;
+
+      public KbDisplace() {
+         super("KB Displace", -104, "Schlägt einen Gegner in die Richtung, in die du gerade drückst.");
+         this.header("Richtung");
+         this.dir = this.mode("Wohin", 0, "Bewegungstasten", "Fester Winkel", "In die nächste Gefahr");
+         this.noKey = this.mode("Ohne Richtungstaste", 0, "Geradeaus", "Zu mir her", "Nichts tun").when(() -> this.dir.is(0));
+         this.angle = this.num("Winkel", 90.0, -180.0, 180.0, 5.0, "°")
+            .<Setting>when(() -> this.dir.is(1))
+            .tip("0 = geradeaus, 90 = rechts, -90 = links, 180 = zu mir");
+         this.dangerDist = this.num("Gefahr suchen bis", 5.0, 1.0, 12.0, 1.0, "Blöcke").when(() -> this.dir.is(2));
+         this.drop = this.num("Abgrund ab", 4.0, 2.0, 30.0, 1.0, "Blöcke").when(() -> this.dir.is(2));
+         this.lava = this.bool("Lava und Feuer zählen", true).when(() -> this.dir.is(2));
+         this.web = this.bool("Spinnweben zählen", true).when(() -> this.dir.is(2));
+         this.header("Ziel");
+         this.range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").lv(3.0, 6.0);
+         this.fov = this.num("Sichtfeld", 180.0, 10.0, 360.0, 5.0, "°").lv(360.0, 360.0);
+         this.priority = this.mode("Zuerst", 0, "Am Fadenkreuz", "Nächster", "Wenigste Leben");
+         this.walls = this.bool("Durch Wände", false).lv(0.0, 1.0);
+         this.header("Ablauf");
+         this.speed = this.num("Dreh-Tempo", 900.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1500.0, 1800.0).tip("1800 = sofort");
+         this.hitDelay = this.num("Pause vor dem Schlag", 1.0, 1.0, 10.0, 1.0, "Ticks").tip("Mindestens 1, damit der Server die Drehung kennt");
+         this.cooldown = this.num("Angriffs-Ladung", 95.0, 0.0, 100.0, 1.0, "%").tip("Unter 90 % gibt es keinen Sprint-Rückstoß");
+         this.sprint = this.bool("Sprint-Schlag erzwingen", true).tip("Mehr Rückstoß, auch wenn du seitwärts läufst");
+         this.back = this.bool("Danach zurückdrehen", true);
+         this.stay = this.num("Vorher warten", 1.0, 0.0, 10.0, 1.0, "Ticks").<Setting>lv(0.0, 0.0).when(() -> this.back.value);
+         this.backSpeed = this.num("Tempo zurück", 900.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1500.0, 1800.0).when(() -> this.back.value);
+         this.limit = this.num("Abbruch nach", 30.0, 5.0, 100.0, 5.0, "Ticks");
+         this.header("Waffe");
+         this.weapon = this.mode("Waffe", 0, "Aktuelle", "Beste mit Rückstoß", "Fester Hotbar-Platz");
+         this.slot = this.num("Hotbar-Platz", 1.0, 1.0, 9.0, 1.0, "").when(() -> this.weapon.is(2));
+         this.swapBack = this.bool("Danach zurückwechseln", true).when(() -> !this.weapon.is(0));
+         this.header("Anzeige");
+         this.arrow = this.bool("Pfeil anzeigen", true);
+         this.color = this.color("Farbe", -14249).when(() -> this.arrow.value);
+         this.targets = new Targets(this, false);
+      }
+
+      private float wanted(LivingEntity var1) {
+         float var2 = mc.player.getYRot();
+         if (this.dir.is(1)) {
+            return var2 + this.angle.f();
+         } else if (this.dir.is(2)) {
+            return this.danger(var1);
+         } else {
+            int var3 = (mc.options.keyUp.isDown() ? 1 : 0) - (mc.options.keyDown.isDown() ? 1 : 0);
+            int var4 = (mc.options.keyRight.isDown() ? 1 : 0) - (mc.options.keyLeft.isDown() ? 1 : 0);
+            if (var3 == 0 && var4 == 0) {
+               return this.noKey.is(0) ? var2 : (this.noKey.is(1) ? var2 + 180.0F : Float.NaN);
+            } else {
+               return var2 + (float)Math.toDegrees(Math.atan2(var4, var3));
+            }
+         }
+      }
+
+      private float danger(LivingEntity var1) {
+         float var2 = Float.NaN;
+         double var3 = Double.MAX_VALUE;
+
+         for (byte var5 = 0; var5 < 360; var5 += 15) {
+            double var6 = Math.toRadians(var5);
+
+            for (int var8 = 1; var8 <= this.dangerDist.i(); var8++) {
+               BlockPos var9 = BlockPos.containing(var1.getX() - Math.sin(var6) * var8, var1.getY() + 0.1, var1.getZ() + Math.cos(var6) * var8);
+               BlockState var10 = Act.state(var9);
+               boolean var11 = this.web.value && var10.is(Blocks.COBWEB)
+                  || this.lava.value && (var10.getFluidState().is(FluidTags.LAVA) || var10.is(BlockTags.FIRE));
+               if (!var11 && !var10.getCollisionShape(mc.level, var9).isEmpty()) {
+                  break;
+               }
+
+               int var12 = 0;
+
+               while (!var11 && var12 < this.drop.i() && Act.state(var9.below(var12 + 1)).getCollisionShape(mc.level, var9.below(var12 + 1)).isEmpty()) {
+                  if (this.lava.value) {
+                     if (Act.state(var9.below(++var12)).getFluidState().is(FluidTags.LAVA)) {
+                        var11 = true;
+                     }
+                  }
+               }
+
+               if (var11 || var12 >= this.drop.i()) {
+                  if (var8 < var3) {
+                     var3 = var8;
+                     var2 = var5;
+                  }
+                  break;
+               }
+            }
+         }
+
+         return var2;
+      }
+
+      private void turn(float var1, float var2, double var3) {
+         this.view = () -> Rot.far(var1, var2);
+         this.viewSpeed = var3;
+         Rot.look(this.view, var3, 0.0, 40);
+      }
+
+      private boolean reached(float var1) {
+         return Math.abs(Mth.wrapDegrees(var1 - mc.player.getYRot())) < 2.0F;
+      }
+
+      @Override
+      protected void fire() {
+         if (mc.gui.screen() == null) {
+            LivingEntity var1 = Pvp.nearest(this.targets, this.range.get(), this.fov.get(), this.priority.value, this.walls.value);
+            if (var1 != null) {
+               float var2 = this.wanted(var1);
+               if (Float.isNaN(var2)) {
+                  if (this.dir.is(2)) {
+                     this.fail("Keine Gefahr in der Nähe");
+                  }
+               } else {
+                  this.target = var1;
+                  this.yaw = var2;
+                  this.shown = System.currentTimeMillis();
+                  this.oldYaw = mc.player.getYRot();
+                  this.oldPitch = mc.player.getXRot();
+                  this.old = Inv.selected();
+                  this.turn(this.yaw, this.oldPitch, this.speed.get());
+                  this.seq.start(this.limit.i(), () -> {
+                     this.view = null;
+                     if (this.swapBack.value && !this.weapon.is(0)) {
+                        Inv.select(this.old);
+                     }
+                  }).then(0, () -> this.reached(this.yaw)).then(this.hitDelay.i(), this::hit).then(this.back.value ? this.stay.i() : 0, () -> {
+                     if (this.back.value) {
+                        this.turn(this.oldYaw, this.oldPitch, this.backSpeed.get());
+                     }
+
+                     return true;
+                  }).then(0, () -> !this.back.value || this.reached(this.oldYaw));
+               }
+            }
+         }
+      }
+
+      private boolean hit() {
+         if (!this.target.isAlive() || Act.distance(this.target) > this.range.get() + 0.5) {
+            this.seq.cancel();
+            return false;
+         }
+
+         if (Pvp.charge() < this.cooldown.get()) {
+            return false;
+         }
+
+         if (this.weapon.is(1)) {
+            int var1 = -1;
+            int var2 = 0;
+
+            for (int var3 = 0; var3 < 9; var3++) {
+               int var4 = Inv.enchant(Inv.get(var3), Enchantments.KNOCKBACK);
+               if (var4 > var2) {
+                  var2 = var4;
+                  var1 = var3;
+               }
+            }
+
+            Inv.select(var1);
+         } else if (this.weapon.is(2)) {
+            Inv.select(this.slot.i() - 1);
+         }
+
+         if (this.sprint.value) {
+            mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, Action.START_SPRINTING));
+            mc.player.setSprinting(true);
+         }
+
+         Act.attack(this.target);
+         return true;
+      }
+
+      @Override
+      protected void idle() {
+         if (this.seq.running() && this.view != null) {
+            Rot.look(this.view, this.viewSpeed, 0.0, 40);
+         }
+      }
+
+      @Override
+      public void onWorldDraw(Draw var1) {
+         if (this.arrow.value && this.target != null && System.currentTimeMillis() - this.shown <= 900L) {
+            double var2 = Math.toRadians(this.yaw);
+            Vec3 var4 = this.target.getPosition(var1.partial).add(0.0, 0.15, 0.0);
+            Vec3 var5 = new Vec3(-Math.sin(var2), 0.0, Math.cos(var2));
+            Vec3 var6 = new Vec3(var5.z, 0.0, -var5.x);
+            Vec3 var7 = var4.add(var5.scale(2.4));
+            int var8 = Draw.fade(this.color.get(), 1.0F - (float)(System.currentTimeMillis() - this.shown) / 900.0F);
+            var1.line3d(var4, var7, 2.4F, var8);
+            var1.line3d(var7, var7.add(var5.scale(-0.6)).add(var6.scale(0.4)), 2.4F, var8);
+            var1.line3d(var7, var7.add(var5.scale(-0.6)).add(var6.scale(-0.4)), 2.4F, var8);
+         }
+      }
+   }
+
+   public static class LungeSwap extends Pvp.Macro {
+      private final Setting.Mode after;
+      private final Setting.Num backDelay;
+      private final Setting.Num jumpDelay;
+      private final Setting.Num cooldown;
+      private final Setting.Num food;
+      private final Setting.Num pause;
+      private final Setting.Num autoMin;
+      private final Setting.Num autoMax;
+      private final Setting.Num autoFov;
+      private final Setting.Num autoPause;
+      private final Setting.Num speed;
+      private final Setting.Bool jump;
+      private final Setting.Bool needLunge;
+      private final Setting.Bool air;
+      private final Setting.Bool auto;
+      private final Setting.Bool aim;
+      private final Targets targets;
+      private int wait;
+
+      public LungeSwap() {
+         super("Lunge Swap", 82, "Nimmt kurz den Speer, springt mit Lunge nach vorne und wechselt zurück.");
+         this.header("Ablauf");
+         this.cooldown = this.num("Vorher laden bis", 100.0, 0.0, 100.0, 1.0, "%").tip("Die Ladung deiner jetzigen Waffe gilt auch für den Speer");
+         this.jump = this.bool("Dabei springen", true);
+         this.jumpDelay = this.num("Speer nach dem Absprung", 1.0, 0.0, 10.0, 1.0, "Ticks").when(() -> this.jump.value);
+         this.after = this.mode("Danach in die Hand", 0, "Vorheriges Item", "Streitkolben", "Schwert", "Speer behalten");
+         this.backDelay = this.num("Zurück nach", 2.0, 0.0, 20.0, 1.0, "Ticks")
+            .<Setting>lv(1.0, 0.0)
+            .<Setting>tip("0 = noch im selben Tick")
+            .when(() -> !this.after.is(3));
+         this.pause = this.num("Pause bis zum nächsten", 10.0, 0.0, 100.0, 1.0, "Ticks").lv(4.0, 0.0);
+         this.header("Bedingungen");
+         this.needLunge = this.bool("Nur Speere mit Lunge", true);
+         this.food = this.num("Mindestens", 7.0, 0.0, 20.0, 1.0, "Hunger").tip("Lunge kostet Hunger");
+         this.air = this.bool("Auch in der Luft", true);
+         this.header("Automatisch");
+         this.auto = this.bool("Von selbst zum Gegner", false);
+         this.autoMin = this.num("Ab Abstand", 4.0, 1.0, 20.0, 0.5, "Blöcke").when(() -> this.auto.value);
+         this.autoMax = this.num("Bis Abstand", 9.0, 2.0, 30.0, 0.5, "Blöcke").when(() -> this.auto.value);
+         this.autoFov = this.num("Sichtfeld", 40.0, 5.0, 360.0, 5.0, "°").when(() -> this.auto.value);
+         this.autoPause = this.num("Pause dazwischen", 40.0, 5.0, 200.0, 5.0, "Ticks").when(() -> this.auto.value);
+         this.aim = this.bool("Gegner anvisieren", false);
+         this.speed = this.num("Dreh-Tempo", 400.0, 30.0, 1800.0, 10.0, "°/s").<Setting>lv(900.0, 1800.0).when(() -> this.aim.value);
+         this.targets = new Targets(this, false);
+      }
+
+      private int find() {
+         int var1 = -1;
+         int var2 = -1;
+
+         for (int var3 = 0; var3 < 9; var3++) {
+            ItemStack var4 = Inv.get(var3);
+            int var5 = Inv.enchant(var4, Enchantments.LUNGE);
+            if (Pvp.spear(var4) && (var5 > 0 || !this.needLunge.value) && var5 > var2) {
+               var2 = var5;
+               var1 = var3;
+            }
+         }
+
+         return var1;
+      }
+
+      @Override
+      protected void idle() {
+         if (this.wait > 0) {
+            this.wait--;
+         }
+
+         if (this.auto.value && this.wait <= 0 && !this.seq.running() && mc.gui.screen() == null) {
+            LivingEntity var1 = Pvp.nearest(this.targets, this.autoMax.get(), this.autoFov.get(), 0, false);
+            if (var1 != null && Act.distance(var1) >= this.autoMin.get()) {
+               this.fire();
+               if (this.seq.running()) {
+                  this.wait = Math.max(this.wait, this.autoPause.i());
+               }
+            }
+         }
+      }
+
+      @Override
+      protected void fire() {
+         if (this.wait <= 0 && mc.gui.screen() == null && (this.air.value || mc.player.onGround())) {
+            int var1 = this.find();
+            if (var1 < 0) {
+               this.fail(this.needLunge.value ? "Kein Speer mit Lunge in der Hotbar" : "Kein Speer in der Hotbar");
+            } else if (mc.player.getFoodData().getFoodLevel() < this.food.get()) {
+               this.fail("Zu wenig Hunger für Lunge");
+            } else {
+               this.old = Inv.selected();
+               boolean var2 = this.jump.value && mc.player.onGround();
+               this.wait = this.pause.i();
+               this.seq
+                  .start(40, () -> {
+                     if (!this.after.is(3)) {
+                        int var1x = this.after.is(1) ? Inv.hotbar(Items.MACE) : (this.after.is(2) ? Inv.hotbar(var0 -> var0.is(ItemTags.SWORDS)) : this.old);
+                        Inv.select(var1x < 0 ? this.old : var1x);
+                     }
+                  })
+                  .then(
+                     0,
+                     () -> {
+                        if (this.aim.value) {
+                           LivingEntity var1x = Pvp.nearest(this.targets, this.autoMax.get(), 360.0, 0, false);
+                           if (var1x != null) {
+                              Rot.look(
+                                 () -> var1x.getBoundingBox().getCenter(),
+                                 this.speed.get(),
+                                 0.0,
+                                 20,
+                                 Math.max(
+                                    0.0, (this.cooldown.get() / 100.0 - mc.player.getAttackStrengthScale(0.5F)) * mc.player.getCurrentItemAttackStrengthDelay()
+                                 )
+                              );
+                              if (Rot.angleTo(var1x.getBoundingBox().getCenter()) > 6.0) {
+                                 return false;
+                              }
+                           }
+                        }
+
+                        return Pvp.charge() >= this.cooldown.get();
+                     }
+                  )
+                  .run(0, () -> {
+                     if (var2) {
+                        mc.player.jumpFromGround();
+                     }
+                  })
+                  .then(var2 ? this.jumpDelay.i() : 0, () -> {
+                     int var1x = this.find();
+                     if (var1x < 0) {
+                        this.seq.cancel();
+                        return false;
+                     }
+
+                     Inv.select(var1x);
+                     if (Inv.selected() == var1x && !Inv.changed()) {
+                        ItemStack var2x = Inv.get(var1x);
+                        PiercingWeapon var3 = var2x.get(DataComponents.PIERCING_WEAPON);
+                        if (var3 == null) {
+                           this.seq.cancel();
+                           return false;
+                        }
+
+                        if (mc.player.cannotAttackWithItem(var2x, 0)) {
+                           return false;
+                        }
+
+                        Pvp.sync();
+                        mc.gameMode.piercingAttack(var3);
+                        mc.player.swing(InteractionHand.MAIN_HAND);
+                        Movement.Velocity.boost = 12;
+                        return true;
+                     } else {
+                        return false;
+                     }
+                  })
+                  .run(this.after.is(3) ? 0 : this.backDelay.i(), () -> {});
+            }
+         }
+      }
+   }
+
+   public static class MaceDamage extends Module {
+      private final Setting.Num height = this.num("Fallhöhe", 5.0, 1.6, 22.0, 0.1, "Blöcke")
+         .<Setting>lv(12.0, 22.0)
+         .tip("Geht der Schlag daneben, bekommst du selbst diesen Fallschaden");
+      private final Setting.Num cooldown = this.num("Angriffs-Ladung", 0.0, 0.0, 100.0, 1.0, "%")
+         .tip("Der Fall-Schaden vom Streitkolben hängt nicht von der Ladung ab");
+      private final Setting.Bool players;
+      private final Setting.Bool free = this.bool("Platz über mir prüfen", true).tip("Senkt die Höhe, wenn über dir Blöcke sind");
+      private final Setting.Bool real = this.bool("Nur wenn ich nicht selbst falle", true);
+
+      public MaceDamage() {
+         super("Mace Damage", Category.MACRO, false, "Streitkolben macht Schaden, als wärst du aus großer Höhe gefallen.");
+         this.players = this.bool("Nur gegen Spieler", false);
+      }
+
+      @Override
+      public String info() {
+         return this.height.text();
+      }
+
+      private void send(double var1) {
+         mc.getConnection().send(new Pos(mc.player.getX(), mc.player.getY() + var1, mc.player.getZ(), false, mc.player.horizontalCollision));
+      }
+
+      @Override
+      public void onAttack(Entity var1) {
+         if (var1 instanceof LivingEntity var2
+            && (!this.players.value || var1 instanceof Player)
+            && Pvp.mace(Inv.get(Inv.selected()))
+            && !var2.isBlocking()
+            && !(Pvp.charge() < this.cooldown.get())
+            && (!this.real.value || !(mc.player.fallDistance > 1.5))
+            && !mc.player.isFallFlying()
+            && !mc.player.isPassenger()) {
+            double var3 = this.height.get();
+
+            while (this.free.value && var3 > 1.6 && !mc.level.noCollision(mc.player, mc.player.getBoundingBox().expandTowards(0.0, var3, 0.0))) {
+               var3 -= 0.5;
+            }
+
+            if (!(var3 < 1.6)) {
+               for (int var5 = 1; var5 < Math.ceil(var3 * var3 / 100.0); var5++) {
+                  this.send(0.0);
+               }
+
+               this.send(var3);
+               this.send(0.0);
+            }
+         }
+      }
+   }
+
+   public static class MaceSwap extends Module {
+      private final Setting.Mode when;
+      private final Setting.Mode pick;
+      private final Setting.Mode from;
+      private final Setting.Num fall;
+      private final Setting.Num armor;
+      private final Setting.Num back;
+      private final Setting.Bool shield;
+      private final Setting.Bool players;
+      private final Setting.Bool early;
+      private int old = -1;
+      private int timer;
+
+      public MaceSwap() {
+         super("Mace Swap", Category.MACRO, false, "Nimmt beim Schlagen kurz den Streitkolben und wechselt sofort zurück.");
+         this.when = this.mode("Wann", 0, "Nur beim Fallen", "Bei jedem Schlag");
+         this.fall = this.num("Ab Fallhöhe", 1.6, 1.5, 30.0, 0.1, "Blöcke").when(() -> this.when.is(0));
+         this.armor = this.num("Nur ab Rüstung", 0.0, 0.0, 20.0, 1.0, "Punkte").<Setting>when(() -> this.when.is(1)).tip("Breach lohnt sich nur gegen Rüstung");
+         this.pick = this.mode("Welcher Streitkolben", 0, "Meister Schaden", "Breach zuerst", "Dichte zuerst", "Erster in der Hotbar");
+         this.from = this.mode("Nur wenn ich halte", 0, "Egal", "Schwert", "Axt", "Schwert oder Axt");
+         this.back = this.num("Zurück nach", 2.0, 0.0, 40.0, 1.0, "Ticks").<Setting>lv(1.0, 0.0).tip("0 = noch im selben Tick");
+         this.shield = this.bool("Nicht gegen Schilde", true);
+         this.players = this.bool("Nur gegen Spieler", false);
+         this.early = this.bool("Beim Fallen schon vorher nehmen", true)
+            .<Setting>when(() -> this.when.is(0))
+            .tip("Sonst wartet der Schlag einen Tick auf den Wechsel und du bist vielleicht schon gelandet");
+      }
+
+      @Override
+      public String info() {
+         return this.when.is(0) ? "Fallen" : "";
+      }
+
+      private void early() {
+         if (this.early.value
+            && this.when.is(0)
+            && Pvp.busy <= 0
+            && !mc.player.onGround()
+            && !mc.player.isFallFlying()
+            && mc.player.getDeltaMovement().y < 0.0
+            && !(mc.player.fallDistance < this.fall.get())
+            && mc.gui.screen() == null) {
+            double var1 = mc.player.entityInteractionRange() + mc.player.getDeltaMovement().length() * 2.0 + 0.3;
+
+            for (Entity var4 : mc.level.entitiesForRendering()) {
+               if (var4 instanceof LivingEntity var5
+                  && var4 != mc.player
+                  && var5.isAlive()
+                  && (!this.players.value || var4 instanceof Player)
+                  && (!this.shield.value || !var5.isBlocking())
+                  && Act.distance(var4) <= var1
+                  && Rot.angleTo(var4.getBoundingBox().getCenter()) < 25.0) {
+                  int var6 = Pvp.bestMace(var5, this.pick.value);
+                  if (var6 >= 0 && var6 != Inv.selected()) {
+                     if (this.old < 0) {
+                        this.old = Inv.selected();
+                     }
+
+                     Inv.select(var6);
+                  }
+
+                  if (this.old >= 0) {
+                     this.timer = Math.max(this.timer, this.back.i() + 2);
+                  }
+                  break;
+               }
+            }
+         }
+      }
+
+      @Override
+      public void onAttack(Entity var1) {
+         if (Pvp.busy <= 0
+            && var1 instanceof LivingEntity var2
+            && (!this.players.value || var1 instanceof Player)
+            && (!this.shield.value || !var2.isBlocking())
+            && (this.when.is(0) ? !(mc.player.fallDistance < this.fall.get()) && !mc.player.onGround() : !(var2.getArmorValue() < this.armor.get()))) {
+            ItemStack var3 = mc.player.getMainHandItem();
+            boolean var4 = var3.is(ItemTags.SWORDS);
+            boolean var5 = var3.is(ItemTags.AXES);
+            if ((!this.from.is(1) || var4) && (!this.from.is(2) || var5) && (!this.from.is(3) || var4 || var5)) {
+               int var6 = Pvp.bestMace(var2, this.pick.value);
+               if (var6 >= 0 && var6 != Inv.selected()) {
+                  if (this.old < 0) {
+                     this.old = Inv.selected();
+                  }
+
+                  Inv.select(var6);
+                  this.timer = this.back.i();
+               }
+            }
+         }
+      }
+
+      private void restore() {
+         Inv.select(this.old);
+         this.old = -1;
+      }
+
+      @Override
+      public void afterAttack(Entity var1) {
+         if (this.old >= 0 && this.timer == 0) {
+            this.restore();
+         }
+      }
+
+      @Override
+      public void onTick() {
+         if (this.old >= 0 && --this.timer <= 0) {
+            this.restore();
+         }
+
+         this.early();
+      }
+
+      @Override
+      public void onDisable() {
+         if (this.old >= 0) {
+            this.restore();
+         }
+      }
+   }
+
+   private abstract static class Macro extends Module {
+      protected final Setting.Key macro;
+      protected final Setting.Bool repeat;
+      protected final Seq seq = new Seq();
+      protected int old = -1;
+      private boolean was;
+
+      protected Macro(String var1, int var2, String var3) {
+         super(var1, Category.MACRO, false, var3);
+         this.macro = this.bind("Makro-Taste", var2);
+         this.repeat = this.bool("Wiederholen solange gehalten", false);
+      }
+
+      @Override
+      public boolean needsKey() {
+         return this.macro.none();
+      }
+
+      protected abstract void fire();
+
+      protected void idle() {
+      }
+
+      @Override
+      public void onDisable() {
+         this.seq.cancel();
+      }
+
+      @Override
+      public void onTick() {
+         boolean var1 = this.macro.down();
+         if (var1 && !this.seq.running() && (!this.was || this.repeat.value)) {
+            this.fire();
+         }
+
+         this.was = var1;
+         if (this.seq.running()) {
+            Pvp.busy = Math.max(Pvp.busy, 2);
+            this.seq.tick();
+         }
+
+         this.idle();
+      }
+
+      protected boolean fail(String var1) {
+         Notify.push(this.name, var1, -998308);
+         return false;
+      }
+   }
+
+   public static class NoDelay extends Module {
+      private final Setting.Bool miss = this.bool("Keine Pause nach Fehlschlag", true);
+      private final Setting.Bool jump;
+      private final Setting.Num missTicks = this.num("Restliche Pause", 4.0, 0.0, 10.0, 1.0, "Ticks")
+         .<Setting>lv(1.0, 0.0)
+         .<Setting>when(() -> this.miss.value)
+         .tip("Vanilla sind 10 Ticks");
+
+      public NoDelay() {
+         super("No Delay", Category.MACRO, false, "Keine Zwangspause nach Schlägen ins Leere und zwischen Sprüngen.");
+         this.jump = this.bool("Keine Sprung-Pause", true);
+      }
+
+      @Override
+      public void onTick() {
+         MinecraftClientAccessor var1 = (MinecraftClientAccessor)mc;
+         if (this.miss.value && var1.allah$attackCooldown() > this.missTicks.i()) {
+            var1.allah$setAttackCooldown(this.missTicks.i());
+         }
+
+         if (this.jump.value) {
+            ((LivingEntityAccessor)mc.player).allah$setJumpCooldown(0);
+         }
+      }
+   }
+
+   public static class QuickItems extends Module {
+      private final Setting.Key pearl;
+      private final Setting.Key wind;
+      private final Setting.Key rocket;
+      private final Setting.Key own;
+      private final Setting.Listing items;
+      private final Setting.Num before;
+      private final Setting.Num back;
+      private final Setting.Num lift;
+      private final Setting.Bool inventory;
+      private final Seq seq = new Seq();
+      private final boolean[] was = new boolean[4];
+      private int old;
+      private int taken = -1;
+
+      public QuickItems() {
+         super("Quick Items", Category.MACRO, false, "Benutzt Perlen, Windkugeln und mehr mit einer eigenen Taste.");
+         this.pearl = this.bind("Enderperle", -1);
+         this.wind = this.bind("Windkugel", -1);
+         this.rocket = this.bind("Feuerwerksrakete", -1);
+         this.own = this.bind("Eigene Items", -1);
+         this.items = this.list("Eigene Items", Setting.Kind.ITEM, "minecraft:experience_bottle");
+         this.header("Ablauf");
+         this.before = this.num("Pause vor dem Benutzen", 1.0, 0.0, 10.0, 1.0, "Ticks").lv(0.0, 0.0);
+         this.back = this.num("Zurückwechseln nach", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.inventory = this.bool("Auch aus dem Inventar holen", false);
+         this.lift = this.num("Perle höher werfen", 0.0, 0.0, 45.0, 1.0, "°");
+      }
+
+      @Override
+      public boolean needsKey() {
+         return this.pearl.none() && this.wind.none() && this.rocket.none() && this.own.none();
+      }
+
+      @Override
+      public void onTick() {
+         Setting.Key[] var1 = new Setting.Key[]{this.pearl, this.wind, this.rocket, this.own};
+
+         for (int var2 = 0; var2 < 4; var2++) {
+            boolean var3 = var1[var2].down();
+            if (var3 && !this.was[var2] && !this.seq.running()) {
+               this.use(
+                  var2 == 0
+                     ? var0 -> var0.is(Items.ENDER_PEARL)
+                     : (
+                        var2 == 1
+                           ? var0 -> var0.is(Items.WIND_CHARGE)
+                           : (var2 == 2 ? var0 -> var0.is(Items.FIREWORK_ROCKET) : var1x -> !var1x.isEmpty() && this.items.has(var1x.getItem()))
+                     ),
+                  var2 == 0 ? this.lift.f() : 0.0F
+               );
+            }
+
+            this.was[var2] = var3;
+         }
+
+         if (this.seq.running()) {
+            Pvp.busy = Math.max(Pvp.busy, 2);
+            this.seq.tick();
+         }
+      }
+
+      private void use(Predicate<ItemStack> var1, float var2) {
+         this.old = Inv.selected();
+         this.taken = -1;
+         int var3 = Inv.hotbar(var1);
+         if (var3 < 0 && this.inventory.value && Inv.ownInventory()) {
+            for (int var4 = 9; var4 < 36; var4++) {
+               if (var1.test(Inv.get(var4))) {
+                  this.taken = var4;
+                  var3 = this.old;
+                  Inv.toHotbar(var4, this.old);
+                  break;
+               }
+            }
+         }
+
+         if (var3 < 0) {
+            Notify.push(this.name, "Item nicht in der Hotbar", -998308);
+         } else {
+            int var7 = var3;
+            if (!Pvp.onGcd(Inv.get(var7))) {
+               float var5 = mc.player.getYRot();
+               float var6 = mc.player.getXRot();
+               this.seq.start(40, () -> {
+                  if (this.taken >= 0 && Inv.ownInventory()) {
+                     Inv.toHotbar(this.taken, this.old);
+                  }
+
+                  Inv.select(this.old);
+               }).run(0, () -> Inv.select(var7)).then(0, () -> {
+                  if (var2 <= 0.0F) {
+                     return true;
+                  }
+
+                  Rot.look(() -> Rot.far(var5, var6 - var2), 1500.0, 0.0, 20);
+                  return Math.abs(mc.player.getXRot() - (var6 - var2)) < 3.0F || var6 - var2 < -89.0F;
+               }).run(this.before.i(), () -> Act.useItem(InteractionHand.MAIN_HAND)).run(this.back.i(), () -> {});
+            }
+         }
+      }
+   }
+
+   public static class Reach extends Module {
+      private final Setting.Num entity;
+      private final Setting.Num block;
+
+      public Reach() {
+         super("Reach", Category.COMBAT, false, "Vergrößert deine Reichweite beim Schlagen und Bauen.");
+         this.words = "Range Reichweite";
+         this.entity = this.num("Schlagen", 3.0, 3.0, 6.0, 0.05, "Blöcke").<Setting>lv(3.5, 6.0).tip("Vanilla sind 3 Blöcke");
+         this.block = this.num("Bauen und abbauen", 4.5, 4.5, 6.0, 0.05, "Blöcke").<Setting>lv(5.0, 6.0).tip("Vanilla sind 4,5 Blöcke");
+      }
+
+      @Override
+      public String info() {
+         return this.entity.text();
+      }
+
+      public static double entity(double var0) {
+         Pvp.Reach var2 = Modules.get(Pvp.Reach.class);
+         return var2 != null && var2.active() ? Math.max(var0, var2.entity.get()) : var0;
+      }
+
+      public static double block(double var0) {
+         Pvp.Reach var2 = Modules.get(Pvp.Reach.class);
+         return var2 != null && var2.active() ? Math.max(var0, var2.block.get()) : var0;
+      }
+   }
+
+   public static class StunSlam extends Module {
+      private final Setting.Num fall;
+      private final Setting.Num delay;
+      private final Setting.Num back;
+      private final Setting.Num range;
+      private final Setting.Mode then;
+      private final Setting.Bool falling;
+      private final Setting.Bool players;
+      private final Setting.Bool auto;
+      private final Setting.Bool turn;
+      private LivingEntity target;
+      private int timer = -1;
+      private int old = -1;
+      private boolean second;
+
+      public StunSlam() {
+         super("Stun Slam", Category.MACRO, false, "Axt gegen den Schild, direkt danach der Streitkolben.");
+         this.auto = this.bool("Von selbst zuschlagen", true).tip("Beim Fallen schlägt es von selbst zu, du musst nicht klicken");
+         this.turn = this.bool("Zum Gegner drehen", true).when(() -> this.auto.value);
+         this.falling = this.bool("Nur beim Fallen", true);
+         this.fall = this.num("Ab Fallhöhe", 1.6, 0.0, 30.0, 0.1, "Blöcke").when(() -> this.falling.value);
+         this.delay = this.num("Pause dazwischen", 1.0, 1.0, 10.0, 1.0, "Ticks").tip("Mindestens 1 Tick, damit der Gegner Axt und Streitkolben sieht");
+         this.then = this.mode("Zweiter Schlag mit", 0, "Streitkolben", "Schwert", "Vorherige Waffe");
+         this.range = this.num("Reichweite", 3.2, 1.0, 6.0, 0.1, "Blöcke").lv(3.2, 6.0);
+         this.back = this.num("Zurück nach", 3.0, 0.0, 40.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.players = this.bool("Nur gegen Spieler", false);
+      }
+
+      @Override
+      public void onDisable() {
+         this.timer = -1;
+         this.second = false;
+         this.target = null;
+      }
+
+      @Override
+      public void onAttack(Entity var1) {
+         if (!this.second
+            && this.timer < 0
+            && var1 instanceof LivingEntity var2
+            && (!this.players.value || var1 instanceof Player)
+            && var2.isBlocking()
+            && (!this.falling.value || !mc.player.onGround() && !(mc.player.fallDistance < this.fall.get()))) {
+            int var3 = Inv.hotbar(var0 -> var0.is(ItemTags.AXES));
+            int var4 = this.then.is(0) ? Pvp.bestMace(var2, 0) : (this.then.is(1) ? Inv.hotbar(var0 -> var0.is(ItemTags.SWORDS)) : Inv.selected());
+            if (var3 >= 0 && var4 >= 0) {
+               this.old = Inv.selected();
+               Inv.select(var3);
+               this.target = var2;
+               this.timer = this.delay.i();
+               Pvp.busy = this.delay.i() + 2;
+            }
+         }
+      }
+
+      @Override
+      public void afterAttack(Entity var1) {
+         if (!this.second && this.target != null && this.timer == 0) {
+            this.slam();
+         }
+      }
+
+      private void slam() {
+         this.timer = -1;
+         LivingEntity var1 = this.target;
+         int var2 = this.then.is(0) ? Pvp.bestMace(var1, 0) : (this.then.is(1) ? Inv.hotbar(var0 -> var0.is(ItemTags.SWORDS)) : this.old);
+         this.second = true;
+         if (var2 >= 0 && var1.isAlive() && Act.distance(var1) <= this.range.get()) {
+            Inv.select(var2);
+            Act.attack(var1);
+         }
+
+         this.target = null;
+         this.timer = this.back.i();
+         if (this.timer == 0) {
+            this.end();
+         }
+      }
+
+      private void end() {
+         if (this.old >= 0) {
+            Inv.select(this.old);
+         }
+
+         this.old = -1;
+         this.timer = -1;
+         this.second = false;
+      }
+
+      @Override
+      public void onTick() {
+         if (this.timer >= 0) {
+            if (this.timer-- > 0) {
+               Pvp.busy = Math.max(Pvp.busy, 1);
+            } else if (this.second) {
+               this.end();
+            } else if (this.target != null) {
+               this.slam();
+            }
+         } else if (this.auto.value && mc.gui.screen() == null && (!this.falling.value || !mc.player.onGround() && !(mc.player.getDeltaMovement().y >= 0.0))) {
+            LivingEntity var1 = this.pick();
+            if (var1 != null) {
+               if (this.turn.value) {
+                  Rot.look(
+                     () -> var1.isAlive() ? Combat.aimPoint(var1, 0, mc.getDeltaTracker().getGameTimeDeltaPartialTick(true)) : null,
+                     1100.0,
+                     0.3,
+                     14,
+                     this.untilFall()
+                  );
+               }
+
+               if ((!this.falling.value || !(mc.player.fallDistance < this.fall.get())) && Act.aimsAt(var1, this.range.get() + 0.2, false)) {
+                  if (var1.isBlocking() && Inv.hotbar(var0 -> var0.is(ItemTags.AXES)) >= 0) {
+                     Act.attack(var1);
+                  } else {
+                     int var2 = Pvp.bestMace(var1, 0);
+                     if (var2 >= 0 && (!(mc.player.getAttackStrengthScale(0.5F) < 0.9F) || var2 != Inv.selected())) {
+                        this.old = Inv.selected();
+                        Inv.select(var2);
+                        this.second = true;
+                        Act.attack(var1);
+                        this.timer = Math.max(1, this.back.i());
+                     }
+                  }
+               }
+            }
+         }
+      }
+
+      private double untilFall() {
+         if (!this.falling.value) {
+            return 0.0;
+         }
+
+         double var1 = this.fall.get() - mc.player.fallDistance;
+         double var3 = mc.player.getDeltaMovement().y;
+
+         int var5;
+         for (var5 = 0; var1 > 0.0 && var5 < 40; var5++) {
+            var3 = (var3 - 0.08) * 0.98;
+            if (var3 < 0.0) {
+               var1 += var3;
+            }
+         }
+
+         return var5;
+      }
+
+      private LivingEntity pick() {
+         if (mc.hitResult instanceof EntityHitResult var1 && var1.getEntity() instanceof LivingEntity var2 && this.ok(var2)) {
+            return var2;
+         } else {
+            LivingEntity var10 = null;
+            double var4 = this.range.get() + 1.0;
+
+            for (Entity var7 : mc.level.entitiesForRendering()) {
+               if (var7 instanceof LivingEntity var8 && this.ok(var8) && Act.distance(var8) < var4) {
+                  var4 = Act.distance(var8);
+                  var10 = var8;
+               }
+            }
+
+            return var10;
+         }
+      }
+
+      private boolean ok(LivingEntity var1) {
+         return var1 != mc.player && var1.isAlive() && Targets.enemy(var1) && (!this.players.value || var1 instanceof Player);
+      }
+   }
+
+   public static class TntCart extends Pvp.Macro {
+      private final Setting.Mode trigger = this.mode("Auslöser", 2, "Makro-Taste", "Beim Loslassen des Bogens", "Beides");
+      private final Setting.Mode weapon = this.mode("Zünden mit", 0, "Bogen mit Flamme", "Armbrust und Feuerzeug");
+      private final Setting.Mode where;
+      private final Setting.Num charge;
+      private final Setting.Num minCharge;
+      private final Setting.Num carts;
+      private final Setting.Num railDelay;
+      private final Setting.Num cartDelay;
+      private final Setting.Num fireDelay;
+      private final Setting.Num shootDelay;
+      private final Setting.Num maxSelf;
+      private final Setting.Num range;
+      private final Setting.Num speed;
+      private final Setting.Bool back;
+      private final Setting.Bool guard;
+      private final Setting.Bool flame = this.bool("Nur mit Flamme auf dem Bogen", true).when(() -> this.weapon.is(0));
+      private final Targets targets;
+      private BlockPos base;
+      private boolean charging;
+      private Supplier<Vec3> aim;
+
+      public TntCart() {
+         super("TNT Cart", 66, "Schiene, TNT-Lore und Brandpfeil in einem Zug: die Lore explodiert sofort.");
+         this.where = this.mode("Wohin", 0, "Block im Fadenkreuz", "Unter den Gegner").when(() -> !this.trigger.is(1));
+         this.range = this.num("Gegner-Reichweite", 5.0, 1.0, 8.0, 0.5, "Blöcke").when(() -> this.where.is(1));
+         this.carts = this.num("Loren auf einmal", 1.0, 1.0, 5.0, 1.0, "").lv(2.0, 5.0);
+         this.header("Zeiten");
+         this.charge = this.num("Bogen spannen", 10.0, 3.0, 20.0, 1.0, "Ticks")
+            .<Setting>lv(6.0, 4.0)
+            .<Setting>when(() -> this.weapon.is(0))
+            .tip("20 = volle Kraft, mehr Tempo macht mehr Schaden");
+         this.minCharge = this.num("Auslösen ab Spannung", 5.0, 3.0, 20.0, 1.0, "Ticks").when(() -> this.weapon.is(0) && !this.trigger.is(0));
+         this.railDelay = this.num("Schiene setzen nach", 0.0, 0.0, 10.0, 1.0, "Ticks");
+         this.cartDelay = this.num("Lore setzen nach", 0.0, 0.0, 10.0, 1.0, "Ticks");
+         this.fireDelay = this.num("Feuer legen nach", 1.0, 0.0, 10.0, 1.0, "Ticks").<Setting>lv(0.0, 0.0).when(() -> this.weapon.is(1));
+         this.shootDelay = this.num("Schießen nach", 1.0, 0.0, 10.0, 1.0, "Ticks").<Setting>lv(1.0, 0.0).when(() -> this.weapon.is(1));
+         this.speed = this.num("Dreh-Tempo", 600.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1200.0, 1800.0).when(() -> this.where.is(1) || this.weapon.is(1));
+         this.header("Sicherheit");
+         this.guard = this.bool("Eigenen Schaden begrenzen", true);
+         this.maxSelf = this.num("Höchst-Schaden an mir", 14.0, 1.0, 40.0, 1.0, "").when(() -> this.guard.value);
+         this.back = this.bool("Danach zurückwechseln", true);
+         this.targets = new Targets(this, true);
+      }
+
+      @Override
+      public boolean needsKey() {
+         return super.needsKey() && this.trigger.is(0);
+      }
+
+      private boolean bow(ItemStack var1) {
+         return var1.is(Items.BOW) && (!this.flame.value || Inv.enchant(var1, Enchantments.FLAME) > 0);
+      }
+
+      private int rail() {
+         return Inv.hotbar(var0 -> var0.is(ItemTags.RAILS));
+      }
+
+      private Vec3 spot() {
+         return Vec3.atCenterOf(this.base).add(0.0, 0.7, 0.0);
+      }
+
+      private boolean choose(boolean var1) {
+         this.base = null;
+         if (var1) {
+            LivingEntity var2 = Pvp.nearest(this.targets, this.range.get(), 360.0, 1, false);
+            if (var2 == null) {
+               return false;
+            }
+
+            BlockPos var3 = var2.blockPosition().below();
+
+            for (int var4 = 0; var4 < 3 && Act.state(var3).getCollisionShape(mc.level, var3).isEmpty(); var4++) {
+               var3 = var3.below();
+            }
+
+            this.base = var3;
+         } else {
+            if (!(mc.hitResult instanceof BlockHitResult var5) || var5.getType() != Type.BLOCK) {
+               return false;
+            }
+
+            this.base = var5.getBlockPos();
+            if (!Act.state(this.base).is(BlockTags.RAILS) && !Act.state(this.base).canBeReplaced()) {
+               if (var5.getDirection() != Direction.UP) {
+                  return false;
+               }
+            } else {
+               this.base = this.base.below();
+            }
+         }
+
+         BlockState var6 = Act.state(this.base.above());
+         if (!var6.is(BlockTags.RAILS) && !var6.canBeReplaced() || this.spot().distanceTo(mc.player.getEyePosition()) > 5.0) {
+            this.base = null;
+            return false;
+         } else if (this.guard.value && Dmg.explosion(mc.player, this.spot(), 5.5F) > this.maxSelf.get()) {
+            this.base = null;
+            return this.fail("Zu nah, würde dich zu stark treffen");
+         } else if (this.rail() < 0 && !var6.is(BlockTags.RAILS)) {
+            this.base = null;
+            return this.fail("Keine Schiene in der Hotbar");
+         } else if (Inv.hotbar(Items.TNT_MINECART) < 0) {
+            this.base = null;
+            return this.fail("Keine TNT-Lore in der Hotbar");
+         } else {
+            return true;
+         }
+      }
+
+      private boolean placeRail() {
+         if (Act.state(this.base.above()).is(BlockTags.RAILS)) {
+            return true;
+         } else {
+            int var1 = this.rail();
+            if (var1 < 0) {
+               this.seq.cancel();
+               return false;
+            } else {
+               Inv.select(var1);
+               return Act.use(Act.top(this.base), InteractionHand.MAIN_HAND);
+            }
+         }
+      }
+
+      private boolean placeCart() {
+         int var1 = Inv.hotbar(Items.TNT_MINECART);
+         if (var1 < 0) {
+            return true;
+         }
+
+         Inv.select(var1);
+         BlockPos var2 = this.base.above();
+         return Act.use(new BlockHitResult(Vec3.atCenterOf(var2).add(0.0, -0.4, 0.0), Direction.UP, var2, false), InteractionHand.MAIN_HAND);
+      }
+
+      private void end() {
+         this.aim = null;
+         if (this.charging) {
+            this.charging = false;
+            mc.options.keyUse.setDown(false);
+         }
+
+         if (this.back.value && this.old >= 0) {
+            Inv.select(this.old);
+         }
+      }
+
+      private void placing(Seq var1) {
+         var1.then(this.railDelay.i(), this::placeRail);
+
+         for (int var2 = 0; var2 < this.carts.i(); var2++) {
+            var1.then(var2 == 0 ? this.cartDelay.i() : 0, this::placeCart);
+         }
+      }
+
+      @Override
+      public void onRelease(ItemStack var1, int var2) {
+         if (!this.trigger.is(0)
+            && !this.seq.running()
+            && this.weapon.is(0)
+            && this.bow(var1)
+            && !(var2 < this.minCharge.get())
+            && !(mc.player.getXRot() < 15.0F)
+            && this.choose(false)) {
+            this.old = Inv.selected();
+            this.placing(this.seq.start(30, this::end));
+            Pvp.busy = 3;
+            this.seq.tick();
+         }
+      }
+
+      @Override
+      protected void fire() {
+         if (!this.trigger.is(1) && mc.gui.screen() == null && this.choose(this.where.is(1))) {
+            this.old = Inv.selected();
+            boolean var1 = this.where.is(1) || this.weapon.is(1);
+            if (var1) {
+               this.aim = this::spot;
+            }
+
+            if (this.weapon.is(0)) {
+               int var2 = Inv.hotbar(this::bow);
+               if (var2 < 0) {
+                  this.base = null;
+                  this.fail(this.flame.value ? "Kein Bogen mit Flamme in der Hotbar" : "Kein Bogen in der Hotbar");
+               } else {
+                  this.seq.start(90, this::end).then(0, () -> !var1 || Rot.angleTo(this.spot()) < 5.0).run(0, () -> {
+                     Inv.select(var2);
+                     this.charging = true;
+                     mc.options.keyUse.setDown(true);
+                     Act.useItem(InteractionHand.MAIN_HAND);
+                  }).then(this.charge.i(), () -> {
+                     this.charging = false;
+                     mc.options.keyUse.setDown(false);
+                     mc.gameMode.releaseUsingItem(mc.player);
+                     return true;
+                  });
+                  this.placing(this.seq);
+               }
+            } else {
+               int var3 = Inv.hotbar(var0 -> var0.is(Items.CROSSBOW) && CrossbowItem.isCharged(var0));
+               if (var3 < 0) {
+                  this.base = null;
+                  this.fail("Keine geladene Armbrust in der Hotbar");
+               } else if (Inv.hotbar(Items.FLINT_AND_STEEL) < 0) {
+                  this.base = null;
+                  this.fail("Kein Feuerzeug in der Hotbar");
+               } else {
+                  this.placing(this.seq.start(60, this::end));
+                  this.seq.then(this.fireDelay.i(), () -> {
+                     Direction var1x = Direction.getApproximateNearest(mc.player.getX() - this.spot().x, 0.0, mc.player.getZ() - this.spot().z);
+                     BlockPos var2x = this.base.relative(var1x);
+                     if (Act.state(var2x.above()).isAir() && !Act.state(var2x).getCollisionShape(mc.level, var2x).isEmpty()) {
+                        Inv.select(Inv.hotbar(Items.FLINT_AND_STEEL));
+                        Act.use(Act.top(var2x), InteractionHand.MAIN_HAND);
+                        return true;
+                     } else {
+                        return true;
+                     }
+                  }).then(0, () -> Rot.angleTo(this.spot()) < 4.0).run(this.shootDelay.i(), () -> {
+                     Inv.select(var3);
+                     Act.useItem(InteractionHand.MAIN_HAND);
+                  });
+               }
+            }
+         }
+      }
+
+      @Override
+      protected void idle() {
+         if (this.seq.running()) {
+            if (this.charging) {
+               mc.options.keyUse.setDown(true);
+            }
+
+            if (this.aim != null && this.base != null) {
+               Rot.look(this.aim, this.speed.get(), 0.0, 30);
+            }
+         }
+      }
+
+      @Override
+      public void onWorldDraw(Draw var1) {
+         if (this.seq.running() && this.base != null) {
+            var1.box3d(new AABB(this.base.above()), 1.5F, -38339, 822045245);
+         }
+      }
+   }
+
+   public static class TrapMacro extends Pvp.Macro {
+      private final Setting.Mode what = this.mode("Womit", 0, "Spinnennetz", "Lavaeimer", "Feuerzeug", "Pulverschnee");
+      private final Setting.Mode where = this.mode("Wohin", 0, "Füße", "Kopf", "Füße und Kopf").when(() -> this.what.is(0));
+      private final Setting.Num range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.1, "Blöcke");
+      private final Setting.Num predict = this.num("Bewegung vorausahnen", 2.0, 0.0, 10.0, 1.0, "Ticks");
+      private final Setting.Num delay;
+      private final Setting.Num speed;
+      private final Setting.Num pickDelay;
+      private final Setting.Bool rotate;
+      private final Setting.Bool back;
+      private final Setting.Bool pick;
+      private final Setting.Bool skip = this.bool("Nicht wenn schon im Netz", true).when(() -> this.what.is(0));
+      private final Targets targets;
+      private Vec3 look;
+
+      public TrapMacro() {
+         super("Trap Makro", -1, "Setzt Spinnennetz, Lava oder Feuer direkt auf den Gegner.");
+         this.header("Ablauf");
+         this.delay = this.num("Pause vor dem Setzen", 1.0, 0.0, 10.0, 1.0, "Ticks").lv(0.0, 0.0);
+         this.rotate = this.bool("Kamera drehen", true).<Setting>lv(1.0, 0.0).tip("Eimer brauchen das immer");
+         this.speed = this.num("Dreh-Tempo", 500.0, 60.0, 1800.0, 10.0, "°/s").lv(1100.0, 1800.0);
+         this.pick = this.bool("Lava wieder aufheben", true).when(() -> this.what.is(1));
+         this.pickDelay = this.num("Aufheben nach", 12.0, 2.0, 60.0, 1.0, "Ticks").when(() -> this.what.is(1) && this.pick.value);
+         this.back = this.bool("Danach zurückwechseln", true);
+         this.targets = new Targets(this, true);
+      }
+
+      private Item item() {
+         return this.what.is(0) ? Items.COBWEB : (this.what.is(1) ? Items.LAVA_BUCKET : (this.what.is(2) ? Items.FLINT_AND_STEEL : Items.POWDER_SNOW_BUCKET));
+      }
+
+      @Override
+      protected void fire() {
+         if (mc.gui.screen() == null) {
+            LivingEntity var1 = Pvp.nearest(this.targets, this.range.get(), 360.0, 0, false);
+            if (var1 != null) {
+               if (Inv.hotbar(this.item()) < 0) {
+                  this.fail(this.what.text() + " fehlt in der Hotbar");
+               } else {
+                  Vec3 var2 = var1.position().subtract(var1.xo, var1.yo, var1.zo).scale(this.predict.get());
+                  BlockPos var3 = BlockPos.containing(var1.getX() + var2.x, var1.getY() + 0.2, var1.getZ() + var2.z);
+                  if (!this.what.is(0) || !this.skip.value || !Act.state(var3).is(Blocks.COBWEB)) {
+                     boolean var4 = this.what.is(0) && this.where.is(1);
+                     BlockPos var5 = var4 ? var3.above() : var3;
+                     boolean var6 = this.rotate.value || this.what.is(1) || this.what.is(3);
+                     this.old = Inv.selected();
+                     this.look = var6 ? Vec3.atCenterOf(var3).add(0.0, this.what.is(0) ? (var4 ? 0.6 : -0.4) : -0.5, 0.0) : null;
+                     this.seq.start(this.pickDelay.i() + 40, () -> {
+                        this.look = null;
+                        if (this.back.value) {
+                           Inv.select(this.old);
+                        }
+                     }).then(0, () -> this.look == null || Rot.angleTo(this.look) < 6.0).then(this.delay.i(), () -> this.put(var5));
+                     if (this.what.is(0) && this.where.is(2)) {
+                        this.seq.then(0, () -> {
+                           this.put(var3.above());
+                           return true;
+                        });
+                     }
+
+                     if (this.what.is(1) && this.pick.value) {
+                        this.seq.then(this.pickDelay.i(), () -> {
+                           if (!Act.state(var3).getFluidState().is(FluidTags.LAVA)) {
+                              return true;
+                           }
+
+                           if (Rot.angleTo(this.look) > 6.0) {
+                              return false;
+                           }
+
+                           Act.useItem(InteractionHand.MAIN_HAND);
+                           return true;
+                        });
+                     }
+                  }
+               }
+            }
+         }
+      }
+
+      private boolean put(BlockPos var1) {
+         int var2 = Inv.hotbar(this.item());
+         if (var2 < 0) {
+            this.seq.cancel();
+            return false;
+         }
+
+         Inv.select(var2);
+         if (this.what.is(0)) {
+            BlockHitResult var3 = Act.placeHit(var1);
+            if (var3 != null) {
+               Act.use(var3, InteractionHand.MAIN_HAND);
+            }
+         } else if (this.what.is(2)) {
+            Act.use(Act.top(var1.below()), InteractionHand.MAIN_HAND);
+         } else if (this.what.is(3)) {
+            Act.use(Act.top(var1.below()), InteractionHand.MAIN_HAND);
+         } else {
+            Act.useItem(InteractionHand.MAIN_HAND);
+         }
+
+         return true;
+      }
+
+      @Override
+      protected void idle() {
+         if (this.seq.running() && this.look != null) {
+            Vec3 var1 = this.look;
+            Rot.look(() -> var1, this.speed.get(), 0.0, 30);
+         }
+      }
+   }
+
+   public static class WTap extends Module {
+      private final Setting.Mode how;
+      private final Setting.Num delay;
+      private final Setting.Num time;
+      private final Setting.Bool players;
+      private final Setting.Bool ground;
+      private final Setting.Bool moving;
+      private final Setting.Bool again;
+      private int timer = -1;
+      private int sprint;
+
+      public WTap() {
+         super("W-Tap", Category.MACRO, false, "Setzt den Sprint nach jedem Treffer zurück, damit jeder Schlag vollen Rückstoß hat.");
+         this.how = this.mode("Art", 0, "W kurz loslassen", "S kurz antippen", "Nur Sprint neu starten");
+         this.delay = this.num("Pause nach dem Treffer", 1.0, 0.0, 10.0, 1.0, "Ticks").lv(0.0, 0.0);
+         this.time = this.num("Dauer", 2.0, 1.0, 10.0, 1.0, "Ticks").<Setting>lv(1.0, 1.0).when(() -> !this.how.is(2));
+         this.again = this.bool("Danach wieder sprinten", true);
+         this.players = this.bool("Nur gegen Spieler", false);
+         this.ground = this.bool("Nur am Boden", false);
+         this.moving = this.bool("Nur beim Vorwärtslaufen", true);
+      }
+
+      @Override
+      public void afterAttack(Entity var1) {
+         if (var1 instanceof LivingEntity
+            && (!this.players.value || var1 instanceof Player)
+            && (!this.ground.value || mc.player.onGround())
+            && (!this.moving.value || mc.options.keyUp.isDown())) {
+            this.timer = this.delay.i();
+         }
+      }
+
+      @Override
+      public void onTick() {
+         if (this.sprint > 0 && this.again.value) {
+            mc.options.keySprint.setDown(--this.sprint > 0);
+         }
+
+         if (this.timer >= 0 && this.timer-- <= 0) {
+            switch (this.how.value) {
+               case 0:
+                  Movement.noForward = this.time.i();
+                  break;
+               case 1:
+                  Movement.tapBack = this.time.i();
+                  break;
+               default:
+                  mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, Action.STOP_SPRINTING));
+                  mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, Action.START_SPRINTING));
+            }
+
+            this.sprint = this.time.i() + 4;
+         }
+      }
+   }
+
+   public static class WindJump extends Pvp.Macro {
+      private final Setting.Num angle;
+      private final Setting.Num throwDelay;
+      private final Setting.Num backDelay;
+      private final Setting.Num speed;
+      private final Setting.Bool jump = this.bool("Dabei springen", true);
+      private final Setting.Bool view;
+      private final Setting.Mode after;
+      private float oldPitch;
+      private float oldYaw;
+      private Supplier<Vec3> to;
+
+      public WindJump() {
+         super("Wind Jump", -1, "Springt mit einer Windkugel unter den Füßen hoch in die Luft.");
+         this.angle = this.num("Blick nach unten", 88.0, 45.0, 90.0, 1.0, "°");
+         this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").lv(1300.0, 1800.0);
+         this.throwDelay = this.num("Werfen nach dem Absprung", 1.0, 0.0, 10.0, 1.0, "Ticks");
+         this.backDelay = this.num("Zurückwechseln nach", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.view = this.bool("Blick zurückdrehen", true);
+         this.after = this.mode("Danach in die Hand", 0, "Vorheriges Item", "Streitkolben");
+      }
+
+      @Override
+      protected void fire() {
+         if (mc.gui.screen() == null) {
+            int var1 = Inv.hotbar(Items.WIND_CHARGE);
+            if (var1 < 0) {
+               this.fail("Keine Windkugel in der Hotbar");
+            } else if (!Pvp.onGcd(Inv.get(var1))) {
+               this.old = Inv.selected();
+               this.oldYaw = mc.player.getYRot();
+               this.oldPitch = mc.player.getXRot();
+               this.to = () -> Rot.far(this.oldYaw, this.angle.f());
+               this.seq.start(40, () -> {
+                  this.to = null;
+                  int var1x = this.after.is(1) ? Inv.hotbar(Items.MACE) : -1;
+                  Inv.select(var1x < 0 ? this.old : var1x);
+               }).then(0, () -> {
+                  Rot.look(this.to, this.speed.get(), 0.0, 35);
+                  return mc.player.getXRot() > this.angle.get() - 4.0;
+               }).run(0, () -> {
+                  if (this.jump.value && mc.player.onGround()) {
+                     mc.player.jumpFromGround();
+                  }
+               }).run(this.throwDelay.i(), () -> {
+                  Inv.select(Inv.hotbar(Items.WIND_CHARGE));
+                  Act.useItem(InteractionHand.MAIN_HAND);
+                  Movement.Velocity.boost = 20;
+               }).run(this.backDelay.i(), () -> {
+                  if (this.view.value) {
+                     this.to = () -> Rot.far(this.oldYaw, this.oldPitch);
+                  }
+               }).then(0, () -> !this.view.value || Math.abs(mc.player.getXRot() - this.oldPitch) < 3.0F);
+            }
+         }
+      }
+
+      @Override
+      protected void idle() {
+         if (this.seq.running() && this.to != null) {
+            Rot.look(this.to, this.speed.get(), 0.0, 35);
+         }
+      }
+   }
+}

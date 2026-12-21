@@ -1,0 +1,608 @@
+package allahclient.modules;
+
+import allahclient.core.Category;
+import allahclient.core.Lang;
+import allahclient.core.Module;
+import allahclient.core.Notify;
+import allahclient.core.Setting;
+import allahclient.render.Draw;
+import allahclient.render.Theme;
+import allahclient.util.Act;
+import allahclient.util.Builder;
+import allahclient.util.Dmg;
+import allahclient.util.Inv;
+import allahclient.util.Rot;
+import allahclient.util.Targets;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Direction.Plane;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RespawnAnchorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult.Type;
+
+public final class Explosive {
+   private Explosive() {
+   }
+
+   private static LivingEntity nearest(Targets t, double range) {
+      Minecraft mc = Minecraft.getInstance();
+      LivingEntity b = null;
+
+      for (Entity e : mc.level.entitiesForRendering()) {
+         if (t.ok(e) && e.distanceTo(mc.player) < range) {
+            range = e.distanceTo(mc.player);
+            b = (LivingEntity)e;
+         }
+      }
+
+      return b;
+   }
+
+   public static class AnchorAura extends Explosive.Aura {
+      private final Setting.Num charges;
+      private final Setting.Num charge;
+      private final Setting.Bool use;
+
+      public AnchorAura() {
+         super("Anchor Aura", "Setzt, lädt und sprengt Seelenanker automatisch beim Gegner.", 5.0F);
+         this.header("Anker");
+         this.charges = this.num("Ladungen", 1.0, 1.0, 4.0, 1.0, "");
+         this.charge = this.num("Pause nach jedem Laden", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.use = this.bool("Auch Anker vom Gegner sprengen", true);
+      }
+
+      private int trigger() {
+         int t = Inv.hotbar(Items.TOTEM_OF_UNDYING);
+         return t >= 0 ? t : Inv.hotbar(s -> !s.is(Items.GLOWSTONE) && !(s.getItem() instanceof BlockItem));
+      }
+
+      private BlockPos existing() {
+         int r = (int)Math.ceil(this.range.get());
+         BlockPos eye = BlockPos.containing(mc.player.getEyePosition());
+
+         for (BlockPos p : BlockPos.betweenClosed(eye.offset(-r, -r, -r), eye.offset(r, r, r))) {
+            if (Act.state(p).is(Blocks.RESPAWN_ANCHOR)
+               && Dmg.explosion(this.target, Vec3.atCenterOf(p), this.power) >= this.minDmg.get()
+               && this.good(Vec3.atCenterOf(p))) {
+               return p.immutable();
+            }
+         }
+
+         return null;
+      }
+
+      @Override
+      protected void step() {
+         if (mc.level.dimension() == Level.NETHER) {
+            Notify.warn(this.name, "Im Nether explodieren Anker nicht");
+            this.set(false, false);
+         } else if (this.pos == null) {
+            BlockPos e = this.use.value ? this.existing() : null;
+            int a = Inv.hotbar(Items.RESPAWN_ANCHOR);
+            int g = Inv.hotbar(Items.GLOWSTONE);
+            if (g >= 0 && (e != null || a >= 0)) {
+               if (e != null) {
+                  this.pos = e;
+                  this.life = 0;
+               } else {
+                  BlockPos b = this.best();
+                  if (b != null) {
+                     BlockHitResult h = Act.placeHit(b);
+                     if (h != null && this.aimed(h.getLocation())) {
+                        this.hold(a);
+                        if (Act.use(h, InteractionHand.MAIN_HAND)) {
+                           this.pos = b;
+                           this.life = 0;
+                           this.timer = this.place.i();
+                        } else {
+                           this.drop();
+                        }
+                     }
+                  }
+               }
+            }
+         } else {
+            BlockState s = Act.state(this.pos);
+            if (!s.is(Blocks.RESPAWN_ANCHOR)) {
+               if (this.life > 8) {
+                  this.drop();
+               }
+            } else if (this.aimed(this.hit(this.pos).getLocation())) {
+               if (s.getValue(RespawnAnchorBlock.CHARGE) < this.charges.i()) {
+                  int g = Inv.hotbar(Items.GLOWSTONE);
+                  if (g < 0) {
+                     this.drop();
+                  } else {
+                     this.hold(g);
+                     Act.use(this.hit(this.pos), InteractionHand.MAIN_HAND);
+                     this.timer = s.getValue(RespawnAnchorBlock.CHARGE) + 1 >= this.charges.i() ? Math.max(this.charge.i(), this.boom.i()) : this.charge.i();
+                  }
+               } else if (this.when.hurts(this.target) && this.good(Vec3.atCenterOf(this.pos))) {
+                  int t = this.trigger();
+                  if (t < 0) {
+                     this.drop();
+                  } else {
+                     this.hold(t);
+                     Act.use(this.hit(this.pos), InteractionHand.MAIN_HAND);
+                     this.drop();
+                     this.timer = this.place.i();
+                  }
+               }
+            }
+         }
+      }
+   }
+
+   private abstract static class Aura extends Module {
+      protected final When when;
+      protected final Setting.Num targetRange;
+      protected final Setting.Num range;
+      protected final Setting.Num place;
+      protected final Setting.Num boom;
+      protected final Setting.Num minDmg;
+      protected final Setting.Num maxSelf;
+      protected final Setting.Num speed;
+      protected final Setting.Bool rotate;
+      protected final Setting.Bool suicide;
+      protected final Setting.Bool back;
+      protected final Setting.Bool draw;
+      protected final Setting.Bool eat;
+      protected final Setting.Color color;
+      protected final Targets targets;
+      protected final float power;
+      protected LivingEntity target;
+      protected BlockPos pos;
+      protected int timer;
+      protected int life;
+      protected int old = -1;
+
+      protected Aura(String name, String desc, float power) {
+         super(name, Category.CRYSTAL, false, desc);
+         this.targets = new Targets(this, false);
+         this.power = power;
+         this.when = new When(this);
+         this.header("Ablauf");
+         this.targetRange = this.num("Gegner-Reichweite", 8.0, 2.0, 16.0, 0.5, "Blöcke");
+         this.range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").lv(4.5, 6.0);
+         this.place = this.num("Pause nach dem Setzen", 3.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.boom = this.num("Pause vor dem Sprengen", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+         this.speed = this.num("Dreh-Tempo", 500.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1100.0, 1800.0).when(() -> this.rotate.value);
+         this.eat = this.bool("Pause beim Essen", true);
+         this.back = this.bool("Danach zurückwechseln", true);
+         this.header("Schaden");
+         this.minDmg = this.num("Mindest-Schaden am Gegner", 6.0, 0.0, 36.0, 0.5, "");
+         this.maxSelf = this.num("Höchst-Schaden an mir", 8.0, 0.0, 36.0, 0.5, "");
+         this.suicide = this.bool("Nie mich selbst töten", true);
+         this.header("Anzeige");
+         this.draw = this.bool("Stelle anzeigen", true);
+         this.color = this.color("Farbe", -1458590).when(() -> this.draw.value);
+      }
+
+      @Override
+      public String info() {
+         return this.target == null ? "" : this.target.getName().getString();
+      }
+
+      @Override
+      public void onDisable() {
+         this.drop();
+         this.target = null;
+      }
+
+      protected void drop() {
+         if (this.back.value && this.old >= 0 && mc.player != null) {
+            Inv.select(this.old);
+         }
+
+         this.old = -1;
+         this.pos = null;
+         this.life = 0;
+      }
+
+      protected boolean good(Vec3 v) {
+         float me = Dmg.explosion(mc.player, v, this.power);
+         return me <= this.maxSelf.get() && (!this.suicide.value || !(me >= Dmg.health(mc.player) - 0.5F));
+      }
+
+      protected boolean aimed(Vec3 v) {
+         if (!this.rotate.value) {
+            return true;
+         }
+
+         Rot.look(() -> v, this.speed.get(), 0.0, 15);
+         return Rot.angleTo(v) < 7.0;
+      }
+
+      protected BlockPos best() {
+         int r = (int)Math.ceil(this.range.get());
+         BlockPos eye = BlockPos.containing(mc.player.getEyePosition());
+         BlockPos b = null;
+         float top = this.minDmg.f();
+
+         for (BlockPos p : BlockPos.betweenClosed(eye.offset(-r, -r, -r), eye.offset(r, r, r))) {
+            if (!(p.distToCenterSqr(this.target.position()) > 25.0)
+               && Act.state(p).canBeReplaced()
+               && !(Vec3.atCenterOf(p).distanceTo(mc.player.getEyePosition()) > this.range.get())) {
+               Vec3 c = Vec3.atCenterOf(p);
+               float d = Dmg.explosion(this.target, c, this.power);
+               if (d > top && Act.placeHit(p) != null && Act.free(p) && this.good(c) && this.fits(p)) {
+                  top = d;
+                  b = p.immutable();
+               }
+            }
+         }
+
+         return b;
+      }
+
+      protected boolean fits(BlockPos p) {
+         return true;
+      }
+
+      protected abstract void step();
+
+      @Override
+      public void onTick() {
+         if (this.timer > 0) {
+            this.timer--;
+         }
+
+         if (mc.gui.screen() == null && (!this.eat.value || !mc.player.isUsingItem()) && Pvp.busy <= 0) {
+            this.target = Explosive.nearest(this.targets, this.targetRange.get());
+            if (this.target == null || !this.when.now(this.target) && this.pos == null) {
+               if (this.pos != null) {
+                  this.drop();
+               }
+            } else if (this.pos != null && ++this.life > 60) {
+               this.drop();
+            } else {
+               if (this.timer == 0) {
+                  this.step();
+               }
+            }
+         }
+      }
+
+      protected void hold(int slot) {
+         if (this.old < 0) {
+            this.old = Inv.selected();
+         }
+
+         Inv.select(slot);
+      }
+
+      protected BlockHitResult hit(BlockPos p) {
+         Direction side = Direction.getApproximateNearest(mc.player.getEyePosition().subtract(Vec3.atCenterOf(p)));
+         return new BlockHitResult(Vec3.atCenterOf(p).add(side.getStepX() * 0.5, side.getStepY() * 0.5, side.getStepZ() * 0.5), side, p, false);
+      }
+
+      @Override
+      public void onWorldDraw(Draw d) {
+         if (this.draw.value && this.pos != null) {
+            d.box3d(new AABB(this.pos), 1.5F, this.color.get(), Draw.fade(this.color.get(), 0.2F));
+         }
+      }
+   }
+
+   public static class BedAura extends Explosive.Aura {
+      private Direction dir;
+
+      public BedAura() {
+         super("Bett Aura", "Setzt und sprengt Betten im Nether und im Ende automatisch beim Gegner.", 5.0F);
+      }
+
+      private int bed() {
+         return Inv.hotbar(s -> s.is(ItemTags.BEDS));
+      }
+
+      @Override
+      protected boolean fits(BlockPos p) {
+         if (Act.state(p.below()).getCollisionShape(mc.level, p.below()).isEmpty()) {
+            return false;
+         }
+
+         for (Direction d : Plane.HORIZONTAL) {
+            if (Act.state(p.relative(d)).canBeReplaced()) {
+               this.dir = d;
+               return true;
+            }
+         }
+
+         return false;
+      }
+
+      @Override
+      protected void step() {
+         if (mc.level.dimension() == Level.OVERWORLD) {
+            Notify.warn(this.name, "Betten explodieren nur im Nether und im Ende");
+            this.set(false, false);
+         } else if (this.pos == null) {
+            int b = this.bed();
+            if (b >= 0) {
+               BlockPos p = this.best();
+               if (p != null && this.fits(p)) {
+                  float yaw = Direction.getYRot(this.dir);
+                  Rot.look(() -> Rot.far(yaw, 60.0F), this.speed.get(), 0.0, 16);
+                  if (!(Math.abs(Mth.wrapDegrees(mc.player.getYRot() - yaw)) > 20.0F)) {
+                     this.hold(b);
+                     if (Act.use(Act.top(p.below()), InteractionHand.MAIN_HAND)) {
+                        this.pos = p;
+                        this.life = 0;
+                        this.timer = Math.max(this.place.i(), this.boom.i());
+                     } else {
+                        this.drop();
+                     }
+                  }
+               }
+            }
+         } else if (!(Act.state(this.pos).getBlock() instanceof BedBlock)) {
+            if (this.life > 8) {
+               this.drop();
+            }
+         } else if (this.when.hurts(this.target) && this.good(Vec3.atCenterOf(this.pos))) {
+            Act.use(this.hit(this.pos), InteractionHand.MAIN_HAND);
+            this.drop();
+            this.timer = this.place.i();
+         }
+      }
+   }
+
+   public static class CityEsp extends Module {
+      private final Setting.Num range;
+      private final Setting.Num width;
+      private final Setting.Color color;
+      private final Setting.Bool self;
+      private final Setting.Bool reach;
+      private final Setting.Color mine;
+      private final Setting.Listing blocks = this.list(
+         "Welche Blöcke zählen",
+         Setting.Kind.BLOCK,
+         "minecraft:obsidian",
+         "minecraft:ender_chest",
+         "minecraft:crying_obsidian",
+         "minecraft:netherite_block",
+         "minecraft:respawn_anchor",
+         "minecraft:anvil"
+      );
+
+      public CityEsp() {
+         super("Schwachstellen", Category.CRYSTAL, false, "Markiert die Blöcke um einen Gegner im Loch, die du abbauen kannst.");
+         this.range = this.num("Reichweite", 12.0, 3.0, 32.0, 1.0, "Blöcke");
+         this.reach = this.bool("Nur Blöcke, an die ich herankomme", false);
+         this.color = this.color("Farbe beim Gegner", -892868);
+         this.self = this.bool("Auch meine eigenen Schwachstellen", true);
+         this.mine = this.color("Farbe bei mir", -998308).when(() -> this.self.value);
+         this.width = this.num("Linienbreite", 1.5, 0.5, 5.0, 0.1, "");
+      }
+
+      private void show(Draw d, Entity e, int c) {
+         BlockPos f = BlockPos.containing(e.getX(), e.getY() + 0.2, e.getZ());
+
+         for (BlockPos p : Builder.around(f)) {
+            if (this.blocks.has(Act.state(p).getBlock()) && (!this.reach.value || !(Vec3.atCenterOf(p).distanceTo(mc.player.getEyePosition()) > 5.0))) {
+               d.box3d(new AABB(p), this.width.f(), c, Draw.fade(c, 0.16F));
+            }
+         }
+      }
+
+      @Override
+      public void onWorldDraw(Draw d) {
+         for (Entity e : mc.level.entitiesForRendering()) {
+            if (Targets.enemy(e) && e.distanceTo(mc.player) < this.range.get()) {
+               this.show(d, e, this.color.get());
+            }
+         }
+
+         if (this.self.value && Crystal.hole(mc.player.blockPosition()) > 0) {
+            this.show(d, mc.player, this.mine.get());
+         }
+      }
+   }
+
+   public static class DamagePreview extends Module {
+      private final Setting.Bool crystal = this.bool("Für Crystals auf Obsidian", true);
+      private final Setting.Bool anchor = this.bool("Für Anker", true);
+      private final Setting.Bool me = this.bool("Auch Schaden an mir", true);
+      private final Setting.Num range = this.num("Gegner suchen bis", 12.0, 3.0, 24.0, 1.0, "Blöcke");
+
+      public DamagePreview() {
+         super("Schadens-Vorschau", Category.CRYSTAL, false, "Zeigt neben dem Fadenkreuz, wie viel Schaden ein Crystal an dieser Stelle machen würde.");
+      }
+
+      @Override
+      public void onWorldDraw(Draw d) {
+         if (mc.hitResult instanceof BlockHitResult h && h.getType() == Type.BLOCK) {
+            BlockState s = Act.state(h.getBlockPos());
+            boolean c = this.crystal.value && Act.crystalBase(h.getBlockPos());
+            boolean a = this.anchor.value && s.is(Blocks.RESPAWN_ANCHOR);
+            if (c || a) {
+               Vec3 v = c ? Vec3.atCenterOf(h.getBlockPos()).add(0.0, 0.5, 0.0) : Vec3.atCenterOf(h.getBlockPos());
+               float p = c ? 6.0F : 5.0F;
+               float best = 0.0F;
+
+               for (Entity e : mc.level.entitiesForRendering()) {
+                  if (Targets.enemy(e) && e.distanceTo(mc.player) < this.range.get()) {
+                     best = Math.max(best, Dmg.explosion((LivingEntity)e, v, p));
+                  }
+               }
+
+               float x = d.w / 2.0F + 14.0F;
+               float y = d.h / 2.0F;
+               d.shadow(Lang.f("Gegner: %s", Lang.num(best, 1)), x, y - 5.0F, Draw.Font.BOLD, best > 6.0F ? -6501489 : Theme.muted(), 0.0F);
+               if (this.me.value) {
+                  float m = Dmg.explosion(mc.player, v, p);
+                  d.shadow(
+                     Lang.f("Ich: %s", Lang.num(m, 1)),
+                     x,
+                     y + 7.0F,
+                     Draw.Font.BOLD,
+                     m >= Dmg.health(mc.player) ? -685462 : (m > 8.0F ? -998308 : Theme.muted()),
+                     0.0F
+                  );
+               }
+            }
+         }
+      }
+   }
+
+   public static class HoleFill extends Module {
+      private final Setting.Num range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke");
+      private final Setting.Num near = this.num("Gegner näher am Loch als", 3.0, 0.0, 10.0, 0.5, "Blöcke").zero("Egal");
+      private final Setting.Num perTick;
+      private final Setting.Num speed;
+      private final Setting.Bool mine;
+      private final Setting.Bool rotate;
+      private final Setting.Bool back;
+      private final Setting.Listing blocks = this.list(
+         "Womit füllen", Setting.Kind.BLOCK, "minecraft:obsidian", "minecraft:cobweb", "minecraft:crying_obsidian"
+      );
+      private final Targets targets;
+
+      public HoleFill() {
+         super("Löcher füllen", Category.CRYSTAL, false, "Macht sichere Löcher in der Nähe vom Gegner zu, damit er nicht hineinkommt.");
+         this.mine = this.bool("Mein nächstes Loch frei lassen", true);
+         this.perTick = this.num("Blöcke pro Tick", 1.0, 1.0, 8.0, 1.0, "").lv(2.0, 6.0);
+         this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+         this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1300.0, 1800.0).when(() -> this.rotate.value);
+         this.back = this.bool("Danach zurückwechseln", true);
+         this.targets = new Targets(this, false);
+      }
+
+      @Override
+      public void onTick() {
+         int slot = Inv.hotbar(s -> s.getItem() instanceof BlockItem b && this.blocks.has(b.getBlock()));
+         if (slot >= 0 && mc.gui.screen() == null && Pvp.busy <= 0) {
+            int r = (int)Math.ceil(this.range.get());
+            int old = Inv.selected();
+            int n = 0;
+            BlockPos me = mc.player.blockPosition();
+            BlockPos own = null;
+            List<BlockPos> l = new ArrayList<>();
+
+            for (BlockPos p : BlockPos.betweenClosed(me.offset(-r, -r, -r), me.offset(r, r, r))) {
+               if (Crystal.hole(p) > 0 && Act.free(p)) {
+                  l.add(p.immutable());
+               }
+            }
+
+            if (this.mine.value) {
+               for (BlockPos p : l) {
+                  if (own == null || p.distSqr(me) < own.distSqr(me)) {
+                     own = p;
+                  }
+               }
+            }
+
+            for (BlockPos p : l) {
+               if (!p.equals(own)) {
+                  if (!this.near.off()) {
+                     boolean ok = false;
+
+                     for (Entity e : mc.level.entitiesForRendering()) {
+                        if (this.targets.ok(e) && e.position().distanceTo(Vec3.atCenterOf(p)) < this.near.get()) {
+                           ok = true;
+                           break;
+                        }
+                     }
+
+                     if (!ok) {
+                        continue;
+                     }
+                  }
+
+                  Builder.Result x = Builder.place(p, slot, this.rotate.value, this.speed.get(), this.range.get());
+                  if (x == Builder.Result.WAIT) {
+                     break;
+                  }
+
+                  if (x == Builder.Result.PLACED) {
+                     if (++n >= this.perTick.i()) {
+                        break;
+                     }
+                  }
+               }
+            }
+
+            if (this.back.value) {
+               Inv.select(old);
+            }
+         }
+      }
+   }
+
+   public static class HoleSnap extends Module {
+      private final Setting.Num radius = this.num("Umkreis", 5.0, 1.0, 12.0, 0.5, "Blöcke");
+      private final Setting.Num speed = this.num("Tempo", 5.6, 2.0, 12.0, 0.2, "Blöcke/s");
+      private final Setting.Bool bed = this.bool("Nur Löcher aus Bedrock", false);
+      private final Setting.Bool off = this.bool("Danach ausschalten", true);
+      private BlockPos hole;
+      private int stuck;
+
+      public HoleSnap() {
+         super("Ins Loch", Category.CRYSTAL, false, "Läuft von alleine in das nächste sichere Loch.");
+      }
+
+      @Override
+      public void onEnable() {
+         this.hole = null;
+         this.stuck = 0;
+         int r = (int)Math.ceil(this.radius.get());
+         BlockPos me = mc.player.blockPosition();
+
+         for (BlockPos p : BlockPos.betweenClosed(me.offset(-r, -4, -r), me.offset(r, 1, r))) {
+            if (Crystal.hole(p) > (this.bed.value ? 1 : 0)
+               && Math.sqrt(p.distSqr(me)) <= this.radius.get()
+               && (this.hole == null || p.distSqr(me) < this.hole.distSqr(me))) {
+               this.hole = p.immutable();
+            }
+         }
+
+         if (this.hole == null) {
+            Notify.warn(this.name, "Kein sicheres Loch in der Nähe");
+            this.set(false, false);
+         }
+      }
+
+      @Override
+      public void onTick() {
+         if (this.hole != null) {
+            Vec3 d = new Vec3(this.hole.getX() + 0.5 - mc.player.getX(), 0.0, this.hole.getZ() + 0.5 - mc.player.getZ());
+            if (d.length() < 0.12) {
+               mc.player.setDeltaMovement(0.0, mc.player.getDeltaMovement().y, 0.0);
+               if (this.off.value && mc.player.blockPosition().equals(this.hole)) {
+                  this.set(false, true);
+               }
+            } else {
+               Vec3 v = d.normalize().scale(Math.min(this.speed.get() / 20.0, d.length()));
+               mc.player.setDeltaMovement(v.x, mc.player.getDeltaMovement().y, v.z);
+               if (mc.player.horizontalCollision && ++this.stuck > 12) {
+                  if (mc.player.onGround()) {
+                     mc.player.jumpFromGround();
+                  }
+
+                  if (this.stuck > 60) {
+                     this.set(false, true);
+                  }
+               }
+            }
+         }
+      }
+   }
+}

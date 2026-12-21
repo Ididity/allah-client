@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "allahclient",
+  "version": "1.5.0+26.2",
+  "name": "Allah Client",
+  "description": "Utility client with combat, crystal, render and HUD modules in a desert style. Includes Item Mixer (MIT, by Raphael).",
+  "authors": [
+    "Ididity"
+  ],
+  "license": "All Rights Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "allahclient.AllahClient",
+      "de.itemmixer.ItemMixer"
+    ]
+  },
+  "mixins": [
+    {
+      "config": "allahclient.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "fabric-api": "*",
+    "minecraft": "~26.2",
+    "java": ">=25"
+  },
+  "provides": [
+    "itemmixer"
+  ]
+}

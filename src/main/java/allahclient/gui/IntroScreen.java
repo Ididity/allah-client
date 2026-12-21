@@ -1,0 +1,152 @@
+package allahclient.gui;
+
+import allahclient.core.Lang;
+import allahclient.core.Modules;
+import allahclient.modules.Client;
+import allahclient.render.Draw;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+
+public class IntroScreen extends Screen {
+   public static float freeze = -1.0F;
+   private static final int IVORY = -3111;
+   private final Screen parent;
+   private final DesertScene scene = new DesertScene();
+   private long start;
+   private int sounds;
+
+   public IntroScreen(Screen parent) {
+      super(Component.literal("Allah Client"));
+      this.parent = parent;
+   }
+
+   private static Client.StartAnimation look() {
+      return Modules.get(Client.StartAnimation.class);
+   }
+
+   private void sound(SoundEvent e, float pitch, float volume) {
+      Client.StartAnimation s = look();
+      if (s.sound.value) {
+         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(e, pitch, volume * s.volume.f() / 100.0F));
+      }
+   }
+
+   private void sounds(float p) {
+      if (this.sounds == 0 && p > 0.03F) {
+         this.sound(SoundEvents.ELYTRA_FLYING, 0.5F, 0.1F);
+         this.sounds++;
+      }
+
+      if (this.sounds == 1 && p > 0.5F) {
+         this.sound(SoundEvents.BELL_RESONATE, 0.7F, 0.8F);
+         this.sounds++;
+      }
+
+      if (this.sounds == 2 && p > 0.6F) {
+         this.sound(SoundEvents.BELL_BLOCK, 0.5F, 0.5F);
+         this.sounds++;
+      }
+
+      if (this.sounds == 3 && p > 0.73F) {
+         this.sound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.8F, 0.9F);
+         this.sounds++;
+      }
+   }
+
+   @Override
+   public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
+      Minecraft mc = Minecraft.getInstance();
+      if (this.start == 0L && mc.gui.overlay() == null) {
+         this.start = System.currentTimeMillis();
+      }
+
+      float length = look().time.f();
+      float p = freeze >= 0.0F ? freeze : (this.start == 0L ? 0.0F : (float)(System.currentTimeMillis() - this.start) / (length * 1000.0F));
+      if (freeze < 0.0F) {
+         this.sounds(p);
+         if (p >= 1.0F) {
+            this.finish();
+            return;
+         }
+      }
+
+      Draw d = new Draw(ctx, delta);
+      this.scene.p = Math.min(0.999F, p);
+      this.scene.time = p * length;
+      this.scene.sand = look().wind.value;
+      this.scene.paint(d);
+      float in = DesertScene.seg(p, 0.72F, 0.84F);
+      if (in > 0.0F) {
+         String t = "CLIENT";
+         float gap = 17.0F + 12.0F * (1.0F - DesertScene.out(in));
+         float total = gap * 5.0F;
+         float[] cw = new float[6];
+
+         for (int i = 0; i < 6; i++) {
+            total += cw[i] = d.width(t.substring(i, i + 1), Draw.Font.SUB);
+         }
+
+         float x = (d.w - total) / 2.0F;
+         float y = this.scene.base + d.h * 0.108F;
+
+         for (int i = 0; i < 6; i++) {
+            float a = DesertScene.out(DesertScene.seg(p, 0.72F + i * 0.012F, 0.83F + i * 0.012F));
+            d.text(t.substring(i, i + 1), x, y + (1.0F - a) * 5.0F, Draw.Font.SUB, Draw.fade(-3111, a));
+            x += cw[i] + gap;
+         }
+
+         String key = Modules.get(Client.Menu.class).open.text();
+         d.text(Lang.f("Menü: %s", key), d.w / 2.0F, d.h - 28.0F, Draw.Font.BODY, Draw.fade(-1454176, DesertScene.seg(p, 0.8F, 0.88F) * 0.85F), 0.5F);
+      }
+
+      float end = DesertScene.ss(DesertScene.seg(p, 0.94F, 1.0F));
+      if (end > 0.0F) {
+         d.rect(0.0F, 0.0F, d.w, d.h, Draw.fade(-16382973, end));
+      }
+
+      d.end();
+   }
+
+   private void finish() {
+      Minecraft.getInstance().gui.setScreen(this.parent);
+   }
+
+   private boolean skip() {
+      if (freeze < 0.0F && look().skip.value) {
+         this.finish();
+      }
+
+      return true;
+   }
+
+   @Override
+   public void extractBackground(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
+   }
+
+   @Override
+   public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
+      return this.skip();
+   }
+
+   @Override
+   public boolean keyPressed(KeyEvent input) {
+      return this.skip();
+   }
+
+   @Override
+   public boolean shouldCloseOnEsc() {
+      return false;
+   }
+
+   @Override
+   public boolean isPauseScreen() {
+      return false;
+   }
+}

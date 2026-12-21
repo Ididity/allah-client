@@ -1,0 +1,33 @@
+package allahclient.mixin;
+
+import allahclient.core.Modules;
+import allahclient.modules.Movement;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import net.minecraft.client.player.LocalPlayer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(LocalPlayer.class)
+public class ClientPlayerEntityMixin {
+   @ModifyExpressionValue(method = "modifyInput", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z"))
+   private boolean allah$using(boolean v) {
+      Movement.NoSlow n = Modules.get(Movement.NoSlow.class);
+      return v && (!n.active() || !n.items.value);
+   }
+
+   @ModifyReturnValue(method = "isMovingSlowly", at = @At("RETURN"))
+   private boolean allah$sneak(boolean v) {
+      Movement.NoSlow n = Modules.get(Movement.NoSlow.class);
+      return v && (!n.active() || !n.sneak.value);
+   }
+
+   @Inject(method = "moveTowardsClosestSpace", at = @At("HEAD"), cancellable = true)
+   private void allah$blocks(double x, double z, CallbackInfo ci) {
+      if (Movement.NoPush.blocks()) {
+         ci.cancel();
+      }
+   }
+}

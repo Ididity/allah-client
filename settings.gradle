@@ -1,0 +1,3 @@
+pluginManagement { repositories { maven { url = 'https://maven.fabricmc.net/' }; gradlePluginPortal(); mavenCentral() } }
+rootProject.name = 'allah-client'
+['1.21.11','26.2','26.3','26.4','26.4.1'].each { include it; project(":$it").projectDir = file("versions/$it"); project(":$it").buildFileName = '../../mod.gradle' }

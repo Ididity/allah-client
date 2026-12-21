@@ -1,0 +1,51 @@
+package allahclient.mixin;
+
+import allahclient.core.Modules;
+import allahclient.modules.Pvp;
+import allahclient.modules.Render;
+import allahclient.modules.World;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(Minecraft.class)
+public class MinecraftClientMixin {
+   @Inject(method = "startAttack", at = @At("HEAD"))
+   private void allah$before(CallbackInfoReturnable<Boolean> cir) {
+      Pvp.HitThrough.beforeAttack();
+   }
+
+   @Inject(method = "startAttack", at = @At("RETURN"))
+   private void allah$after(CallbackInfoReturnable<Boolean> cir) {
+      Pvp.HitThrough.restore();
+   }
+
+   @Inject(method = "startUseItem", at = @At("HEAD"))
+   private void allah$beforeUse(CallbackInfo ci) {
+      Pvp.HitThrough.beforeUse();
+   }
+
+   @Inject(method = "startUseItem", at = @At("RETURN"))
+   private void allah$afterUse(CallbackInfo ci) {
+      Pvp.HitThrough.restore();
+   }
+
+   @Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)
+   private void allah$breaking(boolean breaking, CallbackInfo ci) {
+      if (breaking && (Pvp.HitThrough.stopBreaking() || World.ToolSaver.stop())) {
+         ((Minecraft)this).gameMode.stopDestroyBlock();
+         ci.cancel();
+      }
+   }
+
+   @ModifyReturnValue(method = "shouldEntityAppearGlowing", at = @At("RETURN"))
+   private boolean allah$glow(boolean v, Entity e) {
+      Render.Esp m = Modules.get(Render.Esp.class);
+      return v || m != null && m.glows(e);
+   }
+}

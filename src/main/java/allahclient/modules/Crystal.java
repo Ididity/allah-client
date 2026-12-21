@@ -1,0 +1,2761 @@
+package allahclient.modules;
+
+import allahclient.AllahClient;
+import allahclient.core.Category;
+import allahclient.core.Lang;
+import allahclient.core.Module;
+import allahclient.core.Modules;
+import allahclient.core.Notify;
+import allahclient.core.ServerGate;
+import allahclient.core.Setting;
+import allahclient.render.Draw;
+import allahclient.util.Act;
+import allahclient.util.Builder;
+import allahclient.util.Dmg;
+import allahclient.util.Inv;
+import allahclient.util.Rot;
+import allahclient.util.Spots;
+import allahclient.util.Targets;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.InputConstants.Key;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Direction.Plane;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Entity.RemovalReason;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RespawnAnchorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult.Type;
+
+public final class Crystal {
+   private Crystal() {
+   }
+
+   private static InteractionHand hold(Item var0) {
+      LocalPlayer var1 = Minecraft.getInstance().player;
+      if (var1.getMainHandItem().is(var0)) {
+         return InteractionHand.MAIN_HAND;
+      }
+
+      if (var1.getOffhandItem().is(var0)) {
+         return InteractionHand.OFF_HAND;
+      }
+
+      int var2 = Inv.hotbar(var0);
+      if (var2 < 0) {
+         return null;
+      }
+
+      Inv.select(var2);
+      return InteractionHand.MAIN_HAND;
+   }
+
+   static int hole(BlockPos var0) {
+      if (Act.state(var0).isAir() && Act.state(var0.above()).isAir() && Act.state(var0.above(2)).isAir()) {
+         Crystal.HoleEsp var1 = Modules.get(Crystal.HoleEsp.class);
+         boolean var2 = true;
+
+         for (Direction var6 : new Direction[]{Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST}) {
+            BlockState var7 = Act.state(var0.relative(var6));
+            boolean var8 = var7.is(Blocks.BEDROCK);
+            var2 &= var8;
+            if (!var8 && !var1.blocks.has(var7.getBlock())) {
+               return 0;
+            }
+         }
+
+         return var2 ? 2 : 1;
+      } else {
+         return 0;
+      }
+   }
+
+   public static class AnchorMacro extends Module {
+      private final Setting.Key macro = this.bind("Makro-Taste", 71);
+      private final Setting.Num charges;
+      private final Setting.Num placeDelay;
+      private final Setting.Num chargeDelay;
+      private final Setting.Num boomDelay;
+      private final Setting.Num slot;
+      private final Setting.Num repeat;
+      private final Setting.Mode explodeWith;
+      private final Setting.Bool back;
+      private final Setting.Bool holdKey = this.bool("Wiederholen solange gehalten", false);
+      private final Setting.Bool guard;
+      private final Setting.Bool shield;
+      private final Setting.Listing cover;
+      private BlockPos pos;
+      private int step;
+      private int timer;
+      private int life;
+      private int old;
+      private int left;
+      private boolean was;
+
+      public AnchorMacro() {
+         super("Anchor Makro", Category.CRYSTAL, false, "Ein Tastendruck: Seelenanker setzen, aufladen und sprengen.");
+         this.charges = this.num("Ladungen", 1.0, 1.0, 4.0, 1.0, "");
+         this.repeat = this.num("Anker nacheinander", 1.0, 1.0, 5.0, 1.0, "");
+         this.header("Zeiten");
+         this.placeDelay = this.num("Nach dem Setzen", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.chargeDelay = this.num("Nach jedem Laden", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.boomDelay = this.num("Vor dem Sprengen", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.header("Sprengen");
+         this.explodeWith = this.mode("Sprengen mit", 0, "Totem in der Hand", "Fester Hotbar-Platz", "Beliebiges anderes Item");
+         this.slot = this.num("Hotbar-Platz", 9.0, 1.0, 9.0, 1.0, "").when(() -> this.explodeWith.is(1));
+         this.guard = this.bool("Nicht sprengen, wenn es mich tötet", true).tip("Totems werden nicht mitgerechnet");
+         this.shield = this.bool("Vorher einen Schutzblock zwischen mich und den Anker", false);
+         this.cover = this.list("Schutzblock", Setting.Kind.BLOCK, "minecraft:obsidian", "minecraft:glowstone", "minecraft:crying_obsidian")
+            .when(() -> this.shield.value);
+         this.back = this.bool("Danach zurückwechseln", true);
+      }
+
+      private void cover() {
+         Direction var1 = Direction.getApproximateNearest(mc.player.getX() - this.pos.getX() - 0.5, 0.0, mc.player.getZ() - this.pos.getZ() - 0.5);
+         BlockPos var2 = this.pos.relative(var1);
+         int var3 = Inv.hotbar(var1x -> var1x.getItem() instanceof BlockItem var2x && this.cover.has(var2x.getBlock()));
+         BlockHitResult var4 = var3 >= 0 && Act.free(var2) ? Act.placeHit(var2) : null;
+         if (var4 != null && !var4.getBlockPos().equals(this.pos)) {
+            Inv.select(var3);
+            Act.use(var4, InteractionHand.MAIN_HAND);
+         }
+      }
+
+      @Override
+      public boolean needsKey() {
+         return this.macro.none();
+      }
+
+      @Override
+      public void onDisable() {
+         this.pos = null;
+      }
+
+      private void finish() {
+         if (this.back.value) {
+            Inv.select(this.old);
+         }
+
+         this.pos = null;
+      }
+
+      private BlockHitResult hit() {
+         if (mc.hitResult instanceof BlockHitResult var1 && var1.getBlockPos().equals(this.pos)) {
+            return var1;
+         } else {
+            Direction var4 = Direction.getApproximateNearest(mc.player.getEyePosition().subtract(Vec3.atCenterOf(this.pos)));
+            Vec3 var3 = Vec3.atCenterOf(this.pos).add(var4.getStepX() * 0.5, var4.getStepY() * 0.5, var4.getStepZ() * 0.5);
+            return new BlockHitResult(var3, var4, this.pos, false);
+         }
+      }
+
+      private int boomSlot() {
+         if (this.explodeWith.is(1)) {
+            return this.slot.i() - 1;
+         }
+
+         int var1 = this.explodeWith.is(0) ? Inv.hotbar(Items.TOTEM_OF_UNDYING) : -1;
+         return var1 >= 0 ? var1 : Inv.hotbar(var0 -> !var0.is(Items.GLOWSTONE) && !(var0.getItem() instanceof BlockItem));
+      }
+
+      @Override
+      public void onTick() {
+         boolean var1 = this.macro.down();
+         if (var1 && this.pos == null && (!this.was || this.holdKey.value)) {
+            this.left = this.repeat.i();
+            this.old = Inv.selected();
+            this.start();
+         }
+
+         this.was = var1;
+         if (this.pos != null) {
+            if (++this.life > 40 || mc.gui.screen() != null) {
+               this.finish();
+            } else if (this.timer > 0) {
+               this.timer--;
+            } else {
+               BlockState var2 = Act.state(this.pos);
+               if (var2.is(Blocks.RESPAWN_ANCHOR)) {
+                  int var3 = var2.getValue(RespawnAnchorBlock.CHARGE);
+                  if (this.step < 2 && var3 < this.charges.i()) {
+                     InteractionHand var5 = Crystal.hold(Items.GLOWSTONE);
+                     if (var5 == null) {
+                        Notify.bad(this.name, "Kein Glowstone in der Hotbar");
+                        this.finish();
+                     } else if (Act.use(this.hit(), var5)) {
+                        this.timer = this.chargeDelay.i();
+                     }
+                  } else {
+                     if (this.step < 2) {
+                        this.step = 2;
+                        this.timer = this.boomDelay.i();
+                        if (this.shield.value) {
+                           this.cover();
+                           this.timer = Math.max(1, this.timer);
+                        }
+
+                        if (this.timer > 0) {
+                           return;
+                        }
+                     }
+
+                     if (this.step == 2) {
+                        if (this.guard.value && Dmg.explosion(mc.player, Vec3.atCenterOf(this.pos), 5.0F) >= Dmg.health(mc.player)) {
+                           Notify.warn(this.name, "Abgebrochen: würde dich töten");
+                           this.finish();
+                           return;
+                        }
+
+                        int var4 = this.boomSlot();
+                        if (var4 < 0) {
+                           Notify.bad(this.name, "Kein Item zum Sprengen");
+                           this.finish();
+                           return;
+                        }
+
+                        Inv.select(var4);
+                        Act.use(this.hit(), InteractionHand.MAIN_HAND);
+                        this.step = 3;
+                     }
+                  }
+               } else if (this.step >= 2) {
+                  if (--this.left > 0) {
+                     this.start();
+                  } else {
+                     this.finish();
+                  }
+               }
+            }
+         }
+      }
+
+      private void start() {
+         this.pos = null;
+         this.life = 0;
+         this.timer = 0;
+         this.step = 0;
+         if (mc.level.dimension() == Level.NETHER) {
+            Notify.warn(this.name, "Im Nether explodieren Anker nicht");
+         } else if (mc.hitResult instanceof BlockHitResult var1 && var1.getType() == Type.BLOCK) {
+            if (Act.state(var1.getBlockPos()).is(Blocks.RESPAWN_ANCHOR)) {
+               this.pos = var1.getBlockPos();
+            } else {
+               BlockPos var4 = Act.state(var1.getBlockPos()).canBeReplaced() ? var1.getBlockPos() : var1.getBlockPos().relative(var1.getDirection());
+               InteractionHand var3 = Crystal.hold(Items.RESPAWN_ANCHOR);
+               if (var3 == null) {
+                  Notify.bad(this.name, "Kein Seelenanker in der Hotbar");
+               } else if (Act.use(var1, var3)) {
+                  this.pos = var4;
+                  this.timer = this.placeDelay.i();
+               }
+            }
+         }
+      }
+   }
+
+   public static class AutoDtap extends Module {
+      private Setting.Bool triple;
+      private Setting.Num reachDmg;
+      private Setting.Mode hit2;
+      private Setting.Mode art;
+      private Setting.Bool smart;
+      private Setting.Mode dtHit;
+      private int eta;
+      private boolean tri;
+      private boolean secondHit;
+      private int brokenId = -1;
+      private final Setting.Key macro;
+      private final Setting.Num obsDelay;
+      private final Setting.Num crystalDelay;
+      private final Setting.Num hitDelay;
+      private final Setting.Num betweenDelay;
+      private final Setting.Num upDelay;
+      private final Setting.Num timeout;
+      private final Setting.Num speed;
+      private final Setting.Num margin;
+      private final Setting.Bool obsidian;
+      private final Setting.Bool waitHurt;
+      private final Setting.Bool rotate;
+      private final Setting.Bool back;
+      private final Setting.Bool knockUp;
+      private final Setting.Bool weapon;
+      private final Setting.Bool safe;
+      private BlockPos base;
+      private LivingEntity enemy;
+      private int step;
+      private int left;
+      private int timer;
+      private int life;
+      private int old;
+      private int held;
+      private boolean was;
+      private boolean hitDone;
+      private static final String[] STEPS = new String[]{
+         "Obsidian setzen", "Crystal setzen", "Crystal sprengen", "Hochschlagen", "Nochmal schlagen", "Obsidian unter ihn"
+      };
+
+      public AutoDtap() {
+         super("Auto Dtap", Category.CRYSTAL, false, "Ein Tastendruck: Gegner hochschlagen, dann zwei Crystals setzen und zerschlagen.");
+         this.words = "Double Tap Doppel Hit Crystal";
+         this.macro = this.bind("Makro-Taste", 86);
+         this.art = this.mode("Art", 0, "Dtap", "T-Tap")
+            .tip(
+               "T-Tap: Sprint-Schlag mit Totem, Obsidian und Crystal, Schlag in der Luft, dann Obsidian und zwei Crystals. Die Einstellungen dafür stehen bei Auto T-Tap"
+            );
+         this.smart = this.bool("Flugbahn vorausberechnen", true)
+            .<Setting>when(() -> this.art.is(0))
+            .tip(
+               "Schlägt mit dem Rückstoß-Schwert, rechnet aus, wo er hinfliegt, setzt dort Obsidian und sprengt zwei Crystals. Aus: der alte Ablauf mit Obsidian vorher"
+            );
+         this.dtHit = this.mode("Dtap-Schlag mit", 0, "Totem", "Rückstoß-Schwert")
+            .<Setting>when(() -> this.art.is(0) && this.smart.value)
+            .tip("Mit dem Rückstoß-Schwert fliegt er oft so weit, dass der zweite Crystal ihn nicht mehr erreicht");
+         this.knockUp = this.bool("Gegner zuerst hochschlagen", true)
+            .tip("Schlägt den Gegner im Fadenkreuz oder in Reichweite, damit er hochfliegt. Danach kommen die zwei Crystals.");
+         this.triple = this.bool("Triple bei Gegnern ohne Explosionsschutz", true)
+            .tip("Hochschlagen, Crystal in der Luft (ein Totem weg), nochmal schlagen, Obsidian auf den Boden unter ihm und Dtap darauf");
+         this.hit2 = this.mode("Zweiter Schlag im Triple mit", 0, "Axt", "Totem", "Waffe").when(() -> this.triple.value);
+         this.weapon = this.bool("Dafür Schwert, Axt oder Streitkolben nehmen", true)
+            .<Setting>tip("Schwert zuerst, mit Rückstoß am liebsten. Enchant Swap tauscht dabei nicht dazwischen")
+            .when(() -> this.knockUp.value);
+         this.obsidian = this.bool("Obsidian selbst setzen", true);
+         this.header("Sicherheit");
+         this.safe = this.bool("Nicht, wenn ich davon sterben würde", true)
+            .tip("Rechnet vor jedem Crystal aus, wie viel Schaden er dir macht, und bricht sonst ab");
+         this.margin = this.num("Sicherheits-Abstand", 1.0, 0.0, 10.0, 0.5, "Herzen").when(() -> this.safe.value);
+         this.reachDmg = this.num("Nur wenn jeder Crystal mindestens", 4.0, 0.0, 20.0, 0.5, "Schaden")
+            .tip("Schon vor dem ersten Crystal wird geschätzt, ob auch der zweite den Gegner noch erreicht. Sonst kommt kein Crystal");
+         this.header("Zeiten");
+         this.obsDelay = this.num("Nach Obsidian", 2.0, 0.0, 20.0, 1.0, "Ticks").<Setting>lv(1.0, 0.0).when(() -> this.obsidian.value);
+         this.upDelay = this.num("Nach dem Hochschlagen", 1.0, 0.0, 20.0, 1.0, "Ticks").<Setting>lv(1.0, 0.0).when(() -> this.knockUp.value);
+         this.crystalDelay = this.num("Nach Crystal setzen", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.hitDelay = this.num("Nach dem Schlag auf den Crystal", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.betweenDelay = this.num("Extra zwischen den Taps", 0.0, 0.0, 20.0, 1.0, "Ticks");
+         this.waitHurt = this.bool("Warten bis Gegner wieder Schaden nimmt", true).tip("Der zweite Crystal wirkt erst, wenn der Treffer-Schutz vorbei ist");
+         this.timeout = this.num("Abbruch nach", 40.0, 10.0, 100.0, 5.0, "Ticks").tip("Ohne Fortschritt. Jeder geschaffte Schritt fängt neu an zu zählen");
+         this.header("Sonstiges");
+         this.rotate = this.bool("Kamera mitdrehen", true);
+         this.speed = this.num("Dreh-Tempo", 600.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1200.0, 1800.0).when(() -> this.rotate.value);
+         this.back = this.bool("Danach zurückwechseln", true);
+      }
+
+      @Override
+      public boolean needsKey() {
+         return this.macro.none();
+      }
+
+      @Override
+      public String info() {
+         return this.base == null ? "" : (this.step == 3 ? Lang.t("Schlag") : 3 - this.left + "/2");
+      }
+
+      @Override
+      public void onTotemPop(LivingEntity var1) {
+         Crystal.AutoTTap var2 = Modules.get(Crystal.AutoTTap.class);
+         if ((this.art.is(1) || this.smart.value) && var2 != null && !var2.active()) {
+            var2.onTotemPop(var1);
+         }
+      }
+
+      @Override
+      public void onDisable() {
+         this.base = null;
+         this.enemy = null;
+      }
+
+      private void finish() {
+         if (this.back.value && this.old >= 0) {
+            Inv.select(this.old);
+         }
+
+         this.base = null;
+         this.enemy = null;
+         this.step = 0;
+         this.timer = 0;
+         this.life = 0;
+         this.left = 0;
+         this.tri = false;
+         this.secondHit = false;
+         this.brokenId = -1;
+         this.held = 0;
+      }
+
+      private boolean aimed(Vec3 var1) {
+         if (!this.rotate.value) {
+            return true;
+         }
+
+         Rot.look(() -> var1, this.speed.get(), 0.0, 25, this.eta);
+         return Rot.angleTo(var1) < 12.0;
+      }
+
+      private static Vec3 spot(BlockPos var0) {
+         return Vec3.atBottomCenterOf(var0.above());
+      }
+
+      private boolean wouldPop(BlockPos var1) {
+         return this.safe.value && Dmg.explosion(mc.player, spot(var1), 6.0F) >= Dmg.health(mc.player) - this.margin.get() * 2.0 && !Dmg.holdsTotem(mc.player);
+      }
+
+      private boolean enemyImmune() {
+         for (Entity var2 : mc.level.entitiesForRendering()) {
+            if (Targets.enemy(var2) && var2.distanceToSqr(spot(this.base)) < 36.0 && var2 instanceof LivingEntity var3 && Dmg.protectedFor(var3) > 1) {
+               return true;
+            }
+         }
+
+         return false;
+      }
+
+      private LivingEntity nearestEnemy() {
+         LivingEntity var1 = null;
+
+         for (Entity var3 : mc.level.entitiesForRendering()) {
+            if (var3 instanceof LivingEntity var4
+               && var3 != mc.player
+               && Targets.enemy(var3)
+               && var4.isAlive()
+               && Act.distance(var3) <= Math.max(mc.player.entityInteractionRange(), mc.player.blockInteractionRange() + 1.5)
+               && (var1 == null || Act.distance(var3) < Act.distance(var1))) {
+               var1 = var4;
+            }
+         }
+
+         return var1;
+      }
+
+      private BlockPos baseNear(LivingEntity var1) {
+         return this.baseNear(var1, var1.blockPosition());
+      }
+
+      private BlockPos baseNear(LivingEntity var1, BlockPos var2) {
+         BlockPos var3 = null;
+         float var4 = 0.0F;
+         double var5 = mc.player.blockInteractionRange();
+
+         for (int var7 = -2; var7 <= 2; var7++) {
+            for (int var8 = -2; var8 <= 2; var8++) {
+               for (int var9 = -2; var9 <= 0; var9++) {
+                  BlockPos var10 = var2.offset(var7, var9, var8);
+                  if (Act.crystalBase(var10)
+                     && Act.state(var10.above()).isAir()
+                     && !(Act.top(var10).getLocation().distanceTo(mc.player.getEyePosition()) > var5)
+                     && !this.wouldPop(var10)
+                     && Act.canPlaceCrystal(var10)
+                     && Act.breakable(var10)) {
+                     float var11 = Dmg.explosion(var1, spot(var10), 6.0F);
+                     if (this.both(var1, var10, var11)) {
+                        float var12 = var11 * this.side(var1, var10);
+                        if (var12 > var4) {
+                           var4 = var12;
+                           var3 = var10.immutable();
+                        }
+                     }
+                  }
+               }
+            }
+         }
+
+         return var3;
+      }
+
+      @Override
+      public void onTick() {
+         boolean var1 = this.macro.down();
+         if (!this.art.is(1) && !this.smart.value) {
+            if (var1 && !this.was) {
+               if (this.base != null) {
+                  this.finish();
+               }
+
+               this.start();
+            }
+
+            this.was = var1;
+            if (this.base != null) {
+               this.eta = this.timer
+                  + (!this.waitHurt.value || this.enemy == null || this.step != 4 && (this.step != 2 || this.left >= 2) ? 0 : Dmg.protectedFor(this.enemy));
+               Pvp.busy = Math.max(Pvp.busy, 2);
+               if (++this.life > this.timeout.i() || mc.gui.screen() != null) {
+                  if (this.life > this.timeout.i()) {
+                     Notify.warn(this.name, Lang.f("Abgebrochen bei: %s", Lang.t(STEPS[Math.max(0, Math.min(STEPS.length - 1, this.step))])));
+                  }
+
+                  this.finish();
+               } else if (this.timer > 0) {
+                  this.timer--;
+                  this.preAim();
+               } else if (Inv.fresh()) {
+                  this.preAim();
+               } else if (this.step == 0) {
+                  if (Act.crystalBase(this.base)) {
+                     this.step = this.next();
+                     this.onStep();
+                  }
+               } else {
+                  this.onStep();
+               }
+            }
+         } else {
+            Crystal.AutoTTap var2 = Modules.get(Crystal.AutoTTap.class);
+            if (this.base != null) {
+               this.finish();
+            }
+
+            if (var1 && !this.was && var2 != null) {
+               var2.trigger(this.art.is(0), this.dtHit.is(1));
+            }
+
+            this.was = var1;
+            if (var2 != null && !var2.active()) {
+               var2.run();
+            }
+         }
+      }
+
+      private int next() {
+         return this.knockUp.value && !this.hitDone && this.enemy != null ? 3 : 1;
+      }
+
+      private void onStep() {
+         EndCrystal var1 = Act.crystalOn(this.base);
+         if (var1 != null && var1.getId() == this.brokenId) {
+            var1 = null;
+         }
+
+         if (this.step == 3) {
+            if (this.enemy == null || !this.enemy.isAlive() || Act.distance(this.enemy) > mc.player.entityInteractionRange()) {
+               this.hitDone = true;
+               this.step = 1;
+               return;
+            }
+
+            if (this.weapon.value) {
+               int var8 = this.knockWeapon();
+               if (var8 >= 0 && var8 != Inv.selected()) {
+                  Inv.select(var8);
+                  return;
+               }
+            }
+
+            if (!this.aimed(this.enemy.getBoundingBox().getCenter())) {
+               return;
+            }
+
+            Act.attack(this.enemy);
+            this.hitDone = true;
+            this.step = 1;
+            this.timer = this.upDelay.i();
+            this.life = 0;
+         } else if (this.step == 1) {
+            if (var1 != null) {
+               this.step = 2;
+               return;
+            }
+
+            if (!Act.crystalBase(this.base) || !this.aimed(Act.top(this.base).getLocation())) {
+               return;
+            }
+
+            if (this.tri && this.left == 1 && this.enemy != null && (!this.enemy.isAlive() || Dmg.holdsTotem(this.enemy))) {
+               Notify.warn(this.name, this.enemy.isAlive() ? "Er hält noch ein Totem, Abbruch" : "Gegner ist besiegt");
+               this.finish();
+               return;
+            }
+
+            if (this.enemy != null && this.enemy.isAlive() && Dmg.explosion(this.enemy, spot(this.base), 6.0F) < this.reachDmg.get()) {
+               Notify.warn(this.name, "Gegner ist weg, kein Crystal mehr");
+               this.finish();
+               return;
+            }
+
+            if (this.wouldPop(this.base)) {
+               Notify.warn(this.name, "Abgebrochen, du würdest selbst poppen");
+               this.finish();
+               return;
+            }
+
+            if (!Act.canPlaceCrystal(this.base) && ++this.held > 4) {
+               BlockPos var6 = this.baseNear(this.enemy != null ? this.enemy : mc.player);
+               this.held = 0;
+               if (var6 != null && !var6.equals(this.base)) {
+                  this.base = var6;
+                  return;
+               }
+            }
+
+            InteractionHand var7 = Crystal.hold(Items.END_CRYSTAL);
+            if (var7 == null) {
+               Notify.bad(this.name, "Keine Crystals in der Hotbar");
+               this.finish();
+               return;
+            }
+
+            if (Act.canPlaceCrystal(this.base) && Act.use(Act.top(this.base), var7)) {
+               this.step = 2;
+               this.timer = this.crystalDelay.i();
+               this.life = 0;
+               this.held = 0;
+            }
+         } else if (this.step == 2) {
+            if (var1 == null) {
+               return;
+            }
+
+            if (this.left < 2 && this.waitHurt.value && this.enemyImmune()) {
+               return;
+            }
+
+            if (this.tri && this.left == 3 && this.waitHurt.value && this.enemy != null && this.enemy.isAlive() && this.enemy.hurtTime > 0 && this.held < 12) {
+               float var2 = Dmg.explosionRaw(this.enemy, var1.position(), 6.0F);
+               float var3 = Dmg.health(this.enemy);
+               if (Dmg.reduce(this.enemy, Dmg.counts(this.enemy, var2)) < var3 && Dmg.reduce(this.enemy, var2) >= var3) {
+                  this.held++;
+                  this.preAim();
+                  return;
+               }
+            }
+
+            this.held = 0;
+            if (this.wouldPop(this.base)) {
+               Notify.warn(this.name, "Abgebrochen, du würdest selbst poppen");
+               this.finish();
+               return;
+            }
+
+            if (!this.aimed(var1.getBoundingBox().getCenter())) {
+               return;
+            }
+
+            Act.attack(var1);
+            this.brokenId = var1.getId();
+            this.life = 0;
+            this.timer = this.hitDelay.i() + this.betweenDelay.i();
+            this.step = this.tri && !this.secondHit && this.left == 3 ? 4 : 1;
+            if (--this.left <= 0) {
+               this.finish();
+            }
+         } else if (this.step == 4) {
+            if (this.enemy == null || !this.enemy.isAlive()) {
+               this.finish();
+               return;
+            }
+
+            if (Act.distance(this.enemy) > mc.player.entityInteractionRange() + 0.5) {
+               this.secondHit = true;
+               this.step = 5;
+               return;
+            }
+
+            if (this.enemyImmune()) {
+               return;
+            }
+
+            int var4 = this.hit2.is(1) ? Inv.hotbar(Items.TOTEM_OF_UNDYING) : (this.hit2.is(0) ? Inv.hotbar(var0 -> var0.is(ItemTags.AXES)) : -1);
+            if (var4 < 0) {
+               var4 = Inv.hotbar(var0 -> var0.is(ItemTags.SWORDS) || var0.is(ItemTags.AXES) || var0.is(Items.MACE));
+            }
+
+            if (var4 >= 0 && var4 != Inv.selected()) {
+               Inv.select(var4);
+               return;
+            }
+
+            if (!this.aimed(this.enemy.getBoundingBox().getCenter())) {
+               return;
+            }
+
+            Act.attack(this.enemy);
+            this.secondHit = true;
+            this.step = 5;
+            this.timer = this.upDelay.i();
+            this.life = 0;
+         } else if (this.step == 5) {
+            if (this.enemy == null || !this.enemy.isAlive()) {
+               this.finish();
+               return;
+            }
+
+            BlockPos var5 = this.baseNear(this.enemy, this.ground(this.enemy));
+            if (var5 != null) {
+               this.base = var5;
+               this.step = 1;
+               return;
+            }
+
+            if (!this.obsidian.value || this.placeObsidian(this.enemy) != 1) {
+               this.finish();
+            }
+         }
+      }
+
+      private void preAim() {
+         if (this.rotate.value && this.base != null) {
+            EndCrystal var1 = Act.crystalOn(this.base);
+            if (var1 != null && var1.getId() == this.brokenId) {
+               var1 = null;
+            }
+
+            Vec3 var2 = this.step != 3 && this.step != 4
+               ? (this.step == 2 && var1 != null ? var1.getBoundingBox().getCenter() : Act.top(this.base).getLocation())
+               : (this.enemy != null && this.enemy.isAlive() ? this.enemy.getBoundingBox().getCenter() : null);
+            if (var2 != null) {
+               Rot.look(() -> var2, this.speed.get(), 0.0, 25, this.eta);
+            }
+         }
+      }
+
+      private float side(LivingEntity var1, BlockPos var2) {
+         Vec3 var3 = var1.position().subtract(mc.player.position()).multiply(1.0, 0.0, 1.0);
+         Vec3 var4 = Vec3.atCenterOf(var2).subtract(var1.position()).multiply(1.0, 0.0, 1.0);
+         if (!(var3.lengthSqr() < 1.0E-4) && !(var4.lengthSqr() < 1.0E-4)) {
+            double var5 = var3.normalize().dot(var4.normalize());
+            return var5 > 0.35 ? 0.35F : (var5 < -0.35 ? 0.85F : 1.0F);
+         } else {
+            return 1.0F;
+         }
+      }
+
+      private boolean both(LivingEntity var1, BlockPos var2, float var3) {
+         double var4 = this.reachDmg.get();
+         if (var3 < var4) {
+            return false;
+         }
+
+         double var6 = var1.position().add(0.0, var1.getBbHeight() / 2.0F, 0.0).distanceTo(spot(var2));
+         int var8 = 0;
+
+         for (EquipmentSlot var12 : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            var8 = Math.max(var8, Inv.enchant(var1.getItemBySlot(var12), Enchantments.BLAST_PROTECTION));
+         }
+
+         double var17 = Math.max(0.0, 1.0 - var6 / 12.0) * Math.max(0.0, 1.0 - 0.15 * var8);
+         double var18 = var6 + var17 * 2.0;
+         double var13 = Math.max(0.0, 1.0 - var6 / 12.0);
+         double var15 = Math.max(0.0, 1.0 - var18 / 12.0);
+         return var13 > 0.0 && var3 * (var15 * var15 + var15) / (var13 * var13 + var13) >= var4;
+      }
+
+      private int knockWeapon() {
+         int var1 = -1;
+         int var2 = -1;
+
+         for (int var3 = 0; var3 < 9; var3++) {
+            ItemStack var4 = Inv.get(var3);
+            int var5 = var4.is(ItemTags.SWORDS)
+               ? 100 + 10 * Inv.enchant(var4, Enchantments.KNOCKBACK)
+               : (var4.is(ItemTags.AXES) ? 50 : (var4.is(Items.MACE) ? 10 : -1));
+            if (var5 > var2) {
+               var2 = var5;
+               var1 = var3;
+            }
+         }
+
+         return var1;
+      }
+
+      private static int blast(LivingEntity var0) {
+         int var1 = 0;
+
+         for (EquipmentSlot var5 : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            var1 += Inv.enchant(var0.getItemBySlot(var5), Enchantments.BLAST_PROTECTION);
+         }
+
+         return var1;
+      }
+
+      private BlockPos ground(LivingEntity var1) {
+         return Spots.support(var1.getBoundingBox()).above();
+      }
+
+      private void start() {
+         this.old = Inv.selected();
+         this.left = 2;
+         this.life = 0;
+         this.timer = 0;
+         this.hitDone = false;
+         this.base = null;
+         HitResult var1 = mc.hitResult;
+         this.enemy = var1 instanceof EntityHitResult var3 && var3.getEntity() instanceof LivingEntity var2 && Targets.enemy(var2) ? var2 : this.nearestEnemy();
+         this.tri = this.triple.value && this.enemy != null && blast(this.enemy) == 0;
+         if (this.triple.value && this.enemy != null && blast(this.enemy) > 0) {
+            Notify.warn(this.name, "Gegner hat Explosionsschutz, kein Triple");
+         }
+
+         this.secondHit = false;
+         this.left = this.tri ? 3 : 2;
+         this.brokenId = -1;
+         if (this.enemy != null) {
+            this.base = this.baseNear(this.enemy);
+            if (this.base != null) {
+               this.step = this.next();
+            } else if (!this.obsidian.value) {
+               Notify.warn(this.name, "Kein Obsidian neben dem Gegner");
+            } else if (this.placeObsidian(this.enemy) == 0) {
+               Notify.warn(this.name, "Kein Platz für einen Crystal");
+            }
+         } else if (!(var1 instanceof BlockHitResult var5 && var5.getType() == Type.BLOCK)) {
+            Notify.warn(this.name, "Schau auf einen Block oder einen Gegner");
+         } else if (Act.crystalBase(var5.getBlockPos())) {
+            if (this.wouldPop(var5.getBlockPos())) {
+               Notify.warn(this.name, "Zu nah, du würdest sterben");
+            } else {
+               this.base = var5.getBlockPos();
+               this.step = this.next();
+            }
+         } else if (!this.obsidian.value) {
+            Notify.warn(this.name, "Kein Obsidian dort, und selbst setzen ist aus");
+         } else {
+            BlockPos var6 = Act.state(var5.getBlockPos()).canBeReplaced() ? var5.getBlockPos() : var5.getBlockPos().relative(var5.getDirection());
+            if (this.wouldPop(var6)) {
+               Notify.warn(this.name, "Zu nah, du würdest sterben");
+            } else {
+               InteractionHand var7 = Crystal.hold(Items.OBSIDIAN);
+               if (var7 == null) {
+                  Notify.bad(this.name, "Kein Obsidian in der Hotbar");
+               } else if (!Act.use(var5, var7)) {
+                  Inv.select(this.old);
+                  Notify.warn(this.name, "Obsidian ließ sich dort nicht setzen");
+               } else {
+                  this.base = var6;
+                  this.step = 0;
+                  this.timer = this.obsDelay.i();
+               }
+            }
+         }
+      }
+
+      private int placeObsidian(LivingEntity var1) {
+         BlockPos var2 = this.ground(var1);
+         double var3 = mc.player.blockInteractionRange();
+         ArrayList var5 = new ArrayList();
+         boolean var6 = false;
+         boolean var7 = false;
+
+         record Spot(BlockPos p, BlockHitResult hit, float d) {
+         }
+
+         for (int var8 = -1; var8 <= 0; var8++) {
+            for (int var9 = -2; var9 <= 2; var9++) {
+               for (int var10 = -2; var10 <= 2; var10++) {
+                  if (var9 != 0 || var10 != 0) {
+                     BlockPos var11 = var2.offset(var9, var8, var10);
+                     if (Act.state(var11).canBeReplaced()
+                        && Act.state(var11.above()).isAir()
+                        && Act.free(var11)
+                        && Act.free(var11.above())
+                        && Act.free(var11.above(2))) {
+                        BlockHitResult var12 = Act.placeHit(var11);
+                        if (var12 != null && !(var12.getLocation().distanceTo(mc.player.getEyePosition()) > var3) && Act.breakable(var11)) {
+                           if (this.wouldPop(var11)) {
+                              var6 = true;
+                           } else {
+                              float var13 = Dmg.explosionAt(var1, var1.position(), spot(var11), 6.0F, var11);
+                              if (!this.both(var1, var11, var13)) {
+                                 var7 = true;
+                              } else {
+                                 var5.add(new Spot(var11.immutable(), var12, var13 * this.side(var1, var11)));
+                              }
+                           }
+                        }
+                     }
+                  }
+               }
+            }
+         }
+
+         if (var5.isEmpty()) {
+            if (var6) {
+               Notify.warn(this.name, "Zu nah, du würdest sterben");
+            } else if (var7) {
+               Notify.warn(this.name, "Zu weit weg, beide Crystals würden ihn nicht erreichen");
+            }
+
+            return !var6 && !var7 ? 0 : -1;
+         } else {
+            var5.sort((var0, var1x) -> Float.compare(var1x.d(), var0.d()));
+            InteractionHand var14 = Crystal.hold(Items.OBSIDIAN);
+            if (var14 == null) {
+               Notify.bad(this.name, "Kein Obsidian in der Hotbar");
+               return -1;
+            }
+
+            for (Spot var16 : var5.subList(0, Math.min(5, var5.size()))) {
+               if (Act.use(var16.hit(), var14)) {
+                  this.base = var16.p();
+                  this.step = 0;
+                  this.timer = this.obsDelay.i();
+                  this.life = 0;
+                  return 1;
+               }
+            }
+
+            Inv.select(this.old);
+            return 0;
+         }
+      }
+   }
+
+   public static class AutoTTap extends Module {
+      private static final int HIT1 = 0;
+      private static final int OBS1 = 1;
+      private static final int CRY1 = 2;
+      private static final int BRK1 = 3;
+      private static final int HIT2 = 4;
+      private static final int OBS2 = 5;
+      private static final int CRY2 = 6;
+      private static final int BRK2 = 7;
+      private static final String[] STEPS = new String[]{
+         "Erster Schlag", "Obsidian 1", "Crystal 1", "Crystal 1 sprengen", "Schlag in der Luft", "Obsidian 2", "Letzte Crystals", "Letzte Crystals sprengen"
+      };
+      private final Setting.Mode start;
+      private final Setting.Mode hit1;
+      private final Setting.Mode hit2;
+      private final Setting.Key key;
+      private final Setting.Num range;
+      private final Setting.Num afterHit;
+      private final Setting.Num obs1;
+      private final Setting.Num place1;
+      private final Setting.Num break1;
+      private final Setting.Num afterHit2;
+      private final Setting.Num obs2;
+      private final Setting.Num place2;
+      private final Setting.Num break2;
+      private final Setting.Num minDmg;
+      private final Setting.Num speed;
+      private final Setting.Num timeout;
+      private final Setting.Bool waitHurt;
+      private final Setting.Bool safe;
+      private final Setting.Bool lastNoTotem;
+      private final Setting.Bool rotate;
+      private final Setting.Bool back;
+      private final Setting.Bool follow;
+      private Setting.Bool lightNoSprint;
+      private boolean dtap;
+      private boolean dtSword;
+      private final Setting.Bool sprint;
+      private final Setting.Bool noPop;
+      private final Setting.Bool refill;
+      private final Setting.Bool debug;
+      private int sinceBlow;
+      private boolean walking;
+      private boolean sprintKey;
+      private int eta;
+      private int charging;
+      private LivingEntity enemy;
+      private BlockPos base;
+      private Vec3 velAtHit = Vec3.ZERO;
+      private boolean noHit;
+      private boolean firstChecked;
+      private double hitExtra;
+      private int step = -1;
+      private int timer;
+      private int life;
+      private int crystals;
+      private int old = -1;
+      private int brokenId = -1;
+      private int waited;
+      private int pops;
+      private int repick;
+      private float best;
+      private float firstHit;
+      private boolean was;
+      private boolean ours;
+      private String why = "";
+      private List<Spots.State> flight;
+      private int soonest;
+
+      public AutoTTap() {
+         super(
+            "Auto T-Tap",
+            Category.CRYSTAL,
+            false,
+            "Nur zum Üben im Einzelspieler. Nach deinem Schlag: Obsidian und Crystal (erstes Totem), Schlag in der Luft mit Totem oder Axt, dann Obsidian und zwei Crystals (zweites Totem, dann tot). Nur gegen Gegner ohne Explosionsschutz."
+         );
+         this.words = "T-Tap TTap Triple Tap Doppel Pop";
+         this.start = this.mode("Start", 0, "Nach deinem Schlag", "Mit Taste").main();
+         this.key = this.bind("Taste", 66).main();
+         this.key.when(() -> this.start.is(1));
+         this.hit1 = this.mode("Erster Schlag mit", 2, "Automatisch", "Schwert", "Totem", "Axt")
+            .<Setting>main()
+            .<Setting>when(() -> this.start.is(1))
+            .tip(
+               "Automatisch: gegen starke Rüstung (Netherite mit Schutz) mit dem Totem, sonst mit dem Schwert. Nach einem schwachen Schlag zählt der erste Crystal fast ganz"
+            );
+         this.sprint = this.bool("Erster Schlag mit Sprint", true)
+            .<Setting>main()
+            .<Setting>when(() -> this.start.is(1))
+            .tip("Läuft kurz an und schlägt erst, wenn der Schlag voll aufgeladen ist. Nur dann gibt es den Sprint-Rückstoß");
+         this.lightNoSprint = this.bool("Ohne Sprint gegen leichte Rüstung", false)
+            .<Setting>main()
+            .<Setting>when(() -> this.start.is(1) && this.sprint.value)
+            .tip("Ohne Netherite fliegt er mit Sprint zu weit weg. Dann schlägt es normal");
+         this.hit2 = this.mode("Schlag in der Luft mit", 1, "Totem, sonst Axt", "Axt, sonst Totem", "Schwert").main();
+         this.range = this.num("Gegner bis", 4.5, 2.0, 6.0, 0.5, "Blöcke").main();
+         this.header("Sicherheit").more();
+         this.safe = this.bool("Nicht, wenn ich davon sterben würde", true)
+            .<Setting>more()
+            .tip("Mit Totem in der Hand ist ein eigener Pop erlaubt, nur Sterben nicht");
+         this.lastNoTotem = this.bool("Letzter Crystal nur, wenn er kein Totem mehr hält", false)
+            .<Setting>more()
+            .tip("Ist er tot oder hält er noch ein Totem, hört es auf");
+         this.minDmg = this.num("Jeder Crystal mindestens", 3.0, 0.0, 20.0, 0.5, "Schaden").more();
+         this.noPop = this.bool("Abbrechen, wenn der erste Crystal kein Totem platzen lässt", true).more();
+         this.refill = this.bool("Abbrechen, wenn er so viele Totems nachlegt, dass er überlebt", true)
+            .<Setting>more()
+            .tip("Der Ablauf schafft zwei Pops und dann den Tod. Hält er nach den Pops noch mehr Totems, hört es auf");
+         this.header("Zeiten").more();
+         this.waitHurt = this.bool("Auf die Schutzzeit achten", true)
+            .<Setting>more()
+            .tip("Nach jedem Treffer ist der Gegner einen halben Moment geschützt. Schläge und Crystals kommen dann so, dass ihr Schaden auch zählt");
+         this.afterHit = this.num("Nach dem ersten Schlag", 0.0, 0.0, 10.0, 1.0, "Ticks").more();
+         this.obs1 = this.num("Nach Obsidian 1", 0.0, 0.0, 10.0, 1.0, "Ticks").more();
+         this.place1 = this.num("Nach Crystal 1", 0.0, 0.0, 10.0, 1.0, "Ticks").more();
+         this.break1 = this.num("Nach dem Sprengen", 1.0, 0.0, 20.0, 1.0, "Ticks").more();
+         this.afterHit2 = this.num("Nach dem Schlag in der Luft", 0.0, 0.0, 10.0, 1.0, "Ticks").more();
+         this.obs2 = this.num("Nach Obsidian 2", 0.0, 0.0, 10.0, 1.0, "Ticks").more();
+         this.place2 = this.num("Nach jedem letzten Crystal", 0.0, 0.0, 10.0, 1.0, "Ticks").more();
+         this.break2 = this.num("Zwischen den letzten zwei", 1.0, 0.0, 20.0, 1.0, "Ticks").more();
+         this.timeout = this.num("Abbruch ohne Fortschritt nach", 40.0, 10.0, 100.0, 5.0, "Ticks").more();
+         this.follow = this.bool("Hinterherlaufen", true)
+            .<Setting>more()
+            .tip("Fliegt er nach dem Schlag weg, läufst du kurz hinterher. So bleiben Obsidian, Crystals und der Schlag in der Luft in Reichweite");
+         this.header("Drehen").more();
+         this.rotate = this.bool("Kamera mitdrehen", true).more();
+         this.speed = this.num("Drehtempo", 720.0, 90.0, 1800.0, 10.0, "°/s").<Setting>more().when(() -> this.rotate.value);
+         this.back = this.bool("Danach zurückwechseln", true).more();
+         this.debug = this.bool("Ablauf ins Log schreiben", false).<Setting>more().tip("Nur für die Fehlersuche. Steht nur in deiner eigenen latest.log");
+      }
+
+      @Override
+      public String info() {
+         return this.step >= 0 ? Lang.t(STEPS[this.step]) : "";
+      }
+
+      @Override
+      public void onDisable() {
+         this.finish();
+      }
+
+      @Override
+      public void onTotemPop(LivingEntity var1) {
+         if (this.step >= 0 && var1 == this.enemy) {
+            this.pops++;
+            log("Totem " + this.pops + " geplatzt");
+         }
+      }
+
+      @Override
+      public void onAttack(Entity var1) {
+         if (!this.ours && this.step < 0) {
+            this.hitExtra = Spots.extraKnock();
+            this.firstHit = var1 instanceof LivingEntity var2 ? Dmg.meleeRaw(mc.player, var2) : 0.0F;
+         }
+      }
+
+      @Override
+      public void afterAttack(Entity var1) {
+         if (!this.ours && this.step < 0 && this.start.is(0) && var1 instanceof LivingEntity var2 && this.ready(var2)) {
+            this.begin(var2);
+            log(
+               String.format(
+                  Locale.ROOT,
+                  "Start nach deinem Schlag. Gegner: Rüstung %.0f, Härte %.0f, Rückstoß-Schutz %.1f%s",
+                  Dmg.armor(var2),
+                  Dmg.toughness(var2),
+                  Spots.kbRes(var2),
+                  Dmg.strongArmor(var2) ? ", starke Rüstung" : ""
+               )
+            );
+            this.step = 1;
+            this.timer = this.afterHit.i();
+         }
+      }
+
+      private static void log(String var0) {
+         Crystal.AutoTTap var1 = Modules.get(Crystal.AutoTTap.class);
+         if (var1 != null && (var1.debug.value || Boolean.getBoolean("allahclient.ttapdebug"))) {
+            AllahClient.LOG.info("[Auto T-Tap] t{} {}", mc.level == null ? 0L : mc.level.getGameTime(), var0);
+         }
+      }
+
+      private void go(int var1, int var2) {
+         log(STEPS[this.step] + " -> " + STEPS[var1]);
+         this.step = var1;
+         this.timer = var2;
+         this.life = 0;
+         this.waited = 0;
+         this.best = 0.0F;
+         if (mc.player != null && this.enemy != null) {
+            this.preselect();
+         }
+      }
+
+      private void finish() {
+         this.releaseSprint();
+         if (this.back.value && this.old >= 0 && mc.player != null) {
+            Inv.select(this.old);
+         }
+
+         this.step = -1;
+         this.enemy = null;
+         this.base = null;
+         this.timer = 0;
+         this.life = 0;
+         this.crystals = 0;
+         this.old = -1;
+         this.brokenId = -1;
+         this.waited = 0;
+      }
+
+      private void abort(String var1) {
+         Notify.warn(this.name, var1);
+         log("Abbruch bei " + STEPS[Math.max(0, this.step)] + ": " + var1);
+         if (this.enemy != null && this.enemy.isAlive() && this.pops == 0 && this.start.is(0) && this.firstHit >= 4.0F && Dmg.strongArmor(this.enemy)) {
+            Notify.warn(this.name, "Tipp: Gegen starke Rüstung zuerst mit dem Totem schlagen, dann zählt der erste Crystal fast ganz");
+         }
+
+         this.finish();
+      }
+
+      private void done() {
+         boolean var1 = this.enemy != null && !this.enemy.isAlive();
+         if (var1) {
+            Notify.good(this.name, this.pops > 0 ? Lang.f("%s Totems geplatzt, dann besiegt", this.pops) : "Besiegt");
+         }
+
+         log("Fertig: " + this.pops + " Totems, " + (var1 ? "besiegt" : "lebt noch"));
+         if (!var1 && this.pops == 0 && this.enemy != null && this.start.is(0) && this.firstHit >= 4.0F && Dmg.strongArmor(this.enemy)) {
+            Notify.warn(this.name, "Tipp: Gegen starke Rüstung zuerst mit dem Totem schlagen, dann zählt der erste Crystal fast ganz");
+         }
+
+         this.finish();
+      }
+
+      private boolean ready(LivingEntity var1) {
+         if (!ServerGate.singleplayer()) {
+            return false;
+         }
+
+         if (var1 == mc.player || !var1.isAlive() || !Targets.enemy(var1) || Act.distance(var1) > this.range.get()) {
+            return false;
+         }
+
+         if (!this.dtap && Spots.kbRes(var1) < 0.25) {
+            Notify.warn(this.name, "Kein Netherite, T-Tap nur gegen Netherite. Nimm Dtap");
+            log("Gegner ohne Netherite, kein T-Tap");
+            return false;
+         }
+
+         if (!this.dtap && Crystal.AutoDtap.blast(var1) > 0) {
+            Notify.warn(this.name, "Gegner hat Explosionsschutz, T-Tap geht nicht");
+            log("Gegner hat Explosionsschutz, kein T-Tap");
+            return false;
+         }
+
+         if (Inv.hotbar(Items.OBSIDIAN) >= 0 && Inv.hotbar(Items.END_CRYSTAL) >= 0) {
+            return true;
+         }
+
+         StringBuilder var2 = new StringBuilder();
+
+         for (int var3 = 0; var3 < 9; var3++) {
+            var2.append(var3).append('=').append(Inv.get(var3).getItem()).append(' ');
+         }
+
+         log("Hotbar: " + var2 + "Nebenhand=" + mc.player.getOffhandItem().getItem());
+         Notify.bad(this.name, "Obsidian und Crystals in die Hotbar");
+         return false;
+      }
+
+      private void begin(LivingEntity var1) {
+         this.enemy = var1;
+         this.old = Inv.selected();
+         this.life = 0;
+         this.crystals = 0;
+         this.brokenId = -1;
+         this.base = null;
+         this.timer = 0;
+         this.waited = 0;
+         this.pops = 0;
+         this.repick = 0;
+         this.charging = 0;
+         this.velAtHit = var1.getDeltaMovement();
+         this.noHit = false;
+         this.firstChecked = false;
+      }
+
+      private boolean onBox(EndCrystal var1) {
+         Vec3 var2 = mc.player.getEyePosition();
+         Vec3 var3 = var2.add(Rot.look().scale(mc.player.entityInteractionRange()));
+         AABB var4 = var1.getBoundingBox();
+         return var4.contains(var2) || var4.clip(var2, var3).isPresent();
+      }
+
+      private boolean aimedBox(EndCrystal var1) {
+         if (!this.rotate.value) {
+            return true;
+         }
+
+         Vec3 var2 = var1.getBoundingBox().getCenter();
+         Rot.look(() -> var2, this.speed.get(), 0.0, 26, this.eta);
+         return this.onBox(var1) || Rot.angleTo(var2) < 12.0;
+      }
+
+      private float bestFirst(boolean var1) {
+         double var2 = var1 ? 0.4 : 0.0;
+         double var4 = var1 ? (this.sprints() && this.sprint.value ? Math.max(0.5, Spots.extraKnock()) : Spots.extraKnock()) : 0.0;
+         int var6 = this.obs1.i() + this.place1.i() + 3;
+         Spots.State var7 = Spots.state(this.enemy, var6, var2, var4);
+         this.flight = Spots.path(this.enemy, var6 + 8, var2, var4);
+         this.soonest = var6 - 1;
+         List var8 = this.picks(this.enemy, var7.pos(), var7.vel(), false, null);
+         float var9 = 0.0F;
+
+         for (Crystal.AutoTTap.Pick var11 : var8) {
+            var9 = Math.max(var9, var11.dmg());
+         }
+
+         return var9;
+      }
+
+      public boolean running() {
+         return this.step >= 0;
+      }
+
+      public void trigger() {
+         this.trigger(false);
+      }
+
+      public void trigger(boolean var1) {
+         this.trigger(var1, true);
+      }
+
+      public void trigger(boolean var1, boolean var2) {
+         if (this.step < 0) {
+            this.dtap = var1;
+            this.dtSword = var2;
+            LivingEntity var3 = mc.hitResult instanceof EntityHitResult var5 && var5.getEntity() instanceof LivingEntity var4 && Targets.enemy(var4)
+               ? var4
+               : this.nearest();
+            if (var3 == null) {
+               Notify.warn(this.name, "Kein Gegner in der Nähe");
+            } else if (this.ready(var3)) {
+               this.begin(var3);
+               this.step = 0;
+               log("Start mit der Taste");
+            }
+         }
+      }
+
+      @Override
+      public void onTick() {
+         boolean var1 = this.start.is(1) && this.key.down();
+         if (var1 && !this.was && this.step < 0) {
+            this.trigger();
+         }
+
+         this.was = var1;
+         this.run();
+      }
+
+      public void run() {
+         if (this.step >= 0) {
+            Pvp.busy = Math.max(Pvp.busy, 2);
+            if (this.enemy != null && mc.gui.screen() == null) {
+               if (++this.life > this.timeout.i()) {
+                  this.abort(Lang.f("Abgebrochen bei: %s", Lang.t(STEPS[this.step])));
+               } else if (!this.enemy.isAlive()) {
+                  this.done();
+               } else if (!this.dtap && Crystal.AutoDtap.blast(this.enemy) > 0) {
+                  this.abort("Gegner hat Explosionsschutz, T-Tap geht nicht");
+               } else if (this.refill.value && this.pops > 0 && this.pops + this.held(this.enemy) > 2) {
+                  this.abort("Er hat Totems nachgelegt und würde überleben");
+               } else if (!this.dtap && this.noPop.value && this.step == 4 && this.pops == 0 && ++this.sinceBlow > 4) {
+                  this.abort("Der erste Crystal hat kein Totem platzen lassen");
+               } else {
+                  this.eta = this.eta();
+                  this.follow();
+                  if (this.timer > 0) {
+                     this.timer--;
+                     this.preselect();
+                     this.aim();
+                  } else if (Inv.fresh()) {
+                     this.aim();
+                  } else {
+                     switch (this.step) {
+                        case 0:
+                           if (this.dtap) {
+                              this.hit(this.dtSword ? 0 : 1, 1, this.afterHit.i());
+                           } else {
+                              if (!this.firstChecked) {
+                                 this.firstChecked = true;
+                                 float var1 = this.effHealth(this.enemy);
+                                 if (this.enemy.onGround()) {
+                                    float var2 = this.bestFirst(true) * 1.24F;
+                                    log(String.format(Locale.ROOT, "Vorhersage Crystal 1: %.1f, Leben %.1f", var2, var1));
+                                    if (var2 < var1 - 0.5F) {
+                                       this.abort("T-Tap geht hier nicht, der erste Crystal reicht nicht. Nimm Dtap");
+                                       break;
+                                    }
+                                 }
+                              }
+
+                              this.hit(this.hit1.value == 0 ? (Dmg.strongArmor(this.enemy) ? 1 : 0) : this.hit1.value - 1, 1, this.afterHit.i());
+                           }
+                           break;
+                        case 1:
+                           this.obsidian(true);
+                           break;
+                        case 2:
+                        case 6:
+                           this.crystal();
+                           break;
+                        case 3:
+                        case 7:
+                           this.blow();
+                           break;
+                        case 4:
+                           if (!this.enemy.isAlive()) {
+                              this.done();
+                              return;
+                           }
+
+                           if (this.dtap) {
+                              if (this.base != null
+                                 && Act.crystalBase(this.base)
+                                 && this.clear(this.base.above())
+                                 && Dmg.reduce(
+                                       this.enemy,
+                                       Dmg.explosionRawAt(
+                                          this.enemy,
+                                          Spots.predict(this.enemy, Math.max(1, Dmg.protectedFor(this.enemy) - 1), 0.0, 0.0),
+                                          Crystal.AutoDtap.spot(this.base),
+                                          6.0F,
+                                          null
+                                       )
+                                    )
+                                    >= this.minDmg.get()) {
+                                 this.crystals = 0;
+                                 log("Zweiter Crystal auf denselben Obsidian");
+                                 this.go(6, 0);
+                              } else {
+                                 this.go(5, 0);
+                              }
+
+                              return;
+                           }
+
+                           if (this.noPop.value && this.pops == 0) {
+                              this.aim();
+                              return;
+                           }
+
+                           if (this.waitHurt.value && Dmg.protectedFor(this.enemy) > 0) {
+                              this.waited++;
+                              this.aim();
+                              return;
+                           }
+
+                           if (Act.distance(this.enemy) > mc.player.entityInteractionRange() && this.follow.value && ++this.waited < 8) {
+                              this.aim();
+                              return;
+                           }
+
+                           if (Act.distance(this.enemy) > mc.player.entityInteractionRange()) {
+                              log(
+                                 String.format(
+                                    Locale.ROOT,
+                                    "Zu weit für den Schlag (%.1f, Reichweite %.1f), gleich Obsidian",
+                                    Act.distance(this.enemy),
+                                    mc.player.entityInteractionRange()
+                                 )
+                              );
+                              this.go(5, 0);
+                              return;
+                           }
+
+                           this.hit(new int[]{3, 4, 0}[this.hit2.value], 5, this.afterHit2.i());
+                           break;
+                        case 5:
+                           this.obsidian(false);
+                           break;
+                        default:
+                           this.finish();
+                     }
+                  }
+               }
+            } else {
+               this.finish();
+            }
+         }
+      }
+
+      private boolean sprints() {
+         return this.sprint.value && (this.lightNoSprint == null || !this.lightNoSprint.value || this.enemy == null || Spots.kbRes(this.enemy) >= 0.25);
+      }
+
+      private void follow() {
+         if (this.follow.value && this.enemy != null && this.enemy.isAlive() && mc.gui.screen() == null) {
+            Vec3 var1 = Spots.now(this.enemy);
+            double var2 = var1.x - mc.player.getX();
+            double var4 = var1.z - mc.player.getZ();
+            float var6 = (float)Math.toDegrees(Math.atan2(-var2, var4));
+            float var7 = Math.abs(Mth.wrapDegrees(var6 - mc.player.getYRot()));
+            boolean var8 = Math.sqrt(var2 * var2 + var4 * var4) > 2.6 && var7 < 75.0F;
+            if (this.sprintKey && this.step == 0) {
+               return;
+            }
+
+            if (var8) {
+               mc.options.keyUp.setDown(true);
+               this.walking = true;
+            } else {
+               this.stopWalk();
+            }
+         } else {
+            this.stopWalk();
+         }
+      }
+
+      private void stopWalk() {
+         if (this.walking) {
+            this.walking = false;
+            Key var1 = InputConstants.getKey(mc.options.keyUp.saveString());
+            mc.options
+               .keyUp
+               .setDown(var1.getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && InputConstants.isKeyDown(mc.getWindow(), var1.getValue()));
+         }
+      }
+
+      private void preselect() {
+         int var1 = switch (this.step) {
+            case 1, 5 -> mc.player.getOffhandItem().is(Items.OBSIDIAN) ? -1 : Inv.hotbar(Items.OBSIDIAN);
+            case 2, 6 -> mc.player.getOffhandItem().is(Items.END_CRYSTAL) ? -1 : Inv.hotbar(Items.END_CRYSTAL);
+            default -> -1;
+            case 4 -> this.weapon(new int[]{3, 4, 0}[this.hit2.value]);
+         };
+         if (var1 >= 0 && var1 != Inv.selected()) {
+            Inv.select(var1);
+         }
+      }
+
+      private int held(LivingEntity var1) {
+         return (var1.getMainHandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0) + (var1.getOffhandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0);
+      }
+
+      private int chargeTicks(float var1) {
+         float var2 = mc.player.getAttackStrengthScale(0.5F);
+         return var2 >= var1 ? 0 : (int)Math.ceil((var1 - var2) * mc.player.getCurrentItemAttackStrengthDelay());
+      }
+
+      private boolean sprintReady() {
+         if (++this.charging > 30) {
+            log("Sprint oder Aufladen klappt nicht, schlage trotzdem");
+            return true;
+         }
+
+         if (mc.player.getFoodData().getFoodLevel() > 6 && !mc.player.isUsingItem()) {
+            mc.options.keyUp.setDown(true);
+            mc.options.keySprint.setDown(true);
+            this.walking = true;
+            this.sprintKey = true;
+            if (!mc.player.isSprinting() && mc.player.input.hasForwardImpulse()) {
+               mc.player.setSprinting(true);
+            }
+         }
+
+         boolean var1 = mc.player.isSprinting() || mc.player.getFoodData().getFoodLevel() <= 6;
+         return var1 && this.chargeTicks(0.95F) == 0;
+      }
+
+      private void releaseSprint() {
+         if (this.sprintKey) {
+            this.sprintKey = false;
+            Key var1 = InputConstants.getKey(mc.options.keySprint.saveString());
+            mc.options
+               .keySprint
+               .setDown(var1.getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && InputConstants.isKeyDown(mc.getWindow(), var1.getValue()));
+         }
+
+         this.stopWalk();
+      }
+
+      private int eta() {
+         int var1 = this.timer;
+         if (this.enemy == null) {
+            return var1;
+         }
+
+         int var2 = this.waitHurt.value ? Dmg.protectedFor(this.enemy) : 0;
+         switch (this.step) {
+            case 0:
+               return var1 + (!this.dtap && this.sprints() && this.start.is(1) ? this.chargeTicks(0.95F) : 0);
+            case 1:
+            case 2:
+            case 5:
+            case 6:
+            default:
+               return var1;
+            case 3:
+            case 7:
+               return var1 + var2;
+            case 4:
+               return var1 + Math.max(var2, 0);
+         }
+      }
+
+      private LivingEntity nearest() {
+         LivingEntity var1 = null;
+
+         for (Entity var3 : mc.level.entitiesForRendering()) {
+            if (var3 instanceof LivingEntity var4
+               && var4 != mc.player
+               && var4.isAlive()
+               && Targets.enemy(var4)
+               && Act.distance(var4) <= this.range.get()
+               && (var1 == null || Act.distance(var4) < Act.distance(var1))) {
+               var1 = var4;
+            }
+         }
+
+         return var1;
+      }
+
+      private void hit(int var1, int var2, int var3) {
+         if (!this.enemy.isAlive()) {
+            this.done();
+         } else if (this.waitHurt.value && this.step == 4 && Dmg.protectedFor(this.enemy) > 0) {
+            this.waited++;
+            this.aim();
+         } else {
+            int var4 = this.weapon(var1);
+            if (var4 >= 0 && var4 != Inv.selected()) {
+               Inv.select(var4);
+            } else if (this.step == 0 && !this.dtap && this.sprints() && !this.sprintReady()) {
+               this.aim();
+            } else if (this.step == 0 && this.dtap && mc.player.isSprinting()) {
+               mc.player.setSprinting(false);
+               this.aim();
+            } else if (this.step == 0 && !this.dtap && this.sprint.value && !this.sprints() && mc.player.isSprinting()) {
+               mc.player.setSprinting(false);
+               this.aim();
+            } else {
+               Vec3 var5 = Act.closest(this.enemy.getBoundingBox());
+               if (this.aimed(var5)) {
+                  this.hitExtra = Spots.extraKnock();
+                  this.velAtHit = this.enemy.getDeltaMovement();
+                  this.ours = true;
+
+                  try {
+                     Act.attack(this.enemy);
+                  } finally {
+                     this.ours = false;
+                  }
+
+                  log(
+                     "Schlag mit "
+                        + mc.player.getMainHandItem().getItem()
+                        + (this.enemy.onGround() ? " am Boden" : " in der Luft")
+                        + (this.hitExtra > 0.0 ? ", Sprint" : "")
+                        + String.format(Locale.ROOT, ", Rückstoß-Schutz %.1f", Spots.kbRes(this.enemy))
+                  );
+                  this.releaseSprint();
+                  this.go(var2, var3);
+               }
+            }
+         }
+      }
+
+      private int weapon(int var1) {
+         int var2 = Inv.hotbar(Items.TOTEM_OF_UNDYING);
+         int var3 = Inv.hotbar(var0 -> var0.is(ItemTags.AXES));
+
+         int[] var4 = switch (var1) {
+            case 1 -> new int[]{var2};
+            case 2 -> new int[]{var3};
+            case 3 -> new int[]{var2, var3};
+            case 4 -> new int[]{var3, var2};
+            default -> new int[0];
+         };
+
+         for (int var8 : var4) {
+            if (var8 >= 0) {
+               return var8;
+            }
+         }
+
+         int var10 = -1;
+         int var11 = -1;
+
+         for (int var12 = 0; var12 < 9; var12++) {
+            ItemStack var13 = Inv.get(var12);
+            int var9 = var13.is(ItemTags.SWORDS) ? 100 + 10 * Inv.enchant(var13, Enchantments.KNOCKBACK) : (var13.is(ItemTags.AXES) ? 50 : -1);
+            if (var9 > var11) {
+               var11 = var9;
+               var10 = var12;
+            }
+         }
+
+         return var10;
+      }
+
+      private void obsidian(boolean var1) {
+         if (!this.enemy.isAlive()) {
+            this.done();
+         } else {
+            int var2 = (var1 ? this.obs1.i() + this.place1.i() : this.obs2.i() + this.place2.i()) + 3;
+            boolean var3 = !this.noHit && this.enemy.getDeltaMovement().distanceToSqr(this.velAtHit) < 1.0E-6;
+            if (this.dtap && !var1 && this.crystals == 0) {
+               List var4 = Spots.path(this.enemy, 24, var3 ? 0.4 : 0.0, var3 ? this.hitExtra : 0.0);
+
+               for (int var5 = 1; var5 < var4.size(); var5++) {
+                  if (Math.abs(((Spots.State)var4.get(var5)).pos().y - ((Spots.State)var4.get(var5 - 1)).pos().y) < 0.001
+                     && Math.abs(((Spots.State)var4.get(var5)).vel().y) < 0.1) {
+                     var2 = Math.max(var2, var5 + 1);
+                     break;
+                  }
+               }
+            }
+
+            Spots.State var14 = Spots.state(this.enemy, var2, var3 ? 0.4 : 0.0, var3 ? this.hitExtra : 0.0);
+            int var15 = Dmg.protectedFor(this.enemy);
+            Vec3 var6 = var1 && var15 + 1 > var2 ? Spots.predict(this.enemy, var15 + 1, var3 ? 0.4 : 0.0, var3 ? this.hitExtra : 0.0) : null;
+            this.flight = var1 ? Spots.path(this.enemy, var2 + 8, var3 ? 0.4 : 0.0, var3 ? this.hitExtra : 0.0) : null;
+            this.soonest = var2 - 1;
+            List var7 = this.picks(this.enemy, var14.pos(), var14.vel(), !var1, var6);
+            if (var7.isEmpty()) {
+               if (++this.waited > (!this.dtap || this.enemy.onGround() && this.waited >= 4 ? 10 : 30)) {
+                  log(
+                     String.format(
+                        Locale.ROOT,
+                        "Kein Platz: Abstand %.1f, Leben %.1f, Schutzzeit %d, Gründe %s",
+                        Act.distance(this.enemy),
+                        this.effHealth(this.enemy),
+                        Dmg.protectedFor(this.enemy),
+                        this.why
+                     )
+                  );
+                  if (Act.distance(this.enemy) > mc.player.blockInteractionRange()) {
+                     this.abort("Er ist zu weit weggeflogen. Hinterherlaufen anschalten oder näher ran");
+                  } else {
+                     this.abort("Kein Platz für Obsidian mit genug Schaden");
+                  }
+               }
+            } else {
+               int var8 = var1 ? 2 : 6;
+               this.crystals = 0;
+               this.brokenId = -1;
+               Crystal.AutoTTap.Pick var9 = (Crystal.AutoTTap.Pick)var7.getFirst();
+               if (var9.hit() == null) {
+                  this.base = var9.pos();
+                  log("Obsidian liegt schon da, Schaden etwa " + Math.round(var9.dmg()));
+                  this.go(var8, 0);
+               } else {
+                  InteractionHand var10 = Crystal.hold(Items.OBSIDIAN);
+                  if (var10 == null) {
+                     this.abort("Kein Obsidian in der Hotbar");
+                  } else if (Inv.changed()) {
+                     this.aim();
+                  } else {
+                     int var11 = 0;
+
+                     for (Crystal.AutoTTap.Pick var13 : var7) {
+                        if (var13.hit() == null) {
+                           this.base = var13.pos();
+                           this.go(var8, 0);
+                           return;
+                        }
+
+                        if (++var11 > 5) {
+                           break;
+                        }
+
+                        if (this.rotate.value) {
+                           Rot.look(() -> var13.hit().getLocation(), this.speed.get(), 0.0, 26);
+                        }
+
+                        if (Act.use(var13.hit(), var10)) {
+                           this.base = var13.pos();
+                           log(
+                              String.format(
+                                 Locale.ROOT,
+                                 "Obsidian gesetzt bei %s, Schaden etwa %d, Gegner jetzt %.2f %.2f %.2f v %.2f %.2f %.2f",
+                                 var13.pos().toShortString(),
+                                 Math.round(var13.dmg()),
+                                 Spots.now(this.enemy).x,
+                                 Spots.now(this.enemy).y,
+                                 Spots.now(this.enemy).z,
+                                 this.enemy.getDeltaMovement().x,
+                                 this.enemy.getDeltaMovement().y,
+                                 this.enemy.getDeltaMovement().z
+                              )
+                           );
+                           this.go(var8, var1 ? this.obs1.i() : this.obs2.i());
+                           this.step = var8;
+                           this.preselect();
+                           return;
+                        }
+                     }
+
+                     this.abort("Obsidian ließ sich nicht setzen");
+                  }
+               }
+            }
+         }
+      }
+
+      private List<Crystal.AutoTTap.Pick> picks(LivingEntity var1, Vec3 var2, Vec3 var3, boolean var4, Vec3 var5) {
+         int[] var6 = new int[6];
+         AABB var7 = Spots.box(var1);
+         AABB var8 = var7.move(var2.subtract(Spots.now(var1)));
+         AABB var9 = !var4 && this.flight != null && this.flight.size() > 1 ? var7.move(this.flight.get(1).pos().subtract(Spots.now(var1))) : var8;
+         double var10 = mc.player.blockInteractionRange();
+         ArrayList var12 = new ArrayList();
+         LinkedHashSet var13 = new LinkedHashSet();
+
+         for (AABB var17 : new AABB[]{var8, var7, var7.move(var2.subtract(Spots.now(var1)).scale(0.5))}) {
+            BlockPos var18 = Spots.support(var17);
+
+            for (int var19 = -1; var19 <= 1; var19++) {
+               for (int var20 = -2; var20 <= 2; var20++) {
+                  for (int var21 = -2; var21 <= 2; var21++) {
+                     var13.add(var18.offset(var20, var19, var21));
+                  }
+               }
+            }
+         }
+
+         for (BlockPos var38 : var13) {
+            boolean var39 = Act.crystalBase(var38);
+            if (!var39 && !Act.state(var38).canBeReplaced() || !Act.state(var38.above()).isAir()) {
+               var6[0]++;
+            } else {
+               AABB var40 = new AABB(var38.above()).expandTowards(0.0, 1.0, 0.0);
+               boolean var41 = false;
+               if (!var4 && this.flight != null) {
+                  for (int var42 = 0; var42 < Math.min(this.flight.size(), Math.max(1, this.soonest)); var42++) {
+                     if (var40.intersects(var7.move(this.flight.get(var42).pos().subtract(Spots.now(var1))))) {
+                        var41 = true;
+                        break;
+                     }
+                  }
+               }
+
+               if (!var41 && !var40.intersects(var9) && !var40.intersects(var7)) {
+                  if (Act.top(var38).getLocation().distanceTo(mc.player.getEyePosition()) > var10 || !Act.breakable(var38)) {
+                     var6[1]++;
+                  } else if (!this.clear(var38.above())) {
+                     var6[2]++;
+                  } else {
+                     BlockHitResult var43 = null;
+                     List var44 = this.flight;
+                     if (!var39) {
+                        AABB var45 = new AABB(var38);
+                        if (!Act.free(var38) || var45.intersects(var9) || var45.intersects(var7) || var4 && var45.intersects(var8)) {
+                           var6[2]++;
+                           continue;
+                        }
+
+                        if (!var4 && this.flight != null) {
+                           AABB var22 = var45.deflate(0.02);
+                           double var23 = var7.getXsize() / 2.0;
+                           boolean var25 = false;
+                           boolean var26 = false;
+                           byte var27 = 0;
+                           byte var28 = 0;
+                           ArrayList var29 = new ArrayList(this.flight.size());
+
+                           for (int var30 = 0; var30 < this.flight.size(); var30++) {
+                              Spots.State var31 = this.flight.get(var30);
+                              Vec3 var32 = var31.pos();
+                              if (var30 > 0 && !var25 && !var26 && var22.intersects(var7.move(var32.subtract(Spots.now(var1))))) {
+                                 Vec3 var33 = ((Spots.State)var29.get(var30 - 1)).pos();
+                                 if (var33.y < var38.getY() + 1.0 - 0.01) {
+                                    if (var33.x + var23 <= var38.getX() + 0.02) {
+                                       var25 = true;
+                                       var27 = -1;
+                                    } else if (var33.x - var23 >= var38.getX() + 1 - 0.02) {
+                                       var25 = true;
+                                       var27 = 1;
+                                    }
+
+                                    if (var33.z + var23 <= var38.getZ() + 0.02) {
+                                       var26 = true;
+                                       var28 = -1;
+                                    } else if (var33.z - var23 >= var38.getZ() + 1 - 0.02) {
+                                       var26 = true;
+                                       var28 = 1;
+                                    }
+                                 }
+                              }
+
+                              double var59 = var25
+                                 ? (var27 < 0 ? Math.min(var32.x, var38.getX() - var23) : Math.max(var32.x, var38.getX() + 1 + var23))
+                                 : var32.x;
+                              double var35 = var26
+                                 ? (var28 < 0 ? Math.min(var32.z, var38.getZ() - var23) : Math.max(var32.z, var38.getZ() + 1 + var23))
+                                 : var32.z;
+                              Vec3 var10003 = new Vec3(var59, var32.y, var35);
+                              double var10006 = var25 ? 0.0 : var31.vel().x;
+                              double var10008 = var26 ? 0.0 : var31.vel().z;
+                              var29.add(new Spots.State(var10003, new Vec3(var10006, var31.vel().y, var10008)));
+                           }
+
+                           var44 = var29;
+                        }
+
+                        var43 = Act.placeHit(var38);
+                        if (var43 == null || var43.getLocation().distanceTo(mc.player.getEyePosition()) > var10) {
+                           var6[3]++;
+                           continue;
+                        }
+                     }
+
+                     Vec3 var46 = Crystal.AutoDtap.spot(var38);
+                     if (this.dies(var46)) {
+                        var6[4]++;
+                     } else {
+                        BlockPos var47 = var39 ? null : var38;
+                        float var48 = Dmg.explosionRawAt(var1, var2, var46, 6.0F, var47);
+                        float var24 = Dmg.reduce(var1, var4 ? var48 : Dmg.counts(var1, var48));
+                        if (var5 != null) {
+                           var24 = Math.max(var24, Dmg.explosionAt(var1, var5, var46, 6.0F, var47));
+                        }
+
+                        Spots.State var49 = new Spots.State(var2, var3);
+                        if (!var4 && var44 != null) {
+                           int var50 = Dmg.protectedFor(var1);
+
+                           for (int var52 = Math.max(0, this.soonest); var52 < var44.size(); var52++) {
+                              float var54 = Dmg.explosionRawAt(var1, ((Spots.State)var44.get(var52)).pos(), var46, 6.0F, var47);
+                              float var56 = Dmg.reduce(var1, var52 + 1 < var50 ? Dmg.counts(var1, var54) : var54);
+                              if (var56 > var24) {
+                                 var24 = var56;
+                                 var49 = (Spots.State)var44.get(var52);
+                              }
+                           }
+                        }
+
+                        float var51 = var4 ? Dmg.explosionAt(var1, Spots.blast(var1, var2, var3, var46, 6.0F, 10, var47).pos(), var46, 6.0F, null) : var24;
+                        if (var24 < this.minDmg.get() || var4 && (var51 < this.minDmg.get() || !this.twice(var1, var2, var46, var24))) {
+                           var6[5]++;
+                           if (System.getProperty("allahclient.ttapwhy") != null) {
+                              log(
+                                 String.format(
+                                    Locale.ROOT,
+                                    "  zu schwach %s d=%.1f d3=%.1f zweimal=%s at=%.2f %.2f %.2f",
+                                    var38.toShortString(),
+                                    var24,
+                                    var51,
+                                    var4 && this.twice(var1, var2, var46, var24),
+                                    var2.x,
+                                    var2.y,
+                                    var2.z
+                                 )
+                              );
+                           }
+                        } else {
+                           float var53;
+                           if (var4) {
+                              var53 = Math.min(var24, var51) * this.side(var1, var38);
+                           } else {
+                              Spots.State var55 = Spots.blast(var1, var49.pos(), var49.vel(), var46, 6.0F, 6, var47);
+                              AABB var57 = var7.move(var55.pos().subtract(Spots.now(var1)));
+                              boolean var58 = Act.closest(var57).distanceTo(mc.player.getEyePosition()) <= mc.player.entityInteractionRange() - 0.2;
+                              var53 = var24 * (var24 >= this.effHealth(var1) ? 2 : 1) * (var58 ? 2.5F : 0.4F);
+                           }
+
+                           var12.add(new Crystal.AutoTTap.Pick(var38.immutable(), var43, var24, var53 * (var39 ? 1.03F : 1.0F)));
+                        }
+                     }
+                  }
+               } else {
+                  var6[2]++;
+               }
+            }
+         }
+
+         var12.sort((var0, var1x) -> Float.compare(var1x.score(), var0.score()));
+         this.why = Arrays.toString(var6);
+         return var12;
+      }
+
+      private boolean clear(BlockPos var1) {
+         return mc.level
+            .getEntities(
+               (Entity)null,
+               new AABB(var1).expandTowards(0.0, 1.0, 0.0),
+               var1x -> !var1x.isSpectator() && !(var1x instanceof ItemEntity) && var1x.getId() != this.brokenId
+            )
+            .isEmpty();
+      }
+
+      private boolean twice(LivingEntity var1, Vec3 var2, Vec3 var3, float var4) {
+         double var5 = var2.add(0.0, var1.getBbHeight() / 2.0F, 0.0).distanceTo(var3);
+         double var7 = Math.max(0.0, 1.0 - var5 / 12.0);
+         double var9 = var5 + var7 * 2.0;
+         double var11 = Math.max(0.0, 1.0 - var9 / 12.0);
+         return var7 > 0.0 && var4 * (var11 * var11 + var11) / (var7 * var7 + var7) >= this.minDmg.get();
+      }
+
+      private float side(LivingEntity var1, BlockPos var2) {
+         Vec3 var3 = var1.position().subtract(mc.player.position()).multiply(1.0, 0.0, 1.0);
+         Vec3 var4 = Vec3.atCenterOf(var2).subtract(var1.position()).multiply(1.0, 0.0, 1.0);
+         if (!(var3.lengthSqr() < 1.0E-4) && !(var4.lengthSqr() < 1.0E-4)) {
+            double var5 = var3.normalize().dot(var4.normalize());
+            return var5 > 0.35 ? 0.35F : (var5 < -0.35 ? 0.85F : 1.0F);
+         } else {
+            return 1.0F;
+         }
+      }
+
+      private boolean dies(Vec3 var1) {
+         return this.safe.value && Dmg.explosion(mc.player, var1, 6.0F) >= Dmg.health(mc.player) && !Dmg.holdsTotem(mc.player);
+      }
+
+      private void crystal() {
+         if (!this.enemy.isAlive()) {
+            this.done();
+         } else {
+            boolean var1 = this.step == 6 && this.crystals == 1;
+            if (var1 && this.lastNoTotem.value && Dmg.holdsTotem(this.enemy)) {
+               this.abort("Er hält noch ein Totem, Abbruch");
+            } else {
+               int var2 = this.step == 2 ? 3 : 7;
+               EndCrystal var3 = Act.crystalOn(this.base);
+               if (var3 != null && var3.getId() != this.brokenId) {
+                  this.go(var2, 0);
+               } else if (!Act.crystalBase(this.base)) {
+                  if (++this.waited > 3) {
+                     if (++this.repick > 2) {
+                        this.abort("Obsidian fehlt");
+                        return;
+                     }
+
+                     log("Obsidian kam nicht an, neuer Platz");
+                     this.go(this.step == 2 ? 1 : 5, 0);
+                  }
+               } else {
+                  Vec3 var4 = Crystal.AutoDtap.spot(this.base);
+                  float var5 = Dmg.explosion(this.enemy, var4, 6.0F);
+                  boolean var6 = !this.noHit && this.enemy.getDeltaMovement().distanceToSqr(this.velAtHit) < 1.0E-6;
+
+                  for (int var7 = 1; var7 <= 8 && this.step == 2; var7++) {
+                     var5 = Math.max(
+                        var5, Dmg.explosionAt(this.enemy, Spots.predict(this.enemy, var7, var6 ? 0.4 : 0.0, var6 ? this.hitExtra : 0.0), var4, 6.0F, null)
+                     );
+                  }
+
+                  if (var5 < this.minDmg.get() * 0.6F) {
+                     this.abort("Gegner ist zu weit weg");
+                  } else if (this.dies(var4)) {
+                     this.abort("Zu nah, du würdest sterben");
+                  } else if (!this.clear(this.base.above())) {
+                     if (++this.waited > 8) {
+                        this.abort("Etwas steht auf dem Obsidian");
+                     }
+
+                     this.aim();
+                  } else if (!Act.breakable(this.base)) {
+                     log("Obsidian ist jetzt zu weit zum Zerschlagen, neuer Platz");
+                     if (++this.repick > 2) {
+                        this.abort("Zu weit weg");
+                     } else {
+                        this.go(this.step == 2 ? 1 : 5, 0);
+                     }
+                  } else {
+                     InteractionHand var8 = Crystal.hold(Items.END_CRYSTAL);
+                     if (var8 == null) {
+                        this.abort("Keine Crystals in der Hotbar");
+                     } else if (Inv.changed()) {
+                        this.aim();
+                     } else if (this.aimed(Act.top(this.base).getLocation())) {
+                        if (Act.use(Act.top(this.base), var8)) {
+                           log("Crystal gesetzt, Schaden etwa " + Math.round(var5));
+                           this.go(var2, var2 == 3 ? this.place1.i() : this.place2.i());
+                        } else if (++this.waited > 8) {
+                           this.abort("Crystal ließ sich nicht setzen");
+                        }
+                     }
+                  }
+               }
+            }
+         }
+      }
+
+      private void blow() {
+         EndCrystal var1 = Act.crystalOn(this.base);
+         if (var1 != null && var1.getId() == this.brokenId) {
+            var1 = null;
+         }
+
+         if (var1 == null) {
+            if (++this.waited > 10) {
+               log("Crystal kam nicht an, neu setzen");
+               this.go(this.step == 3 ? 2 : 6, 0);
+            }
+         } else {
+            boolean var2 = this.step == 7 && this.crystals == 1;
+            if (Act.distance(var1) > mc.player.entityInteractionRange()) {
+               if (++this.waited > 10) {
+                  this.abort("Crystal ist zu weit weg zum Zerschlagen");
+               }
+            } else if (!this.blowNow(var1, var2)) {
+               this.waited++;
+               this.aim();
+            } else if (this.aimedBox(var1)) {
+               float var3 = this.enemy.isAlive() ? Dmg.explosionRawAt(this.enemy, Spots.now(this.enemy, 1), var1.position(), 6.0F, null) : 0.0F;
+               float var4 = this.enemy.isAlive() ? Dmg.reduce(this.enemy, Dmg.counts(this.enemy, var3)) : 0.0F;
+               this.ours = true;
+
+               try {
+                  Act.attack(var1);
+               } finally {
+                  this.ours = false;
+               }
+
+               this.brokenId = var1.getId();
+               Vec3 var5 = Spots.now(this.enemy, 1);
+               log(
+                  String.format(
+                     Locale.ROOT,
+                     "Crystal gesprengt (Abstand Füße %.2f, Gegner %.2f %.2f %.2f, Crystal %.2f %.2f %.2f): zählt etwa %.1f von %.1f, Leben %.1f, Schutzzeit %d",
+                     var5.distanceTo(var1.position()),
+                     var5.x,
+                     var5.y,
+                     var5.z,
+                     var1.getX(),
+                     var1.getY(),
+                     var1.getZ(),
+                     var4,
+                     Dmg.reduce(this.enemy, var3),
+                     this.effHealth(this.enemy),
+                     Dmg.protectedFor(this.enemy)
+                  )
+               );
+               if (this.step == 3) {
+                  this.sinceBlow = 0;
+                  this.go(4, this.break1.i());
+               } else if (++this.crystals >= 2) {
+                  this.done();
+               } else {
+                  this.go(6, this.break2.i());
+               }
+            }
+         }
+      }
+
+      private boolean blowNow(EndCrystal var1, boolean var2) {
+         if (!this.enemy.isAlive()) {
+            return true;
+         }
+
+         float var3 = this.effHealth(this.enemy);
+         double var4 = this.rotate.value && !this.onBox(var1) ? Rot.angleTo(var1.getBoundingBox().getCenter()) : 0.0;
+         int var6 = var4 < 12.0 ? 0 : (var4 < 30.0 ? 1 : 2);
+         float var7 = this.counted(var1, 1 + var6);
+         if (!(var7 >= var3 + 0.05F) && this.waited <= 16 && (!(var7 >= var3 * 0.9F) || !(this.enemy.getDeltaMovement().y < -0.05))) {
+            float var8 = 0.0F;
+            int var9 = Math.min(14, Math.max(this.dtap && this.crystals == 0 ? 12 : 4, Dmg.protectedFor(this.enemy) + 2));
+
+            for (int var10 = 2 + var6; var10 <= var9 + var6; var10++) {
+               var8 = Math.max(var8, this.counted(var1, var10));
+            }
+
+            if (var7 < var3 && var8 >= var3) {
+               return false;
+            }
+
+            boolean var13 = !(var8 > var7 + 0.4F);
+            if (var13 && var7 < var3) {
+               StringBuilder var11 = new StringBuilder();
+
+               for (int var12 = 1; var12 <= var9; var12++) {
+                  var11.append(String.format(Locale.ROOT, " %d:%.1f/%.2f", var12, this.counted(var1, var12), Spots.now(this.enemy, var12).y));
+               }
+
+               log(
+                  String.format(Locale.ROOT, "Sprenge ohne Pop: jetzt %.1f, Leben %.1f, Schutz %d, Vorschau%s", var7, var3, Dmg.protectedFor(this.enemy), var11)
+               );
+            }
+
+            return var13;
+         } else {
+            return true;
+         }
+      }
+
+      private float counted(EndCrystal var1, int var2) {
+         Vec3 var3 = Spots.now(this.enemy, var2);
+         float var4 = Dmg.explosionRawAt(this.enemy, var3, var1.position(), 6.0F, null);
+         if (this.waitHurt.value) {
+            int var5 = Dmg.protectedFor(this.enemy) - (var2 - 1);
+            if (var5 > 0) {
+               var4 = Dmg.counts(this.enemy, var4);
+            }
+         }
+
+         return Dmg.reduce(this.enemy, var4);
+      }
+
+      private float effHealth(LivingEntity var1) {
+         float var2 = Dmg.health(var1);
+         if (!(var1 instanceof Player) && this.pops > 0 && var1.getAbsorptionAmount() <= 0.0F) {
+            var2 += 8.0F;
+         }
+
+         return var2;
+      }
+
+      private void aim() {
+         if (this.rotate.value && this.enemy != null) {
+            Vec3 var1 = null;
+            if (this.step != 0 && this.step != 4) {
+               if (this.base == null || this.step != 2 && this.step != 6 && this.step != 5) {
+                  if (this.base != null && (this.step == 3 || this.step == 7)) {
+                     EndCrystal var2 = Act.crystalOn(this.base);
+                     var1 = var2 != null && var2.getId() != this.brokenId ? var2.getBoundingBox().getCenter() : Act.top(this.base).getLocation();
+                  }
+               } else {
+                  var1 = Act.top(this.base).getLocation();
+               }
+            } else {
+               var1 = this.enemy.isAlive() ? Act.closest(this.enemy.getBoundingBox()) : null;
+            }
+
+            if (var1 != null) {
+               Vec3 var3 = var1;
+               Rot.look(() -> var3, this.speed.get(), 0.0, 26, this.eta);
+            }
+         }
+      }
+
+      private boolean aimed(Vec3 var1) {
+         if (!this.rotate.value) {
+            return true;
+         }
+
+         Rot.look(() -> var1, this.speed.get(), 0.0, 26, this.eta);
+         return Rot.angleTo(var1) < 12.0;
+      }
+
+      private record Pick(BlockPos pos, BlockHitResult hit, float dmg, float score) {
+      }
+   }
+
+   public static class AutoXp extends Module {
+      private final Setting.Key macro;
+      private final Setting.Num perTick;
+      private final Setting.Num until;
+      private final Setting.Num speed;
+      private final Setting.Bool down;
+      private final Setting.Bool back;
+      private int old = -1;
+
+      public AutoXp() {
+         super("Auto XP", Category.CRYSTAL, false, "Taste halten: wirft XP-Flaschen nach unten und repariert die Rüstung.");
+         this.macro = this.bind("Makro-Taste", 88);
+         this.perTick = this.num("Flaschen pro Tick", 1.0, 1.0, 5.0, 1.0, "").lv(1.0, 5.0);
+         this.until = this.num("Reparieren bis", 100.0, 10.0, 100.0, 5.0, "%");
+         this.down = this.bool("Nach unten schauen", true);
+         this.speed = this.num("Dreh-Tempo", 500.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1000.0, 1800.0).when(() -> this.down.value);
+         this.back = this.bool("Danach zurückwechseln", true);
+      }
+
+      @Override
+      public boolean needsKey() {
+         return this.macro.none();
+      }
+
+      @Override
+      public void onTick() {
+         boolean var1 = false;
+
+         for (EquipmentSlot var5 : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            ItemStack var6 = mc.player.getItemBySlot(var5);
+            var1 |= var6.isDamaged() && Inv.durability(var6) * 100.0 < this.until.get();
+         }
+
+         int var7 = this.macro.down() && var1 ? Inv.hotbar(Items.EXPERIENCE_BOTTLE) : -1;
+         if (var7 < 0) {
+            if (this.old >= 0 && this.back.value) {
+               Inv.select(this.old);
+            }
+
+            this.old = -1;
+         } else {
+            if (this.old < 0) {
+               this.old = Inv.selected();
+            }
+
+            Inv.select(var7);
+            if (this.down.value) {
+               Rot.look(() -> mc.player.getEyePosition().add(0.0, -3.0, 0.0), this.speed.get(), 0.3, 30);
+               if (mc.player.getXRot() < 70.0F) {
+                  return;
+               }
+            }
+
+            for (int var8 = 0; var8 < this.perTick.i(); var8++) {
+               Act.useItem(InteractionHand.MAIN_HAND);
+            }
+         }
+      }
+   }
+
+   public static class CrystalAura extends Module {
+      private final Setting.Num targetRange;
+      private final Setting.Num placeRange;
+      private final Setting.Num breakRange;
+      private final Setting.Num minDmg;
+      private final Setting.Num maxSelf;
+      private final Setting.Num placeDelay;
+      private final Setting.Num breakDelay;
+      private final Setting.Num speed;
+      private final Setting.Num facePlace;
+      private final Setting.Num minRatio;
+      private final Setting.Bool place;
+      private final Setting.Bool brk;
+      private final Setting.Bool autoSwitch;
+      private final Setting.Bool back;
+      private final Setting.Bool suicide;
+      private final Setting.Bool rotate;
+      private final Setting.Bool walls;
+      private final Setting.Bool pauseEat;
+      private final Setting.Bool draw;
+      private final Setting.Bool showDmg;
+      private final Setting.Bool onlySword;
+      private final Setting.Bool support;
+      private final Setting.Bool legitObs;
+      private final Setting.Bool instant;
+      private final Setting.Color color;
+      private final Targets targets;
+      private final When when = new When(this);
+      private int pt;
+      private int bt;
+      private LivingEntity target;
+      private BlockPos shown;
+      private float shownDmg;
+      private long shownAt;
+
+      public CrystalAura() {
+         super("Crystal Aura", Category.CRYSTAL, false, "Setzt und sprengt Crystals automatisch beim Gegner.");
+         this.header("Ziel suchen");
+         this.targetRange = this.num("Gegner-Reichweite", 10.0, 2.0, 16.0, 0.5, "Blöcke");
+         this.header("Setzen");
+         this.place = this.bool("Crystals setzen", true);
+         this.placeRange = this.num("Setz-Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").<Setting>lv(4.5, 6.0).when(() -> this.place.value);
+         this.placeDelay = this.num("Setz-Pause", 3.0, 0.0, 20.0, 1.0, "Ticks").<Setting>lv(1.0, 0.0).when(() -> this.place.value);
+         this.autoSwitch = this.bool("Automatisch zu Crystals wechseln", true).when(() -> this.place.value);
+         this.back = this.bool("Danach zurückwechseln", false).when(() -> this.place.value && this.autoSwitch.value);
+         this.support = this.bool("Obsidian setzen, wenn keins da ist", true)
+            .<Setting>when(() -> this.place.value)
+            .tip("Setzt Obsidian dorthin, wo der Crystal am meisten Schaden macht");
+         this.legitObs = this.bool("Obsidian nur so setzen, wie man es normal könnte", true).when(() -> this.place.value && this.support.value);
+         this.header("Sprengen");
+         this.brk = this.bool("Crystals sprengen", true);
+         this.breakRange = this.num("Spreng-Reichweite", 3.0, 1.0, 6.0, 0.1, "Blöcke").<Setting>lv(3.0, 6.0).when(() -> this.brk.value);
+         this.breakDelay = this.num("Spreng-Pause", 3.0, 0.0, 20.0, 1.0, "Ticks").<Setting>lv(1.0, 0.0).when(() -> this.brk.value);
+         this.instant = this.bool("Sofort sprengen, wenn ein Crystal erscheint", true)
+            .<Setting>when(() -> this.brk.value)
+            .tip("Wartet nicht bis zum nächsten Tick");
+         this.walls = this.bool("Durch Wände", false).lv(0.0, 1.0);
+         this.header("Schaden");
+         this.minDmg = this.num("Mindest-Schaden am Gegner", 6.0, 0.0, 36.0, 0.5, "");
+         this.facePlace = this.num("Unter diesem Leben immer", 8.0, 0.0, 36.0, 0.5, "Leben").tip("Dann reicht auch wenig Schaden");
+         this.maxSelf = this.num("Höchst-Schaden an mir", 8.0, 0.0, 36.0, 0.5, "");
+         this.minRatio = this.num("Gegner- zu Eigenschaden", 1.0, 0.0, 5.0, 0.1, "x");
+         this.suicide = this.bool("Nie mich selbst töten", true);
+         this.header("Drehen");
+         this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+         this.speed = this.num("Dreh-Tempo", 360.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(900.0, 1800.0).when(() -> this.rotate.value);
+         this.header("Sonstiges");
+         this.pauseEat = this.bool("Pause beim Essen", true);
+         this.onlySword = this.bool("Nur mit Crystal/Waffe in der Hand", false);
+         this.draw = this.bool("Stelle anzeigen", true);
+         this.showDmg = this.bool("Schaden anzeigen", true).when(() -> this.draw.value);
+         this.color = this.color("Farbe", -2512912).when(() -> this.draw.value);
+         this.targets = new Targets(this, false);
+      }
+
+      @Override
+      public String info() {
+         return this.target == null ? "" : this.target.getName().getString();
+      }
+
+      @Override
+      public void onDisable() {
+         this.target = null;
+      }
+
+      private boolean good(float var1, float var2) {
+         if ((!this.suicide.value || !(var2 >= Dmg.health(mc.player) - 0.5F) || Dmg.holdsTotem(mc.player)) && !(var2 > this.maxSelf.get())) {
+            if (var1 >= Dmg.health(this.target)) {
+               return true;
+            }
+
+            double var3 = Dmg.health(this.target) <= this.facePlace.get() ? Math.min(1.5, this.minDmg.get()) : this.minDmg.get();
+            return var1 >= var3 && var1 >= var2 * this.minRatio.get();
+         } else {
+            return false;
+         }
+      }
+
+      private boolean aimed(Vec3 var1) {
+         if (!this.rotate.value) {
+            return true;
+         }
+
+         Rot.look(() -> var1, this.speed.get(), 0.0, 15);
+         return Rot.angleTo(var1) < 6.0;
+      }
+
+      @Override
+      public void onTick() {
+         if (this.pt > 0) {
+            this.pt--;
+         }
+
+         if (this.bt > 0) {
+            this.bt--;
+         }
+
+         this.target = null;
+         if (mc.gui.screen() == null
+            && (!this.pauseEat.value || !mc.player.isUsingItem())
+            && (
+               !this.onlySword.value
+                  || Combat.weapon(mc.player.getMainHandItem())
+                  || mc.player.getMainHandItem().is(Items.END_CRYSTAL)
+                  || mc.player.getOffhandItem().is(Items.END_CRYSTAL)
+            )) {
+            double var1 = this.targetRange.get();
+
+            for (Entity var4 : mc.level.entitiesForRendering()) {
+               if (this.targets.ok(var4) && mc.player.distanceTo(var4) < var1) {
+                  var1 = mc.player.distanceTo(var4);
+                  this.target = (LivingEntity)var4;
+               }
+            }
+
+            if (this.target != null && this.when.now(this.target) && (!this.brk.value || !this.tryBreak()) && this.place.value && this.pt == 0) {
+               this.tryPlace();
+            }
+         }
+      }
+
+      private boolean tryBreak() {
+         EndCrystal var1 = null;
+         float var2 = 0.0F;
+
+         for (Entity var4 : mc.level.entitiesForRendering()) {
+            if (var4 instanceof EndCrystal var5
+               && var5.isAlive()
+               && !(Act.distance(var5) > this.breakRange.get())
+               && (this.walls.value || mc.player.hasLineOfSight(var5))) {
+               float var6 = Dmg.explosion(this.target, var5.position(), 6.0F);
+               if (var6 > var2 && this.good(var6, Dmg.explosion(mc.player, var5.position(), 6.0F))) {
+                  var2 = var6;
+                  var1 = var5;
+               }
+            }
+         }
+
+         if (var1 == null) {
+            return false;
+         } else if (this.aimed(var1.getBoundingBox().getCenter()) && this.bt <= 0 && this.when.hurts(this.target)) {
+            Act.attack(var1);
+            this.bt = this.breakDelay.i();
+            return false;
+         } else {
+            return true;
+         }
+      }
+
+      private void tryPlace() {
+         int var1 = Inv.hotbar(Items.END_CRYSTAL);
+         boolean var2 = mc.player.getOffhandItem().is(Items.END_CRYSTAL);
+         boolean var3 = mc.player.getMainHandItem().is(Items.END_CRYSTAL);
+         if (var2 || var3 || this.autoSwitch.value && var1 >= 0) {
+            int var4 = (int)Math.ceil(this.placeRange.get());
+            BlockPos var5 = BlockPos.containing(mc.player.getEyePosition());
+            BlockPos var6 = null;
+            float var7 = 0.0F;
+
+            for (BlockPos var9 : BlockPos.betweenClosed(var5.offset(-var4, -var4, -var4), var5.offset(var4, var4, var4))) {
+               if (Act.crystalBase(var9) && !(var9.distToCenterSqr(this.target.position()) > 64.0)) {
+                  Vec3 var10 = Vec3.atCenterOf(var9).add(0.0, 0.5, 0.0);
+                  if (!(var10.distanceTo(mc.player.getEyePosition()) > this.placeRange.get())
+                     && Act.canPlaceCrystal(var9)
+                     && (this.walls.value || !Act.blocked(var10.add(0.0, 0.05, 0.0)))) {
+                     float var11 = Dmg.explosion(this.target, var10, 6.0F);
+                     if (var11 > var7 && this.good(var11, Dmg.explosion(mc.player, var10, 6.0F))) {
+                        var7 = var11;
+                        var6 = var9.immutable();
+                     }
+                  }
+               }
+            }
+
+            if (var6 == null) {
+               if (this.support.value) {
+                  this.support();
+               }
+            } else {
+               this.shown = var6;
+               this.shownDmg = var7;
+               this.shownAt = System.currentTimeMillis();
+               if (this.aimed(Vec3.atCenterOf(var6).add(0.0, 0.5, 0.0))) {
+                  int var12 = Inv.selected();
+                  InteractionHand var13 = var2 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+                  if (!var2 && !var3) {
+                     Inv.select(var1);
+                  }
+
+                  Act.use(Act.top(var6), var13);
+                  if (this.back.value && !var2 && !var3) {
+                     Inv.select(var12);
+                  }
+
+                  this.pt = this.placeDelay.i();
+               }
+            }
+         }
+      }
+
+      private void support() {
+         int var1 = Inv.hotbar(Items.OBSIDIAN);
+         if (var1 >= 0) {
+            BlockPos var2 = this.target.blockPosition();
+            ArrayList var3 = new ArrayList();
+
+            for (int var4 = -1; var4 <= 0; var4++) {
+               for (int var5 = -2; var5 <= 2; var5++) {
+                  for (int var6 = -2; var6 <= 2; var6++) {
+                     if (var5 != 0 || var6 != 0) {
+                        BlockPos var7 = var2.offset(var5, var4, var6);
+                        if (Act.state(var7).canBeReplaced() && Act.state(var7.above()).isAir() && Act.free(var7) && Act.free(var7.above())) {
+                           Vec3 var8 = Vec3.atCenterOf(var7).add(0.0, 0.5, 0.0);
+                           if (!(var8.distanceTo(mc.player.getEyePosition()) > this.placeRange.get())) {
+                              float var9 = Dmg.explosion(this.target, var8, 6.0F);
+                              if (this.good(var9, Dmg.explosion(mc.player, var8, 6.0F))) {
+                                 var3.add(new Crystal.CrystalAura.Spot(var7.immutable(), var9));
+                              }
+                           }
+                        }
+                     }
+                  }
+               }
+            }
+
+            var3.sort((var0, var1x) -> Float.compare(var1x.d(), var0.d()));
+            int var10 = Inv.selected();
+
+            for (Crystal.CrystalAura.Spot var12 : var3) {
+               Builder.Result var13 = Builder.place(var12.p(), var1, this.rotate.value, this.speed.get(), this.placeRange.get(), this.legitObs.value);
+               if (var13 != Builder.Result.NO) {
+                  if (var13 != Builder.Result.WAIT) {
+                     this.shown = var12.p();
+                     this.shownDmg = var12.d();
+                     this.shownAt = System.currentTimeMillis();
+                     this.pt = Math.max(1, this.placeDelay.i());
+                  }
+                  break;
+               }
+            }
+
+            if (this.back.value) {
+               Inv.select(var10);
+            }
+         }
+      }
+
+      public void spawned(Entity var1) {
+         if (this.active()
+            && this.brk.value
+            && this.instant.value
+            && this.target != null
+            && this.bt <= 0
+            && var1 instanceof EndCrystal var2
+            && mc.player != null
+            && !(Act.distance(var2) > this.breakRange.get())
+            && (this.walls.value || mc.player.hasLineOfSight(var2))
+            && this.when.hurts(this.target)
+            && this.good(Dmg.explosion(this.target, var2.position(), 6.0F), Dmg.explosion(mc.player, var2.position(), 6.0F))
+            && (!this.rotate.value || !(Rot.angleTo(var2.getBoundingBox().getCenter()) > 10.0))) {
+            Act.attack(var2);
+            this.bt = this.breakDelay.i();
+         }
+      }
+
+      @Override
+      public void onWorldDraw(Draw var1) {
+         float var2 = 1.0F - (float)(System.currentTimeMillis() - this.shownAt) / 600.0F;
+         if (this.draw.value && this.shown != null && !(var2 <= 0.0F)) {
+            int var3 = Draw.fade(this.color.get(), var2);
+            var1.box3d(new AABB(this.shown), 1.4F, var3, Draw.fade(var3, 0.25F));
+            float[] var4 = this.showDmg.value ? var1.project(Vec3.atCenterOf(this.shown)) : null;
+            if (var4 != null) {
+               var1.shadow(Lang.num(this.shownDmg, 1), var4[0], var4[1], Draw.Font.BOLD, Draw.fade(-1, var2), 0.5F);
+            }
+         }
+      }
+
+      private record Spot(BlockPos p, float d) {
+      }
+   }
+
+   public static class CrystalMacro extends Module {
+      private final Setting.Key macro;
+      private final Setting.Num placeDelay;
+      private final Setting.Num breakDelay;
+      private final Setting.Bool obsidian;
+      private final Setting.Bool breakIt;
+      private final Setting.Bool back;
+      private int pt;
+      private int bt;
+      private int old = -1;
+
+      public CrystalMacro() {
+         super("Crystal Makro", Category.CRYSTAL, false, "Taste halten: setzt und sprengt Crystals auf dem Block im Fadenkreuz.");
+         this.macro = this.bind("Makro-Taste", -103);
+         this.placeDelay = this.num("Setz-Pause", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.breakDelay = this.num("Spreng-Pause", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.breakIt = this.bool("Crystals sprengen", true);
+         this.obsidian = this.bool("Obsidian selbst setzen", true);
+         this.back = this.bool("Beim Loslassen zurückwechseln", true);
+      }
+
+      @Override
+      public boolean needsKey() {
+         return this.macro.none();
+      }
+
+      @Override
+      public void onTick() {
+         if (this.pt > 0) {
+            this.pt--;
+         }
+
+         if (this.bt > 0) {
+            this.bt--;
+         }
+
+         if (this.macro.down() && Pvp.busy <= 0) {
+            if (this.old < 0) {
+               this.old = Inv.selected();
+            }
+
+            HitResult var1 = mc.hitResult;
+            if (var1 instanceof EntityHitResult var2 && var2.getEntity() instanceof EndCrystal) {
+               if (this.breakIt.value && this.bt == 0) {
+                  Act.attack(var2.getEntity());
+                  this.bt = this.breakDelay.i();
+               }
+            } else if (var1 instanceof BlockHitResult var3 && var3.getType() == Type.BLOCK && this.pt == 0) {
+               if (Act.crystalBase(var3.getBlockPos())) {
+                  InteractionHand var4 = Crystal.hold(Items.END_CRYSTAL);
+                  if (var4 != null && Act.use(var3, var4)) {
+                     this.pt = this.placeDelay.i();
+                  }
+               } else if (this.obsidian.value) {
+                  InteractionHand var5 = Crystal.hold(Items.OBSIDIAN);
+                  if (var5 != null && Act.use(var3, var5)) {
+                     this.pt = Math.max(1, this.placeDelay.i());
+                  }
+               }
+            }
+         } else {
+            if (this.old >= 0 && this.back.value) {
+               Inv.select(this.old);
+            }
+
+            this.old = -1;
+         }
+      }
+   }
+
+   public static class CrystalOptimizer extends Module {
+      public CrystalOptimizer() {
+         super("Crystal Optimizer", Category.CRYSTAL, false, "Geschlagene Crystals verschwinden sofort, ohne auf den Server zu warten.");
+      }
+
+      @Override
+      public void afterAttack(Entity var1) {
+         if (var1 instanceof EndCrystal && (!mc.hasSingleplayerServer() || !mc.player.isCreative())) {
+            MobEffectInstance var2 = mc.player.getEffect(MobEffects.WEAKNESS);
+            if (var2 == null || !(Inv.attribute(mc.player.getMainHandItem(), EquipmentSlot.MAINHAND, Attributes.ATTACK_DAMAGE) <= 4.0)) {
+               mc.level.removeEntity(var1.getId(), RemovalReason.KILLED);
+            }
+         }
+      }
+   }
+
+   public static class HoleEsp extends Module {
+      final Setting.Listing blocks;
+      private final Setting.Num radius;
+      private final Setting.Num depth;
+      private final Setting.Num height;
+      private final Setting.Num width;
+      private final Setting.Num fill;
+      private final Setting.Color bedrock;
+      private final Setting.Color obsidian;
+      private final Setting.Color two;
+      private final Setting.Bool self;
+      private final Setting.Bool doubles;
+      private final Setting.Bool grid;
+      private final List<Crystal.HoleEsp.Hole> holes = new ArrayList<>();
+      private int timer;
+
+      public HoleEsp() {
+         super("Hole ESP", Category.CRYSTAL, false, "Zeigt sichere Löcher aus Bedrock und Obsidian.");
+         this.blocks = this.list(
+            "Welche Blöcke zählen als sicher",
+            Setting.Kind.BLOCK,
+            "minecraft:bedrock",
+            "minecraft:obsidian",
+            "minecraft:crying_obsidian",
+            "minecraft:ender_chest",
+            "minecraft:netherite_block",
+            "minecraft:respawn_anchor"
+         );
+         this.radius = this.num("Umkreis", 10.0, 3.0, 32.0, 1.0, "Blöcke");
+         this.depth = this.num("Höhe absuchen", 6.0, 1.0, 16.0, 1.0, "Blöcke");
+         this.doubles = this.bool("Auch doppelte Löcher", true);
+         this.self = this.bool("Eigenes Loch ausblenden", true);
+         this.header("Farben");
+         this.bedrock = this.color("Bedrock-Loch", -6501489);
+         this.obsidian = this.color("Obsidian-Loch", -1458590);
+         this.two = this.color("Doppeltes Loch", -10499656).when(() -> this.doubles.value);
+         this.header("Aussehen");
+         this.height = this.num("Höhe der Anzeige", 0.2, 0.05, 2.0, 0.05, "Blöcke");
+         this.width = this.num("Linienbreite", 1.2, 0.5, 4.0, 0.1, "");
+         this.fill = this.num("Füllung", 20.0, 0.0, 100.0, 1.0, "%");
+         this.grid = this.bool("Kreuz auf dem Boden", false);
+      }
+
+      private boolean safe(BlockPos var1) {
+         return Act.state(var1).is(Blocks.BEDROCK) || this.blocks.has(Act.state(var1).getBlock());
+      }
+
+      private boolean open(BlockPos var1) {
+         return Act.state(var1).isAir() && Act.state(var1.above()).isAir() && Act.state(var1.above(2)).isAir() && this.safe(var1.below());
+      }
+
+      private boolean pair(BlockPos var1, Direction var2) {
+         BlockPos var3 = var1.relative(var2);
+         if (this.open(var1) && this.open(var3)) {
+            for (Direction var5 : Plane.HORIZONTAL) {
+               if (var5 != var2 && !this.safe(var1.relative(var5))) {
+                  return false;
+               }
+
+               if (var5 != var2.getOpposite() && !this.safe(var3.relative(var5))) {
+                  return false;
+               }
+            }
+
+            return true;
+         } else {
+            return false;
+         }
+      }
+
+      @Override
+      public String info() {
+         return String.valueOf(this.holes.size());
+      }
+
+      @Override
+      public void onDisable() {
+         this.holes.clear();
+      }
+
+      @Override
+      public void onTick() {
+         if (this.timer-- <= 0) {
+            this.timer = 8;
+            this.holes.clear();
+            int var1 = this.radius.i();
+            int var2 = this.depth.i();
+            BlockPos var3 = mc.player.blockPosition();
+
+            for (BlockPos var5 : BlockPos.betweenClosed(var3.offset(-var1, -var2, -var1), var3.offset(var1, var2, var1))) {
+               int var6 = Crystal.hole(var5);
+               if (var6 > 0) {
+                  this.holes
+                     .add(new Crystal.HoleEsp.Hole(new AABB(var5.getX(), var5.getY(), var5.getZ(), var5.getX() + 1, var5.getY() + 1, var5.getZ() + 1), var6));
+               } else if (this.doubles.value) {
+                  for (Direction var10 : new Direction[]{Direction.EAST, Direction.SOUTH}) {
+                     if (this.pair(var5, var10)) {
+                        this.holes
+                           .add(
+                              new Crystal.HoleEsp.Hole(
+                                 new AABB(
+                                    var5.getX(),
+                                    var5.getY(),
+                                    var5.getZ(),
+                                    var5.getX() + 1 + var10.getStepX(),
+                                    var5.getY() + 1,
+                                    var5.getZ() + 1 + var10.getStepZ()
+                                 ),
+                                 3
+                              )
+                           );
+                     }
+                  }
+               }
+            }
+         }
+      }
+
+      @Override
+      public void onWorldDraw(Draw var1) {
+         for (Crystal.HoleEsp.Hole var3 : this.holes) {
+            if (!this.self.value || !var3.box.contains(mc.player.getX(), mc.player.getY() + 0.1, mc.player.getZ())) {
+               int var4 = var3.kind == 2 ? this.bedrock.get() : (var3.kind == 1 ? this.obsidian.get() : this.two.get());
+               AABB var5 = new AABB(var3.box.minX, var3.box.minY, var3.box.minZ, var3.box.maxX, var3.box.minY + this.height.get(), var3.box.maxZ);
+               var1.box3d(var5, this.width.f(), var4, Draw.fade(var4, this.fill.f() / 100.0F));
+               if (this.grid.value) {
+                  var1.line3d(var5.minX, var5.minY + 0.02, var5.minZ, var5.maxX, var5.minY + 0.02, var5.maxZ, this.width.f(), var4);
+                  var1.line3d(var5.maxX, var5.minY + 0.02, var5.minZ, var5.minX, var5.minY + 0.02, var5.maxZ, this.width.f(), var4);
+               }
+            }
+         }
+      }
+
+      private record Hole(AABB box, int kind) {
+      }
+   }
+}

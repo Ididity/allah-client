@@ -1,0 +1,12 @@
+def mc = project.name
+def old = mc.startsWith('1.')
+apply plugin: old ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
+def api = ['1.21.11':'0.141.7','26.2':'0.161.2','26.3':'0.170.0','26.4':'0.169.4','26.4.1':'0.170.0'][mc] + '+' + mc
+dependencies {
+  minecraft "com.mojang:minecraft:$mc"
+  if (old) { mappings loom.officialMojangMappings() }
+  add(old ? 'modImplementation' : 'implementation', 'net.fabricmc:fabric-loader:0.20.1')
+  add(old ? 'modImplementation' : 'implementation', "net.fabricmc.fabric-api:fabric-api:$api")
+}
+tasks.register('cp') { def f = file("$rootDir/build/cp-${mc}.txt"); def c = sourceSets.main.compileClasspath
+  doLast { f.parentFile.mkdirs(); f.text = c.files.join(':') } }
