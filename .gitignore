@@ -2,5 +2,7 @@ build/
 .gradle/
 versions/*/build/
 versions/*/run/
-dist/
+dist/*
+!dist/mods/
+!dist/AllahInjector.exe
 injector/data/mods/
