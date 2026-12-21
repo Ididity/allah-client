@@ -9,6 +9,11 @@ import net.minecraft.client.multiplayer.ServerData;
 
 public final class ServerGate {
    public static final List<String> NEVER = List.of("hugosmp", "hugopvp");
+   public static final List<String> FREE = List.of("2b2t.org");
+   private static volatile boolean confirmed;
+   private static String lastHost;
+   /** AutoReconnect: derselbe, schon bestätigte Server fragt nicht noch einmal. */
+   public static boolean reconnecting;
    public static String pretendAddress;
    public static boolean pretend;
    private static String cachedFor;
@@ -83,6 +88,57 @@ public final class ServerGate {
 
    public static boolean allowed() {
       Minecraft mc = Minecraft.getInstance();
-      return mc.level == null || singleplayer();
+      if (mc.level == null || singleplayer()) {
+         return true;
+      }
+
+      ServerData s = mc.getCurrentServer();
+      return !(pretend ? !free(address()) : !confirmed || s == null || s.isRealm()) && !blockedHere();
+   }
+
+   /** Server, auf denen Clients geduldet werden: keine Warnung, alle Module laufen. */
+   public static boolean free(String address) {
+      if (address == null) {
+         return false;
+      }
+
+      String a = clean(address);
+      while (a.endsWith(".")) {
+         a = a.substring(0, a.length() - 1);
+      }
+
+      for (String n : FREE) {
+         if (a.equals(n) || a.endsWith("." + n)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   /** Vor jedem Verbinden (auch bei Weiterleitungen): true, wenn erst die Warnung kommen muss. */
+   public static boolean mustWarn(String host, ServerData info) {
+      boolean again = reconnecting && clean(host).equals(lastHost);
+      reconnecting = false;
+      confirmed = false;
+      cachedFor = null;
+      cachedAt = 0L;
+      if (blocked(host, info)) {
+         return true;
+      }
+
+      Client.Servers s = Modules.get(Client.Servers.class);
+      confirmed = again || free(host) || s != null && !s.always.value && s.known.ids.contains(clean(host));
+      return !confirmed;
+   }
+
+   /** Der Spieler hat die Warnung bestätigt. Auf gesperrten Servern bleiben die Module trotzdem aus. */
+   public static void confirm(String host, ServerData info) {
+      confirmed = !blocked(host, info);
+      lastHost = confirmed ? clean(host) : null;
+      Client.Servers s = Modules.get(Client.Servers.class);
+      if (confirmed && s != null && s.known.ids.add(clean(host))) {
+         Config.markDirty();
+      }
    }
 }

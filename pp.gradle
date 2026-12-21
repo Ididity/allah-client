@@ -6,8 +6,8 @@ ext.verOk = { String c, String v -> c.trim().split('\\s*&&\\s*').every { t -> de
 ext.ppFile = { String s, String v, List ren -> def out = new StringBuilder(); def st = []
   s.split('\n', -1).each { l -> def t = l.trim()
     if (t.startsWith('//#if ')) st << verOk(t.substring(6), v)
-    else if (t == '//#else') st << !st.pop()
-    else if (t == '//#endif') st.pop()
+    else if (t == '//#else') st << !st.removeLast()
+    else if (t == '//#endif') st.removeLast()
     else if (st.every { it }) { out << l; out << '\n'; return }
     out << '\n' }
   def r = out.toString(); ren.each { r = r.replaceAll(it[1], it[2]) }; r }

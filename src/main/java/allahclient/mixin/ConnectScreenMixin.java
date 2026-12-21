@@ -1,10 +1,8 @@
 package allahclient.mixin;
 
 import allahclient.core.Lang;
-import allahclient.core.Modules;
 import allahclient.core.ServerGate;
 import allahclient.gui.ConfirmScreen;
-import allahclient.modules.Client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -32,19 +30,16 @@ public class ConnectScreenMixin {
    ) {
       if (allah$sure) {
          allah$sure = false;
-      } else {
-         boolean blocked = ServerGate.blocked(address.getHost(), info);
-         Client.Servers s = Modules.get(Client.Servers.class);
-         if (blocked || s != null && s.always != null && s.always.value) {
-            ci.cancel();
-            String text = blocked
-               ? "Auf diesem Server solltest du keinen Client benutzen. Cheat-Module laufen auf Servern sowieso nicht. Ganz sicher bist du nur, wenn du die Mod vorher herausnimmst."
-               : "Du trittst einem Server bei. Dort laufen keine Cheat-Module, weil das unfair gegenüber den anderen Spielern wäre. Design und Anzeigen bleiben an.";
-            mc.gui.setScreen(new ConfirmScreen(screen, Lang.t("Achtung!"), Lang.t(text), Lang.t("Zurück"), Lang.t("Trotzdem beitreten"), () -> {}, () -> {
-               allah$sure = true;
-               ConnectScreen.startConnecting(screen, mc, address, info, quickPlay, cookies);
-            }));
-         }
+      } else if (ServerGate.mustWarn(address.getHost(), info)) {
+         ci.cancel();
+         String text = ServerGate.blocked(address.getHost(), info)
+            ? "Auf diesem Server solltest du keinen Client benutzen. Cheat-Module bleiben hier aus. Ganz sicher bist du nur, wenn du die Mod vorher herausnimmst."
+            : "Auf diesem Server laufen gleich alle eingeschalteten Module. Die meisten Server verbieten das, du kannst dauerhaft gebannt werden. Schalte vorher ab, was du dort nicht benutzen darfst.";
+         mc.gui.setScreen(new ConfirmScreen(screen, Lang.t("Achtung!"), Lang.t(text), Lang.t("Zurück"), Lang.t("Trotzdem beitreten"), () -> {}, () -> {
+            ServerGate.confirm(address.getHost(), info);
+            allah$sure = true;
+            ConnectScreen.startConnecting(screen, mc, address, info, quickPlay, cookies);
+         }));
       }
    }
 }

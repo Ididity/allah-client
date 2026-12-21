@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "allahclient",
-  "version": "1.5.0+26.2",
+  "version": "${ver}",
   "name": "Allah Client",
   "description": "Utility client with combat, crystal, render and HUD modules in a desert style. Includes Item Mixer (MIT, by Raphael).",
   "authors": [
@@ -24,8 +24,8 @@
   "depends": {
     "fabricloader": ">=0.19.3",
     "fabric-api": "*",
-    "minecraft": "~26.2",
-    "java": ">=25"
+    "minecraft": "${mc}",
+    "java": ">=${java}"
   },
   "provides": [
     "itemmixer"

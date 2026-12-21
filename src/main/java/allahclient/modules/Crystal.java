@@ -1001,7 +1001,7 @@ public final class Crystal {
             "Auto T-Tap",
             Category.CRYSTAL,
             false,
-            "Nur zum Üben im Einzelspieler. Nach deinem Schlag: Obsidian und Crystal (erstes Totem), Schlag in der Luft mit Totem oder Axt, dann Obsidian und zwei Crystals (zweites Totem, dann tot). Nur gegen Gegner ohne Explosionsschutz."
+            "Nach deinem Schlag: Obsidian und Crystal (erstes Totem), Schlag in der Luft mit Totem oder Axt, dann Obsidian und zwei Crystals (zweites Totem, dann tot). Nur gegen Gegner ohne Explosionsschutz."
          );
          this.words = "T-Tap TTap Triple Tap Doppel Pop";
          this.start = this.mode("Start", 0, "Nach deinem Schlag", "Mit Taste").main();
@@ -1164,7 +1164,7 @@ public final class Crystal {
       }
 
       private boolean ready(LivingEntity var1) {
-         if (!ServerGate.singleplayer()) {
+         if (!ServerGate.allowed()) {
             return false;
          }
 

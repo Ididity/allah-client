@@ -163,6 +163,7 @@ public final class Client {
             if (--this.timer <= 0) {
                this.count++;
                this.timer = -1;
+               ServerGate.reconnecting = true;
                ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), mc, ServerAddress.parseString(this.info.ip), this.info, false, null);
             }
          } else {
@@ -773,19 +774,21 @@ public final class Client {
    public static class Servers extends Module {
       public Setting.Bool always;
       public final Setting.Listing locked;
+      public final Setting.Listing known;
 
       public Servers() {
          super(
             "Server-Warnung",
             Category.CLIENT,
             true,
-            "Vor dem Beitritt zu diesen Servern kommt eine Warnung. HugoSMP und HugoPvP sind immer dabei. Cheat-Module laufen auf Servern sowieso nie."
+            "Auf 2b2t laufen alle Module sofort. Auf anderen Servern musst du vor dem Beitritt eine Warnung bestätigen, dann laufen sie auch dort. Auf HugoSMP, HugoPvP und den Servern in der Liste bleiben Cheat-Module aus."
          );
          this.switchable = false;
          this.words = "Server Gesperrt Blacklist Hugo Warnung";
          this.always = this.bool("Bei jedem Server warnen", true)
-            .tip("Auf Servern laufen keine Cheat-Module, weil das unfair wäre. Die Warnung erinnert dich daran");
-         this.locked = this.list("Weitere Server mit Warnung", Setting.Kind.TEXT).tip("Ein Teil der Adresse reicht, zum Beispiel: hypixel");
+            .tip("Aus = die Warnung kommt nur beim ersten Mal, danach gilt der Server als bestätigt");
+         this.locked = this.list("Weitere Server mit Warnung", Setting.Kind.TEXT).tip("Hier bleiben Cheat-Module aus. Ein Teil der Adresse reicht, zum Beispiel: hypixel");
+         this.known = this.list("Bestätigte Server", Setting.Kind.TEXT).tip("Nur wichtig, wenn nicht bei jedem Server gewarnt wird. Entfernen = die Warnung kommt wieder");
          this.action("Aktueller Server", "Hinzufügen", () -> {
             String a = ServerGate.address();
             if (!ServerGate.singleplayer() && a != null) {
@@ -793,7 +796,7 @@ public final class Client {
                   this.locked.toggle(a);
                }
 
-               Notify.bad(a, "Bekommt jetzt eine Warnung");
+               Notify.bad(a, "Cheat-Module bleiben hier jetzt aus");
             } else {
                Notify.warn("Server-Warnung", "Du bist auf keinem Server");
             }

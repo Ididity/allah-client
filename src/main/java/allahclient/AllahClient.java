@@ -261,7 +261,7 @@ public class AllahClient implements ClientModInitializer {
          }
 
          if (var3 > 0 && !ServerGate.allowed()) {
-            Notify.warn("Allah Client", "Auf Servern laufen nur Design und Anzeigen");
+            Notify.warn("Allah Client", "Auf diesem Server laufen nur Design und Anzeigen");
          }
       }
 

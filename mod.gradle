@@ -1,3 +1,4 @@
+apply from: "$rootDir/pp.gradle"
 def mc = project.name
 def old = mc.startsWith('1.')
 apply plugin: old ? 'net.fabricmc.fabric-loom-remap' : 'net.fabricmc.fabric-loom'
@@ -10,3 +11,21 @@ dependencies {
 }
 tasks.register('cp') { def f = file("$rootDir/build/cp-${mc}.txt"); def c = sourceSets.main.compileClasspath
   doLast { f.parentFile.mkdirs(); f.text = c.files.join(':') } }
+
+version = "1.6.0+$mc"
+base { archivesName = 'allah-client' }
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+def src = file("$rootDir/src/main"), gen = layout.buildDirectory.dir('pp').get().asFile
+def pp = tasks.register('pp') {
+  inputs.dir("$src/java"); inputs.files("$rootDir/renames.txt", "$rootDir/pp.gradle"); outputs.dir(gen)
+  doLast { delete(gen); def ren = loadRen(file("$rootDir/renames.txt"), mc)
+    fileTree("$src/java").visit { f -> if (!f.directory) { def o = new File(gen, f.path); o.parentFile.mkdirs(); o.setText(ppFile(f.file.getText('UTF-8'), mc, ren), 'UTF-8') } } }
+}
+sourceSets.main { java.srcDirs = [pp]; resources.srcDirs = ["$src/resources"] }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = old ? 21 : 25; options.compilerArgs += ['-nowarn'] }
+processResources {
+  def vals = [ver: project.version.toString(), mc: mc, java: old ? '21' : '25']; inputs.properties(vals)
+  filesMatching(['fabric.mod.json', 'allahclient.mixins.json']) { expand(vals) }
+}
+jar { destinationDirectory = file("$rootDir/dist/mods") }
+if (old) { remapJar { destinationDirectory = file("$rootDir/dist/mods") }; jar { destinationDirectory = layout.buildDirectory.dir('dev') } }

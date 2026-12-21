@@ -2,3 +2,4 @@ build/
 .gradle/
 versions/*/build/
 versions/*/run/
+dist/

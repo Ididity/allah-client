@@ -1,7 +1,7 @@
 {
     "required": false,
     "package": "allahclient.mixin",
-    "compatibilityLevel": "JAVA_25",
+    "compatibilityLevel": "JAVA_${java}",
     "plugin": "allahclient.mixin.Plugin",
     "client": [
         "BlockItemAccessor",

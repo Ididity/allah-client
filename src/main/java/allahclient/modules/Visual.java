@@ -99,7 +99,7 @@ public final class Visual {
    }
 
    public static class CameraTweaks extends Module {
-      public final Setting.Bool clip = this.bool("Kamera geht durch Blöcke", true).tip("Nur in deinen Einzelspieler-Welten");
+      public final Setting.Bool clip = this.bool("Kamera geht durch Blöcke", true).tip("Nicht auf gesperrten Servern");
       public final Setting.Num distance = this.num("Abstand in der 3. Person", 4.0, 1.0, 20.0, 0.5, "Blöcke");
       public final Setting.Num stretch = this.num("Bild strecken", 100.0, 50.0, 200.0, 1.0, "%").tip("100 = normal, mehr = breitere Figuren");
       public final Setting.Num fov = this.num("Sichtfeld", 0.0, 0.0, 160.0, 1.0, "°").zero("Wie eingestellt");

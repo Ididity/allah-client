@@ -167,7 +167,7 @@ public abstract class Module {
             }
 
             if (var1 && mc.level != null && !this.allowed()) {
-               Notify.warn(this.name, "Läuft nur in deinen Einzelspieler-Welten");
+               Notify.warn(this.name, "Läuft auf diesem Server nicht");
             } else if (this.rules.message.value) {
                if (var1) {
                   Notify.good(this.name, "Eingeschaltet");

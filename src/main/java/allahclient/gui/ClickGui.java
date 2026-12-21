@@ -315,8 +315,8 @@ public class ClickGui extends UiScreen {
          this.tip(
             Lang.t(
                var1
-                  ? "Hier laufen alle Module. Auf Servern laufen nur Design und Anzeigen."
-                  : "Auf Servern laufen nur Design und Anzeigen. Alles andere geht nur in deinen Einzelspieler-Welten."
+                  ? "Hier laufen alle Module. Auf 2b2t auch, auf anderen Servern nach der Warnung."
+                  : "Auf diesem Server laufen nur Design und Anzeigen."
             )
          );
       }
@@ -516,7 +516,7 @@ public class ClickGui extends UiScreen {
             if (!var15.harmless && !var12) {
                this.d.pearl(var18 - 3.0F, var11 + var7 / 2.0F, 2.4F, -998308);
                if (this.hover(var18 - 9.0F, var11, 12.0F, var7)) {
-                  this.tip(Lang.t("Läuft nur in deinen Einzelspieler-Welten"));
+                  this.tip(Lang.t("Läuft auf diesem Server nicht"));
                }
 
                var18 -= 12.0F;
@@ -595,7 +595,7 @@ public class ClickGui extends UiScreen {
          : (
             !var1.enabled()
                ? Lang.t("Aus")
-               : (!var5 ? Lang.t("Nur Einzelspieler") : (mc.level != null && !var1.active() ? Lang.t("Wartet auf Bedingung") : Lang.t("Eingeschaltet")))
+               : (!var5 ? Lang.t("Hier gesperrt") : (mc.level != null && !var1.active() ? Lang.t("Wartet auf Bedingung") : Lang.t("Eingeschaltet")))
          );
       float var7 = this.d.width(var6, B);
       this.d.text(this.d.clip(var1.title(), var3 - var7 - 40.0F, H), var2, var4, H, Theme.head());
