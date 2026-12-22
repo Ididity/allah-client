@@ -197,6 +197,110 @@ public final class Act {
    }
 
    public static BlockHitResult legitHit(BlockPos var0) {
+      return legitHit(var0, false);
+   }
+
+   /** Liegt zwischen Auge und Punkt kein anderes Wesen? In Vanilla träfe der Klick sonst das. */
+   public static boolean open(Vec3 to, Entity ignore) {
+      Vec3 eye = mc.player.getEyePosition();
+
+      for (Entity e : mc.level.getEntities(mc.player, new AABB(eye, to).inflate(1.0), x -> x != ignore && !x.isSpectator() && x.isPickable())) {
+         AABB b = e.getBoundingBox().inflate(e.getPickRadius());
+         if (b.contains(eye) || b.clip(eye, to).isPresent()) {
+            return false;
+         }
+      }
+
+      return true;
+   }
+
+   /** Eine Stelle an diesem Block, die man wirklich anklicken kann. Oben zuerst. */
+   public static BlockHitResult face(BlockPos b) {
+      Vec3 eye = mc.player.getEyePosition();
+      BlockHitResult best = null;
+      double near = Double.MAX_VALUE;
+
+      for (Direction d : Direction.values()) {
+         Vec3 n = Vec3.atLowerCornerOf(d.getUnitVec3i());
+         Vec3 mid = Vec3.atCenterOf(b).add(n.scale(0.5));
+         if (eye.subtract(mid).dot(n) > 0.01) {
+            for (double[] f : FACE) {
+               Vec3 p = switch (d.getAxis()) {
+                  case X -> mid.add(0.0, f[0], f[1]);
+                  case Y -> mid.add(f[0], 0.0, f[1]);
+                  case Z -> mid.add(f[0], f[1], 0.0);
+               };
+               // Kleine Drehung ist gut, der Rand schlecht: dort rutscht der Blick beim Laufen leicht ab
+               double w = Rot.angleTo(p) + 25.0 * Math.max(Math.abs(f[0]), Math.abs(f[1]));
+               if (w < near && p.distanceTo(eye) <= mc.player.blockInteractionRange()) {
+                  BlockHitResult h = mc.level.clip(new ClipContext(eye, p.subtract(n.scale(0.05)), Block.OUTLINE, Fluid.NONE, mc.player));
+                  if (h.getType() == Type.BLOCK && h.getBlockPos().equals(b) && h.getDirection() == d && open(p, null)) {
+                     near = w;
+                     best = new BlockHitResult(p, d, b, false);
+                  }
+               }
+            }
+         }
+      }
+
+      return best;
+   }
+
+   /** Worauf das Fadenkreuz gerade liegt, wenn es dieser Block ist und nichts davor steht. */
+   public static BlockHitResult under(BlockPos b) {
+      Vec3 eye = mc.player.getEyePosition();
+      BlockHitResult h = mc.level
+         .clip(new ClipContext(eye, eye.add(Rot.look().scale(mc.player.blockInteractionRange())), Block.OUTLINE, Fluid.NONE, mc.player));
+      return h.getType() == Type.BLOCK && h.getBlockPos().equals(b) && open(h.getLocation(), null) ? h : null;
+   }
+
+   /** Zeigt das Fadenkreuz wirklich auf diese Seite dieses Blocks, ohne etwas dazwischen? */
+   public static boolean looksAt(BlockHitResult want) {
+      Vec3 eye = mc.player.getEyePosition();
+      BlockHitResult h = mc.level
+         .clip(new ClipContext(eye, eye.add(Rot.look().scale(mc.player.blockInteractionRange())), Block.OUTLINE, Fluid.NONE, mc.player));
+      return h.getType() == Type.BLOCK && h.getBlockPos().equals(want.getBlockPos()) && h.getDirection() == want.getDirection() && open(h.getLocation(), null);
+   }
+
+   public static boolean looksAt(Entity e) {
+      Vec3 eye = mc.player.getEyePosition();
+      AABB b = e.getBoundingBox().inflate(e.getPickRadius());
+      if (b.contains(eye)) {
+         return true;
+      }
+
+      Vec3 p = b.clip(eye, eye.add(Rot.look().scale(mc.player.entityInteractionRange()))).orElse(null);
+      return p != null && !blockedLook(p) && open(p, e);
+   }
+
+   /** Die Stelle an diesem Wesen, die man mit der kleinsten Drehung wirklich trifft. */
+   public static Vec3 point(Entity e) {
+      Vec3 eye = mc.player.getEyePosition();
+      AABB b = e.getBoundingBox();
+      Vec3 best = null;
+      double near = Double.MAX_VALUE;
+
+      for (double x = 0.12; x < 1.0; x += 0.19) {
+         for (double y = 0.12; y < 1.0; y += 0.19) {
+            for (double z = 0.12; z < 1.0; z += 0.19) {
+               Vec3 p = new Vec3(b.minX + b.getXsize() * x, b.minY + b.getYsize() * y, b.minZ + b.getZsize() * z);
+               // Lieber zur Mitte: am Rand rutscht der Blick beim Laufen leicht ab
+               double w = Rot.angleTo(p) + 40.0 * Math.max(Math.abs(x - 0.5), Math.max(Math.abs(y - 0.5), Math.abs(z - 0.5)));
+               if (w < near) {
+                  Vec3 in = b.contains(eye) ? eye : b.clip(eye, p).orElse(p);
+                  if (in.distanceTo(eye) <= mc.player.entityInteractionRange() - 0.02 && !blockedLook(in) && open(in, e)) {
+                     near = w;
+                     best = p;
+                  }
+               }
+            }
+         }
+      }
+
+      return best;
+   }
+
+   public static BlockHitResult legitHit(BlockPos var0, boolean entities) {
       if (!state(var0).canBeReplaced()) {
          return null;
       }
@@ -222,7 +326,7 @@ public final class Act {
                   if (!(var19.distanceTo(var1) > var2)) {
                      BlockHitResult var20 = mc.level
                         .clip(new ClipContext(var1, var19.add(Vec3.atLowerCornerOf(var10.getUnitVec3i()).scale(0.05)), Block.OUTLINE, Fluid.NONE, mc.player));
-                     if (var20.getType() == Type.BLOCK && var20.getBlockPos().equals(var11) && var20.getDirection() == var13) {
+                     if (var20.getType() == Type.BLOCK && var20.getBlockPos().equals(var11) && var20.getDirection() == var13 && (!entities || open(var19, null))) {
                         double var21 = var19.distanceToSqr(var1);
                         if (var21 < var5) {
                            var5 = var21;

@@ -190,6 +190,23 @@ class Combo {
       System.out.println("[PROBE] KB Replace:" + out);
    }
 
+   /** Dreht der Blick nur so schnell, wie er muss? 60 Grad mit 10, 4 und ohne Ticks Zeit, erlaubt sind 1500 Grad pro Sekunde. */
+   private static void turning() {
+      for (int eta : new int[]{10, 4, 0}) {
+         arena(7, "NoAI:1b");
+         c.runOnClient(mc -> { mc.player.setYRot(0); mc.player.setXRot(0); });
+         c.waitTicks(3);
+         StringBuilder b = new StringBuilder();
+         for (int i = 0; i < 12; i++) {
+            int left = Math.max(0, eta - i);
+            c.runOnClient(mc -> allahclient.util.Rot.look(() -> allahclient.util.Rot.far(60, 0), 1500, 0, 99, left));
+            c.waitTick();
+            b.append(String.format(java.util.Locale.ROOT, " %.0f", (float)c.<Float, RuntimeException>computeOnClient(mc -> mc.player.getYRot())));
+         }
+         System.out.println("[PROBE] Drehen in " + eta + " Ticks:" + b);
+      }
+   }
+
    private static void ghost() {
       arena(6, "NoAI:1b");
       cmd("kill @e[type=husk]", "fill -3 101 4 3 104 4 stone");
@@ -411,6 +428,7 @@ class Combo {
          if (part.contains("w") && !on) signs();
          if (part.contains("l") && !on) lunge();
          if (part.contains("k") && !on) replace();
+         if (part.contains("r") && !on) turning();
          if (part.contains("z") && !on) numbers();
          if (part.contains("m")) smash(on, n / 2);
          Module dt = Modules.get(Crystal.AutoDtap.class);

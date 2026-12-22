@@ -936,7 +936,8 @@ public final class Fight {
             if ((this.fire.value && var2 instanceof Fireball || this.bullets.value && var2 instanceof ShulkerBullet)
                && !(var2.distanceTo(mc.player) > this.range.get() + 4.0)) {
                if (this.rotate.value) {
-                  Rot.look(() -> var2.getBoundingBox().getCenter(), 900.0, 0.0, 30);
+                  double come = (Act.distance(var2) - this.range.get()) / Math.max(0.05, var2.getDeltaMovement().length());
+                  Rot.look(() -> var2.getBoundingBox().getCenter(), 900.0, 0.0, 30, Math.min(20.0, come - 1.0));
                }
 
                if (Act.distance(var2) <= this.range.get() && (!this.rotate.value || Rot.angleTo(var2.getBoundingBox().getCenter()) < 15.0)) {

@@ -11,7 +11,7 @@ public final class Rot {
    private static Supplier<Vec3> target;
    private static double speed;
    private static double smooth;
-   private static double arrive;
+   private static long due;
    private static double vy;
    private static double vp;
    private static int prio;
@@ -25,15 +25,16 @@ public final class Rot {
       look(to, speed, smooth, prio, 0.0);
    }
 
+   /** speed ist nur die Obergrenze. Gedreht wird so langsam, dass der Blick in arriveTicks ankommt, ohne Angabe bis zum nächsten Tick. */
    public static void look(Supplier<Vec3> to, double speed, double smooth, int prio, double arriveTicks) {
       if (ttl <= 0 || Rot.prio <= prio) {
          target = to;
          Rot.speed = speed;
          Rot.smooth = Compat.clamp(smooth, 0.0, 1.0);
          Rot.prio = prio;
-         arrive = arriveTicks / 20.0;
+         due = System.nanoTime() + (long)(Math.max(1.0, arriveTicks) * 5.0E7);
          ttl = 2;
-         if (speed >= 1800.0) {
+         if (speed >= 1800.0 && arriveTicks < 1.0) {
             apply(0.0, true);
             vp = 0.0;
             vy = 0.0;
@@ -99,10 +100,8 @@ public final class Rot {
             vy = 0.0;
          } else {
             double acc = accel();
-            double max = speed;
-            if (arrive > 0.0) {
-               max = Math.min(max, Math.max(dist / arrive * 1.15, 25.0));
-            }
+            double time = Math.max(0.012, (due - System.nanoTime()) / 1.0E9);
+            double max = Math.min(speed, Math.max(dist / time * 1.15, 25.0));
 
             double want = Math.min(max, Math.sqrt(2.0 * acc * dist));
             double wy = dist < 1.0E-6 ? 0.0 : dy / dist * want;

@@ -1011,6 +1011,9 @@ public final class Crystal {
       private int waited;
       private int pops;
       private int repick;
+      private BlockPos wanted;
+      private long struck;
+      private boolean planning;
       private float best;
       private float firstHit;
       private boolean was;
@@ -1136,7 +1139,33 @@ public final class Crystal {
          }
       }
 
+      /** Kommt er auf, bevor Obsidian, Crystal und Sprengen in Ruhe fertig wären? Dann ohne Pausen. */
+      private boolean landsSoon() {
+         if (this.enemy == null || this.enemy.onGround()) {
+            return false;
+         }
+
+         for (int k = 1; k <= 9; k++) {
+            if (this.stands(Spots.server(this.enemy, k))) {
+               return true;
+            }
+         }
+
+         return false;
+      }
+
       private void go(int var1, int var2) {
+         if (var1 == 1) {
+            this.struck = Inv.now();
+         } else if (!this.dtap && (var1 == 2 || var1 == 3)) {
+            // Der erste Crystal muss ihn treffen, solange er noch oben ist. Verlorene Ticks wieder aufholen
+            var2 = (int)Math.min(var2, Math.max(0L, this.struck + (var1 == 2 ? 4 : 6) - Inv.now()));
+         }
+
+         if (!this.dtap && var1 >= 5 && var2 > 0 && this.landsSoon()) {
+            var2 = 0;
+         }
+
          log(STEPS[this.step] + " -> " + STEPS[var1]);
          this.step = var1;
          this.timer = var2;
@@ -1238,6 +1267,7 @@ public final class Crystal {
          this.waited = 0;
          this.pops = 0;
          this.repick = 0;
+         this.wanted = null;
          this.charging = 0;
          this.velAtHit = var1.getDeltaMovement();
          this.noHit = false;
@@ -1256,9 +1286,13 @@ public final class Crystal {
             return true;
          }
 
-         Vec3 var2 = var1.getBoundingBox().getCenter();
-         Rot.look(() -> var2, this.turn(), 0.0, 26, this.eta);
-         return this.onBox(var1) || Rot.angleTo(var2) < 12.0;
+         Vec3 var2 = Act.point(var1);
+         if (var2 == null) {
+            return false;
+         }
+
+         Rot.look(() -> var2, this.turn(), 0.0, 26, 0.0);
+         return Act.looksAt(var1);
       }
 
       private float bestFirst(boolean var1) {
@@ -1268,7 +1302,10 @@ public final class Crystal {
          Spots.State var7 = Spots.state(this.enemy, var6, var2, var4);
          this.flight = Spots.path(this.enemy, var6 + 8, var2, var4);
          this.soonest = var6 - 1;
+         // Jetzt steht er noch im Weg, nach dem Schlag nicht mehr
+         this.planning = true;
          List<Crystal.AutoTTap.Pick> var8 = this.picks(this.enemy, var7.pos(), var7.vel(), false, null);
+         this.planning = false;
          float var9 = 0.0F;
 
          for (Crystal.AutoTTap.Pick var11 : var8) {
@@ -1612,8 +1649,8 @@ public final class Crystal {
                mc.player.setSprinting(false);
                this.aim();
             } else {
-               Vec3 var5 = Act.closest(this.enemy.getBoundingBox());
-               if (this.aimed(var5)) {
+               Vec3 var5 = Act.closest(this.enemy.getBoundingBox().deflate(0.1));
+               if (this.aimed(var5) && (!this.rotate.value || Act.looksAt(this.enemy) || ++this.waited > 8)) {
                   if (this.step != 0 && this.dtap && !this.gate.combo(this.airNext())) {
                      return;
                   }
@@ -1754,24 +1791,42 @@ public final class Crystal {
                   } else if (Inv.changed()) {
                      this.aim();
                   } else {
-                     int var11 = 0;
+                     // Beim einmal angepeilten Platz bleiben, solange er fast so gut ist wie der beste
+                     Crystal.AutoTTap.Pick var13 = var9;
 
-                     for (Crystal.AutoTTap.Pick var13 : var7) {
-                        if (var13.hit() == null) {
-                           this.base = var13.pos();
-                           this.go(var8, 0);
+                     for (Crystal.AutoTTap.Pick p : var7) {
+                        if (p.pos().equals(this.wanted) && p.score() >= var9.score() * 0.9F) {
+                           var13 = p;
+                        }
+                     }
+
+                     // Fliegt er laut Server noch gar nicht, wäre der Platz nur geraten
+                     if (!this.dtap && this.step == 1 && var9.score() < 100.0F && Inv.now() - this.struck < 3L) {
+                        return;
+                     }
+
+                     this.wanted = var13.pos();
+                     if (var13.hit() == null) {
+                        this.base = var13.pos();
+                        this.go(var8, 0);
+                        return;
+                     }
+
+                     Vec3 to = var13.hit().getLocation();
+                     if (this.rotate.value) {
+                        Rot.look(() -> to, this.turn(), 0.0, 26);
+                        if (!Act.looksAt(var13.hit())) {
+                           if (++this.waited > 12) {
+                              this.abort("Obsidian ließ sich nicht setzen");
+                           }
+
                            return;
                         }
+                     }
 
-                        if (++var11 > 5) {
-                           break;
-                        }
-
-                        if (this.rotate.value) {
-                           Rot.look(() -> var13.hit().getLocation(), this.turn(), 0.0, 26);
-                        }
-
+                     {
                         if (Act.use(var13.hit(), var10)) {
+                           this.wanted = null;
                            this.base = var13.pos();
                            log(
                               String.format(
@@ -1841,6 +1896,8 @@ public final class Crystal {
                if (!var41 && !var40.intersects(var9) && !var40.intersects(var7)) {
                   if (Act.top(var38).getLocation().distanceTo(mc.player.getEyePosition()) > var10 || !Act.breakable(var38)) {
                      var6[1]++;
+                  } else if (this.behind(var38, var7, var4 ? var8 : null) || var39 && !this.planning && Act.face(var38) == null) {
+                     var6[3]++;
                   } else if (!this.clear(var38.above())) {
                      var6[2]++;
                   } else {
@@ -1901,7 +1958,7 @@ public final class Crystal {
                            var44 = var29;
                         }
 
-                        var43 = Act.placeHit(var38);
+                        var43 = this.planning ? Act.placeHit(var38) : Act.legitHit(var38, true);
                         if (var43 == null || var43.getLocation().distanceTo(mc.player.getEyePosition()) > var10) {
                            var6[3]++;
                            continue;
@@ -1934,7 +1991,12 @@ public final class Crystal {
                               float raw = Dmg.explosionRawAt(var1, st.pos(), var46, 6.0F, var47);
                               float real = Dmg.reduce(var1, t + 1 < prot ? Dmg.counts(var1, raw) : raw);
                               if (real >= this.effHealth(var1) + 0.5F) {
-                                 double d = this.hitDist(st, var46, Math.max(2, prot - t), var47);
+                                 int wait = Math.max(2, prot - t);
+                                 double d = this.hitDist(st, var46, wait, var47);
+                                 // Nach dem Luftschlag braucht es noch Obsidian, Crystal und Sprengen, so lange muss er oben bleiben
+                                 Spots.State later = Spots.blast(var1, st.pos(), st.vel(), var46, 6.0F, wait + 6, var47);
+                                 double up = later.pos().y - Spots.floor(var7.move(later.pos().subtract(Spots.now(var1))));
+                                 d += Math.max(0.0, 1.0 - up) * 1.5;
                                  if (d < near) {
                                     near = d;
                                     var24 = real;
@@ -2011,6 +2073,30 @@ public final class Crystal {
          var12.sort((var0, var1x) -> Float.compare(var1x.score(), var0.score()));
          this.why = Arrays.toString(var6);
          return var12;
+      }
+
+      /** Liegt der Platz von mir aus hinter ihm? Dort kommt man in Vanilla nicht hin, weil er davor ist. */
+      private boolean behind(BlockPos p, AABB now, AABB then) {
+         if (this.shadow(p, now) || then != null && this.shadow(p, then)) {
+            return true;
+         }
+
+         if (this.flight != null) {
+            for (int i = 0; i < Math.min(this.flight.size(), this.soonest + 1); i++) {
+               if (this.shadow(p, now.move(this.flight.get(i).pos().subtract(Spots.now(this.enemy))))) {
+                  return true;
+               }
+            }
+         }
+
+         return false;
+      }
+
+      private boolean shadow(BlockPos p, AABB b) {
+         Vec3 to = Vec3.atCenterOf(p).subtract(mc.player.getEyePosition()).multiply(1.0, 0.0, 1.0);
+         Vec3 him = b.getCenter().subtract(mc.player.getEyePosition()).multiply(1.0, 0.0, 1.0);
+         double along = him.dot(to.normalize());
+         return along > 0.0 && along < to.length() && Math.sqrt(Math.max(0.0, him.lengthSqr() - along * along)) < b.getXsize() / 2.0 + 0.1;
       }
 
       private boolean clear(BlockPos var1) {
@@ -2109,12 +2195,12 @@ public final class Crystal {
                         this.abort("Keine Crystals in der Hotbar");
                      } else if (Inv.changed()) {
                         this.aim();
-                     } else if (this.aimed(Act.top(this.base).getLocation())) {
+                     } else if (this.face(this.base)) {
                         if (this.spare() && !this.gate.combo(this.freeNext())) {
                            return;
                         }
 
-                        if (Act.use(Act.top(this.base), var8)) {
+                        if (Act.use(this.click, var8)) {
                            log("Crystal gesetzt, Schaden etwa " + Math.round(var5));
                            this.go(var2, var2 == 3 ? this.place1.i() : this.place2.i());
                         } else if (++this.waited > 8) {
@@ -2147,7 +2233,11 @@ public final class Crystal {
             } else if (!this.blowNow(var1, var2)) {
                this.waited++;
                this.aim();
-            } else if (this.aimedBox(var1)) {
+            } else if (!this.aimedBox(var1)) {
+               if (++this.waited > 20) {
+                  this.abort("Er steht im Weg");
+               }
+            } else {
                if (this.spare() && !this.gate.combo(this.sameNext(var1))) {
                   return;
                }
@@ -2195,7 +2285,7 @@ public final class Crystal {
 
       /** Bis zum Schlag in der Luft zählt beim T-Tap jeder Tick, dort wird nie verzögert. */
       private boolean spare() {
-         return this.dtap || this.step >= 6;
+         return this.dtap || this.step >= 6 && !this.landsSoon();
       }
 
       private boolean stands(Spots.State st) {
@@ -2383,7 +2473,7 @@ public final class Crystal {
 
       /** Nach dem Schlag in der Luft muss der Blick schnell von oben auf den Boden, sonst landet er vorher. */
       private double turn() {
-         return !this.dtap && this.step >= 4 ? Math.max(1400.0, this.speed.get()) : this.speed.get();
+         return !this.dtap && this.step >= 1 ? Math.max(this.step >= 4 ? 2200.0 : 1400.0, this.speed.get()) : this.speed.get();
       }
 
       private void aim() {
@@ -2393,10 +2483,12 @@ public final class Crystal {
                if (this.base == null || this.step != 2 && this.step != 6 && this.step != 5) {
                   if (this.base != null && (this.step == 3 || this.step == 7)) {
                      EndCrystal var2 = Act.crystalOn(this.base);
-                     var1 = var2 != null && var2.getId() != this.brokenId ? var2.getBoundingBox().getCenter() : Act.top(this.base).getLocation();
+                     Vec3 free = var2 != null && var2.getId() != this.brokenId ? Act.point(var2) : null;
+                     var1 = free != null ? free : Act.top(this.base).getLocation().add(0.0, 1.0, 0.0);
                   }
                } else {
-                  var1 = Act.top(this.base).getLocation();
+                  BlockHitResult free = Act.face(this.base);
+                  var1 = free != null ? free.getLocation() : Act.top(this.base).getLocation();
                }
             } else {
                var1 = this.enemy.isAlive() ? Act.closest(this.enemy.getBoundingBox()) : null;
@@ -2407,6 +2499,36 @@ public final class Crystal {
                Rot.look(() -> var3, this.turn(), 0.0, 26, this.eta);
             }
          }
+      }
+
+      private BlockHitResult click;
+
+      /** Dreht auf eine freie Stelle des Obsidians. Erst wahr, wenn das Fadenkreuz wirklich darauf liegt. */
+      private boolean face(BlockPos p) {
+         this.click = Act.face(p);
+         if (this.click == null) {
+            if (++this.waited > 10) {
+               this.abort("Er steht im Weg");
+            }
+
+            return false;
+         }
+
+         Vec3 to = this.click.getLocation();
+         if (this.rotate.value) {
+            Rot.look(() -> to, this.turn(), 0.0, 26, 0.0);
+         }
+
+         BlockHitResult now = Act.under(p);
+         if (now != null) {
+            this.click = now;
+         }
+
+         if (!this.rotate.value || now != null) {
+            return true;
+         }
+
+         return false;
       }
 
       private boolean aimed(Vec3 var1) {

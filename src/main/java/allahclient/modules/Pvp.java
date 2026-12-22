@@ -411,7 +411,14 @@ public final class Pvp {
                this.lastDist = 99.0;
             } else {
                if (this.rotate.value) {
-                  Rot.look(() -> var1.isAlive() ? Act.closest(var1.getBoundingBox().inflate(-0.1)) : null, this.speed.get(), this.smooth.get(), 12);
+                  double come = (Act.distance(var1) - this.range.get()) / Math.max(0.2, mc.player.getDeltaMovement().length());
+                  Rot.look(
+                     () -> var1.isAlive() ? Act.closest(var1.getBoundingBox().inflate(-0.1)) : null,
+                     this.speed.get(),
+                     this.smooth.get(),
+                     12,
+                     Math.min(20.0, come - 2.0)
+                  );
                }
 
                double var2 = Act.distance(var1);
@@ -979,7 +986,7 @@ public final class Pvp {
             if (++this.home > 12 || Math.abs(Mth.wrapDegrees(this.yaw - mc.player.getYRot())) < 1.0F) {
                this.turned = false;
             } else {
-               Rot.look(() -> Rot.far(this.yaw, this.pitch), this.speed.get(), 0.0, 40);
+               Rot.look(() -> Rot.far(this.yaw, this.pitch), this.speed.get(), 0.0, 40, Math.max(1, 5 - this.home));
             }
          }
       }

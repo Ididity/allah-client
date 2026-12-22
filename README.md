@@ -21,6 +21,11 @@ Die EXE ist nicht signiert. Getestet ist sie unter Wine mit dem Windows-Minecraf
 - Andere Server: Vor dem Beitritt oder beim Injizieren kommt eine Warnung. Nach dem Bestätigen laufen alle Module. Viele Server bannen dafür.
 - HugoSMP, HugoPvP, Realms und die eigene Sperrliste: Cheat-Module bleiben aus.
 
+## Neu in 1.8.1
+
+- T-Tap und Dtap klicken nur noch, was in Vanilla geht: nichts mehr hinter dem Gegner oder durch ihn durch, und das Fadenkreuz muss wirklich auf Obsidian, Crystal oder Gegner liegen.
+- Die Kamera dreht nur noch so schnell, dass sie rechtzeitig ankommt. Die eingestellte Geschwindigkeit ist die Obergrenze.
+
 ## Neu in 1.8.0
 
 - KB Replace (statt KB Displace): In die Richtung schauen, in die der Gegner fliegen soll, und normal schlagen. Im Schlag-Tick geht der Blick auf ihn.
