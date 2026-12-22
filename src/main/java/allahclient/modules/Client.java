@@ -12,6 +12,7 @@ import allahclient.core.Setting;
 import allahclient.gui.ClickGui;
 import allahclient.gui.HudEditor;
 import allahclient.gui.IntroScreen;
+import allahclient.live.Live;
 import allahclient.render.Draw;
 import allahclient.render.Theme;
 import allahclient.util.Dmg;
@@ -69,6 +70,21 @@ public final class Client {
          } else {
             n.sendChat(s);
          }
+      }
+   }
+
+   public static class Timing extends Module {
+      public final Setting.Num most;
+      public final Setting.Bool combos;
+
+      public Timing() {
+         super("Menschliches Timing", Category.CLIENT, true, "Schläge, Crits, Crystals und Anker kommen zufällig ein bisschen später statt immer im perfekten Moment.");
+         this.words = "Zufall Verzögerung Random Delay Legit Human";
+         this.most = this.num("Höchstens später", 2.0, 1.0, 5.0, 1.0, "Ticks")
+            .tip("Ein Tick ist eine Zwanzigstelsekunde. Würde der Treffer oder Crit dabei verloren gehen, kommt der Schlag sofort");
+         this.combos = this.bool("Auch mitten in Dtap und T-Tap", true)
+            .tip("Dort höchstens ein Tick pro Schritt, und nur wenn der nächste Tick laut Vorschau genauso gut ist");
+         this.defaultOn();
       }
    }
 
@@ -502,6 +518,9 @@ public final class Client {
          this.language = this.mode("Sprache", 0, "Wie in Minecraft", "Deutsch", "English", "Eigene Datei");
          this.action("Vorlage für eine eigene Sprache", "Erstellen", Lang::writeTemplate);
          this.action("HUD verschieben", "Öffnen", () -> mc.gui.setScreen(new HudEditor()));
+         this.action("Injizieren rückgängig", "Entfernen", Live::remove)
+            .<Setting>when(() -> Live.leave != null)
+            .tip("Nimmt den Client sofort aus dem laufenden Spiel. In der App kannst du ihn wieder injizieren");
          this.header("Farben");
          this.theme = this.mode("Design", 0, Theme.NAMES);
          this.base = this.color("Grundfarbe", -14805490).when(() -> this.theme.is(6));
@@ -810,11 +829,14 @@ public final class Client {
       public final Setting.Bool sound;
       public final Setting.Bool skip;
       public final Setting.Bool wind;
+      public final Setting.Bool join;
 
       public StartAnimation() {
          super("Start-Animation", Category.CLIENT, true, "Goldene Buchstaben in der Wüste beim Start von Minecraft.");
          this.defaultOn();
          this.time = this.num("Länge", 6.5, 2.0, 15.0, 0.5, "Sekunden");
+         this.join = this.bool("Auch beim Beitreten", true)
+            .tip("Läuft, solange du einem Server oder einer Welt beitrittst, und wird genau dann fertig");
          this.sound = this.bool("Ton", true);
          this.volume = this.num("Lautstärke", 70.0, 5.0, 100.0, 5.0, "%").when(() -> this.sound.value);
          this.wind = this.bool("Sand im Wind", true);

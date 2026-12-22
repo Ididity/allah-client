@@ -42,6 +42,7 @@ public final class Targets {
    public final Setting.Num hpMax;
    public final Setting.Listing only;
    public final Setting.Listing never;
+   private boolean ghosts;
 
    public Targets(Module m, boolean mobs) {
       ALL.add(this);
@@ -71,6 +72,12 @@ public final class Targets {
       m.settings.add(new Setting.Header("Ziele: Sonstiges").closed());
       this.invisible = b(m, "Auch Unsichtbare", false);
       this.hpMax = n(m, "Nur Ziele unter", 0.0, 0.0, 100.0, 1.0, "Leben");
+   }
+
+   /** Unsichtbare Spieler zählen hier immer als Ziel. */
+   public Targets ghosts() {
+      this.ghosts = true;
+      return this;
    }
 
    private static Setting.Bool b(Module m, String n, boolean v) {
@@ -124,7 +131,7 @@ public final class Targets {
             case OTHER -> this.others.value;
             case NONE -> false;
          };
-         if (!type || !this.invisible.value && e.isInvisible() || !this.hpMax.off() && Dmg.health(l) > this.hpMax.get()) {
+         if (!type || !this.invisible.value && !(this.ghosts && t == Targets.Type.PLAYER) && e.isInvisible() || !this.hpMax.off() && Dmg.health(l) > this.hpMax.get()) {
             return false;
          }
 

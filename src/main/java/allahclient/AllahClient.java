@@ -9,6 +9,7 @@ import allahclient.core.ServerGate;
 import allahclient.gui.ClickGui;
 import allahclient.gui.HudEditor;
 import allahclient.gui.IntroScreen;
+import allahclient.gui.JoinAnimation;
 import allahclient.modules.Client;
 import allahclient.modules.Crystal;
 import allahclient.modules.Hud;
@@ -97,6 +98,7 @@ public class AllahClient {
          reconnect(g);
       }
 
+      JoinAnimation.over(s, g);
       notes(g, pt);
    }
 
@@ -115,6 +117,13 @@ public class AllahClient {
    }
 
    public static void hud(GuiGraphicsExtractor var0, float var1) {
+      if (JoinAnimation.running() && mc.player != null) {
+         JoinAnimation.world(var0);
+         if (JoinAnimation.running()) {
+            return;
+         }
+      }
+
       if (mc.player != null && mc.level != null && !mc.gui.hud.isHidden()) {
          boolean var2 = mc.gui.screen() instanceof ClickGui;
          if (!(mc.gui.screen() instanceof HudEditor) && (!var2 || Modules.get(Client.Menu.class).live.value)) {

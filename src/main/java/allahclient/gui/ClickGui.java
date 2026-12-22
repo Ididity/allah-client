@@ -481,15 +481,15 @@ public class ClickGui extends UiScreen {
             }
 
             boolean var19 = var15.favorite;
-            if (var19 || var16) {
+            {
                float var20 = var18 - 6.0F;
                float var21 = var11 + var7 / 2.0F;
-               boolean var22 = this.hover(var18 - 13.0F, var11, 14.0F, var7);
+               boolean var22 = this.hover(var18 - 14.0F, var11, 16.0F, var7);
                float[][] var23 = star(var20, var21, var22 ? 5.6F : 5.0F);
                if (var19) {
                   this.d.fill(var20, var21, var23, (var1x, var2x) -> var22 ? Theme.head() : Theme.on());
                } else {
-                  this.d.stroke(var23, true, 0.9F, (var1x, var2x) -> Draw.fade(Theme.on(), var22 ? 0.95F : 0.45F));
+                  this.d.stroke(var23, true, 0.9F, (var1x, var2x) -> Draw.fade(Theme.on(), var22 ? 0.95F : (var16 ? 0.55F : 0.22F)));
                }
 
                if (var22) {
@@ -497,15 +497,7 @@ public class ClickGui extends UiScreen {
                }
             }
 
-            this.click(var18 - 13.0F, var11, 14.0F, var7, (var2x, var3x, var4x) -> {
-               if (var2x == 0) {
-                  sound(var15.favorite ? 0.85F : 1.15F);
-                  var15.favorite = !var15.favorite;
-                  Config.markDirty();
-               } else {
-                  this.pick(var15);
-               }
-            });
+            float starX = var18 - 14.0F;
             var18 -= 16.0F;
             if (!var15.key.none()) {
                String var25 = this.d.clip(var15.key.text(), 70.0F, S);
@@ -539,6 +531,17 @@ public class ClickGui extends UiScreen {
                   var15.toggle();
                } else {
                   sound(1.0F);
+                  this.pick(var15);
+               }
+            });
+            // Nach der Zeile eintragen: der zuletzt eingetragene Bereich bekommt den Klick.
+            this.click(starX, var11, 16.0F, var7, (var2x, var3x, var4x) -> {
+               if (var2x == 0) {
+                  sound(var15.favorite ? 0.85F : 1.15F);
+                  var15.favorite = !var15.favorite;
+                  this.foundFor = null;
+                  Config.markDirty();
+               } else {
                   this.pick(var15);
                }
             });

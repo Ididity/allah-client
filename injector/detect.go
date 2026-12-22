@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -160,6 +161,11 @@ func (a *App) Scan() []Game {
 			old = g
 		}
 		seen[p.pid] = true
+		// Im Spiel über das Menü entfernt
+		if f := a.offFile(p.pid); old.On && !old.Busy && exists(f) {
+			os.Remove(f)
+			old.On = false
+		}
 		if old.OK && !old.asked && !old.Busy {
 			old.asked, old.Busy = true, true
 			ask = append(ask, old)
@@ -188,6 +194,10 @@ func (a *App) Scan() []Game {
 		}()
 	}
 	return a.list()
+}
+
+func (a *App) offFile(pid int) string {
+	return filepath.Join(a.tools, "off-"+strconv.Itoa(pid))
 }
 
 func (a *App) list() []Game {

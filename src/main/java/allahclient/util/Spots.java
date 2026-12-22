@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.Direction.Axis;
@@ -161,6 +162,33 @@ public final class Spots {
 
    public static AABB box(LivingEntity var0) {
       return var0.getBoundingBox().move(now(var0).subtract(var0.position()));
+   }
+
+   /** Ticks, bis der Server etwas von mir mitbekommt. */
+   public static int lag() {
+      PlayerInfo i = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
+      return i == null ? 1 : Math.min(6, 1 + (int)Math.ceil(i.getLatency() / 50.0));
+   }
+
+   /** Steht oder fliegt gleich jemand in diesem Platz? Dann würde der Server den Block ablehnen und er verschwindet wieder. */
+   public static boolean coming(BlockPos p) {
+      AABB b = new AABB(p);
+      int n = lag() + 1;
+
+      for (Entity e : mc.level.entitiesForRendering()) {
+         if (e instanceof LivingEntity l && l.isAlive() && !l.isSpectator() && l.distanceToSqr(Vec3.atCenterOf(p)) < 64.0) {
+            Vec3 v = l.getDeltaMovement();
+
+            for (int k = 0; k <= n; k++) {
+               Vec3 to = l == mc.player ? v.multiply(k, 0.0, k) : now(l, k).subtract(l.position());
+               if (l.getBoundingBox().inflate(0.05, 0.0, 0.05).move(to).intersects(b)) {
+                  return true;
+               }
+            }
+         }
+      }
+
+      return false;
    }
 
    public static boolean frozen(LivingEntity var0) {

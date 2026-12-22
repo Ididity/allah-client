@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Human;
 import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Lang;
@@ -625,6 +626,7 @@ public final class Combat {
       private final Setting.Num range = this.num("Reichweite", 3.5, 1.0, 6.0, 0.1, "Blöcke");
       private final Setting.Bool weaponOnly = this.bool("Nur mit Waffe", true);
       private final Targets targets = new Targets(this, true);
+      private final Human.Gate gate = new Human.Gate();
 
       public CritJump() {
          super("Auto Crit", Category.COMBAT, false, "Springt beim Angreifen automatisch, damit Schläge kritisch werden.");
@@ -637,7 +639,7 @@ public final class Combat {
             Entity var2 = var1.active()
                ? var1.target
                : (mc.options.keyAttack.isDown() && mc.hitResult instanceof EntityHitResult var3 ? var3.getEntity() : null);
-            if (var2 != null && this.targets.ok(var2) && Act.distance(var2) <= this.range.get()) {
+            if (var2 != null && this.targets.ok(var2) && Act.distance(var2) <= this.range.get() && this.gate.go(Human.FREE)) {
                mc.player.jumpFromGround();
             }
          }
@@ -772,6 +774,7 @@ public final class Combat {
       private final Targets targets;
       public LivingEntity target;
       private int wait;
+      private final Human.Gate gate = new Human.Gate();
 
       public KillAura() {
          super("Kill Aura", Category.COMBAT, false, "Greift Gegner in Reichweite automatisch an.");
@@ -890,14 +893,19 @@ public final class Combat {
                   && (!this.crit.is(2) || Combat.critNow())
                   && (!this.crit.is(1) || Combat.critNow() || mc.player.onGround() || !(mc.player.getDeltaMovement().y > -0.1) || mc.player.isInWater())) {
                   boolean var5 = false;
+                  int slack = Act.distance(var2) <= this.range.get() ? Human.slack(var2, this.range.get(), Combat.critNow()) : Human.FREE;
                   if (this.multi.value) {
+                     if (!this.gate.go(slack)) {
+                        return;
+                     }
+
                      for (Entity var7 : mc.level.entitiesForRendering()) {
                         if (this.candidate(var7, this.range.get())) {
                            this.strike(var7);
                            var5 = true;
                         }
                      }
-                  } else if (Act.distance(var2) <= this.range.get() && (!this.mustAim.value || Act.aimsAt(var2, this.range.get() + 0.2, this.walls.value))) {
+                  } else if (Act.distance(var2) <= this.range.get() && (!this.mustAim.value || Act.aimsAt(var2, this.range.get() + 0.2, this.walls.value)) && this.gate.go(slack)) {
                      this.strike(var2);
                      var5 = true;
                   }
@@ -1091,6 +1099,7 @@ public final class Combat {
       private final Setting.Bool onlyClick;
       private final Targets targets;
       private int onTarget;
+      private final Human.Gate gate = new Human.Gate();
 
       public TriggerBot() {
          super("Trigger Bot", Category.COMBAT, false, "Schlägt zu, sobald dein Fadenkreuz auf einem Gegner liegt.");
@@ -1117,7 +1126,8 @@ public final class Combat {
             && (!this.pauseEat.value || !mc.player.isUsingItem())
             && (!this.onlyClick.value || mc.options.keyAttack.isDown())
             && (!this.onlyCrit.value || Combat.critNow())
-            && mc.player.getAttackStrengthScale(0.5F) >= this.cooldown.get() / 100.0) {
+            && mc.player.getAttackStrengthScale(0.5F) >= this.cooldown.get() / 100.0
+            && this.gate.go(Math.min(Human.aimSlack(var1.getEntity(), this.range.get()), Combat.critNow() ? Human.fallSlack() : Human.FREE))) {
             Act.attack(var1.getEntity());
          }
       }

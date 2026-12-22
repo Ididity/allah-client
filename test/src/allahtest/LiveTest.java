@@ -63,6 +63,7 @@ public class LiveTest {
          case "pause" -> { on(() -> { mc.gui.setScreen(new PauseScreen(true)); return 0; }); }
          case "zu" -> { on(() -> { mc.gui.setScreen(null); return 0; }); }
          case "off" -> check("nach dem Entfernen läuft nichts mehr", !Live.on && active() == 0 && on(() -> mc.gui.screen() == null || !mc.gui.screen().getClass().getName().startsWith("allah")));
+         case "leave" -> { mc.execute(Live::remove); Thread.sleep(3000); }
          case "again" -> {
             Thread.sleep(500);
             check("erneut injiziert, Einstellungen noch da", Live.on && active() > 20);

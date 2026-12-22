@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -66,7 +65,10 @@ func main() {
 		fmt.Println(msg)
 		return
 	}
-	serve(app, *noOpen)
+	// Unter Windows ein eigenes Fenster, sonst im Browser
+	if *noOpen || !window(app) {
+		serve(app, *noOpen)
+	}
 }
 
 func serve(app *App, noOpen bool) {
@@ -151,7 +153,7 @@ func serve(app *App, noOpen bool) {
 	if noOpen {
 		fmt.Println(url)
 	} else {
-		openWindow(url)
+		openPath(url)
 	}
 	start := time.Now()
 	for {
@@ -166,21 +168,6 @@ func serve(app *App, noOpen bool) {
 	ctx, c := context.WithTimeout(context.Background(), time.Second)
 	defer c()
 	srv.Shutdown(ctx)
-}
-
-// openWindow nimmt Edge oder Chrome als eigenes Fenster, sonst den normalen Browser.
-func openWindow(url string) {
-	if runtime.GOOS == "windows" {
-		for _, base := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles"), os.Getenv("LocalAppData")} {
-			for _, p := range []string{`Microsoft\Edge\Application\msedge.exe`, `Google\Chrome\Application\chrome.exe`} {
-				f := filepath.Join(base, p)
-				if base != "" && exists(f) && exec.Command(f, "--app="+url, "--window-size=720,680").Start() == nil {
-					return
-				}
-			}
-		}
-	}
-	openPath(url)
 }
 
 func openPath(p string) error {

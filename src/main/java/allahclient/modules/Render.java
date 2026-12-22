@@ -13,14 +13,18 @@ import allahclient.render.Projector;
 import allahclient.render.Theme;
 import allahclient.util.Ballistics;
 import allahclient.util.Dmg;
+import allahclient.util.Hurt;
 import allahclient.util.Inv;
 import allahclient.util.Seen;
+import allahclient.util.Spots;
 import allahclient.util.Targets;
+import allahclient.util.Rot;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.Map.Entry;
@@ -32,7 +36,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -463,6 +469,7 @@ public final class Render {
 
    public static class DamageNumbers extends Module {
       private final Map<Integer, Float> last = new HashMap<>();
+      private final Map<Integer, Track> tracks = new HashMap<>();
       private final List<Render.DamageNumbers.Hit> hits = new ArrayList<>();
       private final Setting.Num life = this.num("Anzeigen für", 1.2, 0.3, 5.0, 0.1, "Sekunden");
       private final Setting.Num size = this.num("Schriftgröße", 100.0, 50.0, 250.0, 5.0, "%");
@@ -473,60 +480,164 @@ public final class Render {
       private final Setting.Color crit = this.color("Farbe bei viel Schaden", -892868);
 
       public DamageNumbers() {
-         super("Schadens-Zahlen", Category.RENDER, false, "Zeigt schwebende Zahlen, wenn jemand Schaden nimmt.");
+         super("Schadens-Zahlen", Category.RENDER, false, "Zeigt neben dem Gegner, wie viel Schaden er bekommt. Der Client rechnet das aus Waffe, Explosion, Rüstung und Verzauberungen aus.");
+         this.words = "Damage Indicator Schaden Anzeige Hit";
       }
 
       @Override
       public void onDisable() {
          this.last.clear();
          this.hits.clear();
+         this.tracks.clear();
+      }
+
+      private void show(Entity e, float amount) {
+         if (amount > 0.04F || amount < -0.04F) {
+            this.hits.add(new Render.DamageNumbers.Hit(e, e.position(), amount, System.currentTimeMillis()));
+         }
+      }
+
+      /** Eigener Schlag: jetzt ausrechnen, denn danach ist die Waffe nicht mehr aufgeladen. */
+      @Override
+      public void onAttack(Entity e) {
+         if (e instanceof LivingEntity l) {
+            Track t = this.tracks.computeIfAbsent(e.getId(), k -> new Track());
+            t.mine = Hurt.mine(l);
+            t.real = Hurt.real(l, t.mine, mc.level.damageSources().playerAttack(mc.player), true);
+            t.at = Inv.now();
+            t.open = true;
+         }
+      }
+
+      /** Der Treffer kam in der Schutzzeit an: dann zählt nur, was über dem letzten liegt. */
+      private void extra(LivingEntity l, Track t, float raw, DamageSource s, boolean mine, long n) {
+         if (n - t.tick <= 10L && raw > t.raw + 0.01F) {
+            this.show(l, Hurt.real(l, raw - t.raw, s, mine));
+            t.raw = raw;
+         }
       }
 
       @Override
       public void onTick() {
          Map<Integer, Float> now = new HashMap<>();
+         long n = Inv.now();
+         int lag = Spots.lag();
 
          for (Entity e : mc.level.entitiesForRendering()) {
             if (e instanceof LivingEntity l && (e != mc.player || this.self.value) && !(e.distanceTo(mc.player) > this.range.get())) {
-               float h = Dmg.health(l);
-               Float o = this.last.get(e.getId());
-               now.put(e.getId(), h);
-               if (o != null && !(Math.abs(o - h) < 0.1F) && (!(h > o) || this.heal.value)) {
-                  this.hits.add(new Render.DamageNumbers.Hit(e.position().add(0.0, e.getBbHeight() * 0.8, 0.0), o - h, System.currentTimeMillis()));
+               int id = e.getId();
+               Track t = this.tracks.computeIfAbsent(id, k -> new Track());
+               t.seen = n;
+               boolean hit = l.hurtTime > t.hurt;
+               t.hurt = l.hurtTime;
+               // Echte Höhe vom Server, das Bild hinkt etwas hinterher
+               double y = l == mc.player ? l.getY() : Spots.now(l).y;
+               if (l.onGround()) {
+                  t.ground++;
+               } else {
+                  t.top = t.ground > 0 ? y : Math.max(t.top, y);
+                  t.ground = 0;
+               }
+
+               float blast = Dmg.lastBlast(l);
+               long boom = Dmg.blastTick(l);
+               DamageSource s = l.getLastDamageSource();
+               if (hit && s != null) {
+                  float raw;
+                  float real;
+                  if (s.is(DamageTypeTags.IS_EXPLOSION)) {
+                     raw = blast;
+                     real = Hurt.real(l, raw, s, false);
+                     t.boom = boom;
+                  } else if (s.getDirectEntity() == mc.player && t.at >= n - 40L && !s.is(DamageTypeTags.IS_PROJECTILE)) {
+                     raw = t.mine;
+                     real = t.real;
+                     t.open = false;
+                  } else {
+                     raw = Hurt.raw(l, s, t.top - Math.min(y, Spots.floor(l.getBoundingBox())));
+                     real = Hurt.real(l, raw, s, false);
+                  }
+
+                  t.raw = raw;
+                  t.tick = n;
+                  this.show(l, real);
+               } else if (blast > 0.0F && boom != t.boom && mc.level.getGameTime() - boom >= 1L) {
+                  t.boom = boom;
+                  this.extra(l, t, blast, mc.level.damageSources().explosion(null), false, n);
+               } else if (t.open && n - t.at > lag + 2) {
+                  t.open = false;
+                  this.extra(l, t, t.mine, mc.level.damageSources().playerAttack(mc.player), true, n);
+               }
+
+               if (this.heal.value) {
+                  float h = Dmg.health(l);
+                  Float o = this.last.get(id);
+                  now.put(id, h);
+                  if (o != null && h > o + 0.1F) {
+                     this.show(l, o - h);
+                  }
                }
             }
          }
 
          this.last.clear();
          this.last.putAll(now);
+         this.tracks.values().removeIf(t -> n - Math.max(t.seen, t.at) > 100L);
       }
 
       @Override
       public void onWorldDraw(Draw d) {
          long now = System.currentTimeMillis();
          this.hits.removeIf(hx -> now - hx.time > this.life.get() * 1000.0);
+         Vec3 cam = mc.player.getEyePosition();
 
-         for (Render.DamageNumbers.Hit h : this.hits) {
+         for (int i = 0; i < this.hits.size(); i++) {
+            Render.DamageNumbers.Hit h = this.hits.get(i);
             float t = (float)((now - h.time) / (this.life.get() * 1000.0));
             float k = this.size.f() / 100.0F * (1.0F + 0.4F * Math.max(0.0F, 1.0F - t * 6.0F));
-            float[] s = d.project(h.pos.add(Math.sin(h.time) * 0.4, 0.2 + t * 0.9, Math.cos(h.time) * 0.4));
+            Vec3 at = h.e.isRemoved() ? h.pos : h.e.getPosition(d.partial);
+            // rechts neben ihm, von mir aus gesehen
+            Vec3 to = at.subtract(cam).multiply(1.0, 0.0, 1.0);
+            Vec3 side = to.lengthSqr() < 1.0E-4 ? Vec3.ZERO : new Vec3(-to.z, 0.0, to.x).normalize().scale(h.e.getBbWidth() * 0.5 + 0.35);
+            int newer = 0;
+
+            for (int j = i + 1; j < this.hits.size(); j++) {
+               newer += this.hits.get(j).e == h.e ? 1 : 0;
+            }
+
+            float[] s = d.project(at.add(side).add(0.0, h.e.getBbHeight() * 0.7 + t * 0.35, 0.0));
             if (s != null) {
                int c = h.amount < 0.0F ? -6501489 : Draw.mix(this.color.get(), this.crit.get(), Math.min(1.0F, h.amount / 12.0F));
-               d.zoom(s[0], s[1], k);
+               float y = s[1] - newer * 13.0F * this.size.f() / 100.0F;
+               d.zoom(s[0], y, k);
                d.shadow(
-                  (h.amount < 0.0F ? "+" : "") + Lang.num(Math.abs(h.amount), 1),
+                  (h.amount < 0.0F ? "+" : "-") + Lang.num(Math.abs(h.amount), 1),
                   s[0],
-                  s[1],
+                  y,
                   Draw.Font.NAME,
                   Draw.fade(c | 0xFF000000, Math.min(1.0F, (1.0F - t) * 2.5F)),
-                  0.5F
+                  0.0F
                );
                d.unzoom(k);
             }
          }
       }
 
-      private record Hit(Vec3 pos, float amount, long time) {
+      private static final class Track {
+         int hurt = 10;
+         int ground;
+         double top;
+         float raw;
+         long tick = -100L;
+         float mine;
+         float real;
+         long at = -100L;
+         boolean open;
+         long boom = -1L;
+         long seen;
+      }
+
+      private record Hit(Entity e, Vec3 pos, float amount, long time) {
       }
    }
 
@@ -1103,7 +1214,10 @@ public final class Render {
       private final Setting.Bool enchants;
       private final Setting.Bool hideVanilla;
       private final Setting.Bool team;
-      private final Setting.Bool drawn;
+      private final Setting.Key markKey;
+      private final Setting.Listing marked;
+      private final Setting.Color markColor;
+      private boolean was;
       private final Setting.Num range;
       private final Setting.Num opacity;
       private final Setting.Num size;
@@ -1112,7 +1226,8 @@ public final class Render {
       private static final String[] MODES = new String[]{"Überleben", "Kreativ", "Abenteuer", "Zuschauer"};
 
       public Nametags() {
-         super("Nametags", Category.RENDER, false, "Bessere Namensschilder mit Leben, Ping und Ausrüstung.");
+         super("Nametags", Category.RENDER, false, "Bessere Namensschilder mit Leben, Ping und Ausrüstung. Immer zu sehen, auch durch Wände und bei Unsichtbaren.");
+         this.defaultOn();
          this.ping = this.bool("Ping", true);
          this.mode = this.bool("Spielmodus", false);
          this.dist = this.bool("Entfernung", true);
@@ -1124,8 +1239,11 @@ public final class Render {
          this.mobs = this.bool("Auch Mobs mit Namen", false);
          this.self = this.bool("Mich selbst (3. Person)", false);
          this.range = this.num("Reichweite", 128.0, 8.0, 512.0, 8.0, "Blöcke");
-         this.drawn = this.bool("Nur wenn der Spieler gerade gerendert wird", true);
          this.hideVanilla = this.bool("Normale Schilder dafür ausblenden", true);
+         this.header("Markieren");
+         this.markKey = this.bind("Spieler markieren", 77).tip("Schau zu einem Spieler und drück die Taste, auch durch Wände. Noch einmal nimmt die Markierung weg");
+         this.marked = this.list("Markierte Spieler", Setting.Kind.TEXT);
+         this.markColor = this.color("Farbe der Markierung", -47032);
          this.header("Aussehen");
          this.size = this.num("Größe", 100.0, 40.0, 250.0, 5.0, "%");
          this.grow = this.num("Kleiner mit Abstand", 30.0, 0.0, 100.0, 5.0, "%");
@@ -1150,19 +1268,58 @@ public final class Render {
          List<Entity> l = new ArrayList<>();
 
          for (Entity e : mc.level.entitiesForRendering()) {
-            if (e.isAlive() && this.wants(e) && (!this.drawn.value || Seen.visible(e))) {
+            if (e.isAlive() && this.wants(e)) {
                l.add(e);
             }
          }
 
-         l.sort((a, b) -> Float.compare(mc.player.distanceTo(b), mc.player.distanceTo(a)));
+         // Markierte ganz oben
+         l.sort((a, b) -> this.mark(a) != this.mark(b) ? (this.mark(a) ? 1 : -1) : Float.compare(mc.player.distanceTo(b), mc.player.distanceTo(a)));
 
          for (Entity e : l) {
             this.tag(d, (LivingEntity)e);
          }
       }
 
+      private boolean mark(Entity e) {
+         return e instanceof Player p && this.marked.has(p.getGameProfile().name().toLowerCase(Locale.ROOT));
+      }
+
+      @Override
+      public void onTick() {
+         boolean k = this.markKey.down();
+         if (k && !this.was) {
+            Player best = null;
+            double angle = 8.0;
+
+            for (Entity e : mc.level.entitiesForRendering()) {
+               if (e instanceof Player p && p != mc.player && p.isAlive()) {
+                  double a = Math.min(Rot.angleTo(p.getBoundingBox().getCenter()), Rot.angleTo(p.getEyePosition().add(0.0, 0.7, 0.0)));
+                  if (a < angle) {
+                     angle = a;
+                     best = p;
+                  }
+               }
+            }
+
+            if (best == null) {
+               Notify.warn(this.name, "Schau zu einem Spieler, um ihn zu markieren");
+            } else {
+               String n = best.getGameProfile().name();
+               this.marked.toggle(n.toLowerCase(Locale.ROOT));
+               if (this.mark(best)) {
+                  Notify.good(n, "Ist jetzt markiert");
+               } else {
+                  Notify.warn(n, "Nicht mehr markiert");
+               }
+            }
+         }
+
+         this.was = k;
+      }
+
       private void tag(Draw d, LivingEntity e) {
+         boolean mark = this.mark(e);
          float[] s = d.project(e.getPosition(d.partial).add(0.0, e.getBbHeight() + this.height.get(), 0.0));
          if (s != null && !(s[0] < -100.0F) && !(s[1] < -50.0F) && !(s[0] > d.w + 100.0F) && !(s[1] > d.h + 50.0F)) {
             Draw.Font f = Draw.Font.BODY;
@@ -1170,7 +1327,7 @@ public final class Render {
             List<Integer> c = new ArrayList<>();
             int tc = e.getTeamColor();
             t.add(e.getName().getString());
-            c.add(Targets.friend(e) ? -6501489 : (this.team.value && tc != 16777215 ? 0xFF000000 | tc : Theme.head()));
+            c.add(mark ? -1 : Targets.friend(e) ? -6501489 : (this.team.value && tc != 16777215 ? 0xFF000000 | tc : Theme.head()));
             PlayerInfo p = e instanceof Player && mc.getConnection() != null ? mc.getConnection().getPlayerInfo(e.getUUID()) : null;
             if (this.health.value) {
                t.add(Lang.num(Dmg.health(e), 1));
@@ -1211,7 +1368,12 @@ public final class Render {
             w += 8.0F;
             float x = s[0] - w / 2.0F;
             float y = s[1] - 17.0F;
-            if (this.opacity.get() > 0.0) {
+            if (mark) {
+               int m = this.markColor.get();
+               d.glow(x, y, w, 17.0F, 3.5F, 9.0F, Draw.fade(m, 0.7F));
+               d.round(x, y, w, 17.0F, 3.5F, Draw.fade(Draw.mix(m, 0xFF000000, 0.45F), 0.95F));
+               d.border(x + 0.5F, y + 0.5F, w - 1.0F, 16.0F, 3.5F, 1.4F, m);
+            } else if (this.opacity.get() > 0.0) {
                d.round(x, y, w, 17.0F, 3.5F, Draw.fade(Theme.deep(), this.opacity.f() / 100.0F));
                d.border(x + 0.5F, y + 0.5F, w - 1.0F, 16.0F, 3.5F, 0.7F, Draw.fade(Targets.friend(e) ? -6501489 : Theme.on(), 0.6F * this.opacity.f() / 100.0F));
             }

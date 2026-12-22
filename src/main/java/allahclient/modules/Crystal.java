@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Human;
 import allahclient.util.Compat;
 import allahclient.AllahClient;
 import allahclient.core.Category;
@@ -214,12 +215,12 @@ public final class Crystal {
                         Notify.bad(this.name, "Kein Glowstone in der Hotbar");
                         this.finish();
                      } else if (Act.use(this.hit(), var5)) {
-                        this.timer = this.chargeDelay.i();
+                        this.timer = Human.pause(this.chargeDelay.i());
                      }
                   } else {
                      if (this.step < 2) {
                         this.step = 2;
-                        this.timer = this.boomDelay.i();
+                        this.timer = Human.pause(this.boomDelay.i());
                         if (this.shield.value) {
                            this.cover();
                            this.timer = Math.max(1, this.timer);
@@ -277,22 +278,40 @@ public final class Crystal {
                   Notify.bad(this.name, "Kein Seelenanker in der Hotbar");
                } else if (Act.use(var1, var3)) {
                   this.pos = var4;
-                  this.timer = this.placeDelay.i();
+                  this.timer = Human.pause(this.placeDelay.i());
                }
             }
          }
       }
    }
 
+   /** Merkt sich, ob der Gegner nach dem Hochschlagen in der Luft war, und meldet, wenn er wieder steht. */
+   private static final class Landing {
+      private boolean air;
+
+      void reset() {
+         this.air = false;
+      }
+
+      boolean landed(LivingEntity e) {
+         AABB b = Spots.box(e);
+         boolean ground = e.onGround() || b.minY - Spots.floor(b) < 0.02;
+         if (!ground) {
+            this.air = true;
+         }
+
+         return ground && this.air;
+      }
+   }
+
    public static class AutoDtap extends Module {
-      private Setting.Bool triple;
+      private final Landing landing = new Landing();
+      private Setting.Bool land;
+      private final Human.Gate gate = new Human.Gate();
       private Setting.Num reachDmg;
-      private Setting.Mode hit2;
       private Setting.Mode art;
       private Setting.Bool smart;
-      private Setting.Mode dtHit;
       private int eta;
-      private boolean tri;
       private boolean secondHit;
       private int brokenId = -1;
       private final Setting.Key macro;
@@ -336,16 +355,10 @@ public final class Crystal {
          this.smart = this.bool("Flugbahn vorausberechnen", true)
             .<Setting>when(() -> this.art.is(0))
             .tip(
-               "Schlägt mit dem Rückstoß-Schwert, rechnet aus, wo er hinfliegt, setzt dort Obsidian und sprengt zwei Crystals. Aus: der alte Ablauf mit Obsidian vorher"
+               "Schlägt immer mit dem Schwert, am liebsten ohne Rückstoß, rechnet aus, wo er hinfliegt, setzt dort Obsidian und sprengt zwei Crystals. Aus: der alte Ablauf mit Obsidian vorher"
             );
-         this.dtHit = this.mode("Dtap-Schlag mit", 0, "Totem", "Rückstoß-Schwert")
-            .<Setting>when(() -> this.art.is(0) && this.smart.value)
-            .tip("Mit dem Rückstoß-Schwert fliegt er oft so weit, dass der zweite Crystal ihn nicht mehr erreicht");
          this.knockUp = this.bool("Gegner zuerst hochschlagen", true)
             .tip("Schlägt den Gegner im Fadenkreuz oder in Reichweite, damit er hochfliegt. Danach kommen die zwei Crystals.");
-         this.triple = this.bool("Triple bei Gegnern ohne Explosionsschutz", true)
-            .tip("Hochschlagen, Crystal in der Luft (ein Totem weg), nochmal schlagen, Obsidian auf den Boden unter ihm und Dtap darauf");
-         this.hit2 = this.mode("Zweiter Schlag im Triple mit", 0, "Axt", "Totem", "Waffe").when(() -> this.triple.value);
          this.weapon = this.bool("Dafür Schwert, Axt oder Streitkolben nehmen", true)
             .<Setting>tip("Schwert zuerst, mit Rückstoß am liebsten. Enchant Swap tauscht dabei nicht dazwischen")
             .when(() -> this.knockUp.value);
@@ -363,6 +376,9 @@ public final class Crystal {
          this.hitDelay = this.num("Nach dem Schlag auf den Crystal", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.betweenDelay = this.num("Extra zwischen den Taps", 0.0, 0.0, 20.0, 1.0, "Ticks");
          this.waitHurt = this.bool("Warten bis Gegner wieder Schaden nimmt", true).tip("Der zweite Crystal wirkt erst, wenn der Treffer-Schutz vorbei ist");
+         this.land = this.bool("Abbrechen, wenn er wieder am Boden ist", true)
+            .<Setting>when(() -> this.art.is(0) && !this.smart.value)
+            .tip("Sobald er nach dem Hochschlagen landet, kommt kein Crystal mehr");
          this.timeout = this.num("Abbruch nach", 40.0, 10.0, 100.0, 5.0, "Ticks").tip("Ohne Fortschritt. Jeder geschaffte Schritt fängt neu an zu zählen");
          this.header("Sonstiges");
          this.rotate = this.bool("Kamera mitdrehen", true);
@@ -405,7 +421,6 @@ public final class Crystal {
          this.timer = 0;
          this.life = 0;
          this.left = 0;
-         this.tri = false;
          this.secondHit = false;
          this.brokenId = -1;
          this.held = 0;
@@ -507,7 +522,10 @@ public final class Crystal {
                this.eta = this.timer
                   + (!this.waitHurt.value || this.enemy == null || this.step != 4 && (this.step != 2 || this.left >= 2) ? 0 : Dmg.protectedFor(this.enemy));
                Pvp.busy = Math.max(Pvp.busy, 2);
-               if (++this.life > this.timeout.i() || mc.gui.screen() != null) {
+               if (this.land.value && this.hitDone && this.enemy != null && this.enemy.isAlive() && this.landing.landed(this.enemy)) {
+                  Notify.warn(this.name, "Er ist wieder am Boden");
+                  this.finish();
+               } else if (++this.life > this.timeout.i() || mc.gui.screen() != null) {
                   if (this.life > this.timeout.i()) {
                      Notify.warn(this.name, Lang.f("Abgebrochen bei: %s", Lang.t(STEPS[Math.max(0, Math.min(STEPS.length - 1, this.step))])));
                   }
@@ -534,7 +552,7 @@ public final class Crystal {
             }
 
             if (var1 && !this.was && var2 != null) {
-               var2.trigger(this.art.is(0), this.dtHit.is(1));
+               var2.trigger(this.art.is(0), true);
             }
 
             this.was = var1;
@@ -573,6 +591,10 @@ public final class Crystal {
                return;
             }
 
+            if (!this.gate.go(Human.reachSlack(this.enemy, mc.player.entityInteractionRange()))) {
+               return;
+            }
+
             Act.attack(this.enemy);
             this.hitDone = true;
             this.step = 1;
@@ -585,12 +607,6 @@ public final class Crystal {
             }
 
             if (!Act.crystalBase(this.base) || !this.aimed(Act.top(this.base).getLocation())) {
-               return;
-            }
-
-            if (this.tri && this.left == 1 && this.enemy != null && (!this.enemy.isAlive() || Dmg.holdsTotem(this.enemy))) {
-               Notify.warn(this.name, this.enemy.isAlive() ? "Er hält noch ein Totem, Abbruch" : "Gegner ist besiegt");
-               this.finish();
                return;
             }
 
@@ -637,16 +653,6 @@ public final class Crystal {
                return;
             }
 
-            if (this.tri && this.left == 3 && this.waitHurt.value && this.enemy != null && this.enemy.isAlive() && this.enemy.hurtTime > 0 && this.held < 12) {
-               float var2 = Dmg.explosionRaw(this.enemy, var1.position(), 6.0F);
-               float var3 = Dmg.health(this.enemy);
-               if (Dmg.reduce(this.enemy, Dmg.counts(this.enemy, var2)) < var3 && Dmg.reduce(this.enemy, var2) >= var3) {
-                  this.held++;
-                  this.preAim();
-                  return;
-               }
-            }
-
             this.held = 0;
             if (this.wouldPop(this.base)) {
                Notify.warn(this.name, "Abgebrochen, du würdest selbst poppen");
@@ -658,11 +664,15 @@ public final class Crystal {
                return;
             }
 
+            if (!this.gate.combo(this.sameNext(var1))) {
+               return;
+            }
+
             Act.attack(var1);
             this.brokenId = var1.getId();
             this.life = 0;
             this.timer = this.hitDelay.i() + this.betweenDelay.i();
-            this.step = this.tri && !this.secondHit && this.left == 3 ? 4 : 1;
+            this.step = 1;
             if (--this.left <= 0) {
                this.finish();
             }
@@ -682,7 +692,7 @@ public final class Crystal {
                return;
             }
 
-            int var4 = this.hit2.is(1) ? Inv.hotbar(Items.TOTEM_OF_UNDYING) : (this.hit2.is(0) ? Inv.hotbar(var0 -> var0.is(ItemTags.AXES)) : -1);
+            int var4 = -1;
             if (var4 < 0) {
                var4 = Inv.hotbar(var0 -> var0.is(ItemTags.SWORDS) || var0.is(ItemTags.AXES) || var0.is(Items.MACE));
             }
@@ -718,6 +728,18 @@ public final class Crystal {
                this.finish();
             }
          }
+      }
+
+      /** Trifft der Crystal in den nächsten Ticks noch genauso gut? */
+      private boolean sameNext(EndCrystal var1) {
+         if (this.enemy == null || !this.enemy.isAlive()) {
+            return true;
+         }
+
+         float var2 = Dmg.explosionRawAt(this.enemy, Spots.now(this.enemy, 1), var1.position(), 6.0F, null);
+         return Human.reachSlack(var1, mc.player.entityInteractionRange()) > 1
+            && Dmg.explosionRawAt(this.enemy, Spots.now(this.enemy, 2), var1.position(), 6.0F, null) >= var2 * 0.98F
+            && Dmg.explosionRawAt(this.enemy, Spots.now(this.enemy, 3), var1.position(), 6.0F, null) >= var2 * 0.98F;
       }
 
       private void preAim() {
@@ -805,16 +827,12 @@ public final class Crystal {
          this.life = 0;
          this.timer = 0;
          this.hitDone = false;
+         this.landing.reset();
          this.base = null;
          HitResult var1 = mc.hitResult;
          this.enemy = var1 instanceof EntityHitResult var3 && var3.getEntity() instanceof LivingEntity var2 && Targets.enemy(var2) ? var2 : this.nearestEnemy();
-         this.tri = this.triple.value && this.enemy != null && blast(this.enemy) == 0;
-         if (this.triple.value && this.enemy != null && blast(this.enemy) > 0) {
-            Notify.warn(this.name, "Gegner hat Explosionsschutz, kein Triple");
-         }
-
          this.secondHit = false;
-         this.left = this.tri ? 3 : 2;
+         this.left = 2;
          this.brokenId = -1;
          if (this.enemy != null) {
             this.base = this.baseNear(this.enemy);
@@ -875,7 +893,8 @@ public final class Crystal {
                         && Act.state(var11.above()).isAir()
                         && Act.free(var11)
                         && Act.free(var11.above())
-                        && Act.free(var11.above(2))) {
+                        && Act.free(var11.above(2))
+                        && !Spots.coming(var11)) {
                         BlockHitResult var12 = Act.placeHit(var11);
                         if (var12 != null && !(var12.getLocation().distanceTo(mc.player.getEyePosition()) > var3) && Act.breakable(var11)) {
                            if (this.wouldPop(var11)) {
@@ -928,6 +947,9 @@ public final class Crystal {
    }
 
    public static class AutoTTap extends Module {
+      private final Landing landing = new Landing();
+      private final Setting.Bool land;
+      private final Human.Gate gate = new Human.Gate();
       private static final int HIT1 = 0;
       private static final int OBS1 = 1;
       private static final int CRY1 = 2;
@@ -964,6 +986,7 @@ public final class Crystal {
       private Setting.Bool lightNoSprint;
       private boolean dtap;
       private boolean dtSword;
+      private int held;
       private final Setting.Bool sprint;
       private final Setting.Bool noPop;
       private final Setting.Bool refill;
@@ -1035,6 +1058,9 @@ public final class Crystal {
          this.refill = this.bool("Abbrechen, wenn er so viele Totems nachlegt, dass er überlebt", true)
             .<Setting>more()
             .tip("Der Ablauf schafft zwei Pops und dann den Tod. Hält er nach den Pops noch mehr Totems, hört es auf");
+         this.land = this.bool("Abbrechen, wenn er wieder am Boden ist", true)
+            .<Setting>more()
+            .tip("Sobald er nach dem Hochschlagen landet, kommt kein Crystal mehr. Gilt für Dtap und T-Tap");
          this.header("Zeiten").more();
          this.waitHurt = this.bool("Auf die Schutzzeit achten", true)
             .<Setting>more()
@@ -1200,6 +1226,8 @@ public final class Crystal {
       }
 
       private void begin(LivingEntity var1) {
+         this.landing.reset();
+         this.held = 0;
          this.enemy = var1;
          this.old = Inv.selected();
          this.life = 0;
@@ -1229,7 +1257,7 @@ public final class Crystal {
          }
 
          Vec3 var2 = var1.getBoundingBox().getCenter();
-         Rot.look(() -> var2, this.speed.get(), 0.0, 26, this.eta);
+         Rot.look(() -> var2, this.turn(), 0.0, 26, this.eta);
          return this.onBox(var1) || Rot.angleTo(var2) < 12.0;
       }
 
@@ -1274,6 +1302,7 @@ public final class Crystal {
             } else if (this.ready(var3)) {
                this.begin(var3);
                this.step = 0;
+               this.timer = Human.extra(Human.reachSlack(var3, Math.min(this.range.get(), mc.player.entityInteractionRange())));
                log("Start mit der Taste");
             }
          }
@@ -1300,6 +1329,8 @@ public final class Crystal {
                   this.done();
                } else if (!this.dtap && Crystal.AutoDtap.blast(this.enemy) > 0) {
                   this.abort("Gegner hat Explosionsschutz, T-Tap geht nicht");
+               } else if (this.land.value && this.step > 0 && this.landing.landed(this.enemy)) {
+                  this.abort("Er ist wieder am Boden");
                } else if (this.refill.value && this.pops > 0 && this.pops + this.held(this.enemy) > 2) {
                   this.abort("Er hat Totems nachgelegt und würde überleben");
                } else if (!this.dtap && this.noPop.value && this.step == 4 && this.pops == 0 && ++this.sinceBlow > 4) {
@@ -1317,7 +1348,7 @@ public final class Crystal {
                      switch (this.step) {
                         case 0:
                            if (this.dtap) {
-                              this.hit(this.dtSword ? 0 : 1, 1, this.afterHit.i());
+                              this.hit(this.dtSword ? 5 : 1, 1, this.afterHit.i());
                            } else {
                               if (!this.firstChecked) {
                                  this.firstChecked = true;
@@ -1423,6 +1454,12 @@ public final class Crystal {
       }
 
       private boolean sprints() {
+         if (this.dtap) {
+            // Nur mit Sprint hebt Netherite weit genug ab. Leichte Rüstung oder ein Rückstoß-Schwert brauchen das nicht
+            int slot = this.weapon(this.dtSword ? 5 : 1);
+            return this.enemy != null && Spots.kbRes(this.enemy) >= 0.25 && (slot < 0 || Inv.enchant(Inv.get(slot), Enchantments.KNOCKBACK) == 0);
+         }
+
          return this.sprint.value && (this.lightNoSprint == null || !this.lightNoSprint.value || this.enemy == null || Spots.kbRes(this.enemy) >= 0.25);
       }
 
@@ -1433,7 +1470,7 @@ public final class Crystal {
             double var4 = var1.z - mc.player.getZ();
             float var6 = (float)Math.toDegrees(Math.atan2(-var2, var4));
             float var7 = Math.abs(Mth.wrapDegrees(var6 - mc.player.getYRot()));
-            boolean var8 = Math.sqrt(var2 * var2 + var4 * var4) > 2.6 && var7 < 75.0F;
+            boolean var8 = Math.sqrt(var2 * var2 + var4 * var4) > (!this.dtap && this.step <= 4 ? 1.7 : 2.6) && var7 < 75.0F;
             if (this.sprintKey && this.step == 0) {
                return;
             }
@@ -1497,7 +1534,10 @@ public final class Crystal {
          }
 
          boolean var1 = mc.player.isSprinting() || mc.player.getFoodData().getFoodLevel() <= 6;
-         return var1 && this.chargeTicks(0.95F) == 0;
+         double dx = this.enemy.getX() - mc.player.getX();
+         double dz = this.enemy.getZ() - mc.player.getZ();
+         // Nah genug ran, damit der Platz hinter ihm und der Schlag in der Luft in Reichweite sind
+         return var1 && this.chargeTicks(0.95F) == 0 && (this.charging > 14 || dx * dx + dz * dz < 4.0);
       }
 
       private void releaseSprint() {
@@ -1521,7 +1561,7 @@ public final class Crystal {
          int var2 = this.waitHurt.value ? Dmg.protectedFor(this.enemy) : 0;
          switch (this.step) {
             case 0:
-               return var1 + (!this.dtap && this.sprints() && this.start.is(1) ? this.chargeTicks(0.95F) : 0);
+               return var1 + (this.sprints() && (this.dtap || this.start.is(1)) ? this.chargeTicks(0.95F) : 0);
             case 1:
             case 2:
             case 5:
@@ -1563,9 +1603,9 @@ public final class Crystal {
             int var4 = this.weapon(var1);
             if (var4 >= 0 && var4 != Inv.selected()) {
                Inv.select(var4);
-            } else if (this.step == 0 && !this.dtap && this.sprints() && !this.sprintReady()) {
+            } else if (this.step == 0 && this.sprints() && !this.sprintReady()) {
                this.aim();
-            } else if (this.step == 0 && this.dtap && mc.player.isSprinting()) {
+            } else if (this.step == 0 && this.dtap && !this.sprints() && mc.player.isSprinting()) {
                mc.player.setSprinting(false);
                this.aim();
             } else if (this.step == 0 && !this.dtap && this.sprint.value && !this.sprints() && mc.player.isSprinting()) {
@@ -1574,6 +1614,10 @@ public final class Crystal {
             } else {
                Vec3 var5 = Act.closest(this.enemy.getBoundingBox());
                if (this.aimed(var5)) {
+                  if (this.step != 0 && this.dtap && !this.gate.combo(this.airNext())) {
+                     return;
+                  }
+
                   this.hitExtra = Spots.extraKnock();
                   this.velAtHit = this.enemy.getDeltaMovement();
                   this.ours = true;
@@ -1599,6 +1643,22 @@ public final class Crystal {
       }
 
       private int weapon(int var1) {
+         if (var1 == 5) {
+            // Dtap: Schwert mit möglichst wenig Rückstoß, sonst fliegt er am zweiten Crystal vorbei
+            int best = -1;
+
+            for (int i = 0; i < 9; i++) {
+               if (Inv.get(i).is(ItemTags.SWORDS)
+                  && (best < 0 || Inv.enchant(Inv.get(i), Enchantments.KNOCKBACK) < Inv.enchant(Inv.get(best), Enchantments.KNOCKBACK))) {
+                  best = i;
+               }
+            }
+
+            if (best >= 0) {
+               return best;
+            }
+         }
+
          int var2 = Inv.hotbar(Items.TOTEM_OF_UNDYING);
          int var3 = Inv.hotbar(var0 -> var0.is(ItemTags.AXES));
 
@@ -1675,6 +1735,11 @@ public final class Crystal {
                }
             } else {
                int var8 = var1 ? 2 : 6;
+               if (var1) {
+                  log(String.format(Locale.ROOT, "Platz gewählt mit Wertung %.0f, gewartet %d", ((Crystal.AutoTTap.Pick)var7.getFirst()).score(), this.held));
+                  this.held = 0;
+               }
+
                this.crystals = 0;
                this.brokenId = -1;
                Crystal.AutoTTap.Pick var9 = (Crystal.AutoTTap.Pick)var7.getFirst();
@@ -1703,7 +1768,7 @@ public final class Crystal {
                         }
 
                         if (this.rotate.value) {
-                           Rot.look(() -> var13.hit().getLocation(), this.speed.get(), 0.0, 26);
+                           Rot.look(() -> var13.hit().getLocation(), this.turn(), 0.0, 26);
                         }
 
                         if (Act.use(var13.hit(), var10)) {
@@ -1783,7 +1848,7 @@ public final class Crystal {
                      List var44 = this.flight;
                      if (!var39) {
                         AABB var45 = new AABB(var38);
-                        if (!Act.free(var38) || var45.intersects(var9) || var45.intersects(var7) || var4 && var45.intersects(var8)) {
+                        if (!Act.free(var38) || Spots.coming(var38) || this.flies(var45) || var45.intersects(var9) || var45.intersects(var7) || var4 && var45.intersects(var8)) {
                            var6[2]++;
                            continue;
                         }
@@ -1855,7 +1920,31 @@ public final class Crystal {
                         }
 
                         Spots.State var49 = new Spots.State(var2, var3);
-                        if (!var4 && var44 != null) {
+                        boolean plan = !var4 && !this.dtap && var44 != null;
+                        double near = 99.0;
+                        if (plan) {
+                           int prot = Dmg.protectedFor(var1);
+
+                           for (int t = Math.max(0, this.soonest); t < var44.size(); t++) {
+                              Spots.State st = (Spots.State)var44.get(t);
+                              if (this.stands(st)) {
+                                 break;
+                              }
+
+                              float raw = Dmg.explosionRawAt(var1, st.pos(), var46, 6.0F, var47);
+                              float real = Dmg.reduce(var1, t + 1 < prot ? Dmg.counts(var1, raw) : raw);
+                              if (real >= this.effHealth(var1) + 0.5F) {
+                                 double d = this.hitDist(st, var46, Math.max(2, prot - t), var47);
+                                 if (d < near) {
+                                    near = d;
+                                    var24 = real;
+                                    var49 = st;
+                                 }
+                              }
+                           }
+                        }
+
+                        if (!var4 && var44 != null && near > 90.0) {
                            int var50 = Dmg.protectedFor(var1);
 
                            for (int var52 = Math.max(0, this.soonest); var52 < var44.size(); var52++) {
@@ -1890,11 +1979,23 @@ public final class Crystal {
                            float var53;
                            if (var4) {
                               var53 = Math.min(var24, var51) * this.side(var1, var38);
+                              if (this.rotate.value && !this.dtap) {
+                                 // Wenig drehen müssen spart Ticks
+                                 var53 *= 1.0F - 0.5F * (float)Rot.angleTo(Act.top(var38).getLocation()) / 180.0F;
+                              }
                            } else {
                               Spots.State var55 = Spots.blast(var1, var49.pos(), var49.vel(), var46, 6.0F, 6, var47);
                               AABB var57 = var7.move(var55.pos().subtract(Spots.now(var1)));
                               boolean var58 = Act.closest(var57).distanceTo(mc.player.getEyePosition()) <= mc.player.entityInteractionRange() - 0.2;
                               var53 = var24 * (var24 >= this.effHealth(var1) ? 2 : 1) * (var58 ? 2.5F : 0.4F);
+                              if (this.dtap && this.landsOn(var38)) {
+                                 var53 *= 0.1F;
+                              }
+
+                              if (plan) {
+                                 // Triple: am wichtigsten ist, dass der Schlag in der Luft danach trifft
+                                 var53 = near > 90.0 ? var24 * 0.1F : 1000.0F - 100.0F * (float)Math.max(near, mc.player.entityInteractionRange() - 0.8) + var24;
+                              }
                            }
 
                            var12.add(new Crystal.AutoTTap.Pick(var38.immutable(), var43, var24, var53 * (var39 ? 1.03F : 1.0F)));
@@ -1989,6 +2090,13 @@ public final class Crystal {
 
                      this.aim();
                   } else if (!Act.breakable(this.base)) {
+                     // Beim Hinterherlaufen kommt er gleich wieder in Reichweite
+                     Vec3 to = Vec3.atCenterOf(this.base).subtract(mc.player.position()).multiply(1.0, 0.0, 1.0).normalize();
+                     if (this.step == 2 && this.follow.value && mc.player.onGround() && mc.player.getDeltaMovement().dot(to) > 0.02 && ++this.waited < 4) {
+                        this.aim();
+                        return;
+                     }
+
                      log("Obsidian ist jetzt zu weit zum Zerschlagen, neuer Platz");
                      if (++this.repick > 2) {
                         this.abort("Zu weit weg");
@@ -2002,6 +2110,10 @@ public final class Crystal {
                      } else if (Inv.changed()) {
                         this.aim();
                      } else if (this.aimed(Act.top(this.base).getLocation())) {
+                        if (this.spare() && !this.gate.combo(this.freeNext())) {
+                           return;
+                        }
+
                         if (Act.use(Act.top(this.base), var8)) {
                            log("Crystal gesetzt, Schaden etwa " + Math.round(var5));
                            this.go(var2, var2 == 3 ? this.place1.i() : this.place2.i());
@@ -2036,6 +2148,10 @@ public final class Crystal {
                this.waited++;
                this.aim();
             } else if (this.aimedBox(var1)) {
+               if (this.spare() && !this.gate.combo(this.sameNext(var1))) {
+                  return;
+               }
+
                float var3 = this.enemy.isAlive() ? Dmg.explosionRawAt(this.enemy, Spots.now(this.enemy, 1), var1.position(), 6.0F, null) : 0.0F;
                float var4 = this.enemy.isAlive() ? Dmg.reduce(this.enemy, Dmg.counts(this.enemy, var3)) : 0.0F;
                this.ours = true;
@@ -2077,8 +2193,103 @@ public final class Crystal {
          }
       }
 
+      /** Bis zum Schlag in der Luft zählt beim T-Tap jeder Tick, dort wird nie verzögert. */
+      private boolean spare() {
+         return this.dtap || this.step >= 6;
+      }
+
+      private boolean stands(Spots.State st) {
+         AABB b = Spots.box(this.enemy);
+         return st.vel().y <= 0.0 && st.pos().y - Spots.floor(b.move(st.pos().subtract(Spots.now(this.enemy)))) < 0.05;
+      }
+
+      /** Käme er beim Herunterfallen auf diesem Obsidian auf? Dann wäre er zu früh gelandet und die Kombo vorbei. */
+      private boolean landsOn(BlockPos p) {
+         if (this.flight == null) {
+            return false;
+         }
+
+         AABB b = Spots.box(this.enemy).inflate(0.08);
+         AABB top = new AABB(p).expandTowards(0.0, 0.15, 0.0);
+
+         for (Spots.State st : this.flight) {
+            if (st.vel().y < 0.0 && top.intersects(b.move(st.pos().subtract(Spots.now(this.enemy))))) {
+               return true;
+            }
+         }
+
+         return false;
+      }
+
+      /** Fliegt er in den nächsten Ticks durch diesen Platz? */
+      private boolean flies(AABB var1) {
+         if (this.flight == null) {
+            return false;
+         }
+
+         AABB b = Spots.box(this.enemy).inflate(0.08);
+
+         for (int i = 0; i < Math.min(this.flight.size(), Spots.lag() + 2); i++) {
+            if (var1.intersects(b.move(this.flight.get(i).pos().subtract(Spots.now(this.enemy))))) {
+               return true;
+            }
+         }
+
+         return false;
+      }
+
+      /** Abstand zum Gegner, wenn der Crystal ihn aus diesem Zustand wegschleudert und dann so viele Ticks vergehen. */
+      private double hitDist(Spots.State st, Vec3 crystal, int ticks, BlockPos extra) {
+         Vec3 p = Spots.blast(this.enemy, st.pos(), st.vel(), crystal, 6.0F, ticks, extra).pos();
+         // Der Crystal schleudert auch mich zurück
+         Vec3 me = Spots.blast(mc.player, mc.player.position(), mc.player.getDeltaMovement(), crystal, 6.0F, ticks, extra).pos();
+         Vec3 to = p.subtract(me).multiply(1.0, 0.0, 1.0);
+         if (this.follow.value && to.length() > 1.7) {
+            me = me.add(to.normalize().scale(Math.min(to.length() - 1.7, 0.012 * ticks * ticks)));
+         }
+
+         AABB b = Spots.box(this.enemy).move(p.subtract(Spots.now(this.enemy)));
+         Vec3 eye = me.add(0.0, mc.player.getEyeHeight(), 0.0);
+         return new Vec3(Compat.clamp(eye.x, b.minX, b.maxX), Compat.clamp(eye.y, b.minY, b.maxY), Compat.clamp(eye.z, b.minZ, b.maxZ)).distanceTo(eye);
+      }
+
+      private double hitDist(EndCrystal var1, int k) {
+         Spots.State st = Spots.server(this.enemy, k);
+         return this.stands(st) || this.counted(var1, k) < this.effHealth(this.enemy) + 0.05F
+            ? 99.0
+            : this.hitDist(st, var1.position(), Math.max(2, Dmg.protectedFor(this.enemy) - k + 1), null);
+      }
+
       private boolean blowNow(EndCrystal var1, boolean var2) {
          if (!this.enemy.isAlive()) {
+            return true;
+         }
+
+         if (this.step == 3 && !this.dtap && this.counted(var1, 1) >= this.effHealth(this.enemy) + 0.05F) {
+            double reach = mc.player.entityInteractionRange() - 0.05;
+            double now = this.hitDist(Spots.server(this.enemy, 1), var1.position(), Math.max(2, Dmg.protectedFor(this.enemy)), null);
+            // Warten nur, wenn der Schlag danach sonst nicht hinkommt, höchstens 3 Ticks und nie bis kurz vor der Landung
+            if (now > reach + 0.25 && this.held < 3) {
+               for (int k = 2; k <= 5 && !this.stands(Spots.server(this.enemy, k + 1)); k++) {
+                  double d = this.hitDist(var1, k);
+                  if (d <= reach) {
+                     this.held++;
+                     log(String.format(Locale.ROOT, "Warte mit dem Crystal, Schlag danach jetzt %.1f, in %d Ticks %.1f", now, k - 1, d));
+                     return false;
+                  }
+               }
+            }
+
+            log(String.format(Locale.ROOT, "Schlag danach auf etwa %.1f Blöcke, ich %.2f %.2f %.2f", now, mc.player.getX(), mc.player.getY(), mc.player.getZ()));
+            return true;
+         }
+
+         // Kurz vor der Landung sofort sprengen: das hebt ihn wieder hoch, sonst wäre die Kombo vorbei
+         if (this.land.value
+            && !this.enemy.onGround()
+            && (this.stands(Spots.server(this.enemy, 2)) || this.stands(Spots.server(this.enemy, 3)))
+            && this.counted(var1, 1) > 0.5F) {
+            log("Er landet gleich, jetzt sprengen");
             return true;
          }
 
@@ -2117,6 +2328,37 @@ public final class Crystal {
          }
       }
 
+      /** Einen Tick später sprengen nur, wenn der Schaden in den nächsten Ticks sicher auch noch reicht. */
+      private boolean sameNext(EndCrystal var1) {
+         float var2 = this.counted(var1, 1);
+         float var3 = Math.min(this.counted(var1, 2), this.counted(var1, 3));
+         float var4 = this.effHealth(this.enemy);
+         return Human.reachSlack(var1, mc.player.entityInteractionRange()) > 1 && (var2 >= var4 ? var3 >= var4 + 1.0F : var3 >= var2 * 0.98F);
+      }
+
+      /** Einen Tick später in der Luft schlagen nur, wenn er noch in Reichweite und hoch genug ist. */
+      private boolean airNext() {
+         return Human.reachSlack(this.enemy, mc.player.entityInteractionRange()) > 2
+            && (this.enemy.onGround() || Spots.now(this.enemy, 3).y > Spots.floor(Spots.box(this.enemy)) + 0.4);
+      }
+
+      /** Einen Tick später setzen nur, wenn er bis zum Sprengen sowieso noch geschützt ist und nicht in den Platz fliegt. */
+      private boolean freeNext() {
+         if (Dmg.protectedFor(this.enemy) < 5) {
+            return false;
+         }
+
+         AABB var1 = new AABB(this.base.above()).expandTowards(0.0, 1.0, 0.0).inflate(0.1);
+
+         for (int var2 = 0; var2 <= 4; var2++) {
+            if (var1.intersects(this.enemy.getBoundingBox().move(Spots.now(this.enemy, var2).subtract(this.enemy.position())))) {
+               return false;
+            }
+         }
+
+         return Act.breakable(this.base);
+      }
+
       private float counted(EndCrystal var1, int var2) {
          Vec3 var3 = Spots.now(this.enemy, var2);
          float var4 = Dmg.explosionRawAt(this.enemy, var3, var1.position(), 6.0F, null);
@@ -2139,6 +2381,11 @@ public final class Crystal {
          return var2;
       }
 
+      /** Nach dem Schlag in der Luft muss der Blick schnell von oben auf den Boden, sonst landet er vorher. */
+      private double turn() {
+         return !this.dtap && this.step >= 4 ? Math.max(1400.0, this.speed.get()) : this.speed.get();
+      }
+
       private void aim() {
          if (this.rotate.value && this.enemy != null) {
             Vec3 var1 = null;
@@ -2157,7 +2404,7 @@ public final class Crystal {
 
             if (var1 != null) {
                Vec3 var3 = var1;
-               Rot.look(() -> var3, this.speed.get(), 0.0, 26, this.eta);
+               Rot.look(() -> var3, this.turn(), 0.0, 26, this.eta);
             }
          }
       }
@@ -2167,7 +2414,7 @@ public final class Crystal {
             return true;
          }
 
-         Rot.look(() -> var1, this.speed.get(), 0.0, 26, this.eta);
+         Rot.look(() -> var1, this.turn(), 0.0, 26, this.eta);
          return Rot.angleTo(var1) < 12.0;
       }
 
@@ -2236,6 +2483,7 @@ public final class Crystal {
    }
 
    public static class CrystalAura extends Module {
+      private final Human.Gate gate = new Human.Gate();
       private final Setting.Num targetRange;
       private final Setting.Num placeRange;
       private final Setting.Num breakRange;
@@ -2395,9 +2643,9 @@ public final class Crystal {
 
          if (var1 == null) {
             return false;
-         } else if (this.aimed(var1.getBoundingBox().getCenter()) && this.bt <= 0 && this.when.hurts(this.target)) {
+         } else if (this.aimed(var1.getBoundingBox().getCenter()) && this.bt <= 0 && this.when.hurts(this.target) && this.gate.go(Human.reachSlack(var1, this.breakRange.get()))) {
             Act.attack(var1);
-            this.bt = this.breakDelay.i();
+            this.bt = Human.pause(this.breakDelay.i());
             return false;
          } else {
             return true;
@@ -2449,7 +2697,7 @@ public final class Crystal {
                      Inv.select(var12);
                   }
 
-                  this.pt = this.placeDelay.i();
+                  this.pt = Human.pause(this.placeDelay.i());
                }
             }
          }
@@ -2466,7 +2714,7 @@ public final class Crystal {
                   for (int var6 = -2; var6 <= 2; var6++) {
                      if (var5 != 0 || var6 != 0) {
                         BlockPos var7 = var2.offset(var5, var4, var6);
-                        if (Act.state(var7).canBeReplaced() && Act.state(var7.above()).isAir() && Act.free(var7) && Act.free(var7.above())) {
+                        if (Act.state(var7).canBeReplaced() && Act.state(var7.above()).isAir() && Act.free(var7) && !Spots.coming(var7) && Act.free(var7.above())) {
                            Vec3 var8 = Vec3.atCenterOf(var7).add(0.0, 0.5, 0.0);
                            if (!(var8.distanceTo(mc.player.getEyePosition()) > this.placeRange.get())) {
                               float var9 = Dmg.explosion(this.target, var8, 6.0F);
@@ -2490,7 +2738,7 @@ public final class Crystal {
                      this.shown = var12.p();
                      this.shownDmg = var12.d();
                      this.shownAt = System.currentTimeMillis();
-                     this.pt = Math.max(1, this.placeDelay.i());
+                     this.pt = Human.pause(Math.max(1, this.placeDelay.i()));
                   }
                   break;
                }
@@ -2514,9 +2762,10 @@ public final class Crystal {
             && (this.walls.value || mc.player.hasLineOfSight(var2))
             && this.when.hurts(this.target)
             && this.good(Dmg.explosion(this.target, var2.position(), 6.0F), Dmg.explosion(mc.player, var2.position(), 6.0F))
-            && (!this.rotate.value || !(Rot.angleTo(var2.getBoundingBox().getCenter()) > 10.0))) {
+            && (!this.rotate.value || !(Rot.angleTo(var2.getBoundingBox().getCenter()) > 10.0))
+            && Human.extra(Human.FREE) == 0) {
             Act.attack(var2);
-            this.bt = this.breakDelay.i();
+            this.bt = Human.pause(this.breakDelay.i());
          }
       }
 
@@ -2538,6 +2787,7 @@ public final class Crystal {
    }
 
    public static class CrystalMacro extends Module {
+      private final Human.Gate gate = new Human.Gate();
       private final Setting.Key macro;
       private final Setting.Num placeDelay;
       private final Setting.Num breakDelay;
@@ -2580,20 +2830,20 @@ public final class Crystal {
 
             HitResult var1 = mc.hitResult;
             if (var1 instanceof EntityHitResult var2 && var2.getEntity() instanceof EndCrystal) {
-               if (this.breakIt.value && this.bt == 0) {
+               if (this.breakIt.value && this.bt == 0 && this.gate.go(Human.aimSlack(var2.getEntity(), mc.player.entityInteractionRange()))) {
                   Act.attack(var2.getEntity());
-                  this.bt = this.breakDelay.i();
+                  this.bt = Human.pause(this.breakDelay.i());
                }
             } else if (var1 instanceof BlockHitResult var3 && var3.getType() == Type.BLOCK && this.pt == 0) {
                if (Act.crystalBase(var3.getBlockPos())) {
                   InteractionHand var4 = Crystal.hold(Items.END_CRYSTAL);
                   if (var4 != null && Act.use(var3, var4)) {
-                     this.pt = this.placeDelay.i();
+                     this.pt = Human.pause(this.placeDelay.i());
                   }
                } else if (this.obsidian.value) {
                   InteractionHand var5 = Crystal.hold(Items.OBSIDIAN);
                   if (var5 != null && Act.use(var3, var5)) {
-                     this.pt = Math.max(1, this.placeDelay.i());
+                     this.pt = Human.pause(Math.max(1, this.placeDelay.i()));
                   }
                }
             }

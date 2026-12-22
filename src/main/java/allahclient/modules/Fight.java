@@ -1,10 +1,12 @@
 package allahclient.modules;
 
 import allahclient.core.Category;
+import allahclient.core.Lang;
 import allahclient.core.Module;
 import allahclient.core.Notify;
 import allahclient.core.Setting;
 import allahclient.mixin.MinecraftClientAccessor;
+import allahclient.util.Human;
 import allahclient.util.Act;
 import allahclient.util.Ballistics;
 import allahclient.util.Builder;
@@ -15,6 +17,7 @@ import allahclient.util.Seq;
 import allahclient.util.Spots;
 import allahclient.util.Targets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -479,7 +482,6 @@ public final class Fight {
       private final Setting.Num delay;
       private final Setting.Num speed;
       private final Setting.Bool floor;
-      private final Setting.Bool top;
       private final Setting.Bool head;
       private final Setting.Bool web;
       private final Setting.Bool rotate;
@@ -489,6 +491,10 @@ public final class Fight {
       private final Setting.Bool legit;
       private final Setting.Bool hop;
       private int hops;
+      private int stuck;
+      private int closed;
+      private boolean told;
+      private boolean hidden;
       private final Setting.Listing blocks = this.list("Welche Blöcke benutzen", Setting.Kind.BLOCK, Fight.OBSIDIAN);
       private final Setting.Mode size;
       private final Targets targets;
@@ -497,14 +503,13 @@ public final class Fight {
       private LivingEntity target;
 
       public FullBox() {
-         super("Auto Fullbox", Category.COMBAT, false, "Baut den Gegner komplett in Obsidian ein.");
+         super("Auto Fullbox", Category.COMBAT, false, "Baut den Gegner komplett in Obsidian ein, immer mit Decke.");
          this.header("Form");
          this.size = this.mode("Größe", 0, "Automatisch", "Immer 1x1", "Immer 2x2")
             .<Setting>main()
             .tip("Automatisch: Steht der Gegner auf einer Kante, wird alles eingebaut, worauf er steht");
          this.floor = this.bool("Boden", true);
          this.head = this.bool("Zweite Reihe auf Kopfhöhe", true);
-         this.top = this.bool("Decke", true);
          this.web = this.bool("Spinnennetz hinein", false);
          this.header("Ablauf");
          this.perTick = this.num("Blöcke pro Tick", 1.0, 1.0, 8.0, 1.0, "").lv(2.0, 8.0);
@@ -516,14 +521,14 @@ public final class Fight {
                "Kein Airplace: normale Reichweite, die angeklickte Seite zeigt zu dir und nichts ist im Weg. Blöcke hinter dem Gegner kommen zuerst. Aus: an jeden Nachbarblock, aber auch nie in die Luft."
             );
          this.hop = this.bool("Für die Decke kurz springen", true)
-            .<Setting>when(() -> this.legit.value && this.top.value)
+            .<Setting>when(() -> this.legit.value)
             .tip("Auf gleicher Höhe sieht man die Fläche für die Decke nicht. Ein kurzer Sprung, dann geht sie ohne Airplace");
          this.rotate = this.bool("Kamera drehen", true).<Setting>lv(1.0, 0.0).when(() -> !this.legit.value);
          this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1300.0, 1800.0).when(() -> this.rotate.value || this.legit.value);
          this.self = this.bool("Nicht, wenn ich selbst drin stehe", true);
          this.off = this.bool("Ausschalten, wenn die Box fertig ist", true);
          this.back = this.bool("Danach zurückwechseln", true);
-         this.targets = new Targets(this, false);
+         this.targets = new Targets(this, false).ghosts();
       }
 
       @Override
@@ -535,6 +540,10 @@ public final class Fight {
       public void onDisable() {
          this.target = null;
          this.hops = 0;
+         this.stuck = 0;
+         this.closed = 0;
+         this.told = false;
+         this.hidden = false;
          this.goHome();
       }
 
@@ -597,7 +606,7 @@ public final class Fight {
             }
          }
 
-         if (this.head.value || this.top.value) {
+         {
             for (BlockPos var15 : var1) {
                for (BlockPos var23 : Builder.around(var15.above())) {
                   if (!var3.contains(var23.below()) && !var2.contains(var23)) {
@@ -607,12 +616,17 @@ public final class Fight {
             }
          }
 
-         if (this.top.value) {
+         // Die Decke kommt immer
+         {
             for (BlockPos var16 : var1) {
                BlockPos var18 = var16.above(2);
                if (Act.state(var18).canBeReplaced() && !var2.contains(var18)) {
                   if (Act.placeHit(var18) == null) {
-                     for (BlockPos var10 : Builder.around(var18)) {
+                     // Am besten ein Stützblock hinter ihm: dessen Seite zeigt zu mir, daran lässt sich die Decke anklicken
+                     BlockPos[] sides = Builder.around(var18);
+                     Arrays.sort(sides, Comparator.comparingDouble(q -> -Vec3.atCenterOf(q).distanceToSqr(mc.player.getEyePosition())));
+
+                     for (BlockPos var10 : sides) {
                         if (Act.placeHit(var10) != null) {
                            if (!var2.contains(var10)) {
                               var2.add(var10);
@@ -688,15 +702,23 @@ public final class Fight {
                Vec3 var28 = new Vec3(this.target.getDeltaMovement().x, 0.0, this.target.getDeltaMovement().z);
                boolean var29 = var28.lengthSqr() > 4.0E-4;
                int var14 = ((BlockPos)var6.get(0)).getY();
+               Vec3 middle = Vec3.ZERO;
+
+               for (BlockPos f : var6) {
+                  middle = middle.add(Vec3.atCenterOf(f).scale(1.0 / var6.size()));
+               }
+
+               Vec3 ahead = middle.subtract(mc.player.position()).multiply(1.0, 0.0, 1.0).normalize();
                HashMap<BlockPos, Double> var15 = new HashMap<>();
 
                for (BlockPos var17 : var26) {
                   int var18 = var17.getY() <= var14 ? 0 : (var17.getY() == var14 + 1 ? 1 : 2);
                   Vec3 var19 = Vec3.atCenterOf(var17);
-                  double var20 = var18 * 1000 + Rot.angleTo(var19);
-                  if (this.legit.value) {
-                     var20 += 400.0 - 120.0 * var19.distanceTo(mc.player.getEyePosition());
-                  }
+                  // Erst hinter dem Gegner, dann die Seiten, dann die Decke, zuletzt vorne
+                  Vec3 out = var19.subtract(middle).multiply(1.0, 0.0, 1.0);
+                  double behind = out.lengthSqr() < 0.3 ? 0.0 : out.normalize().dot(ahead);
+                  int group = behind > 0.5 ? 0 : (var18 == 2 ? 2 : (behind < -0.5 ? 3 : 1));
+                  double var20 = group * 10000 + var18 * 1000 + Rot.angleTo(var19);
 
                   if (var29 && var18 == 0) {
                      var20 -= 150.0 * Math.max(0.0, var19.subtract(this.target.position()).multiply(1.0, 0.0, 1.0).normalize().dot(var28.normalize()));
@@ -707,8 +729,15 @@ public final class Fight {
 
                var26.sort(Comparator.comparingDouble(var15::get));
 
+               boolean open = var26.stream().anyMatch(q -> q.getY() >= var14 + 2);
+
                for (BlockPos var32 : var26) {
-                  Builder.Result var34 = Builder.place(var32, var22, this.rotate.value, this.speed.get(), this.range.get() + 1.0, this.legit.value, 20.0);
+                  if (open && var15.get(var32) >= 28000.0 && this.hop.value && this.legit.value && !this.hidden && this.hops < 3) {
+                     // Vorne erst zu, wenn die Decke liegt, sonst ist der Blick darauf versperrt
+                     break;
+                  }
+
+                  Builder.Result var34 = Builder.place(var32, var22, this.rotate.value, this.speed.get(), this.range.get() + 1.0, this.legit.value && !this.hidden, 20.0);
                   if (var34 != Builder.Result.NO) {
                      var9 = true;
                      if (var34 == Builder.Result.WAIT) {
@@ -742,20 +771,41 @@ public final class Fight {
                   }
                }
 
-               if (!var9 && !var10 && var31 && this.hop.value && this.legit.value && this.top.value && this.hops < 3) {
-                  if (mc.player.onGround()) {
-                     mc.player.jumpFromGround();
-                     this.hops++;
+               boolean roof = var31;
+               if (var9 || var10) {
+                  this.closed = 0;
+                  this.stuck = 0;
+               } else if (var26.isEmpty()) {
+                  // Erst melden, wenn alles auch stehen bleibt: der Server kann Blöcke wieder wegnehmen
+                  this.stuck = 0;
+                  if (++this.closed == 16 + 2 * Spots.lag()) {
+                     this.hops = 0;
+                     this.hidden = false;
+                     if (!this.told || this.off.value) {
+                        Notify.good(this.name, "Box ist zu");
+                     }
+
+                     this.told = true;
+                     if (this.off.value) {
+                        this.set(false, false);
+                     }
                   }
                } else {
-                  if (mc.player.onGround() && var9) {
-                     this.hops = 0;
+                  this.closed = 0;
+                  this.stuck++;
+                  if (roof && this.hop.value && this.legit.value && !this.hidden && this.hops < 3) {
+                     if (mc.player.onGround()) {
+                        mc.player.jumpFromGround();
+                        this.hops++;
+                     }
+                  } else if (this.stuck > 6 && this.legit.value) {
+                     // Auf dem sauberen Weg geht es hier nicht: dann an verdeckte Seiten, aber nie in die Luft
+                     this.hidden = true;
                   }
 
-                  if (!var9 && !var10 && this.off.value) {
-                     this.hops = 0;
-                     Notify.good(this.name, var31 ? "Box ist zu, nur die Decke ging nicht" : "Box ist zu");
-                     this.set(false, false);
+                  if (this.stuck == 60) {
+                     this.told = false;
+                     Notify.warn(this.name, Lang.f("Box ist noch offen, %s Blöcke gehen von hier nicht. Geh näher ran", var26.size()));
                   }
                }
             }
@@ -870,6 +920,7 @@ public final class Fight {
    }
 
    public static class Reflect extends Module {
+      private final Human.Gate gate = new Human.Gate();
       private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.1, "Blöcke").lv(3.0, 6.0);
       private final Setting.Bool fire = this.bool("Feuerbälle", true);
       private final Setting.Bool bullets = this.bool("Shulker-Geschosse", true);
@@ -889,7 +940,11 @@ public final class Fight {
                }
 
                if (Act.distance(var2) <= this.range.get() && (!this.rotate.value || Rot.angleTo(var2.getBoundingBox().getCenter()) < 15.0)) {
-                  Act.attack(var2);
+                  int left = (int)(Act.distance(var2) / Math.max(0.05, var2.getDeltaMovement().length())) - 2;
+                  if (this.gate.go(Math.min(left, Human.reachSlack(var2, this.range.get())))) {
+                     Act.attack(var2);
+                  }
+
                   return;
                }
             }
@@ -976,6 +1031,7 @@ public final class Fight {
    }
 
    public static class ShieldBreak extends Module {
+      private final Human.Gate gate = new Human.Gate();
       private final Setting.Num range;
       private final Setting.Num delay;
       private final Setting.Num back;
@@ -1056,6 +1112,10 @@ public final class Fight {
                      if (!Act.aimsAt(var1, this.range.get() + 0.3, false)) {
                         return;
                      }
+                  }
+
+                  if (!this.gate.go(Human.reachSlack(var1, this.range.get()))) {
+                     return;
                   }
 
                   if (this.old < 0 && Inv.selected() != var6) {

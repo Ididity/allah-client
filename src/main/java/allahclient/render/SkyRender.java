@@ -72,7 +72,8 @@ public final class SkyRender {
             float far = Math.max(mc.options.getEffectiveRenderDistance() * 64.0F, mc.options.cloudRange().get().intValue() * 16.0F);
             float r = far * 0.9F;
             SkyDome.Look look = s.look();
-            out.submitCustomGeometry(stack, layer, (pose, vc) -> {
+            // Ganz zuerst, sonst liegt der Himmel über Namensschildern, Texten und Schatten
+            out.order(-100000).submitCustomGeometry(stack, layer, (pose, vc) -> {
                long t = Perf.start();
                SkyDome.draw(look, (x, y, z, c) -> vc.addVertex(pose, x * r, y * r, z * r).setColor(c), CACHE);
                Perf.end(0, t);

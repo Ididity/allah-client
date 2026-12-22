@@ -63,6 +63,10 @@ public class Probe implements FabricClientGameTest {
          c.waitTicks(60);
          check("Einzelspieler erlaubt", c.computeOnClient(mc -> ServerGate.allowed()));
          c.takeScreenshot("4-welt");
+         if (Boolean.getBoolean("probe.combo")) {
+            Combo.run(c, w);
+            return;
+         }
          if (Boolean.getBoolean("probe.sky")) {
             c.waitTicks(100);
             c.takeScreenshot("4b-spaeter");

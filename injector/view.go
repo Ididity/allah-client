@@ -1,0 +1,352 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"math"
+	"strings"
+	"sync"
+	"time"
+)
+
+type note struct {
+	text string
+	bad  bool
+}
+
+// view ist der Inhalt des Fensters. Alles hier läuft auch ohne Windows, damit es sich testen lässt.
+type view struct {
+	app     *App
+	changed func()
+	mu      sync.Mutex
+	ready   bool
+	games   []Game
+	old     bool
+	setup   string // Beschriftung des Knopfs für Desktop und Startmenü, leer: nicht nötig
+	say     map[int]note
+	work    map[int]string
+	info    note
+	busy    bool
+
+	hover, focus string
+	scroll, high float64
+	hits         []hit
+}
+
+type hit struct {
+	id         string
+	x, y, w, h float64
+	run        func()
+}
+
+func newView(app *App, changed func()) *view {
+	return &view{app: app, changed: changed, say: map[int]note{}, work: map[int]string{}}
+}
+
+// watch sucht alle zwei Sekunden nach laufenden Spielen.
+func (v *view) watch() {
+	for {
+		v.scan()
+		time.Sleep(2 * time.Second)
+	}
+}
+
+func (v *view) scan() {
+	g, old := v.app.Scan(), len(v.app.Old()) > 0
+	v.mu.Lock()
+	same := v.ready && v.old == old && len(g) == len(v.games)
+	for i := 0; same && i < len(g); i++ {
+		same = g[i] == v.games[i]
+	}
+	v.games, v.old, v.ready = g, old, true
+	v.mu.Unlock()
+	if !same {
+		v.changed()
+	}
+}
+
+func (v *view) act(g Game) {
+	op, text := "inject", "Wird injiziert …"
+	if g.On {
+		op, text = "eject", "Wird entfernt …"
+	}
+	v.mu.Lock()
+	if v.work[g.Pid] != "" {
+		v.mu.Unlock()
+		return
+	}
+	delete(v.say, g.Pid)
+	v.work[g.Pid] = text
+	v.mu.Unlock()
+	v.changed()
+	go func() {
+		msg, err := v.app.Do(op, g.Pid)
+		n := note{msg, false}
+		if err != nil {
+			n = note{err.Error(), true}
+		}
+		v.mu.Lock()
+		delete(v.work, g.Pid)
+		v.say[g.Pid] = n
+		v.mu.Unlock()
+		v.scan()
+		v.changed()
+	}()
+}
+
+// once führt eine Sache im Hintergrund aus und zeigt das Ergebnis unten an.
+func (v *view) once(f func() (string, error)) {
+	v.mu.Lock()
+	if v.busy {
+		v.mu.Unlock()
+		return
+	}
+	v.busy = true
+	v.mu.Unlock()
+	v.changed()
+	go func() {
+		msg, err := f()
+		v.mu.Lock()
+		v.info, v.busy = note{msg, false}, false
+		if err != nil {
+			v.info = note{err.Error(), true}
+		}
+		v.mu.Unlock()
+		v.scan()
+		v.changed()
+	}()
+}
+
+func (v *view) button(p *paint, id, label string, x, y, w, h float64, gold, off bool, run func()) {
+	fill, line, text := rgb(0x2a1e13), cLine, cText
+	if gold {
+		fill, line, text = cGold, cGold, rgb(0x241607)
+	}
+	if off {
+		fill, line, text = mix(fill, cCard, .5), mix(line, cCard, .5), mix(text, cCard, .4)
+	} else {
+		if v.hover == id {
+			line = cGold
+			if fill = mix(fill, cGold, .12); gold {
+				fill = mix(cGold, rgb(0xffffff), .25)
+				line = fill
+			}
+		}
+		v.hits = append(v.hits, hit{id, x, y, w, h, run})
+	}
+	if v.focus == id && !off {
+		p.round(x-3, y-3, w+6, h+6, 11, rgb(0xffffff))
+		p.round(x-1, y-1, w+2, h+2, 9, cCard)
+	}
+	p.box(x, y, w, h, 8, fill, line, 1)
+	p.text(x+(w-p.width(label, "tajawal_bold", 16))/2, y+h/2+5.5, label, "tajawal_bold", 16, text)
+}
+
+func dunes(p *paint, w, base, amp, phase float64, c color.RGBA) {
+	pts := [][2]float64{{0, base + 90}}
+	for x := 0.0; x <= w+8; x += 8 {
+		pts = append(pts, [2]float64{x, base - amp*(math.Sin(x/130+phase)+.45*math.Sin(x/61+phase*2.3))})
+	}
+	p.poly(c, append(pts, [2]float64{w + 8, base + 90})...)
+}
+
+// draw zeichnet das ganze Fenster neu und merkt sich, wo die Knöpfe liegen.
+func (v *view) draw(img *image.RGBA, scale float64) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	p := &paint{img, scale}
+	w, h := float64(img.Rect.Dx())/scale, float64(img.Rect.Dy())/scale
+	v.scroll = math.Max(0, math.Min(v.scroll, v.high-h))
+	v.hits = v.hits[:0]
+	o := -v.scroll
+
+	p.gradient(0, h+1, cBg, cBg)
+	p.gradient(o, o+150, rgb(0x7a3d1c), rgb(0xc9793a))
+	for i, c := range []uint32{0xd08a48, 0xe0a45c, 0xf4cf8a} {
+		r := 44 - float64(i)*9
+		p.round(w-130-r, o+72-r, 2*r, 2*r, r, rgb(c))
+	}
+	dunes(p, w, o+118, 9, .6, rgb(0x8a4c22))
+	dunes(p, w, o+136, 8, 2.4, rgb(0x55301a))
+	dunes(p, w, o+150, 6, 4.4, cBg)
+	p.gradient(o+160, o+260, cBg, cBg)
+
+	m := math.Max(24, (w-720)/2)
+	in := w - 2*m
+	p.text(m, o+54, "Allah Client", "messiri_bold", 36, rgb(0xfff1d8))
+	p.text(m, o+82, "Starte Minecraft wie immer, dein Spiel erscheint hier.", "tajawal_medium", 16, rgb(0xffe6c4))
+	y := o + 172
+
+	center := func(title, sub string) {
+		p.box(m, y, in, 118, 12, cCard, cLine, 1)
+		p.text(m+(in-p.width(title, "messiri_bold", 25))/2, y+54, title, "messiri_bold", 25, cGold)
+		p.text(m+(in-p.width(sub, "tajawal_medium", 15))/2, y+84, sub, "tajawal_medium", 15, cDim)
+		y += 130
+	}
+	if !v.ready {
+		center("Suche …", "Einen Moment")
+	} else if len(v.games) == 0 {
+		center("Kein laufendes Minecraft", "Unterstützt: "+strings.Join(supported(), ", "))
+	}
+	for _, g := range v.games {
+		bw := 0.0
+		if g.OK || g.On {
+			bw = 142
+		}
+		tw := in - 40 - bw
+		if bw > 0 {
+			tw -= 18
+		}
+		dir := g.Dir
+		if g.Fabric {
+			dir = strings.Trim("mit Fabric · "+dir, " ·")
+		}
+		state, sc := "Client ist nicht drin", cText
+		switch n, ok := v.say[g.Pid]; {
+		case v.work[g.Pid] != "":
+			state = v.work[g.Pid]
+		case ok && n.bad:
+			state, sc = n.text, cBad
+		case ok:
+			state, sc = n.text, cGood
+		case !g.OK && !g.On:
+			state, sc = g.Note, cBad
+		case g.Busy:
+			state = "Wird geprüft …"
+		case g.On:
+			state, sc = "Client ist drin", cGood
+		}
+		dl, sl := p.wrap(dir, "tajawal_medium", 14, tw), p.wrap(state, "tajawal_medium", 16, tw)
+		ch := 56 + float64(len(dl))*18 + 8 + float64(len(sl))*21 + 12
+		line := cLine
+		if g.On {
+			line = cGood
+		}
+		p.box(m, y, in, ch, 12, cCard, line, 1)
+		p.text(m+20, y+40, strings.TrimSpace("Minecraft "+g.Version), "messiri_bold", 25, cGold)
+		ty := y + 62
+		for _, l := range dl {
+			p.text(m+20, ty, l, "tajawal_medium", 14, cDim)
+			ty += 18
+		}
+		ty += 8
+		for _, l := range sl {
+			p.text(m+20, ty, l, "tajawal_medium", 16, sc)
+			ty += 21
+		}
+		if bw > 0 {
+			label := "Injizieren"
+			if g.On {
+				label = "Entfernen"
+			}
+			v.button(p, "g"+itoa(g.Pid), label, m+in-20-bw, y+(ch-46)/2, bw, 46, !g.On, g.Busy || v.work[g.Pid] != "", func() { v.act(g) })
+		}
+		y += ch + 12
+	}
+	row := func(id, text, label string, run func() (string, error)) {
+		bw := p.width(label, "tajawal_bold", 16) + 36
+		l := p.wrap(text, "tajawal_medium", 15, in-40-bw-18)
+		ch := math.Max(68, float64(len(l))*20+30)
+		p.box(m, y, in, ch, 12, cCard, cLine, 1)
+		for i, s := range l {
+			p.text(m+20, y+(ch-float64(len(l))*20)/2+15+float64(i)*20, s, "tajawal_medium", 15, cText)
+		}
+		v.button(p, id, label, m+in-20-bw, y+(ch-42)/2, bw, 42, false, v.busy, func() { v.once(run) })
+		y += ch + 12
+	}
+	if v.old {
+		row("clean", "Von einer früheren Fassung sind noch feste Launcher-Profile da. Dort startet der Client immer mit.", "Alte Profile entfernen", v.app.CleanOld)
+	}
+	if v.setup != "" {
+		text := "Allah Client als App installieren, mit Symbol auf dem Desktop und im Startmenü."
+		if v.setup != "Installieren" {
+			text = "Installiert ist noch eine andere Fassung. Diese hier übernehmen?"
+		}
+		row("setup", text, v.setup, func() (string, error) {
+			err := install()
+			if err != nil {
+				return "", err
+			}
+			v.mu.Lock()
+			v.setup = ""
+			v.mu.Unlock()
+			return "Fertig. Allah Client liegt jetzt auf dem Desktop und im Startmenü.", nil
+		})
+	}
+	y += 14
+	para := func(s string, c color.RGBA) {
+		for _, l := range p.wrap(s, "tajawal_medium", 14, in) {
+			p.text(m, y, l, "tajawal_medium", 14, c)
+			y += 19
+		}
+		y += 9
+	}
+	if v.info.text != "" {
+		c := cGood
+		if v.info.bad {
+			c = cBad
+		}
+		para(v.info.text, c)
+	}
+	para("Der Client ist nur in Spielen aktiv, in die du ihn injizierst. Schließt du nur dieses Fenster, bleibt er im Spiel, bis du ihn entfernst oder das Spiel beendest.", cDim)
+	para("Auf 2b2t laufen alle Module sofort. Auf anderen Servern warnt der Client zuerst, denn die meisten Server bannen dafür.", cDim)
+	v.high = y + v.scroll + 8
+	if v.high > h {
+		t := h * h / v.high
+		p.round(w-9, v.scroll/v.high*h+2, 5, t-4, 2.5, cLine)
+	}
+}
+
+func (v *view) at(x, y float64) *hit {
+	for i := range v.hits {
+		if b := &v.hits[i]; x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h {
+			return b
+		}
+	}
+	return nil
+}
+
+func (v *view) move(x, y float64) bool {
+	id := ""
+	if b := v.at(x, y); b != nil {
+		id = b.id
+	}
+	if id != v.hover {
+		v.hover = id
+		v.changed()
+	}
+	return id != ""
+}
+
+func (v *view) tab(step int) {
+	if len(v.hits) == 0 {
+		return
+	}
+	i := -1
+	if step < 0 {
+		i = 0
+	}
+	for j, b := range v.hits {
+		if b.id == v.focus {
+			i = j
+		}
+	}
+	v.focus = v.hits[(i+step+len(v.hits))%len(v.hits)].id
+	v.changed()
+}
+
+func (v *view) enter() {
+	for _, b := range v.hits {
+		if b.id == v.focus {
+			b.run()
+			return
+		}
+	}
+}
+
+func itoa(i int) string {
+	if i < 10 {
+		return string(rune('0' + i))
+	}
+	return itoa(i/10) + string(rune('0'+i%10))
+}

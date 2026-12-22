@@ -57,7 +57,7 @@ public final class Desert {
       d.end();
    }
 
-   private static float unit(GuiGraphicsExtractor ctx, Draw d) {
+   static float unit(GuiGraphicsExtractor ctx, Draw d) {
       return (float)mc.getWindow().getWidth() / ctx.guiWidth() / d.ratio;
    }
 

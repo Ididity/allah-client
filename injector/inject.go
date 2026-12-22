@@ -146,6 +146,7 @@ func (a *App) Do(op string, pid int) (string, error) {
 		return "", errors.New(g.Note)
 	}
 	g.Busy = true
+	os.Remove(a.offFile(pid))
 	a.mu.Unlock()
 	s, msg, err := a.attach(op, g)
 	a.mu.Lock()

@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Human;
 import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Lang;
@@ -49,6 +50,7 @@ public final class Macros {
    }
 
    public static class AutoClicker extends Module {
+      private final Human.Gate gate = new Human.Gate();
       private final Setting.Num left = this.num("Linke Maustaste", 10.0, 0.0, 20.0, 0.5, "CPS").zero("Aus").lv(14.0, 20.0);
       private final Setting.Num right = this.num("Rechte Maustaste", 0.0, 0.0, 20.0, 0.5, "CPS").zero("Aus");
       private final Setting.Bool hold = this.bool("Nur solange ich die Maustaste halte", true);
@@ -73,11 +75,11 @@ public final class Macros {
                && (!this.hold.value || mc.options.keyAttack.isDown())
                && (!this.mining.value || !block)
                && (!this.weapon.value || Combat.weapon(mc.player.getMainHandItem()))) {
-               this.l = Math.min(3.0, this.l + this.left.get() / 20.0);
+               this.l = Math.min(3.0, this.l + this.left.get() / 20.0 * Human.wobble());
 
                while (this.l >= 1.0) {
                   this.l--;
-                  if (!this.full.value || mc.player.getAttackStrengthScale(0.5F) >= 1.0F) {
+                  if (!this.full.value || mc.player.getAttackStrengthScale(0.5F) >= 1.0F && this.gate.go(Human.FREE)) {
                      a.allah$setAttackCooldown(0);
                      a.allah$attack();
                   }
@@ -89,7 +91,7 @@ public final class Macros {
             if (!this.right.off()
                && (!this.hold.value || mc.options.keyUse.isDown())
                && (!this.blocks.value || mc.player.getMainHandItem().getItem() instanceof BlockItem)) {
-               this.r = Math.min(3.0, this.r + this.right.get() / 20.0);
+               this.r = Math.min(3.0, this.r + this.right.get() / 20.0 * Human.wobble());
 
                while (this.r >= 1.0) {
                   this.r--;
@@ -864,6 +866,7 @@ public final class Macros {
    }
 
    public static class ShieldDrain extends Module {
+      private final Human.Gate gate = new Human.Gate();
       private final Setting.Num fall;
       private final Setting.Num hits;
       private final Setting.Num back;
@@ -957,7 +960,8 @@ public final class Macros {
             && l.isBlocking()
             && (!this.players.value || l instanceof Player)
             && !(mc.player.getAttackStrengthScale(0.5F) < 0.9F)) {
-            if (mc.player.fallDistance >= this.fall.get() || this.done >= this.hits.i()) {
+            if ((mc.player.fallDistance >= this.fall.get() || this.done >= this.hits.i())
+               && this.gate.go(Human.slack(l, mc.player.entityInteractionRange(), !mc.player.onGround()))) {
                Act.attack(l);
             }
          }

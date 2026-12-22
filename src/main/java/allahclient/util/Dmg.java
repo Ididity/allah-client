@@ -31,6 +31,7 @@ public final class Dmg {
    private static final EquipmentSlot[] ARMOR = new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
    private static final Map<Integer, Dmg.Frame> frames = new HashMap<>();
    private static final int WINDOW = 11;
+   private static final Map<Integer, Blast> blasts = new HashMap<>();
 
    private Dmg() {
    }
@@ -351,11 +352,26 @@ public final class Dmg {
       }
    }
 
+   /** Letzte Explosion an ihm vor der Rüstung, 0 wenn keine frisch ist. */
+   public static float lastBlast(LivingEntity e) {
+      Blast b = blasts.get(e.getId());
+      return b != null && mc.level.getGameTime() - b.tick <= 4L ? b.raw : 0.0F;
+   }
+
+   public static long blastTick(LivingEntity e) {
+      Blast b = blasts.get(e.getId());
+      return b == null ? -1L : b.tick;
+   }
+
    public static void exploded(Vec3 var0, float var1) {
       if (mc.level != null) {
+         blasts.values().removeIf(b -> mc.level.getGameTime() - b.tick > 10L);
+
          for (Entity var3 : mc.level.entitiesForRendering()) {
             if (var3 instanceof LivingEntity var4 && var4.isAlive() && var4.distanceToSqr(var0) < var1 * var1 * 4.0F) {
-               dealt(var4, explosionRaw(var4, var0, var1));
+               float raw = var4 == mc.player ? explosionRaw(var4, var0, var1) : explosionRawAt(var4, Spots.now(var4), var0, var1, null);
+               blasts.put(var4.getId(), new Blast(raw, mc.level.getGameTime()));
+               dealt(var4, raw);
             }
          }
       }
@@ -376,6 +392,9 @@ public final class Dmg {
 
    public static boolean holdsTotem(LivingEntity var0) {
       return var0.getMainHandItem().is(Items.TOTEM_OF_UNDYING) || var0.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
+   }
+
+   private record Blast(float raw, long tick) {
    }
 
    private static final class Frame {

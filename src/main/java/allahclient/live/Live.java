@@ -36,8 +36,16 @@ public final class Live {
    private static boolean loaded;
    private static boolean mixerKey;
    public static FileSystem jar;
+   /** Setzt der Agent: nimmt den Client wieder heraus. Fest als Mod installiert bleibt es null. */
+   public static Runnable leave;
 
    private Live() {
+   }
+
+   public static void remove() {
+      if (leave != null) {
+         leave.run();
+      }
    }
 
    private static void main(Runnable r) throws Exception {

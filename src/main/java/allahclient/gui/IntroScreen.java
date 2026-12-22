@@ -32,7 +32,7 @@ public class IntroScreen extends Screen {
       return Modules.get(Client.StartAnimation.class);
    }
 
-   private void sound(SoundEvent e, float pitch, float volume) {
+   private static void sound(SoundEvent e, float pitch, float volume) {
       Client.StartAnimation s = look();
       if (s.sound.value) {
          Minecraft.getInstance().getSoundManager().play(Compat.ui(e, pitch, volume * s.volume.f() / 100.0F));
@@ -40,25 +40,32 @@ public class IntroScreen extends Screen {
    }
 
    private void sounds(float p) {
-      if (this.sounds == 0 && p > 0.03F) {
-         this.sound(SoundEvents.ELYTRA_FLYING, 0.5F, 0.1F);
-         this.sounds++;
+      this.sounds = play(this.sounds, p);
+   }
+
+   /** Spielt den nächsten fälligen Ton und gibt den neuen Stand zurück. */
+   static int play(int n, float p) {
+      if (n == 0 && p > 0.03F) {
+         sound(SoundEvents.ELYTRA_FLYING, 0.5F, 0.1F);
+         n++;
       }
 
-      if (this.sounds == 1 && p > 0.5F) {
-         this.sound(SoundEvents.BELL_RESONATE, 0.7F, 0.8F);
-         this.sounds++;
+      if (n == 1 && p > 0.5F) {
+         sound(SoundEvents.BELL_RESONATE, 0.7F, 0.8F);
+         n++;
       }
 
-      if (this.sounds == 2 && p > 0.6F) {
-         this.sound(SoundEvents.BELL_BLOCK, 0.5F, 0.5F);
-         this.sounds++;
+      if (n == 2 && p > 0.6F) {
+         sound(SoundEvents.BELL_BLOCK, 0.5F, 0.5F);
+         n++;
       }
 
-      if (this.sounds == 3 && p > 0.73F) {
-         this.sound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.8F, 0.9F);
-         this.sounds++;
+      if (n == 3 && p > 0.73F) {
+         sound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.8F, 0.9F);
+         n++;
       }
+
+      return n;
    }
 
    @Override
@@ -79,10 +86,20 @@ public class IntroScreen extends Screen {
       }
 
       Draw d = new Draw(ctx, delta);
-      this.scene.p = Math.min(0.999F, p);
-      this.scene.time = p * length;
-      this.scene.sand = look().wind.value;
-      this.scene.paint(d);
+      scene(d, this.scene, p, p * length);
+      float end = DesertScene.ss(DesertScene.seg(p, 0.94F, 1.0F));
+      if (end > 0.0F) {
+         d.rect(0.0F, 0.0F, d.w, d.h, Draw.fade(-16382973, end));
+      }
+
+      d.end();
+   }
+
+   static void scene(Draw d, DesertScene scene, float p, float time) {
+      scene.p = Math.min(0.999F, p);
+      scene.time = time;
+      scene.sand = look().wind.value;
+      scene.paint(d);
       float in = DesertScene.seg(p, 0.72F, 0.84F);
       if (in > 0.0F) {
          String t = "CLIENT";
@@ -95,7 +112,7 @@ public class IntroScreen extends Screen {
          }
 
          float x = (d.w - total) / 2.0F;
-         float y = this.scene.base + d.h * 0.108F;
+         float y = scene.base + d.h * 0.108F;
 
          for (int i = 0; i < 6; i++) {
             float a = DesertScene.out(DesertScene.seg(p, 0.72F + i * 0.012F, 0.83F + i * 0.012F));
@@ -103,16 +120,11 @@ public class IntroScreen extends Screen {
             x += cw[i] + gap;
          }
 
-         String key = Modules.get(Client.Menu.class).open.text();
-         d.text(Lang.f("Menü: %s", key), d.w / 2.0F, d.h - 28.0F, Draw.Font.BODY, Draw.fade(-1454176, DesertScene.seg(p, 0.8F, 0.88F) * 0.85F), 0.5F);
+         if (Minecraft.getInstance().gui.screen() instanceof IntroScreen) {
+            String key = Modules.get(Client.Menu.class).open.text();
+            d.text(Lang.f("Menü: %s", key), d.w / 2.0F, d.h - 28.0F, Draw.Font.BODY, Draw.fade(-1454176, DesertScene.seg(p, 0.8F, 0.88F) * 0.85F), 0.5F);
+         }
       }
-
-      float end = DesertScene.ss(DesertScene.seg(p, 0.94F, 1.0F));
-      if (end > 0.0F) {
-         d.rect(0.0F, 0.0F, d.w, d.h, Draw.fade(-16382973, end));
-      }
-
-      d.end();
    }
 
    private void finish() {

@@ -18,10 +18,12 @@ public class MinecraftClientMixin {
    @Inject(method = "startAttack", at = @At("HEAD"))
    private void allah$before(CallbackInfoReturnable<Boolean> cir) {
       Pvp.HitThrough.beforeAttack();
+      Pvp.KbReplace.before();
    }
 
    @Inject(method = "startAttack", at = @At("RETURN"))
    private void allah$after(CallbackInfoReturnable<Boolean> cir) {
+      Pvp.KbReplace.after();
       Pvp.HitThrough.restore();
    }
 

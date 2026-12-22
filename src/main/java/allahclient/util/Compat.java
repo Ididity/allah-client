@@ -342,6 +342,28 @@ public final class Compat {
    }
    //#endif
 
+   //#if >=26.4
+   private static java.lang.reflect.Field tree;
+   //#endif
+
+   /** Die Befehle, die der Server geschickt hat. */
+   public static com.mojang.brigadier.tree.CommandNode<?> commands() {
+      //#if >=26.4
+      try {
+         if (tree == null) {
+            tree = net.minecraft.commands.CommandBox.class.getDeclaredField("dispatcher");
+            tree.setAccessible(true);
+         }
+
+         return ((com.mojang.brigadier.CommandDispatcher<?>)tree.get(mc.getConnection().commandSuggestions())).getRoot();
+      } catch (ReflectiveOperationException e) {
+         return new com.mojang.brigadier.tree.RootCommandNode<Object>();
+      }
+      //#else
+      return mc.getConnection().getCommands().getRoot();
+      //#endif
+   }
+
    public static void message(net.minecraft.network.chat.Component c) {
       //#if >=26.0
       mc.player.sendSystemMessage(c);

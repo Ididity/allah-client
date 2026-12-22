@@ -115,6 +115,17 @@ public final class Agent {
       }
    }
 
+   /** Aus dem Menü im Spiel entfernt. Die Datei sagt der App Bescheid. */
+   private static synchronized void self(Path dir) {
+      try {
+         eject(inst);
+         state("off", "");
+         Files.writeString(dir.resolve("off-" + ProcessHandle.current().pid()), "");
+      } catch (Throwable e) {
+         e.printStackTrace();
+      }
+   }
+
    private static void call(String name, Class<?>[] t, Object... a) throws Throwable {
       live.getMethod(name, t).invoke(null, a);
    }
@@ -189,6 +200,7 @@ public final class Agent {
       game = found;
       jar = p;
       live = Class.forName("allahclient.live.Live", false, game);
+      live.getField("leave").set(null, (Runnable)() -> new Thread(() -> self(dir), "Allah Client entfernen").start());
    }
 
    /** Oberklassen zuerst, sonst findet der Klassenlader sie nicht. */

@@ -5,7 +5,7 @@ Client für Minecraft 1.21.11, 26.2, 26.3, 26.4 und 26.4.1. Der Injector findet 
 ## Benutzen (Windows)
 
 1. Minecraft starten wie immer.
-2. [`dist/AllahInjector.exe`](dist/AllahInjector.exe) herunterladen und starten. Das laufende Spiel erscheint von selbst, die Version wird erkannt.
+2. [`dist/AllahInjector.exe`](dist/AllahInjector.exe) herunterladen und starten. Es öffnet sich ein eigenes Fenster, kein Browser. Mit „Installieren“ liegt Allah Client als App auf dem Desktop und im Startmenü. Das laufende Spiel erscheint von selbst, die Version wird erkannt.
 3. „Injizieren“ klicken. Im Spiel öffnet die rechte Umschalttaste das Menü.
 4. „Entfernen“ stellt den Originalcode von Minecraft wieder her.
 
@@ -20,6 +20,17 @@ Die EXE ist nicht signiert. Getestet ist sie unter Wine mit dem Windows-Minecraf
 - 2b2t: alle Module laufen sofort.
 - Andere Server: Vor dem Beitritt oder beim Injizieren kommt eine Warnung. Nach dem Bestätigen laufen alle Module. Viele Server bannen dafür.
 - HugoSMP, HugoPvP, Realms und die eigene Sperrliste: Cheat-Module bleiben aus.
+
+## Neu in 1.8.0
+
+- KB Replace (statt KB Displace): In die Richtung schauen, in die der Gegner fliegen soll, und normal schlagen. Im Schlag-Tick geht der Blick auf ihn.
+- Plugin-Scanner: zeigt Plugins und Anti-Cheat, soweit der Server sie verrät.
+- Dtap bleibt immer Dtap und schlägt mit dem Schwert. Dtap und T-Tap brechen ab, wenn der Gegner landet.
+- Fullbox: erst hinter dem Gegner, immer mit Decke, verschwundene Blöcke kommen neu, „zu“ erst wenn wirklich alles steht. Geht auch gegen Unsichtbare.
+- Nametags immer sichtbar, Spieler markieren mit M. Schadenszahlen rechnet der Client aus Waffe, Explosion und Rüstung.
+- Die App hat ein eigenes Fenster und ein Symbol und lässt sich installieren. Zum Löschen den Ordner `%LOCALAPPDATA%\Programs\Allah Client` und die zwei Verknüpfungen entfernen.
+- Lunge Swap sticht sofort statt nach einer Sekunde. Der Wüstenhimmel verdeckt keine Schilder mehr.
+- Schläge kommen etwas ungleichmäßiger, Animation auch beim Beitreten, „Injizieren rückgängig“ im Menü.
 
 ## Bauen
 
@@ -43,4 +54,4 @@ Alle Versionen kommen aus demselben Quellcode. Unterschiede stehen als `//#if >=
 
 ## Lizenz
 
-All Rights Reserved. Enthält Item Mixer (MIT, von Raphael) und ASM (BSD).
+All Rights Reserved. Enthält Item Mixer (MIT, von Raphael), ASM und golang.org/x (BSD) sowie die Schriften El Messiri und Tajawal (OFL).

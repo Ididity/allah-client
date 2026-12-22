@@ -3,10 +3,12 @@ package allahclient.modules;
 import allahclient.core.Category;
 import allahclient.core.Lang;
 import allahclient.core.Module;
+import allahclient.core.Modules;
 import allahclient.core.Notify;
 import allahclient.core.Setting;
 import allahclient.render.Draw;
 import allahclient.render.Theme;
+import allahclient.util.Human;
 import allahclient.util.Act;
 import allahclient.util.Builder;
 import allahclient.util.Dmg;
@@ -345,7 +347,7 @@ public final class Explosive {
                      if (Act.use(Act.top(p.below()), InteractionHand.MAIN_HAND)) {
                         this.pos = p;
                         this.life = 0;
-                        this.timer = Math.max(this.place.i(), this.boom.i());
+                        this.timer = Human.pause(Math.max(this.place.i(), this.boom.i()));
                      } else {
                         this.drop();
                      }
@@ -359,7 +361,7 @@ public final class Explosive {
          } else if (this.when.hurts(this.target) && this.good(Vec3.atCenterOf(this.pos))) {
             Act.use(this.hit(this.pos), InteractionHand.MAIN_HAND);
             this.drop();
-            this.timer = this.place.i();
+            this.timer = Human.pause(this.place.i());
          }
       }
    }
@@ -421,13 +423,42 @@ public final class Explosive {
       private final Setting.Bool anchor = this.bool("Für Anker", true);
       private final Setting.Bool me = this.bool("Auch Schaden an mir", true);
       private final Setting.Num range = this.num("Gegner suchen bis", 12.0, 3.0, 24.0, 1.0, "Blöcke");
+      private final Setting.Bool real = this.bool("Auch Schaden neben dem Gegner", true)
+         .tip("Bekommt jemand Schaden, steht daneben wie viel, ausgerechnet mit seiner Rüstung. Aussehen und Dauer stehen bei Schadens-Zahlen");
+
+      private Render.DamageNumbers numbers() {
+         Render.DamageNumbers n = Modules.get(Render.DamageNumbers.class);
+         return this.real.value && n != null && !n.active() ? n : null;
+      }
+
+      @Override
+      public void onTick() {
+         Render.DamageNumbers n = this.numbers();
+         if (n != null) {
+            n.onTick();
+         }
+      }
+
+      @Override
+      public void onAttack(Entity e) {
+         Render.DamageNumbers n = this.numbers();
+         if (n != null) {
+            n.onAttack(e);
+         }
+      }
 
       public DamagePreview() {
          super("Schadens-Vorschau", Category.CRYSTAL, false, "Zeigt neben dem Fadenkreuz, wie viel Schaden ein Crystal an dieser Stelle machen würde.");
+         this.words = "Damage Indicator";
       }
 
       @Override
       public void onWorldDraw(Draw d) {
+         Render.DamageNumbers n = this.numbers();
+         if (n != null) {
+            n.onWorldDraw(d);
+         }
+
          if (mc.hitResult instanceof BlockHitResult h && h.getType() == Type.BLOCK) {
             BlockState s = Act.state(h.getBlockPos());
             boolean c = this.crystal.value && Act.crystalBase(h.getBlockPos());

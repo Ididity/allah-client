@@ -12,11 +12,11 @@ func hide(c *exec.Cmd) {
 }
 
 var (
-	kernel32 = syscall.NewLazyDLL("kernel32.dll")
-	ntdll    = syscall.NewLazyDLL("ntdll.dll")
-	image    = kernel32.NewProc("QueryFullProcessImageNameW")
-	read     = kernel32.NewProc("ReadProcessMemory")
-	query    = ntdll.NewProc("NtQueryInformationProcess")
+	kernel32  = syscall.NewLazyDLL("kernel32.dll")
+	ntdll     = syscall.NewLazyDLL("ntdll.dll")
+	imageName = kernel32.NewProc("QueryFullProcessImageNameW")
+	read      = kernel32.NewProc("ReadProcessMemory")
+	query     = ntdll.NewProc("NtQueryInformationProcess")
 )
 
 type unicode struct {
@@ -54,7 +54,7 @@ func details(pid uint32) (proc, bool) {
 	p := proc{pid: int(pid)}
 	path := make([]uint16, 32768)
 	n := uint32(len(path))
-	if r, _, _ := image.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&path[0])), uintptr(unsafe.Pointer(&n))); r != 0 {
+	if r, _, _ := imageName.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&path[0])), uintptr(unsafe.Pointer(&n))); r != 0 {
 		p.exe = syscall.UTF16ToString(path[:n])
 	}
 	var c, x, k, u syscall.Filetime
