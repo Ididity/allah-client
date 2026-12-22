@@ -132,6 +132,12 @@ public final class ServerGate {
       return !confirmed;
    }
 
+   public static String warning(String host, ServerData info) {
+      return blocked(host, info)
+         ? "Auf diesem Server solltest du keinen Client benutzen. Cheat-Module bleiben hier aus. Ganz sicher bist du nur, wenn du die Mod vorher herausnimmst."
+         : "Auf diesem Server laufen gleich alle eingeschalteten Module. Die meisten Server verbieten das, du kannst dauerhaft gebannt werden. Schalte vorher ab, was du dort nicht benutzen darfst.";
+   }
+
    /** Der Spieler hat die Warnung bestätigt. Auf gesperrten Servern bleiben die Module trotzdem aus. */
    public static void confirm(String host, ServerData info) {
       confirmed = !blocked(host, info);

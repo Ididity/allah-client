@@ -25,20 +25,6 @@ import allahclient.util.Rot;
 import allahclient.util.Seen;
 import allahclient.util.Spots;
 import allahclient.util.Stats;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -48,11 +34,10 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class AllahClient implements ClientModInitializer {
+public class AllahClient {
    public static final Logger LOG = LoggerFactory.getLogger("Allah Client");
    private static final Minecraft mc = Minecraft.getInstance();
    private static final boolean TEST = Boolean.getBoolean("allahclient.test") || System.getProperty("fabric.client.gametest") != null;
@@ -60,90 +45,62 @@ public class AllahClient implements ClientModInitializer {
    private static boolean openMenu;
    private static boolean menuKeyHeld;
    public static long menuClosed;
-   public static final String VERSION = FabricLoader.getInstance()
-      .getModContainer("allahclient")
-      .map(var0 -> var0.getMetadata().getVersion().getFriendlyString())
-      .orElse("?");
+   public static final String VERSION = allahclient.util.Env.version();
    private static boolean onServer;
 
-   @Override
-   public void onInitializeClient() {
+   public static void init() {
       Modules.init();
       Config.load();
-      if (System.getProperty("allah.noinit") == null) {
-         SkyRender.init();
-         ClientTickEvents.END_CLIENT_TICK.register(var0 -> tick());
-         ClientEntityEvents.ENTITY_LOAD.register((var0, var1x) -> {
-            Crystal.CrystalAura var2x = Modules.get(Crystal.CrystalAura.class);
-            if (var2x != null) {
-               var2x.spawned(var0);
-            }
-         });
-         ClientLifecycleEvents.CLIENT_STOPPING.register(var0 -> Config.save());
-         Identifier var1 = Identifier.fromNamespaceAndPath("allahclient", "world");
-         Identifier var2 = Identifier.fromNamespaceAndPath("allahclient", "hud");
-//#if >=26.4
-         HudElementRegistry.attachElementBefore(VanillaHudElements.MISC_OVERLAYS, var1, var0 -> world(var0, var0.deltaTracker().getGameTimeDeltaPartialTick(true)));
-//#else
-         HudElementRegistry.attachElementBefore(VanillaHudElements.MISC_OVERLAYS, var1, (var0, var1x) -> world(var0, var1x.getGameTimeDeltaPartialTick(true)));
-//#endif
-//#if >=26.4
-         HudElementRegistry.addLast(var2, var0 -> hud(var0, var0.deltaTracker().getGameTimeDeltaPartialTick(true)));
-//#else
-         HudElementRegistry.addLast(var2, (var0, var1x) -> hud(var0, var1x.getGameTimeDeltaPartialTick(true)));
-//#endif
-         ItemTooltipCallback.EVENT.register((var0, var1x, var2x, var3) -> Visual.Tooltips.append(var0, var3));
-         LevelRenderEvents.COLLECT_SUBMITS.register(SkyRender::draw);
-//#if >=26.0
-         LevelExtractionEvents.END_EXTRACTION.register(var0 -> {
-//#if >=26.3
-            Visual.DesertSky sky = Visual.DesertSky.on();
-            if (sky != null && sky.clouds.value) {
-               var0.levelState().cloudColor = 0;
-            }
+      SkyRender.init();
+      LOG.info("{} Module geladen", Modules.ALL.size());
+   }
 
-//#endif
-            CameraRenderState var1x = var0.levelState().cameraRenderState;
-            Projector.capture(var1x.pos, var1x.viewRotationMatrix, var1x.projectionMatrix);
-         });
-//#endif
-         LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((var0, var1x) -> {
-            Visual.BlockOutline var2x = Modules.get(Visual.BlockOutline.class);
-            return !var2x.active() || !var2x.hide.value;
-         });
-         ScreenEvents.AFTER_INIT
-            .register(
-               (var0, var1x, var2x, var3) -> {
-                  if (var1x instanceof TitleScreen || var1x instanceof PauseScreen) {
-                     Screens.getWidgets(var1x)
-                        .add(
-                           Button.builder(Component.literal("Allah Client"), var1xx -> mc.gui.setScreen(new ClickGui(var1x)))
-                              .bounds(6, var3 - 26, 100, 20)
-                              .build()
-                        );
-                  }
-               }
-            );
-         ClientCommandRegistrationCallback.EVENT.register((var0, var1x) -> var0.register(ClientCommands.literal("allah").executes(var0x -> {
-            openMenu = true;
-            return 1;
-         })));
-//#if >=26.4
-         ScreenEvents.AFTER_INIT.register((var0, var1x, var2x, var3) -> ScreenEvents.afterExtract(var1x).register((var0x, var1xx) -> { float var4 = var1xx.partialTicks();
-//#else
-         ScreenEvents.AFTER_INIT.register((var0, var1x, var2x, var3) -> ScreenEvents.afterExtract(var1x).register((var0x, var1xx, var2xx, var3x, var4) -> {
-//#endif
-            if (var0x instanceof DisconnectedScreen) {
-               reconnect(var1xx);
-            }
-
-            notes(var1xx, var4);
-         }));
-         LOG.info("{} Module geladen", Modules.ALL.size());
+   public static void spawned(net.minecraft.world.entity.Entity e) {
+      Crystal.CrystalAura a = Modules.get(Crystal.CrystalAura.class);
+      if (a != null) {
+         a.spawned(e);
       }
    }
 
-   private static void world(GuiGraphicsExtractor var0, float var1) {
+   public static void captured(net.minecraft.client.renderer.state.level.LevelRenderState s) {
+//#if >=26.3
+      Visual.DesertSky sky = Visual.DesertSky.on();
+      if (sky != null && sky.clouds.value) {
+         s.cloudColor = 0;
+      }
+
+//#endif
+//#if >=26.0
+      CameraRenderState c = s.cameraRenderState;
+      Projector.capture(c.pos, c.viewRotationMatrix, c.projectionMatrix);
+//#endif
+   }
+
+   public static boolean outline() {
+      Visual.BlockOutline o = Modules.get(Visual.BlockOutline.class);
+      return !o.active() || !o.hide.value;
+   }
+
+   /** Knopf für Startbildschirm und Pausenmenü, sonst null. */
+   public static Button button(Screen s) {
+      return s instanceof TitleScreen || s instanceof PauseScreen
+         ? Button.builder(Component.literal("Allah Client"), b -> mc.gui.setScreen(new ClickGui(s))).bounds(6, s.height - 26, 100, 20).build()
+         : null;
+   }
+
+   public static void openMenu() {
+      openMenu = true;
+   }
+
+   public static void over(Screen s, GuiGraphicsExtractor g, float pt) {
+      if (s instanceof DisconnectedScreen) {
+         reconnect(g);
+      }
+
+      notes(g, pt);
+   }
+
+   public static void world(GuiGraphicsExtractor var0, float var1) {
       if (mc.player != null && mc.level != null && !mc.gui.hud.isHidden()) {
          long var2 = Perf.start();
          Draw var4 = new Draw(var0, var1);
@@ -157,7 +114,7 @@ public class AllahClient implements ClientModInitializer {
       }
    }
 
-   private static void hud(GuiGraphicsExtractor var0, float var1) {
+   public static void hud(GuiGraphicsExtractor var0, float var1) {
       if (mc.player != null && mc.level != null && !mc.gui.hud.isHidden()) {
          boolean var2 = mc.gui.screen() instanceof ClickGui;
          if (!(mc.gui.screen() instanceof HudEditor) && (!var2 || Modules.get(Client.Menu.class).live.value)) {
@@ -226,7 +183,7 @@ public class AllahClient implements ClientModInitializer {
       menuKeyHeld = var0;
    }
 
-   private static void tick() {
+   public static void tick() {
       pollMenuKey();
       if (openMenu) {
          openMenu = false;

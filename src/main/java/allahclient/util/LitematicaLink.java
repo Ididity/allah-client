@@ -2,7 +2,6 @@ package allahclient.util;
 
 import allahclient.AllahClient;
 import java.lang.reflect.Method;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 
@@ -16,7 +15,7 @@ public final class LitematicaLink {
    }
 
    public static boolean installed() {
-      return FabricLoader.getInstance().isModLoaded("litematica");
+      return Env.has("fi.dy.masa.litematica.world.SchematicWorldHandler");
    }
 
    private static void init() {

@@ -1,9 +1,7 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -13,46 +11,34 @@ import (
 	"time"
 )
 
-type App struct {
-	dir string
-	mu  sync.Mutex
+// proc ist ein laufender Java-Prozess. line verlässt die Erkennung nie, darin steht auch das Login-Token.
+type proc struct {
+	pid       int
+	exe, line string
+	start     int64
 }
 
-// Target ist ein Ort, an dem der Client eingerichtet werden kann.
-type Target struct {
-	ID        string   `json:"id"`
-	Kind      string   `json:"kind"` // launcher, prism, curseforge
-	Name      string   `json:"name"`
-	Path      string   `json:"path"`
-	Version   string   `json:"version"` // leer: jede unterstützte Version möglich
-	OK        bool     `json:"ok"`
-	Note      string   `json:"note"`
-	Installed []string `json:"installed"`
-	game      string
-}
-
-type Running struct {
-	Version string `json:"version"`
+// Game ist ein laufendes Minecraft.
+type Game struct {
+	Pid     int    `json:"pid"`
+	Version string `json:"version"` // leer: erst beim Injizieren bekannt
 	Fabric  bool   `json:"fabric"`
-	Client  bool   `json:"client"`
 	Dir     string `json:"dir"`
 	OK      bool   `json:"ok"`
+	Note    string `json:"note"`
+	On      bool   `json:"on"`
+	Busy    bool   `json:"busy"`
+	java    string
+	start   int64
+	asked   bool
 }
 
-type Best struct {
-	Target  string `json:"target"`
-	Version string `json:"version"`
-	Why     string `json:"why"`
-}
-
-type State struct {
-	Supported []string  `json:"supported"`
-	Dir       string    `json:"dir"`
-	Found     []string  `json:"found"`
-	Running   []Running `json:"running"`
-	Targets   []Target  `json:"targets"`
-	Best      Best      `json:"best"`
-	Launcher  bool      `json:"launcherOpen"`
+type App struct {
+	dir   string
+	tools string // entpackter Agent samt Jars
+	mu    sync.Mutex
+	games map[int]*Game
+	order []int
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -69,12 +55,15 @@ func defaultDir() string {
 }
 
 func supported() []string {
-	es, _ := files.ReadDir("data/mods")
-	var v []string
+	es, _ := files.ReadDir("data/live")
+	v := []string{}
 	for _, e := range es {
-		v = append(v, e.Name())
+		n := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".jar"), "-fabric"), "-vanilla")
+		if n != "agent" && (len(v) == 0 || v[len(v)-1] != n) {
+			v = append(v, n)
+		}
 	}
-	sort.Slice(v, func(i, j int) bool { return newer(v[i], v[j]) })
+	sort.Strings(v)
 	return v
 }
 
@@ -87,44 +76,8 @@ func isSupported(v string) bool {
 	return false
 }
 
-func newer(a, b string) bool {
-	x, y := nums(a), nums(b)
-	for i := 0; i < len(x) || i < len(y); i++ {
-		p, q := 0, 0
-		if i < len(x) {
-			p = x[i]
-		}
-		if i < len(y) {
-			q = y[i]
-		}
-		if p != q {
-			return p > q
-		}
-	}
-	return false
-}
-
-func nums(s string) []int {
-	var r []int
-	for _, p := range strings.Split(s, ".") {
-		n := 0
-		for _, c := range p {
-			if c < '0' || c > '9' {
-				break
-			}
-			n = n*10 + int(c-'0')
-		}
-		r = append(r, n)
-	}
-	return r
-}
-
-func readJSON(p string, v any) error {
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, v)
+func plain(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\:`)
 }
 
 // baseVersion löst z.B. "fabric-loader-0.20.1-26.2" zu "26.2" auf.
@@ -141,265 +94,117 @@ func (a *App) baseVersion(id string) string {
 	return id
 }
 
-func plain(name string) bool {
-	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\:`)
+var (
+	isMC     = regexp.MustCompile(`(?i)net\.minecraft\.client\.main\.main|knotclient|--gamedir|org\.prismlauncher\.entrypoint|org\.multimc\.entrypoint|newlaunch\.jar`)
+	clientIn = regexp.MustCompile(`(?i)minecraft-(\d+(?:\.\d+)+)-client\.jar|[/\\]versions[/\\]([^/\\;:"]+)[/\\][^/\\;:"]+\.jar|[/\\]libraries[/\\]com[/\\]mojang[/\\]minecraft[/\\](\d+(?:\.\d+)+)[/\\]`)
+	release  = regexp.MustCompile(`^\d+(\.\d+)+$`)
+	tail     = regexp.MustCompile(`\d+\.\d+(\.\d+)?$`)
+	other    = regexp.MustCompile(`(?i)neoforge|net\.minecraftforge|minecraftforge|cpw\.mods|quilt-loader|org\.quiltmc`)
+)
+
+func arg(line, k string) string {
+	m := regexp.MustCompile(`(?:^|\s)"?--` + k + `"?(?:\s+|=)(?:"([^"]*)"|(.*?))(?:\s+"?--|\s*$)`).FindStringSubmatch(line)
+	if m == nil {
+		return ""
+	}
+	return strings.TrimSpace(m[1] + m[2])
 }
 
-func (a *App) Scan() State {
-	st := State{Supported: supported(), Dir: a.dir, Found: []string{}, Running: []Running{}}
-	set := map[string]bool{}
-	es, _ := os.ReadDir(filepath.Join(a.dir, "versions"))
-	for _, e := range es {
-		if e.IsDir() && exists(filepath.Join(a.dir, "versions", e.Name(), e.Name()+".json")) {
-			set[a.baseVersion(e.Name())] = true
-		}
+// game liest aus der Befehlszeile nur Version, Ordner und Mod-Loader.
+func (a *App) game(p proc) (*Game, bool) {
+	if !isMC.MatchString(p.line) {
+		return nil, false
 	}
-	for v := range set {
-		st.Found = append(st.Found, v)
+	low := strings.ToLower(p.line)
+	g := &Game{Pid: p.pid, java: p.exe, start: p.start, Dir: arg(p.line, "gameDir"), OK: true}
+	g.Fabric = strings.Contains(low, "knotclient") || strings.Contains(low, "fabric-loader") || strings.Contains(low, "fabricloader")
+	id := arg(p.line, "version")
+	v := a.baseVersion(id)
+	if !release.MatchString(v) {
+		v = tail.FindString(v)
 	}
-	sort.Slice(st.Found, func(i, j int) bool { return newer(st.Found[i], st.Found[j]) })
-
-	l := Target{ID: "launcher", Kind: "launcher", Name: "Minecraft Launcher", Path: a.dir, OK: exists(a.dir), Installed: []string{}, game: a.dir}
-	if !l.OK {
-		l.Note = "Kein .minecraft-Ordner gefunden. Starte den Minecraft Launcher einmal."
-	}
-	for _, v := range st.Supported {
-		if exists(filepath.Join(a.dir, "versions", verID(v), verID(v)+".json")) {
-			l.Installed = append(l.Installed, v)
-		}
-	}
-	st.Targets = append([]Target{l}, instances()...)
-
-	procs := processes()
-	for _, p := range procs {
-		if p.launcher {
-			st.Launcher = true
-			continue
-		}
-		v := a.baseVersion(p.version)
-		if !regexp.MustCompile(`^\d+(\.\d+)+$`).MatchString(v) {
-			if m := regexp.MustCompile(`\d+\.\d+(\.\d+)?$`).FindString(v); m != "" {
-				v = m
-			}
-		}
-		st.Running = append(st.Running, Running{Version: v, Fabric: p.fabric, Client: p.client, Dir: p.dir, OK: isSupported(v)})
-	}
-	st.Best = a.best(st)
-	return st
-}
-
-// best: laufendes Spiel, dann zuletzt gespieltes Profil, dann neueste installierte Version, dann die neueste überhaupt.
-func (a *App) best(st State) Best {
-	for _, r := range st.Running {
-		if !r.OK {
-			continue
-		}
-		for _, t := range st.Targets[1:] {
-			if t.OK && samePath(t.game, r.Dir) {
-				return Best{t.ID, r.Version, "läuft gerade"}
-			}
-		}
-		return Best{"launcher", r.Version, "läuft gerade"}
-	}
-	var when time.Time
-	b := Best{Target: "launcher"}
-	for _, f := range profileFiles {
-		var p struct {
-			Profiles map[string]struct {
-				LastUsed      time.Time `json:"lastUsed"`
-				LastVersionID string    `json:"lastVersionId"`
-			} `json:"profiles"`
-		}
-		if readJSON(filepath.Join(a.dir, f), &p) != nil {
-			continue
-		}
-		for _, x := range p.Profiles {
-			id := x.LastVersionID
-			if id == "latest-release" {
-				var m struct {
-					Latest struct {
-						Release string `json:"release"`
-					} `json:"latest"`
-				}
-				readJSON(filepath.Join(a.dir, "versions", "version_manifest_v2.json"), &m)
-				id = m.Latest.Release
-			}
-			if v := a.baseVersion(id); isSupported(v) && x.LastUsed.After(when) {
-				when = x.LastUsed
-				b.Version, b.Why = v, "zuletzt gespielt"
+	if v == "" {
+		for _, m := range clientIn.FindAllStringSubmatch(p.line, -1) {
+			if w := a.baseVersion(m[1] + m[2] + m[3]); release.MatchString(w) {
+				v = w
 			}
 		}
 	}
-	if b.Version != "" {
-		return b
+	g.Version = v
+	switch {
+	case other.MatchString(p.line):
+		g.OK, g.Note = false, "Läuft mit Forge, NeoForge oder Quilt. Das geht nicht, nur normales Minecraft und Fabric"
+	case v != "" && !isSupported(v):
+		g.OK, g.Note = false, "Diese Version wird nicht unterstützt"
+	case strings.Contains(low, "+disableattachmechanism"):
+		g.OK, g.Note = false, "Dieser Launcher sperrt das Injizieren"
 	}
-	for _, v := range st.Found {
-		if isSupported(v) {
-			return Best{"launcher", v, "installiert"}
-		}
-	}
-	for _, t := range st.Targets[1:] {
-		if t.OK && !st.Targets[0].OK {
-			return Best{t.ID, t.Version, "gefundene Instanz"}
-		}
-	}
-	return Best{"launcher", st.Supported[0], "neueste unterstützte Version"}
+	return g, true
 }
 
-func samePath(a, b string) bool {
-	if a == "" || b == "" {
-		return false
-	}
-	a, b = filepath.Clean(a), filepath.Clean(b)
-	return a == b || runtime.GOOS == "windows" && strings.EqualFold(a, b)
-}
-
-// instances sucht Prism, MultiMC und CurseForge.
-func instances() []Target {
-	home, _ := os.UserHomeDir()
-	app, local := os.Getenv("APPDATA"), os.Getenv("LOCALAPPDATA")
-	var prism []string
-	switch runtime.GOOS {
-	case "windows":
-		prism = []string{filepath.Join(app, "PrismLauncher", "instances"), filepath.Join(local, "Programs", "PrismLauncher", "instances"), filepath.Join(home, "scoop", "persist", "prismlauncher", "instances"), filepath.Join(home, "MultiMC", "instances"), filepath.Join(home, "Desktop", "MultiMC", "instances"), `C:\MultiMC\instances`}
-	case "darwin":
-		prism = []string{filepath.Join(home, "Library", "Application Support", "PrismLauncher", "instances"), "/Applications/MultiMC.app/Data/instances"}
-	default:
-		prism = []string{filepath.Join(home, ".local", "share", "PrismLauncher", "instances"), filepath.Join(home, ".var", "app", "org.prismlauncher.PrismLauncher", "data", "PrismLauncher", "instances"), filepath.Join(home, ".local", "share", "multimc", "instances")}
-	}
-	out := []Target{}
-	add := func(t Target) {
-		t.OK = isSupported(t.Version) && t.Note == ""
-		if t.Note == "" && !t.OK {
-			t.Note = "Version " + t.Version + " wird nicht unterstützt"
-		}
-		t.Installed = []string{}
-		if m, _ := filepath.Glob(filepath.Join(globEsc(t.game), "mods", "allah-client-*.jar")); len(m) > 0 {
-			t.Installed = append(t.Installed, t.Version)
-		}
-		out = append(out, t)
-	}
-	for _, root := range prism {
-		es, _ := os.ReadDir(root)
-		for _, e := range es {
-			dir := filepath.Join(root, e.Name())
-			var p pack
-			if readJSON(filepath.Join(dir, "mmc-pack.json"), &p) != nil {
+// Scan sucht laufende Spiele. Bekannte behalten ihren Zustand, neue werden einmal gefragt, ob der Client schon drin ist.
+func (a *App) Scan() []Game {
+	ps := processes()
+	a.mu.Lock()
+	seen := map[int]bool{}
+	var ask []*Game
+	for _, p := range ps {
+		old := a.games[p.pid]
+		if old == nil || old.start != p.start {
+			g, ok := a.game(p)
+			if !ok {
 				continue
 			}
-			t := Target{ID: "prism:" + dir, Kind: "prism", Name: e.Name(), Path: dir, game: filepath.Join(dir, ".minecraft")}
-			if !exists(t.game) && exists(filepath.Join(dir, "minecraft")) {
-				t.game = filepath.Join(dir, "minecraft")
-			}
-			if b, err := os.ReadFile(filepath.Join(dir, "instance.cfg")); err == nil {
-				if m := regexp.MustCompile(`(?m)^name=(.+)$`).FindSubmatch(b); m != nil {
-					t.Name = strings.TrimSpace(string(m[1]))
-				}
-			}
-			for _, c := range p.Components {
-				uid, _ := c["uid"].(string)
-				ver, _ := c["version"].(string)
-				switch uid {
-				case "net.minecraft":
-					t.Version = ver
-				case "net.minecraftforge", "net.neoforged", "org.quiltmc.quilt-loader":
-					t.Note = "Nutzt einen anderen Mod-Loader, der Client braucht Fabric"
-				}
-			}
-			add(t)
+			a.games[p.pid] = g
+			a.order = append(drop(a.order, p.pid), p.pid)
+			old = g
+		}
+		seen[p.pid] = true
+		if old.OK && !old.asked && !old.Busy {
+			old.asked, old.Busy = true, true
+			ask = append(ask, old)
 		}
 	}
-	es, _ := os.ReadDir(filepath.Join(home, "curseforge", "minecraft", "Instances"))
-	for _, e := range es {
-		dir := filepath.Join(home, "curseforge", "minecraft", "Instances", e.Name())
-		var c struct {
-			Name          string `json:"name"`
-			GameVersion   string `json:"gameVersion"`
-			BaseModLoader *struct {
-				Name string `json:"name"`
-			} `json:"baseModLoader"`
+	for pid := range a.games {
+		if !seen[pid] {
+			delete(a.games, pid)
+			a.order = drop(a.order, pid)
 		}
-		if readJSON(filepath.Join(dir, "minecraftinstance.json"), &c) != nil {
-			continue
-		}
-		t := Target{ID: "curseforge:" + dir, Kind: "curseforge", Name: c.Name, Path: dir, Version: c.GameVersion, game: dir}
-		if c.BaseModLoader == nil || !strings.HasPrefix(strings.ToLower(c.BaseModLoader.Name), "fabric") {
-			t.Note = "Kein Fabric. Lege in CurseForge ein Fabric-Profil an"
-		}
-		add(t)
+	}
+	a.mu.Unlock()
+	for _, g := range ask {
+		go func() {
+			on := false
+			// Ein gerade startendes Spiel erst hochkommen lassen.
+			if wait := 3*time.Second - time.Since(time.Unix(0, g.start)); wait > 0 && wait < 4*time.Second {
+				time.Sleep(wait)
+			}
+			if s, _, err := a.attach("status", g); err == nil {
+				on = s == "on"
+			}
+			a.mu.Lock()
+			g.On, g.Busy = on, false
+			a.mu.Unlock()
+		}()
+	}
+	return a.list()
+}
+
+func (a *App) list() []Game {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := []Game{}
+	for _, pid := range a.order {
+		out = append(out, *a.games[pid])
 	}
 	return out
 }
 
-func globEsc(p string) string {
-	if runtime.GOOS == "windows" {
-		return p
-	}
-	return regexp.MustCompile(`([*?\[\\])`).ReplaceAllString(p, `\$1`)
-}
-
-type proc struct {
-	version, dir             string
-	fabric, client, launcher bool
-}
-
-// parseArgs holt aus der Befehlszeile nur Version und Ordner. Der Rest (auch das Login-Token) wird verworfen.
-func parseArgs(line string) (proc, bool) {
-	low := strings.ToLower(line)
-	if !strings.Contains(low, "net.minecraft.client.main.main") && !strings.Contains(low, "knotclient") && !strings.Contains(low, "--gamedir") {
-		return proc{}, false
-	}
-	get := func(k string) string {
-		m := regexp.MustCompile(`(?:^|\s)"?--` + k + `"?(?:\s+|=)(?:"([^"]*)"|(.*?))(?:\s+"?--|\s*$)`).FindStringSubmatch(line)
-		if m == nil {
-			return ""
-		}
-		return strings.TrimSpace(m[1] + m[2])
-	}
-	p := proc{version: get("version"), dir: get("gameDir"), fabric: strings.Contains(low, "knotclient")}
-	p.client = strings.Contains(low, "allah-client")
-	return p, p.version != ""
-}
-
-func processes() []proc {
-	var lines []string
-	out := []proc{}
-	switch runtime.GOOS {
-	case "windows":
-		ps := `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process -Filter "Name='javaw.exe' or Name='java.exe'" | ForEach-Object { $_.CommandLine -replace '[\r\n]',' ' }; Get-Process MinecraftLauncher,Minecraft -ErrorAction SilentlyContinue | ForEach-Object { 'LAUNCHER' }`
-		cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
-		hide(cmd)
-		b, _ := cmd.Output()
-		lines = strings.Split(string(b), "\n")
-	case "linux":
-		es, _ := filepath.Glob("/proc/[0-9]*/cmdline")
-		for _, f := range es {
-			b, _ := os.ReadFile(f)
-			a := strings.Split(strings.TrimRight(string(b), "\x00"), "\x00")
-			exe := filepath.Base(a[0])
-			if exe == "minecraft-launcher" {
-				lines = append(lines, "LAUNCHER")
-			}
-			if strings.HasPrefix(exe, "java") {
-				lines = append(lines, strings.Join(a, " "))
-			}
-		}
-	default:
-		b, _ := exec.Command("ps", "-axww", "-o", "command=").Output()
-		for _, l := range strings.Split(string(b), "\n") {
-			if strings.Contains(l, "Minecraft.app/Contents/MacOS") {
-				lines = append(lines, "LAUNCHER")
-			} else if strings.Contains(l, "java") {
-				lines = append(lines, l)
-			}
-		}
-	}
-	for _, l := range lines {
-		l = strings.TrimSpace(l)
-		if l == "LAUNCHER" {
-			out = append(out, proc{launcher: true})
-		} else if p, ok := parseArgs(l); ok {
-			out = append(out, p)
+func drop(l []int, x int) []int {
+	out := []int{}
+	for _, y := range l {
+		if y != x {
+			out = append(out, y)
 		}
 	}
 	return out

@@ -79,3 +79,4 @@
 <26.0 | method = "submitFire" | method = "renderFire"
 <26.0 | method = "submitWater" | method = "renderWater"
 <26.0 | method = "submitBlockSprite" | method = "renderTex"
+<26.0 | net\.minecraft\.client\.renderer\.state\.level\.LevelRenderState | net.minecraft.client.renderer.state.LevelRenderState

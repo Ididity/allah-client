@@ -17,11 +17,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 
 public final class Lang {
-   public static final Path OWN = FabricLoader.getInstance().getConfigDir().resolve("allah-client-sprache.json");
+   public static final Path OWN = allahclient.util.Env.CONFIG.resolve("allah-client-sprache.json");
    private static final Map<String, String> EN = new HashMap<>();
    private static Map<String, String> own;
    public static final Set<String> MISSING = new LinkedHashSet<>();
@@ -120,7 +119,7 @@ public final class Lang {
    }
 
    static {
-      try (InputStream in = Lang.class.getResourceAsStream("/assets/allahclient/sprache/en.json")) {
+      try (InputStream in = allahclient.util.Env.open("/assets/allahclient/sprache/en.json")) {
          if (in != null) {
             read(new InputStreamReader(in, StandardCharsets.UTF_8), EN);
          }

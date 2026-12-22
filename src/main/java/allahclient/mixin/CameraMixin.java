@@ -12,11 +12,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
 @Mixin(Camera.class)
 public abstract class CameraMixin {
@@ -29,12 +27,13 @@ public abstract class CameraMixin {
    @Shadow
    protected abstract void setRotation(float var1, float var2);
 
-   @ModifyArgs(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"))
-   private void allah$look(Args a) {
+   @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"))
+   private void allah$look(Camera c, float yaw, float pitch, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> op) {
       Visual.FreeLook f = Modules.get(Visual.FreeLook.class);
       if (f != null && f.looking()) {
-         a.set(0, f.yaw);
-         a.set(1, f.pitch);
+         op.call(c, f.yaw, f.pitch);
+      } else {
+         op.call(c, yaw, pitch);
       }
    }
 

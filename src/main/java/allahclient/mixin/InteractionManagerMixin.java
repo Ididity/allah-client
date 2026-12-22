@@ -25,8 +25,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(MultiPlayerGameMode.class)
 public class InteractionManagerMixin {
-   private ItemStack allah$used = ItemStack.EMPTY;
-   private int allah$ticks;
+   @org.spongepowered.asm.mixin.Unique
+   private static ItemStack allah$used = ItemStack.EMPTY;
+   @org.spongepowered.asm.mixin.Unique
+   private static int allah$ticks;
 
    @Inject(method = "handleContainerInput", at = @At("HEAD"), cancellable = true)
    private void allah$click(int var1, int var2, int var3, ContainerInput var4, Player var5, CallbackInfo var6) {
@@ -87,16 +89,16 @@ public class InteractionManagerMixin {
 
    @Inject(method = "releaseUsingItem", at = @At("HEAD"))
    private void allah$release(Player var1, CallbackInfo var2) {
-      this.allah$used = var1.getUseItem().copy();
-      this.allah$ticks = var1.getTicksUsingItem();
+      allah$used = var1.getUseItem().copy();
+      allah$ticks = var1.getTicksUsingItem();
    }
 
    @Inject(method = "releaseUsingItem", at = @At("TAIL"))
    private void allah$released(Player var1, CallbackInfo var2) {
-      if (!this.allah$used.isEmpty()) {
-         Modules.release(this.allah$used, this.allah$ticks);
+      if (!allah$used.isEmpty()) {
+         Modules.release(allah$used, allah$ticks);
       }
 
-      this.allah$used = ItemStack.EMPTY;
+      allah$used = ItemStack.EMPTY;
    }
 }

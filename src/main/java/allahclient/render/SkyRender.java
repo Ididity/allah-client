@@ -17,7 +17,6 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.CompareOp;
 //#endif
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -55,7 +54,7 @@ public final class SkyRender {
    public static void init() {
    }
 
-   public static void draw(LevelRenderContext ctx) {
+   public static void draw(com.mojang.blaze3d.vertex.PoseStack stack, net.minecraft.client.renderer.SubmitNodeCollector out) {
       Visual.DesertSky s = Visual.DesertSky.on();
       if (s != null) {
          Minecraft mc = Minecraft.getInstance();
@@ -73,11 +72,7 @@ public final class SkyRender {
             float far = Math.max(mc.options.getEffectiveRenderDistance() * 64.0F, mc.options.cloudRange().get().intValue() * 16.0F);
             float r = far * 0.9F;
             SkyDome.Look look = s.look();
-//#if >=26.0
-            ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), layer, (pose, vc) -> {
-//#else
-            ctx.commandQueue().submitCustomGeometry(ctx.matrices(), layer, (pose, vc) -> {
-//#endif
+            out.submitCustomGeometry(stack, layer, (pose, vc) -> {
                long t = Perf.start();
                SkyDome.draw(look, (x, y, z, c) -> vc.addVertex(pose, x * r, y * r, z * r).setColor(c), CACHE);
                Perf.end(0, t);

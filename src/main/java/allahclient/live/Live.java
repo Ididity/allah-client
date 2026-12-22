@@ -1,0 +1,152 @@
+package allahclient.live;
+
+import allahclient.AllahClient;
+import allahclient.core.Config;
+import allahclient.core.Lang;
+import allahclient.core.Module;
+import allahclient.core.Modules;
+import allahclient.core.ServerGate;
+import allahclient.gui.ConfirmScreen;
+import allahclient.util.Compat;
+import de.itemmixer.ItemMixer;
+import de.itemmixer.MixerScreen;
+import java.lang.invoke.MethodHandles;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.repository.PackSource;
+
+/** An und Aus für den live injizierten Client. Der Agent ruft prepare, webt ein, ruft start; zum Entfernen stop und webt zurück. */
+public final class Live {
+   public static volatile boolean on;
+   private static boolean loaded;
+   private static boolean mixerKey;
+   public static FileSystem jar;
+
+   private Live() {
+   }
+
+   private static void main(Runnable r) throws Exception {
+      Minecraft.getInstance().submit(r).get(60L, TimeUnit.SECONDS);
+   }
+
+   /** Agent-Thread: wartet, bis das Spiel fertig geladen ist, und legt die Module an. */
+   public static void prepare(MethodHandles.Lookup all, Path file) throws Exception {
+      Boot.all = all;
+      if (jar == null) {
+         jar = FileSystems.newFileSystem(file, (ClassLoader)null);
+      }
+
+      Minecraft mc = Minecraft.getInstance();
+      for (int i = 0; mc == null || mc.gui == null || mc.gui.overlay() != null; mc = Minecraft.getInstance()) {
+         if (++i > 240) {
+            throw new IllegalStateException("Minecraft lädt noch");
+         }
+
+         Thread.sleep(250L);
+      }
+
+      main(() -> {
+         if (loaded) {
+            Config.load();
+         } else {
+            AllahClient.init();
+            loaded = true;
+         }
+      });
+   }
+
+   public static void start() throws Exception {
+      main(() -> {
+         Minecraft mc = Minecraft.getInstance();
+         on = true;
+         rebuild(mc.gui.screen());
+         mc.reloadResourcePacks();
+         gate(mc);
+      });
+   }
+
+   /** Mitten auf einem Server injiziert: dieselbe Warnung wie sonst vor dem Beitritt. */
+   private static void gate(Minecraft mc) {
+      ServerData s = mc.getCurrentServer();
+      if (mc.level != null && !ServerGate.singleplayer() && s != null) {
+         String host = ServerAddress.parseString(s.ip).getHost();
+         if (ServerGate.mustWarn(host, s)) {
+            mc.gui.setScreen(new ConfirmScreen(null, Lang.t("Achtung!"), Lang.t(ServerGate.warning(host, s)), Lang.t("Zurück"), Lang.t("Trotzdem benutzen"),
+               () -> {}, () -> ServerGate.confirm(host, s)));
+         }
+      }
+   }
+
+   /** Alles aus, ohne die gespeicherten Einstellungen zu ändern. Danach webt der Agent den Originalcode zurück. */
+   public static void stop() throws Exception {
+      main(() -> {
+         Minecraft mc = Minecraft.getInstance();
+         Config.save();
+
+         for (Module m : Modules.ALL) {
+            m.shutdown();
+         }
+
+         allahclient.util.Day.fake = -1L;
+         on = false;
+         Screen s = mc.gui.screen();
+         if (s != null && (s.getClass().getName().startsWith("allahclient.") || s.getClass().getName().startsWith("de.itemmixer."))) {
+            mc.gui.setScreen(mc.level == null ? new TitleScreen() : null);
+         }
+      });
+   }
+
+   /** Nach dem Zurückweben: offenes Menü neu aufbauen, damit unsere Knöpfe verschwinden. */
+   public static void clean() throws Exception {
+      main(() -> rebuild(Minecraft.getInstance().gui.screen()));
+   }
+
+   private static void rebuild(Screen s) {
+      if (s instanceof TitleScreen || s instanceof net.minecraft.client.gui.screens.PauseScreen || s instanceof net.minecraft.client.gui.screens.packs.PackSelectionScreen) {
+         ((ScreenAccess)s).live$rebuildAll();
+      }
+   }
+
+   static void tick() {
+      AllahClient.tick();
+      boolean j = Compat.keyDown(74);
+      Minecraft mc = Minecraft.getInstance();
+      if (j && !mixerKey && mc.gui.screen() == null && mc.gui.overlay() == null) {
+         mc.gui.setScreen(new MixerScreen(null));
+      }
+
+      mixerKey = j;
+   }
+
+   static void widgets(Screen s) {
+      add(s, AllahClient.button(s));
+      add(s, ItemMixer.button(s));
+   }
+
+   private static void add(Screen s, Button b) {
+      if (b != null && s.children().stream().noneMatch(e -> e instanceof Button x && x.getMessage().equals(b.getMessage()))) {
+         ((ScreenAccess)s).live$addWidget(b);
+      }
+   }
+
+   static List<PackResources> packs(List<PackResources> l) {
+      List<PackResources> out = new ArrayList<>(l);
+      out.add(new PathPackResources(new PackLocationInfo("allahclient", Component.literal("Allah Client"), PackSource.BUILT_IN, Optional.empty()), jar.getPath("/")));
+      return out;
+   }
+}

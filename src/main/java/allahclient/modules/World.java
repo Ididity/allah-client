@@ -26,7 +26,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
@@ -1200,7 +1199,7 @@ public final class World {
                         if (this.file.value) {
                            try {
                               Files.writeString(
-                                 FabricLoader.getInstance().getConfigDir().resolve("allah-client-lager.txt"),
+                                 allahclient.util.Env.CONFIG.resolve("allah-client-lager.txt"),
                                  LocalDateTime.now().withNano(0)
                                     + "  "
                                     + (ServerGate.address() == null ? "Einzelspieler" : ServerGate.address())

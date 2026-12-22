@@ -212,6 +212,14 @@ public abstract class Module {
       }
    }
 
+   /** Schaltet aus, ohne den gespeicherten Zustand zu vergessen. */
+   public final void shutdown() {
+      boolean was = this.enabled;
+      this.enabled = false;
+      this.update();
+      this.enabled = was;
+   }
+
    public boolean hasLevels() {
       for (Setting var2 : this.settings) {
          if (var2.levels != null) {

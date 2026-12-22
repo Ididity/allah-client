@@ -2234,5 +2234,6 @@
   "Auf diesem Server laufen nur Design und Anzeigen.": "Only design and displays run on this server.",
   "Läuft auf diesem Server nicht": "Doesn't run on this server",
   "Hier gesperrt": "Blocked here",
-  "Nicht auf gesperrten Servern": "Not on blocked servers"
+  "Nicht auf gesperrten Servern": "Not on blocked servers",
+  "Trotzdem benutzen": "Use anyway"
 }

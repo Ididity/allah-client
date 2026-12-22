@@ -32,9 +32,7 @@ public class ConnectScreenMixin {
          allah$sure = false;
       } else if (ServerGate.mustWarn(address.getHost(), info)) {
          ci.cancel();
-         String text = ServerGate.blocked(address.getHost(), info)
-            ? "Auf diesem Server solltest du keinen Client benutzen. Cheat-Module bleiben hier aus. Ganz sicher bist du nur, wenn du die Mod vorher herausnimmst."
-            : "Auf diesem Server laufen gleich alle eingeschalteten Module. Die meisten Server verbieten das, du kannst dauerhaft gebannt werden. Schalte vorher ab, was du dort nicht benutzen darfst.";
+         String text = ServerGate.warning(address.getHost(), info);
          mc.gui.setScreen(new ConfirmScreen(screen, Lang.t("Achtung!"), Lang.t(text), Lang.t("Zurück"), Lang.t("Trotzdem beitreten"), () -> {}, () -> {
             ServerGate.confirm(address.getHost(), info);
             allah$sure = true;

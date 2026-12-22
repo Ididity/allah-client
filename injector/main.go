@@ -1,4 +1,4 @@
-// Allah Client Injector: erkennt Minecraft-Versionen und richtet die passende Jar samt Fabric ein.
+// Allah Client Injector: findet laufende Minecraft-Spiele, holt den Client live hinein und wieder heraus.
 package main
 
 import (
@@ -25,27 +25,40 @@ var files embed.FS
 
 func main() {
 	mc := flag.String("minecraft", "", "Pfad zu .minecraft (sonst automatisch)")
-	list := flag.Bool("list", false, "nur anzeigen, was gefunden wurde")
-	install := flag.String("install", "", "ohne Fenster einrichten: 'auto' oder eine Version")
+	list := flag.Bool("list", false, "nur anzeigen, welche Spiele laufen")
+	inject := flag.Int("inject", 0, "ohne Fenster injizieren: Prozessnummer")
+	eject := flag.Int("eject", 0, "ohne Fenster entfernen: Prozessnummer")
 	noOpen := flag.Bool("no-open", false, "Browserfenster nicht öffnen")
 	flag.Parse()
-	app := &App{dir: *mc}
+	app := &App{dir: *mc, games: map[int]*Game{}}
 	if app.dir == "" {
 		app.dir = defaultDir()
 	}
-	if *list {
-		b, _ := json.MarshalIndent(app.Scan(), "", "  ")
-		fmt.Println(string(b))
-		return
+	var err error
+	if app.tools, err = unpack(); err != nil {
+		fmt.Fprintln(os.Stderr, "Fehler:", err)
+		os.Exit(1)
 	}
-	if *install != "" {
-		st := app.Scan()
-		id := "launcher"
-		v := *install
-		if v == "auto" {
-			id, v = st.Best.Target, st.Best.Version
+	if *list || *inject != 0 || *eject != 0 {
+		l := app.Scan()
+		for busy := true; busy; {
+			time.Sleep(200 * time.Millisecond)
+			busy = false
+			l = app.list()
+			for _, g := range l {
+				busy = busy || g.Busy
+			}
 		}
-		msg, err := app.Install(id, v)
+		if *list {
+			b, _ := json.MarshalIndent(l, "", "  ")
+			fmt.Println(string(b))
+			return
+		}
+		op, pid := "inject", *inject
+		if *eject != 0 {
+			op, pid = "eject", *eject
+		}
+		msg, err := app.Do(op, pid)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "Fehler:", err)
 			os.Exit(1)
@@ -90,20 +103,18 @@ func serve(app *App, noOpen bool) {
 		}
 		json.NewEncoder(w).Encode(map[string]any{"ok": v})
 	}
-	action := func(f func(id, v string) (string, error)) http.HandlerFunc {
+	action := func(f func(pid int) (string, error)) http.HandlerFunc {
 		return guard(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != "POST" || r.Header.Get("X-Token") != token {
 				http.Error(w, "nein", http.StatusForbidden)
 				return
 			}
-			var in struct{ Target, Version string }
+			var in struct{ Pid int }
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
 				reply(w, nil, err)
 				return
 			}
-			app.mu.Lock()
-			defer app.mu.Unlock()
-			msg, err := f(in.Target, in.Version)
+			msg, err := f(in.Pid)
 			reply(w, msg, err)
 		})
 	}
@@ -113,11 +124,12 @@ func serve(app *App, noOpen bool) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(b)
 	}))
-	mux.HandleFunc("/scan", guard(func(w http.ResponseWriter, r *http.Request) { reply(w, app.Scan(), nil) }))
-	mux.HandleFunc("/install", action(app.Install))
-	mux.HandleFunc("/remove", action(app.Remove))
-	mux.HandleFunc("/launch", action(func(id, v string) (string, error) { return app.OpenLauncher(id) }))
-	mux.HandleFunc("/folder", action(func(id, v string) (string, error) { return app.OpenMods(id, v) }))
+	mux.HandleFunc("/scan", guard(func(w http.ResponseWriter, r *http.Request) {
+		reply(w, map[string]any{"games": app.Scan(), "supported": supported(), "old": app.Old()}, nil)
+	}))
+	mux.HandleFunc("/inject", action(func(pid int) (string, error) { return app.Do("inject", pid) }))
+	mux.HandleFunc("/eject", action(func(pid int) (string, error) { return app.Do("eject", pid) }))
+	mux.HandleFunc("/clean", action(func(int) (string, error) { return app.CleanOld() }))
 	// Solange das Fenster offen ist, steht diese Verbindung. Danach beendet sich die App.
 	mux.HandleFunc("/alive", guard(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -162,7 +174,7 @@ func openWindow(url string) {
 		for _, base := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles"), os.Getenv("LocalAppData")} {
 			for _, p := range []string{`Microsoft\Edge\Application\msedge.exe`, `Google\Chrome\Application\chrome.exe`} {
 				f := filepath.Join(base, p)
-				if base != "" && exists(f) && exec.Command(f, "--app="+url, "--window-size=940,760").Start() == nil {
+				if base != "" && exists(f) && exec.Command(f, "--app="+url, "--window-size=720,680").Start() == nil {
 					return
 				}
 			}

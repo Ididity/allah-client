@@ -15,11 +15,10 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
-import net.fabricmc.loader.api.FabricLoader;
 
 public final class Config {
    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
-   private static final Path DIR = FabricLoader.getInstance().getConfigDir();
+   private static final Path DIR = allahclient.util.Env.CONFIG;
    private static final Path FILE = DIR.resolve("allah-client.json");
    private static final Path PROFILES = DIR.resolve("allah-client-profile");
    private static int dirtyTicks = -1;

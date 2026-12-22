@@ -11,8 +11,8 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "allahclient.AllahClient",
-      "de.itemmixer.ItemMixer"
+      "allahclient.FabricEntry",
+      "de.itemmixer.FabricEntry"
     ]
   },
   "mixins": [

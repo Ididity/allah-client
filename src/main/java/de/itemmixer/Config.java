@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.TreeMap;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.Identifier;
 
 public final class Config {
@@ -16,7 +15,7 @@ public final class Config {
    public Map<String, String> choices = new TreeMap<>();
 
    static Path file() {
-      return FabricLoader.getInstance().getConfigDir().resolve("itemmixer.json");
+      return allahclient.util.Env.CONFIG.resolve("itemmixer.json");
    }
 
    public static Config load() {
