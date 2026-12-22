@@ -102,6 +102,11 @@ func window(app *App) bool {
 	}
 	g.v = newView(app, func() { inval.Call(g.h, 0, 0) })
 	g.v.setup = setupLabel()
+	clipGet, clipSet = func() string { return clipRead(g.h) }, func(s string) { clipWrite(g.h, s) }
+	g.v.afk.all.ring = func() {
+		call(user32, "MessageBeep", 0x30)
+		call(user32, "FlashWindow", g.h, 1)
+	}
 	const def = 0x80000000
 	g.h = call(user32, "CreateWindowExW", 0, ptr(name), ptr(w16("Allah Client")), 0x00CF0000, def, def, 760, 660, 0, 0, inst, 0)
 	if g.h == 0 {
@@ -177,7 +182,8 @@ func (g *win) proc(h, msg, w, l uintptr) uintptr {
 		g.v.move(-1, -1)
 		return 0
 	case 0x201: // WM_LBUTTONDOWN
-		g.v.focus, g.down = "", ""
+		g.v.blur()
+		g.down = ""
 		if b := g.v.at(g.pos(l)); b != nil {
 			g.down = b.id
 		}
@@ -194,7 +200,15 @@ func (g *win) proc(h, msg, w, l uintptr) uintptr {
 		g.v.scroll -= float64(int16(w>>16)) / 120 * 60
 		inval.Call(h, 0, 0)
 		return 0
+	case 0x102: // WM_CHAR
+		if w >= 32 && w != 127 {
+			g.v.insert(string(rune(w)))
+		}
+		return 0
 	case 0x100: // WM_KEYDOWN
+		if g.v.key(w, int16(call(user32, "GetKeyState", 17)) < 0 && int16(call(user32, "GetKeyState", 18)) >= 0) {
+			return 0
+		}
 		switch w {
 		case 9:
 			step := 1
@@ -218,6 +232,39 @@ func (g *win) proc(h, msg, w, l uintptr) uintptr {
 	}
 	r, _, _ := defProc.Call(h, msg, w, l)
 	return r
+}
+
+func clipRead(h uintptr) string {
+	if call(user32, "OpenClipboard", h) == 0 {
+		return ""
+	}
+	defer call(user32, "CloseClipboard")
+	m := call(user32, "GetClipboardData", 13)
+	if m == 0 {
+		return ""
+	}
+	size := call(kernel32, "GlobalSize", m) / 2
+	p := call(kernel32, "GlobalLock", m)
+	if p == 0 || size == 0 {
+		return ""
+	}
+	defer call(kernel32, "GlobalUnlock", m)
+	return syscall.UTF16ToString(unsafe.Slice((*uint16)(unsafe.Pointer(p)), min(size, 1<<16)))
+}
+
+func clipWrite(h uintptr, s string) {
+	u, err := syscall.UTF16FromString(s)
+	if err != nil || call(user32, "OpenClipboard", h) == 0 {
+		return
+	}
+	defer call(user32, "CloseClipboard")
+	call(user32, "EmptyClipboard")
+	m := call(kernel32, "GlobalAlloc", 2, uintptr(len(u)*2))
+	if p := call(kernel32, "GlobalLock", m); p != 0 {
+		copy(unsafe.Slice((*uint16)(unsafe.Pointer(p)), len(u)), u)
+		call(kernel32, "GlobalUnlock", m)
+		call(user32, "SetClipboardData", 13, m)
+	}
 }
 
 func (g *win) paint(h uintptr) {

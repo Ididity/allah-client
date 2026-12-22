@@ -21,6 +21,25 @@ Die EXE ist nicht signiert. Getestet ist sie unter Wine mit dem Windows-Minecraf
 - Andere Server: Vor dem Beitritt oder beim Injizieren kommt eine Warnung. Nach dem Bestätigen laufen alle Module. Viele Server bannen dafür.
 - HugoSMP, HugoPvP, Realms und die eigene Sperrliste: Cheat-Module bleiben aus.
 
+## AllahAFK
+
+Der rechte Reiter in der App (nur Windows). Er hält ein oder mehrere Konten ohne Minecraft-Fenster auf einem Server, die Version erkennt er selbst. Darin sind keine Cheats:
+
+- Konten einzeln oder alle starten und stoppen, mit Abstand beim Beitreten, neu verbinden nach einem Rauswurf, wiederbeleben nach dem Tod
+- Befehl für den Unterserver, `/home` beim Beitreten, von Hand oder alle paar Minuten
+- Blick festhalten, Rechtsklick halten, schleichen, Platz in der Leiste
+- automatisch verkaufen über ein Menü wie `/sell`, auf Wunsch nur bestimmte Sachen
+- Chat lesen und schreiben, auch an alle Konten; Warnung bei Tod oder Ortswechsel
+- Einstellungen für alle Konten übernehmen oder als Text kopieren, ohne Kontodaten
+
+Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort sieht die App nie. Gemerkt wird nur ein Schlüssel, den Windows für den eigenen Benutzer verschlüsselt. Schließt man das Fenster, gehen die Konten offline. Viele Server haben Regeln für AFK-Programme.
+
+Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
+
+## Neu in 1.9.0
+
+- Neuer Reiter AllahAFK in der App. Die Mod selbst ist weiter 1.8.2.
+
 ## Neu in 1.8.2
 
 - Alle Kamera-Bewegungen gleiten wie von Hand: erst schneller, dann sanft bremsen, kein Springen mehr.

@@ -31,16 +31,23 @@ type view struct {
 	hover, focus string
 	scroll, high float64
 	hits         []hit
+
+	afk   afkView
+	tabNr int
+	edit  []rune // Text im Feld, das gerade bearbeitet wird
+	cur   int
+	mark  bool // alles markiert
 }
 
 type hit struct {
 	id         string
 	x, y, w, h float64
 	run        func()
+	fld        *field
 }
 
 func newView(app *App, changed func()) *view {
-	return &view{app: app, changed: changed, say: map[int]note{}, work: map[int]string{}}
+	return &view{app: app, changed: changed, say: map[int]note{}, work: map[int]string{}, afk: afkView{all: openAfk(changed)}}
 }
 
 // watch sucht alle zwei Sekunden nach laufenden Spielen.
@@ -132,7 +139,7 @@ func (v *view) button(p *paint, id, label string, x, y, w, h float64, gold, off 
 				line = fill
 			}
 		}
-		v.hits = append(v.hits, hit{id, x, y, w, h, run})
+		v.hits = append(v.hits, hit{id: id, x: x, y: y, w: w, h: h, run: run})
 	}
 	if v.focus == id && !off {
 		p.round(x-3, y-3, w+6, h+6, 11, rgb(0xffffff))
@@ -173,9 +180,27 @@ func (v *view) draw(img *image.RGBA, scale float64) {
 
 	m := math.Max(24, (w-720)/2)
 	in := w - 2*m
-	p.text(m, o+54, "Allah Client", "messiri_bold", 36, rgb(0xfff1d8))
-	p.text(m, o+82, "Starte Minecraft wie immer, dein Spiel erscheint hier.", "tajawal_medium", 16, rgb(0xffe6c4))
-	y := o + 172
+	title, sub := "Allah Client", "Starte Minecraft wie immer, dein Spiel erscheint hier."
+	if v.tabNr == 1 {
+		title, sub = "AllahAFK", "Hält deine Konten auf dem Server, ganz ohne Spiel und ohne Cheats."
+	}
+	p.text(m, o+54, title, "messiri_bold", 36, rgb(0xfff1d8))
+	p.text(m, o+82, sub, "tajawal_medium", 16, rgb(0xffe6c4))
+	v.tabs(p, m, in, o+164)
+	y := o + 224
+	if v.tabNr == 1 {
+		y = v.drawAfk(p, m, in, y)
+	} else {
+		y = v.drawClient(p, m, in, y)
+	}
+	v.high = y + v.scroll + 8
+	if v.high > h {
+		t := h * h / v.high
+		p.round(w-9, v.scroll/v.high*h+2, 5, t-4, 2.5, cLine)
+	}
+}
+
+func (v *view) drawClient(p *paint, m, in, y float64) float64 {
 
 	center := func(title, sub string) {
 		p.box(m, y, in, 118, 12, cCard, cLine, 1)
@@ -274,27 +299,16 @@ func (v *view) draw(img *image.RGBA, scale float64) {
 		})
 	}
 	y += 14
-	para := func(s string, c color.RGBA) {
-		for _, l := range p.wrap(s, "tajawal_medium", 14, in) {
-			p.text(m, y, l, "tajawal_medium", 14, c)
-			y += 19
-		}
-		y += 9
-	}
 	if v.info.text != "" {
 		c := cGood
 		if v.info.bad {
 			c = cBad
 		}
-		para(v.info.text, c)
+		v.para(p, m, in, &y, v.info.text, c)
 	}
-	para("Der Client ist nur in Spielen aktiv, in die du ihn injizierst. Schließt du nur dieses Fenster, bleibt er im Spiel, bis du ihn entfernst oder das Spiel beendest.", cDim)
-	para("Auf 2b2t laufen alle Module sofort. Auf anderen Servern warnt der Client zuerst, denn die meisten Server bannen dafür.", cDim)
-	v.high = y + v.scroll + 8
-	if v.high > h {
-		t := h * h / v.high
-		p.round(w-9, v.scroll/v.high*h+2, 5, t-4, 2.5, cLine)
-	}
+	v.para(p, m, in, &y, "Der Client ist nur in Spielen aktiv, in die du ihn injizierst. Schließt du nur dieses Fenster, bleibt er im Spiel, bis du ihn entfernst oder das Spiel beendest.", cDim)
+	v.para(p, m, in, &y, "Auf 2b2t laufen alle Module sofort. Auf anderen Servern warnt der Client zuerst, denn die meisten Server bannen dafür.", cDim)
+	return y
 }
 
 func (v *view) at(x, y float64) *hit {
@@ -331,7 +345,12 @@ func (v *view) tab(step int) {
 			i = j
 		}
 	}
-	v.focus = v.hits[(i+step+len(v.hits))%len(v.hits)].id
+	b := v.hits[(i+step+len(v.hits))%len(v.hits)]
+	if v.editing() != nil {
+		v.blur()
+	}
+	v.focus = b.id
+	v.begin(b.id)
 	v.changed()
 }
 
