@@ -190,21 +190,172 @@ class Combo {
       System.out.println("[PROBE] KB Replace:" + out);
    }
 
-   /** Dreht der Blick nur so schnell, wie er muss? 60 Grad mit 10, 4 und ohne Ticks Zeit, erlaubt sind 1500 Grad pro Sekunde. */
+   /** Gleitet der Blick wirklich? Alle 4 ms abgetastet: Dauer, Zwischenbilder und größter Schritt in einem Bild. */
    private static void turning() {
-      for (int eta : new int[]{10, 4, 0}) {
+      for (double[] w : new double[][]{{60, 1800, 0}, {90, 1800, 0}, {90, 700, 0}, {20, 1400, 0}, {60, 1500, 6}, {180, 900, 0}}) {
          arena(7, "NoAI:1b");
          c.runOnClient(mc -> { mc.player.setYRot(0); mc.player.setXRot(0); });
          c.waitTicks(3);
-         StringBuilder b = new StringBuilder();
-         for (int i = 0; i < 12; i++) {
-            int left = Math.max(0, eta - i);
-            c.runOnClient(mc -> allahclient.util.Rot.look(() -> allahclient.util.Rot.far(60, 0), 1500, 0, 99, left));
+         java.util.List<Float> all = new java.util.ArrayList<>();
+         boolean[] run = {true};
+         long[] t = new long[2];
+         Thread th = new Thread(() -> {
+            float last = 0.0F;
+            while (run[0]) {
+               float y = net.minecraft.client.Minecraft.getInstance().player.getYRot();
+               if (Math.abs(y - last) > 0.01F) {
+                  if (all.isEmpty()) t[0] = System.nanoTime();
+                  t[1] = System.nanoTime();
+                  all.add(y);
+                  last = y;
+               }
+               try { Thread.sleep(4); } catch (InterruptedException e) { return; }
+            }
+         });
+         th.start();
+         for (int i = 0; i < 14; i++) {
+            int left = Math.max(0, (int)w[2] - i);
+            c.runOnClient(mc -> allahclient.util.Rot.look(() -> allahclient.util.Rot.far((float)w[0], 0), w[1], 0, 99, left));
             c.waitTick();
-            b.append(String.format(java.util.Locale.ROOT, " %.0f", (float)c.<Float, RuntimeException>computeOnClient(mc -> mc.player.getYRot())));
          }
-         System.out.println("[PROBE] Drehen in " + eta + " Ticks:" + b);
+         run[0] = false;
+         StringBuilder b = new StringBuilder();
+         for (float f : all) b.append(String.format(java.util.Locale.ROOT, " %.0f", f));
+         System.out.println("[PROBE] Gleiten " + w[0] + " Grad, Tempo " + w[1] + ", Zeit " + w[2] + " Ticks: " + (t[1] - t[0]) / 1000000 + " ms," + b);
       }
+   }
+
+   /** Mitten im Triple ausschalten: danach darf sich nichts mehr drehen, nichts gesetzt werden und nichts laufen. */
+   private static void off() {
+      StringBuilder b = new StringBuilder();
+      for (int after : new int[]{9, 10, 12, 15, 20}) {
+         arena(2.4, "attributes:[{id:\"movement_speed\",base:0.0}]," + String.format(ARMOR, 0, "netherite", ",offhand:{id:\"totem_of_undying\"},mainhand:{id:\"totem_of_undying\"}"));
+         Crystal.AutoTTap t = Modules.get(Crystal.AutoTTap.class);
+         c.runOnClient(mc -> { t.set(true, false); t.trigger(false, true); });
+         c.waitTicks(after);
+         int[] was = c.computeOnClient(mc -> {
+            int r = t.running() ? 1 : 0;
+            t.set(false, false);
+            return new int[]{r, t.running() ? 1 : 0, t.active() ? 1 : 0, mc.player.getInventory().getItem(1).getCount(), mc.player.getInventory().getItem(2).getCount(), Math.round(mc.player.getYRot() * 10), Math.round(mc.player.getXRot() * 10)};
+         });
+         c.waitTicks(20);
+         int[] now = c.computeOnClient(mc -> new int[]{mc.player.getInventory().getItem(1).getCount(), mc.player.getInventory().getItem(2).getCount(), Math.round(mc.player.getYRot() * 10), Math.round(mc.player.getXRot() * 10)});
+         b.append(" nach ").append(after).append(": lief ").append(was[0]).append(", danach ").append(was[1]).append("/").append(was[2]).append(", noch gesetzt ").append(was[3] - now[0] + was[4] - now[1])
+            .append(", noch gedreht ").append((Math.abs(was[5] - now[2]) + Math.abs(was[6] - now[3])) / 10.0).append(";");
+         c.runOnClient(mc -> t.set(true, false));
+      }
+      System.out.println("[PROBE] Ausschalten:" + b);
+   }
+
+   private static void preview() {
+      Module m = Modules.get(allahclient.modules.Explosive.DamagePreview.class);
+      arena(2.6, "NoAI:1b," + String.format(ARMOR, 4, "netherite", ""));
+      cmd("item replace entity @a hotbar.6 with netherite_spear[enchantments={sharpness:5}]", "effect clear @a resistance");
+      c.runOnClient(mc -> { m.set(true, false); mc.player.getInventory().setSelectedSlot(6); mc.player.setXRot(0); });
+      c.waitTicks(12);
+      c.takeScreenshot("vorschau-speer");
+      // Anlauf: Vorhersage gegen den Schaden, der wirklich ankommt
+      StringBuilder b = new StringBuilder();
+      for (int fast : new int[]{-1, 3, 8, 16}) {
+         arena(7, "NoAI:1b,attributes:[{id:\"max_health\",base:1000.0}],Health:1000f," + String.format(ARMOR, 4, "netherite", ""));
+         cmd("item replace entity @a hotbar.6 with netherite_spear[enchantments={sharpness:5}]", "tp @a 0.5 101 -6.5 0 5", fast < 0 ? "effect clear @a speed" : "effect give @a speed 100 " + fast);
+         c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(6));
+         c.waitTicks(3);
+         c.runOnClient(mc -> mc.options.keyUse.setDown(true));
+         c.waitTicks(14);
+         c.runOnClient(mc -> { mc.options.keyUp.setDown(true); mc.options.keySprint.setDown(true); });
+         float say = 0, last = 1000;
+         for (int i = 0; i < 40; i++) {
+            float before = c.<Float, RuntimeException>computeOnClient(mc -> allahclient.util.Dmg.charge(mc.player, husk(mc), mc.player.getMainHandItem()));
+            c.waitTick();
+            float now = c.<Float, RuntimeException>computeOnClient(mc -> husk(mc).getHealth());
+            if (now < last - 0.01F) { b.append(String.format(java.util.Locale.ROOT, " Tempo %d: gesagt %.1f/%.1f, wirklich %.1f;", fast, say, before, last - now)); break; }
+            say = before;
+            last = now;
+            if (i == 6 && fast == 8) c.takeScreenshot("vorschau-anlauf");
+         }
+         c.runOnClient(mc -> { mc.options.keyUse.setDown(false); mc.options.keyUp.setDown(false); mc.options.keySprint.setDown(false); });
+      }
+      System.out.println("[PROBE] Speer-Anlauf:" + b);
+      cmd("effect clear @a speed");
+      c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(5));
+      cmd("tp @a 0.5 135 0.5 0 80");
+      boolean one = false;
+      for (int i = 0; i < 80 && !one; i++) {
+         c.waitTick();
+         double f = c.computeOnClient(mc -> (double)mc.player.fallDistance);
+         if (f > 3 && !one) { c.takeScreenshot("vorschau-mace"); one = true; }
+      }
+      // Echter Schlag kurz vor dem Boden, Vorhersage dagegen
+      StringBuilder q = new StringBuilder();
+      for (int high : new int[]{3, 6, 12, 30}) {
+         arena(1.2, "NoAI:1b," + (high == 30 ? "" : "attributes:[{id:\"max_health\",base:1000.0}],Health:1000f,") + String.format(ARMOR, high == 30 ? 0 : 4, "netherite", ""));
+         c.runOnClient(mc -> { mc.player.getInventory().setSelectedSlot(5); mc.player.setYRot(0); mc.player.setXRot(60); });
+         c.waitTicks(30);
+         cmd("tp @a 0.5 " + (101 + high) + " 0.5 0 60");
+         boolean shot = false;
+         for (int i = 0; i < 80; i++) {
+            c.waitTick();
+            double y = c.computeOnClient(mc -> mc.player.getY());
+            if (high == 30 && y < 112 && !shot) { shot = true; c.takeScreenshot("vorschau-onehit"); }
+            if (y < 102.9 && c.computeOnClient(mc -> mc.player.fallDistance > 1.5)) {
+               float[] r = c.computeOnClient(mc -> {
+                  LivingEntity l = husk(mc);
+                  float say = l == null ? -1 : allahclient.util.Dmg.weapon(mc.player, l, mc.player.getMainHandItem(), mc.player.fallDistance, true);
+                  if (l != null) allahclient.util.Act.attack(l);
+                  return new float[]{say, l == null ? 0 : l.getHealth(), (float)mc.player.fallDistance};
+               });
+               c.waitTicks(4);
+               float left = c.<Float, RuntimeException>computeOnClient(mc -> { LivingEntity l = husk(mc); return l == null ? 0F : l.getHealth(); });
+               q.append(String.format(java.util.Locale.ROOT, " %.1fm: gesagt %.1f, wirklich %.1f%s;", r[2], r[0], r[1] - left, left <= 0 ? " (tot)" : ""));
+               break;
+            }
+         }
+      }
+      System.out.println("[PROBE] Mace:" + q);
+      c.runOnClient(mc -> m.set(false, false));
+   }
+
+   private static void esp() {
+      arena(5, "NoAI:1b");
+      cmd("summon horse -5 101 7 {NoAI:1b,Tame:1b}", "summon spider 5 101 7 {NoAI:1b}", "summon skeleton 2.5 101 5 {NoAI:1b,equipment:{mainhand:{id:bow}}}", "tp @a 0.5 101 0.5 0 5");
+      c.waitTicks(10);
+      c.runOnClient(mc -> {
+         for (int i = 0; i < 3; i++) {
+            var p = new net.minecraft.client.player.RemotePlayer(mc.level, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes(new byte[]{(byte)(40 + i)}), "Figur" + i));
+            p.setId(990100 + i);
+            p.setPos(-3.5 + i * 1.8, 101, 5.5);
+            p.setOldPosAndRot();
+            p.setYRot(150);
+            p.yBodyRot = p.yBodyRotO = 150;
+            p.yHeadRot = p.yHeadRotO = 170;
+            if (i == 1) { p.setShiftKeyDown(true); p.setPose(net.minecraft.world.entity.Pose.CROUCHING); }
+            if (i == 2) p.setPose(net.minecraft.world.entity.Pose.SWIMMING);
+            mc.level.addEntity(p);
+         }
+      });
+      Module m = Modules.get(allahclient.modules.Render.Esp.class);
+      c.runOnClient(mc -> {
+         m.set(true, false);
+         for (Setting s : m.settings) if (s instanceof Setting.Bool b && (s.name.contains("Monster") || s.name.contains("Tiere"))) b.value = true;
+      });
+      for (int k : new int[]{5, 6}) {
+         c.runOnClient(mc -> { set(m, "Art", k); set(m, "Linienbreite", 1.6); });
+         c.waitTicks(12);
+         c.takeScreenshot("esp-" + k);
+      }
+      c.runOnClient(mc -> {
+         m.set(false, false);
+         Modules.get(allahclient.modules.Explosive.DamagePreview.class).set(true, false);
+      });
+      cmd("kill @e[type=!player]", "summon husk -1 101 4 {Tags:[\"iss\"],equipment:{mainhand:{id:golden_apple}}}", "summon husk 1.8 101 4 {Tags:[\"iss\"],equipment:{mainhand:{id:enchanted_golden_apple}}}",
+         "effect give @e[tag=iss] slowness 100 20 true");
+      c.waitTicks(5);
+      w.getServer().runOnServer(srv -> {
+         for (Entity e : srv.overworld().getAllEntities()) if (e instanceof net.minecraft.world.entity.monster.zombie.Husk l) l.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND);
+      });
+      c.waitTicks(37);
+      c.takeScreenshot("apfel");
    }
 
    private static void ghost() {
@@ -429,6 +580,9 @@ class Combo {
          if (part.contains("l") && !on) lunge();
          if (part.contains("k") && !on) replace();
          if (part.contains("r") && !on) turning();
+         if (part.contains("o") && !on) off();
+         if (part.contains("e") && !on) esp();
+         if (part.contains("v") && !on) preview();
          if (part.contains("z") && !on) numbers();
          if (part.contains("m")) smash(on, n / 2);
          Module dt = Modules.get(Crystal.AutoDtap.class);

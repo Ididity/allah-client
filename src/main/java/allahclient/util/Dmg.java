@@ -233,17 +233,47 @@ public final class Dmg {
             var11 += 0.5 * var13 + 0.5;
          }
 
-         if (var5) {
-            var7 *= 1.5;
-         }
-
          double var14 = 0.0;
          if (var2.is(Items.MACE) && var3 > 1.5) {
             var14 = (var3 <= 3.0 ? 4.0 * var3 : (var3 <= 8.0 ? 12.0 + 2.0 * (var3 - 3.0) : 22.0 + var3 - 8.0))
                + 0.5 * Inv.enchant(var2, Enchantments.DENSITY) * var3;
          }
 
-         float var16 = (float)(var7 + var11 + var14);
+         // Der Crit zählt auch auf den Bonus vom Fallen, aber nicht auf Schärfe
+         return soak((float)((var7 + var14) * (var5 ? 1.5 : 1.0) + var11), var1, var2);
+      }
+   }
+
+   /** Speer so, wie er jetzt gerade träfe: angelegt nur der Anlauf, sonst das Stärkere aus Stich und Anlauf mit dem jetzigen Tempo. */
+   public static float spear(Player p, LivingEntity e, ItemStack stack) {
+      boolean using = p.isUsingItem() && p.getUseItem().is(net.minecraft.tags.ItemTags.SPEARS);
+      float run = charge(p, e, stack);
+      return using ? run : Math.max(run, meleeWith(p, e, stack));
+   }
+
+   /** Schaden vom angelegten Speer im Anlauf: Tempo relativ zum Gegner in Blöcken pro Sekunde. 0 = zu langsam oder zu kurz/lang gehalten. */
+   public static float charge(Player p, LivingEntity e, ItemStack stack) {
+      net.minecraft.world.item.component.KineticWeapon k = stack.get(net.minecraft.core.component.DataComponents.KINETIC_WEAPON);
+      if (k == null || k.damageConditions().isEmpty() || e instanceof Player o && o.isCreative()) {
+         return 0.0F;
+      }
+
+      Vec3 look = p.getLookAngle();
+      double mine = look.dot(new Vec3(p.getX() - p.xo, p.getY() - p.yo, p.getZ() - p.zo).scale(20.0));
+      double his = look.dot(new Vec3(e.getX() - e.xo, e.getY() - e.yo, e.getZ() - e.zo).scale(20.0));
+      double rel = Math.max(0.0, mine - his);
+      int used = p.isUsingItem() ? p.getTicksUsingItem() - k.delayTicks() : 0;
+      if (used < 0 || !k.damageConditions().get().test(used, mine, rel, 1.0)) {
+         return 0.0F;
+      }
+
+      int sharp = Inv.enchant(stack, Enchantments.SHARPNESS);
+      return soak(1.0F + (float)Math.floor(rel * k.damageMultiplier()) + (sharp > 0 ? 0.5F * sharp + 0.5F : 0.0F), e, stack);
+   }
+
+   /** Was nach Rüstung, Härte, Breach, Resistenz und Schutz übrig bleibt. */
+   private static float soak(float var16, LivingEntity var1, ItemStack var2) {
+      {
          if (var16 <= 0.0F) {
             return 0.0F;
          }

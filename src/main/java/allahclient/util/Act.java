@@ -58,8 +58,12 @@ public final class Act {
       }
    }
 
+   public static void drop(allahclient.core.Module m) {
+      LATER.removeIf(x -> x.owner() == m);
+   }
+
    private static void later(Runnable var0) {
-      LATER.add(new Act.Later(Inv.now(), var0));
+      LATER.add(new Act.Later(Inv.now(), var0, allahclient.core.Modules.current));
    }
 
    public static void defer(Entity var0) {
@@ -83,6 +87,7 @@ public final class Act {
          deferred = false;
       } else {
          deferred = false;
+         Spots.struck();
          mc.gameMode.attack(mc.player, var0);
          if (!deferred) {
             Compat.punch();
@@ -379,6 +384,6 @@ public final class Act {
       return new BlockHitResult(Vec3.atCenterOf(var0).add(0.0, 0.5, 0.0), Direction.UP, var0, false);
    }
 
-   private record Later(long tick, Runnable run) {
+   private record Later(long tick, Runnable run, allahclient.core.Module owner) {
    }
 }

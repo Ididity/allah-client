@@ -738,7 +738,6 @@ public final class Macros {
       private final Setting.Num speed;
       private final Setting.Num side;
       private final Setting.Bool keyOnly;
-      private final Setting.Bool instant;
       private final Setting.Mode where;
       private final Setting.Key macro;
       private final Set<Integer> done = new HashSet<>();
@@ -755,14 +754,11 @@ public final class Macros {
          this.words = "Pearl Enderperle Follow Chase";
          this.where = this.mode("Wohin", 1, "Genau auf seinen Landepunkt", "Neben ihn").main();
          this.side = this.num("Abstand daneben", 2.0, 1.0, 4.0, 0.5, "Blöcke").<Setting>main().when(() -> this.where.is(1));
-         this.instant = this.bool("Sofort werfen", true)
-            .<Setting>main()
-            .tip("Dreht die Kamera im selben Tick hin und wirft. Aus: weich hindrehen, dann werfen");
          this.keyOnly = this.bool("Nur solange die Taste gehalten wird", false);
          this.macro = this.bind("Taste", -1).when(() -> this.keyOnly.value);
          this.range = this.num("Gegner bis Abstand", 30.0, 5.0, 100.0, 5.0, "Blöcke");
          this.min = this.num("Nur wenn er weiter kommt als", 6.0, 0.0, 40.0, 1.0, "Blöcke");
-         this.speed = this.num("Dreh-Tempo", 900.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1400.0, 1800.0).when(() -> !this.instant.value);
+         this.speed = this.num("Dreh-Tempo", 900.0, 60.0, 1800.0, 10.0, "°/s").lv(1400.0, 1800.0);
       }
 
       @Override
@@ -806,12 +802,6 @@ public final class Macros {
                            float yaw = aim[0];
                            float pitch = aim[1];
                            this.old = Inv.selected();
-                           if (this.instant.value) {
-                              Inv.select(s);
-                              Rot.look(() -> Rot.far(yaw, pitch), 1800.0, 0.0, 41);
-                              Act.useItem(InteractionHand.MAIN_HAND);
-                              this.seq.start(10, () -> Inv.select(this.old)).run(1, () -> {});
-                           } else {
                               this.seq.start(40, () -> Inv.select(this.old)).then(0, () -> {
                                  Rot.look(() -> Rot.far(yaw, pitch), this.speed.get(), 0.0, 41);
                                  return Math.abs(Mth.wrapDegrees(mc.player.getYRot() - yaw)) < 0.5 && Math.abs(mc.player.getXRot() - pitch) < 0.5;
@@ -819,7 +809,6 @@ public final class Macros {
                                  Inv.select(s);
                                  Act.useItem(InteractionHand.MAIN_HAND);
                               }).run(2, () -> {});
-                           }
 
                            return;
                         }

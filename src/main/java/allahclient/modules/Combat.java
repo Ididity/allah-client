@@ -620,6 +620,15 @@ public final class Combat {
             this.old = -1;
          }
       }
+
+      @Override
+      public void onDisable() {
+         if (this.old >= 0 && mc.player != null) {
+            Inv.select(this.old);
+         }
+
+         this.old = -1;
+      }
    }
 
    public static class CritJump extends Module {
@@ -787,8 +796,7 @@ public final class Combat {
          this.rotate = this.mode("Kamera", 0, "Dreht weich mit", "Dreht nicht");
          this.speed = this.num("Dreh-Tempo", 240.0, 30.0, 1800.0, 10.0, "°/s")
             .<Setting>lv(720.0, 1800.0)
-            .<Setting>when(() -> this.rotate.is(0))
-            .tip("1800 = sofort");
+            .when(() -> this.rotate.is(0));
          this.smooth = this.num("Weichheit", 0.7, 0.0, 1.0, 0.05, "")
             .<Setting>lv(0.35, 0.0)
             .<Setting>when(() -> this.rotate.is(0))

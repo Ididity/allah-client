@@ -33,7 +33,8 @@ public abstract class CameraMixin {
       if (f != null && f.looking()) {
          op.call(c, f.yaw, f.pitch);
       } else {
-         op.call(c, yaw, pitch);
+         float[] o = allahclient.util.Rot.offset();
+         op.call(c, yaw + o[0], pitch + o[1]);
       }
    }
 

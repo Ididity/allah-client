@@ -1,6 +1,8 @@
 package allahclient.core;
 
+import allahclient.util.Act;
 import allahclient.util.Compat;
+import allahclient.util.Rot;
 import allahclient.AllahClient;
 import allahclient.render.Draw;
 import java.util.ArrayList;
@@ -201,6 +203,9 @@ public abstract class Module {
                this.onEnable();
             } else {
                this.onDisable();
+               // Sofort ganz aus: keine Drehung und kein vorgemerkter Schlag läuft nach
+               Rot.drop(this);
+               Act.drop(this);
             }
          } catch (NullPointerException var4) {
             if (var1) {

@@ -2119,7 +2119,7 @@ public final class Hud {
             .tip("In Herzen, mit seiner Rüstung, Härte, Schutz und Resistenz gerechnet. Crystal: direkt vor seinen Füßen");
          this.spear = this.bool("Speer-Schaden", true)
             .<Setting>when(() -> !this.damage.is(0))
-            .tip("Stich mit dem besten Speer aus deiner Hotbar, voll aufgeladen. Der Anlauf-Stoß macht je nach Tempo mehr");
+            .tip("Bester Speer aus deiner Hotbar. Bist du schnell genug für den Anlauf-Stoß, zählt dein jetziges Tempo mit");
          this.dist = this.bool("Entfernung", true);
          this.pops = this.bool("Verbrauchte Totems", true);
          this.effects = this.bool("Anzahl Trank-Effekte", false);
@@ -2224,7 +2224,7 @@ public final class Hud {
                   for (int var16 = 0; var16 < 9; var16++) {
                      ItemStack var17 = Inv.get(var16);
                      if (var17.is(ItemTags.SPEARS)) {
-                        float var18 = Dmg.meleeWith(mc.player, var3, var17);
+                        float var18 = Dmg.spear(mc.player, var3, var17);
                         if (var18 > var15) {
                            var15 = var18;
                            var14 = var17;

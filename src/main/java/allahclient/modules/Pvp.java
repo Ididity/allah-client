@@ -74,11 +74,11 @@ public final class Pvp {
    private Pvp() {
    }
 
-   private static boolean mace(ItemStack var0) {
+   static boolean mace(ItemStack var0) {
       return var0.is(Items.MACE);
    }
 
-   private static boolean spear(ItemStack var0) {
+   static boolean spear(ItemStack var0) {
       return var0.is(ItemTags.SPEARS);
    }
 
@@ -247,6 +247,15 @@ public final class Pvp {
 
             this.old = -1;
          }
+      }
+
+      @Override
+      public void onDisable() {
+         if (this.old >= 0 && mc.player != null) {
+            Inv.select(this.old);
+         }
+
+         this.old = -1;
       }
    }
 
@@ -451,6 +460,15 @@ public final class Pvp {
                }
             }
          }
+      }
+
+      @Override
+      public void onDisable() {
+         if (this.old >= 0 && mc.player != null) {
+            Inv.select(this.old);
+         }
+
+         this.old = -1;
       }
    }
 
@@ -896,7 +914,7 @@ public final class Pvp {
       private final Setting.Bool sprint = this.bool("Sprint-Schlag erzwingen", true)
          .tip("Nur der Rückstoß vom Sprinten und von der Verzauberung geht in deine Blickrichtung. Aus: nur, wenn du sowieso sprintest");
       private final Setting.Num stay = this.num("Blick bleibt auf ihm", 2.0, 0.0, 10.0, 1.0, "Ticks").tip("So lange siehst du den Gegner, danach dreht der Blick zurück. 0 = man sieht es nicht");
-      private final Setting.Num speed = this.num("Tempo zurück", 900.0, 60.0, 1800.0, 10.0, "°/s").tip("1800 = sofort").when(() -> this.stay.get() > 0.0);
+      private final Setting.Num speed = this.num("Tempo zurück", 900.0, 60.0, 1800.0, 10.0, "°/s").when(() -> this.stay.get() > 0.0);
       private final Setting.Bool blocks = this.bool("Auch wenn ein Block im Fadenkreuz ist", true);
       private final Targets targets = new Targets(this, false);
       private HitResult saved;
@@ -957,6 +975,10 @@ public final class Pvp {
             float[] a = Rot.angles(p);
             mc.player.setYRot(this.yaw + Mth.wrapDegrees(a[0] - this.yaw));
             mc.player.setXRot(a[1]);
+            if (this.stay.get() > 0.0) {
+               Rot.glide(this.yaw, this.pitch);
+            }
+
             mc.hitResult = new EntityHitResult(t, p);
             this.left = this.stay.i();
             this.home = 0;
@@ -966,8 +988,14 @@ public final class Pvp {
       private void back() {
          this.turned = false;
          if (mc.player != null) {
+            float y = mc.player.getYRot();
+            float p = mc.player.getXRot();
             mc.player.setYRot(this.yaw);
             mc.player.setXRot(this.pitch);
+            if (this.stay.get() > 0.0) {
+               Rot.glide(y, p);
+            }
+
             mc.player.yRotO = this.yaw;
             mc.player.xRotO = this.pitch;
          }
@@ -1518,6 +1546,11 @@ public final class Pvp {
                }).run(this.before.i(), () -> Act.useItem(InteractionHand.MAIN_HAND)).run(this.back.i(), () -> {});
             }
          }
+      }
+
+      @Override
+      public void onDisable() {
+         this.seq.cancel();
       }
    }
 

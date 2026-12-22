@@ -990,6 +990,7 @@ public final class Crystal {
       private final Setting.Bool sprint;
       private final Setting.Bool noPop;
       private final Setting.Bool refill;
+      private final Setting.Bool hopeless;
       private final Setting.Bool debug;
       private int sinceBlow;
       private boolean walking;
@@ -1013,6 +1014,7 @@ public final class Crystal {
       private int repick;
       private BlockPos wanted;
       private long struck;
+      private int sinceSecond;
       private boolean planning;
       private float best;
       private float firstHit;
@@ -1058,6 +1060,9 @@ public final class Crystal {
             .tip("Ist er tot oder hält er noch ein Totem, hört es auf");
          this.minDmg = this.num("Jeder Crystal mindestens", 3.0, 0.0, 20.0, 0.5, "Schaden").more();
          this.noPop = this.bool("Abbrechen, wenn der erste Crystal kein Totem platzen lässt", true).more();
+         this.hopeless = this.bool("Nach dem Dtap aufhören, wenn der letzte Crystal nicht reicht", true)
+            .<Setting>more()
+            .tip("Rechnet nach dem zweiten Crystal nach, ob der letzte ihn noch besiegt, bevor er landet");
          this.refill = this.bool("Abbrechen, wenn er so viele Totems nachlegt, dass er überlebt", true)
             .<Setting>more()
             .tip("Der Ablauf schafft zwei Pops und dann den Tod. Hält er nach den Pops noch mehr Totems, hört es auf");
@@ -1370,11 +1375,14 @@ public final class Crystal {
                   this.abort("Er ist wieder am Boden");
                } else if (this.refill.value && this.pops > 0 && this.pops + this.held(this.enemy) > 2) {
                   this.abort("Er hat Totems nachgelegt und würde überleben");
+               } else if (!this.dtap && this.hopeless.value && this.step >= 6 && this.crystals == 1 && ++this.sinceSecond > 3 && !this.lastKills()) {
+                  this.abort("Der letzte Crystal würde nicht reichen, nach dem Dtap aufgehört");
                } else if (!this.dtap && this.noPop.value && this.step == 4 && this.pops == 0 && ++this.sinceBlow > 4) {
                   this.abort("Der erste Crystal hat kein Totem platzen lassen");
                } else {
                   this.eta = this.eta();
                   this.follow();
+                  int before = this.step;
                   if (this.timer > 0) {
                      this.timer--;
                      this.preselect();
@@ -1405,14 +1413,26 @@ public final class Crystal {
                            break;
                         case 1:
                            this.obsidian(true);
+                           if (this.step == 2) {
+                              this.eta = this.eta();
+                              this.aim();
+                           }
                            break;
                         case 2:
                         case 6:
                            this.crystal();
+                           if (this.step == 3 || this.step == 7) {
+                              this.eta = this.eta();
+                              this.aim();
+                           }
                            break;
                         case 3:
                         case 7:
                            this.blow();
+                           if (this.step >= 0 && this.step != before) {
+                              this.eta = this.eta();
+                              this.aim();
+                           }
                            break;
                         case 4:
                            if (!this.enemy.isAlive()) {
@@ -1649,8 +1669,7 @@ public final class Crystal {
                mc.player.setSprinting(false);
                this.aim();
             } else {
-               Vec3 var5 = Act.closest(this.enemy.getBoundingBox().deflate(0.1));
-               if (this.aimed(var5) && (!this.rotate.value || Act.looksAt(this.enemy) || ++this.waited > 8)) {
+               if (this.onEnemy() && (!this.rotate.value || Act.looksAt(this.enemy) || ++this.waited > 8)) {
                   if (this.step != 0 && this.dtap && !this.gate.combo(this.airNext())) {
                      return;
                   }
@@ -1674,6 +1693,10 @@ public final class Crystal {
                   );
                   this.releaseSprint();
                   this.go(var2, var3);
+                  if (!this.dtap && this.timer == 0) {
+                     // Schon in diesem Tick zum nächsten Platz losdrehen
+                     this.obsidian(this.step == 1);
+                  }
                }
             }
          }
@@ -1788,15 +1811,23 @@ public final class Crystal {
                   InteractionHand var10 = Crystal.hold(Items.OBSIDIAN);
                   if (var10 == null) {
                      this.abort("Kein Obsidian in der Hotbar");
-                  } else if (Inv.changed()) {
-                     this.aim();
                   } else {
+                     // Nach dem Wechsel erst im nächsten Tick setzen, aber schon hindrehen
+                     boolean ready = !Inv.changed();
                      // Beim einmal angepeilten Platz bleiben, solange er fast so gut ist wie der beste
                      Crystal.AutoTTap.Pick var13 = var9;
 
                      for (Crystal.AutoTTap.Pick p : var7) {
-                        if (p.pos().equals(this.wanted) && p.score() >= var9.score() * 0.9F) {
-                           var13 = p;
+                        if (p.score() >= var9.score() * (!var1 && p.pos().equals(this.wanted) ? 0.7F : 0.9F)) {
+                           // Liegt das Fadenkreuz schon auf einem fast gleich guten Platz, dann gleich dort
+                           if (p.hit() != null && Act.looksAt(p.hit())) {
+                              var13 = p;
+                              break;
+                           }
+
+                           if (p.pos().equals(this.wanted)) {
+                              var13 = p;
+                           }
                         }
                      }
 
@@ -1815,7 +1846,7 @@ public final class Crystal {
                      Vec3 to = var13.hit().getLocation();
                      if (this.rotate.value) {
                         Rot.look(() -> to, this.turn(), 0.0, 26);
-                        if (!Act.looksAt(var13.hit())) {
+                        if (!ready || !Act.looksAt(var13.hit())) {
                            if (++this.waited > 12) {
                               this.abort("Obsidian ließ sich nicht setzen");
                            }
@@ -1824,7 +1855,7 @@ public final class Crystal {
                         }
                      }
 
-                     {
+                     if (ready) {
                         if (Act.use(var13.hit(), var10)) {
                            this.wanted = null;
                            this.base = var13.pos();
@@ -2060,6 +2091,11 @@ public final class Crystal {
                               }
                            }
 
+                           if (this.rotate.value && this.past(var38, var4 ? var8 : var7)) {
+                              // An ihm vorbei zielen geht, ist aber wackliger als ein freier Platz daneben
+                              var53 *= 0.8F;
+                           }
+
                            var12.add(new Crystal.AutoTTap.Pick(var38.immutable(), var43, var24, var53 * (var39 ? 1.03F : 1.0F)));
                         }
                      }
@@ -2075,15 +2111,40 @@ public final class Crystal {
          return var12;
       }
 
-      /** Liegt der Platz von mir aus hinter ihm? Dort kommt man in Vanilla nicht hin, weil er davor ist. */
+      /** Verdeckt er den Platz oder den Crystal ganz? Dahinter ist erlaubt, solange das Fadenkreuz an seiner Hitbox vorbeikommt. */
       private boolean behind(BlockPos p, AABB now, AABB then) {
-         if (this.shadow(p, now) || then != null && this.shadow(p, then)) {
+         if (then != null) {
+            return this.hidden(p, then);
+         }
+
+         if (this.flight != null && !this.flight.isEmpty()) {
+            int blow = Math.min(this.flight.size() - 1, this.soonest);
+
+            for (int i : new int[]{Math.min(blow, 2), blow}) {
+               if (this.hidden(p, now.move(this.flight.get(i).pos().subtract(Spots.now(this.enemy))))) {
+                  return true;
+               }
+            }
+
+            return false;
+         }
+
+         return this.hidden(p, now);
+      }
+
+      /** Steht er vor der Mitte des Platzes, jetzt oder wenn es ans Sprengen geht? */
+      private boolean past(BlockPos p, AABB him) {
+         Vec3 eye = mc.player.getEyePosition();
+         Vec3 top = Vec3.atBottomCenterOf(p.above());
+         AABB b = him.inflate(0.1);
+         if (b.clip(eye, top).isPresent() || b.clip(eye, top.add(0.0, 1.0, 0.0)).isPresent()) {
             return true;
          }
 
          if (this.flight != null) {
             for (int i = 0; i < Math.min(this.flight.size(), this.soonest + 1); i++) {
-               if (this.shadow(p, now.move(this.flight.get(i).pos().subtract(Spots.now(this.enemy))))) {
+               AABB at = b.move(this.flight.get(i).pos().subtract(Spots.now(this.enemy)));
+               if (at.clip(eye, top).isPresent() || at.clip(eye, top.add(0.0, 1.0, 0.0)).isPresent()) {
                   return true;
                }
             }
@@ -2092,11 +2153,28 @@ public final class Crystal {
          return false;
       }
 
-      private boolean shadow(BlockPos p, AABB b) {
-         Vec3 to = Vec3.atCenterOf(p).subtract(mc.player.getEyePosition()).multiply(1.0, 0.0, 1.0);
-         Vec3 him = b.getCenter().subtract(mc.player.getEyePosition()).multiply(1.0, 0.0, 1.0);
-         double along = him.dot(to.normalize());
-         return along > 0.0 && along < to.length() && Math.sqrt(Math.max(0.0, him.lengthSqr() - along * along)) < b.getXsize() / 2.0 + 0.1;
+      private boolean hidden(BlockPos p, AABB him) {
+         Vec3 eye = mc.player.getEyePosition();
+         AABB b = him.inflate(0.05);
+         if (b.contains(eye)) {
+            return true;
+         }
+
+         Vec3 top = Vec3.atBottomCenterOf(p.above());
+         boolean block = false;
+         boolean crystal = false;
+
+         for (double x = -0.8; x <= 0.81; x += 0.4) {
+            for (double z = -0.8; z <= 0.81; z += 0.4) {
+               block |= Math.abs(x) < 0.5 && Math.abs(z) < 0.5 && b.clip(eye, top.add(x, 0.0, z)).isEmpty();
+
+               for (double y = 0.2; y < 2.0 && !crystal; y += 0.4) {
+                  crystal = b.clip(eye, top.add(x, y, z)).isEmpty();
+               }
+            }
+         }
+
+         return !block || !crystal;
       }
 
       private boolean clear(BlockPos var1) {
@@ -2213,6 +2291,31 @@ public final class Crystal {
          }
       }
 
+      /** Kann der letzte Crystal ihn noch besiegen, bevor er landet? Braucht den zweiten Pop und genug Schaden. */
+      private boolean lastKills() {
+         if (this.pops < 2) {
+            return false;
+         }
+
+         float need = this.effHealth(this.enemy);
+         Vec3 at = Crystal.AutoDtap.spot(this.base);
+         int prot = Dmg.protectedFor(this.enemy);
+
+         for (int k = 1; k <= Math.max(prot + 3, 12); k++) {
+            Spots.State st = Spots.server(this.enemy, k);
+            float raw = Dmg.explosionRawAt(this.enemy, st.pos(), at, 6.0F, null);
+            if (Dmg.reduce(this.enemy, k > prot ? raw : Dmg.counts(this.enemy, raw)) >= need * 0.95F) {
+               return true;
+            }
+
+            if (this.stands(st)) {
+               return false;
+            }
+         }
+
+         return false;
+      }
+
       private void blow() {
          EndCrystal var1 = Act.crystalOn(this.base);
          if (var1 != null && var1.getId() == this.brokenId) {
@@ -2223,6 +2326,8 @@ public final class Crystal {
             if (++this.waited > 10) {
                log("Crystal kam nicht an, neu setzen");
                this.go(this.step == 3 ? 2 : 6, 0);
+            } else {
+               this.aim();
             }
          } else {
             boolean var2 = this.step == 7 && this.crystals == 1;
@@ -2277,6 +2382,7 @@ public final class Crystal {
                } else if (++this.crystals >= 2) {
                   this.done();
                } else {
+                  this.sinceSecond = 0;
                   this.go(6, this.break2.i());
                }
             }
@@ -2473,14 +2579,14 @@ public final class Crystal {
 
       /** Nach dem Schlag in der Luft muss der Blick schnell von oben auf den Boden, sonst landet er vorher. */
       private double turn() {
-         return !this.dtap && this.step >= 1 ? Math.max(this.step >= 4 ? 2200.0 : 1400.0, this.speed.get()) : this.speed.get();
+         return this.step >= 1 ? Math.max(1400.0, this.speed.get()) : this.speed.get();
       }
 
       private void aim() {
          if (this.rotate.value && this.enemy != null) {
             Vec3 var1 = null;
             if (this.step != 0 && this.step != 4) {
-               if (this.base == null || this.step != 2 && this.step != 6 && this.step != 5) {
+               if (this.base == null || this.step != 2 && this.step != 6) {
                   if (this.base != null && (this.step == 3 || this.step == 7)) {
                      EndCrystal var2 = Act.crystalOn(this.base);
                      Vec3 free = var2 != null && var2.getId() != this.brokenId ? Act.point(var2) : null;
@@ -2491,7 +2597,11 @@ public final class Crystal {
                   var1 = free != null ? free.getLocation() : Act.top(this.base).getLocation();
                }
             } else {
-               var1 = this.enemy.isAlive() ? Act.closest(this.enemy.getBoundingBox()) : null;
+               if (this.enemy.isAlive()) {
+                  this.track();
+               }
+
+               return;
             }
 
             if (var1 != null) {
@@ -2499,6 +2609,24 @@ public final class Crystal {
                Rot.look(() -> var3, this.turn(), 0.0, 26, this.eta);
             }
          }
+      }
+
+      /** Bleibt weich am Gegner dran und schaut dorthin, wo er im nächsten Tick ist. */
+      private void track() {
+         LivingEntity e = this.enemy;
+         Rot.look(() -> {
+            double k = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+            return Act.closest(e.getBoundingBox().deflate(0.15).move((e.getX() - e.xo) * k, (e.getY() - e.yo) * k, (e.getZ() - e.zo) * k));
+         }, this.turn(), 0.0, 26, this.eta);
+      }
+
+      private boolean onEnemy() {
+         if (!this.rotate.value) {
+            return true;
+         }
+
+         this.track();
+         return Rot.angleTo(Act.closest(this.enemy.getBoundingBox())) < 12.0;
       }
 
       private BlockHitResult click;
@@ -2601,6 +2729,15 @@ public final class Crystal {
                Act.useItem(InteractionHand.MAIN_HAND);
             }
          }
+      }
+
+      @Override
+      public void onDisable() {
+         if (this.old >= 0 && mc.player != null) {
+            Inv.select(this.old);
+         }
+
+         this.old = -1;
       }
    }
 
@@ -2976,6 +3113,15 @@ public final class Crystal {
 
             this.old = -1;
          }
+      }
+
+      @Override
+      public void onDisable() {
+         if (this.old >= 0 && mc.player != null) {
+            Inv.select(this.old);
+         }
+
+         this.old = -1;
       }
    }
 

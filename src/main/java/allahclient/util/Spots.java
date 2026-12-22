@@ -222,6 +222,15 @@ public final class Spots {
       return var6;
    }
 
+   private static float hitYaw;
+   private static long hitTick = -100L;
+
+   /** Der Rückstoß geht dahin, wohin ich beim Schlag geschaut habe, auch wenn ich mich danach schon wegdrehe. */
+   public static void struck() {
+      hitYaw = mc.player.getYRot();
+      hitTick = Inv.now();
+   }
+
    public static Spots.State state(LivingEntity var0, int var1, double var2, double var4) {
       Spots.State var6 = server(var0, 0);
       Vec3 var7 = var6.pos();
@@ -236,7 +245,7 @@ public final class Spots {
       if (var2 > 0.0 && var10 > 0.0) {
          var8 = knockback(var8, var2 * var10, mc.player.getX() - var0.getX(), mc.player.getZ() - var0.getZ(), var12);
          if (var4 > 0.0) {
-            float var13 = mc.player.getYRot() * (float) (Math.PI / 180.0);
+            float var13 = (Inv.now() - hitTick <= 5L ? hitYaw : mc.player.getYRot()) * (float) (Math.PI / 180.0);
             var8 = knockback(var8, var4 * var10, Mth.sin(var13), -Mth.cos(var13), var12);
          }
       }

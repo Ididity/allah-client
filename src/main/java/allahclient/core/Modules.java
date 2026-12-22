@@ -282,15 +282,23 @@ public final class Modules {
       );
    }
 
+   /** Das Modul, das gerade läuft. Ihm gehören Drehungen und vorgemerkte Schläge. */
+   public static Module current;
+
    private static void each(Consumer<Module> c) {
       for (Module m : ALL) {
          if (m.active()) {
+            Module outer = current;
+            current = m;
+
             try {
                c.accept(m);
             } catch (Exception e) {
                AllahClient.LOG.error("Modul {} abgeschaltet", m.name, e);
                m.set(false, false);
                Notify.bad(m.name, "Fehler, wurde abgeschaltet");
+            } finally {
+               current = outer;
             }
          }
       }

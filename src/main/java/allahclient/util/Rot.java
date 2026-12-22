@@ -1,5 +1,7 @@
 package allahclient.util;
 
+import allahclient.core.Module;
+import allahclient.core.Modules;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -9,9 +11,20 @@ import net.minecraft.world.phys.Vec3;
 public final class Rot {
    private static final Minecraft mc = Minecraft.getInstance();
    private static Supplier<Vec3> target;
+   private static Module owner;
    private static double speed;
    private static double smooth;
    private static long due;
+   private static long soonest;
+   private static float aimYaw;
+   private static float aimPitch;
+   private static double curve;
+   private static double ay;
+   private static double ap;
+   private static float glideYaw;
+   private static float glidePitch;
+   private static long glideFrom;
+   private static double glideTime;
    private static double vy;
    private static double vp;
    private static int prio;
@@ -25,21 +38,64 @@ public final class Rot {
       look(to, speed, smooth, prio, 0.0);
    }
 
-   /** speed ist nur die Obergrenze. Gedreht wird so langsam, dass der Blick in arriveTicks ankommt, ohne Angabe bis zum nächsten Tick. */
+   /**
+    * Gleitet wie eine Handbewegung zum Ziel: weich an, schnell durch, weich aus. Nie ein Sprung.
+    * speed ist die Obergrenze, arriveTicks der Moment, in dem der Blick dort sein muss. Ohne Angabe so zügig wie eine schnelle Hand.
+    */
    public static void look(Supplier<Vec3> to, double speed, double smooth, int prio, double arriveTicks) {
       if (ttl <= 0 || Rot.prio <= prio) {
+         long now = System.nanoTime();
+         Vec3 t = to.get();
+         boolean fresh = ttl <= 0;
          target = to;
+         owner = Modules.current;
          Rot.speed = speed;
          Rot.smooth = Compat.clamp(smooth, 0.0, 1.0);
          Rot.prio = prio;
-         due = System.nanoTime() + (long)(Math.max(1.0, arriveTicks) * 5.0E7);
          ttl = 2;
-         if (speed >= 1800.0 && arriveTicks < 1.0) {
-            apply(0.0, true);
-            vp = 0.0;
-            vy = 0.0;
+         if (t != null && mc.player != null) {
+            float[] a = angles(t);
+            if (fresh || Math.hypot(Mth.wrapDegrees(a[0] - aimYaw), a[1] - aimPitch) > 15.0) {
+               begin(now, Math.hypot(Mth.wrapDegrees(a[0] - mc.player.getYRot()), a[1] - mc.player.getXRot()));
+            }
+
+            aimYaw = a[0];
+            aimPitch = a[1];
          }
+
+         due = Math.max(soonest, now + (long)(Math.max(0.0, arriveTicks) * 5.0E7));
       }
+   }
+
+   private static void begin(long now, double dist) {
+      soonest = now + (long)(duration(dist) * 1.0E9);
+      curve = dist > 8.0 ? (Math.random() - 0.5) * 0.16 : 0.0;
+   }
+
+   /** So lange braucht eine schnelle Hand für diesen Winkel, in Sekunden. */
+   private static double duration(double dist) {
+      double hand = speed >= 1400.0 ? 0.044 + 0.0005 * Math.max(0.0, dist - 60.0) : 0.05 + 0.001 * dist;
+      return speed >= 1400.0 ? hand : Math.max(hand, dist * 1.3 * (1.0 + smooth) / speed);
+   }
+
+   /** Der Blick selbst ist schon umgesprungen (ein Schlag braucht das im selben Tick), das Bild gleitet hinterher. */
+   public static void glide(float yaw, float pitch) {
+      float[] o = offset();
+      glideYaw = Mth.wrapDegrees(yaw - mc.player.getYRot()) + o[0];
+      glidePitch = pitch - mc.player.getXRot() + o[1];
+      glideFrom = System.nanoTime();
+      glideTime = 0.05 + 0.0009 * Math.hypot(glideYaw, glidePitch);
+   }
+
+   public static float[] offset() {
+      double x = glideTime <= 0.0 ? 1.0 : (System.nanoTime() - glideFrom) / 1.0E9 / glideTime;
+      if (x >= 1.0) {
+         glideTime = 0.0;
+         return new float[]{0.0F, 0.0F};
+      }
+
+      float k = (float)(1.0 - x * x * x * (10.0 - 15.0 * x + 6.0 * x * x));
+      return new float[]{glideYaw * k, glidePitch * k};
    }
 
    public static void tick() {
@@ -52,19 +108,33 @@ public final class Rot {
       ttl = 0;
    }
 
+   /** Dieses Modul ist aus: seine Drehung hält sofort an. */
+   public static void drop(Module m) {
+      if (owner == m) {
+         owner = null;
+         ttl = 0;
+         vy = 0.0;
+         vp = 0.0;
+         ay = 0.0;
+         ap = 0.0;
+      }
+   }
+
    public static void frame() {
       long now = System.nanoTime();
       double dt = Math.min(0.05, (now - last) / 1.0E9);
       last = now;
       if (mc.player != null && mc.gui.screen() == null) {
          if (ttl > 0) {
-            apply(dt, false);
+            apply(now, dt);
          } else {
             brake(dt);
          }
       } else {
          vp = 0.0;
          vy = 0.0;
+         ay = 0.0;
+         ap = 0.0;
       }
    }
 
@@ -73,6 +143,8 @@ public final class Rot {
    }
 
    private static void brake(double dt) {
+      ay = 0.0;
+      ap = 0.0;
       double v = Math.hypot(vy, vp);
       if (v < 0.5) {
          vp = 0.0;
@@ -85,52 +157,61 @@ public final class Rot {
       }
    }
 
-   private static void apply(double dt, boolean instant) {
+   private static void apply(long now, double dt) {
       LocalPlayer p = mc.player;
       Vec3 t = target == null ? null : target.get();
-      if (p != null && t != null) {
+      if (p != null && t != null && dt > 0.0) {
          float[] a = angles(t);
          double dy = Mth.wrapDegrees(a[0] - p.getYRot());
          double dp = a[1] - p.getXRot();
          double dist = Math.hypot(dy, dp);
-         if (instant) {
-            turn(dy, dp);
-         } else if (dist < 0.05 && Math.hypot(vy, vp) < 2.0) {
-            vp = 0.0;
-            vy = 0.0;
-         } else {
-            double acc = accel();
-            double time = Math.max(0.012, (due - System.nanoTime()) / 1.0E9);
-            double max = Math.min(speed, Math.max(dist / time * 1.15, 25.0));
-
-            double want = Math.min(max, Math.sqrt(2.0 * acc * dist));
-            double wy = dist < 1.0E-6 ? 0.0 : dy / dist * want;
-            double wp = dist < 1.0E-6 ? 0.0 : dp / dist * want;
-            double ey = wy - vy;
-            double ep = wp - vp;
-            double e = Math.hypot(ey, ep);
-            double m = acc * dt;
-            if (e > m) {
-               ey *= m / e;
-               ep *= m / e;
-            }
-
-            vy += ey;
-            vp += ep;
-            double sy = vy * dt;
-            double sp = vp * dt;
-            double s = Math.hypot(sy, sp);
-            if (s > dist && s > 0.0) {
-               double k = dist / s;
-               sy *= k;
-               sp *= k;
-               vy *= k;
-               vp *= k;
-            }
-
-            turn(sy, sp);
+         double left = (due - now) / 1.0E9;
+         if (left <= 0.0 && dist > 4.0) {
+            begin(now, dist);
+            due = soonest;
+            left = (due - now) / 1.0E9;
          }
+
+         left = Math.max(left, Math.max(0.03, dist < 4.0 ? dist * 1.3 * (1.0 + smooth) / speed : 0.0));
+         // Leichter Bogen, der zum Ziel hin verschwindet
+         double by = dy - dp * curve;
+         double bp = dp + dy * curve;
+         double[] y = step(by, vy, ay, left, dt);
+         double[] x = step(bp, vp, ap, left, dt);
+         vy = y[1];
+         ay = y[2];
+         vp = x[1];
+         ap = x[2];
+         // Bei wenig FPS lieber im näheren Bild ankommen als eins zu spät
+         if (dt >= left) {
+            vy = 0.0;
+            vp = 0.0;
+            ay = 0.0;
+            ap = 0.0;
+            y[0] = dy;
+            x[0] = dp;
+         }
+
+         turn(y[0], x[0]);
       }
+   }
+
+   /** Ein Stück der ruckärmsten Bahn, die nach left Sekunden genau d weiter und dort in Ruhe ist: {Weg, Tempo, Beschleunigung}. */
+   private static double[] step(double d, double v, double a, double left, double dt) {
+      if (dt >= left) {
+         return new double[]{d, 0.0, 0.0};
+      }
+
+      double c = left;
+      double c3 = (20.0 * d - 12.0 * v * c - 3.0 * a * c * c) / (2.0 * c * c * c);
+      double c4 = (-30.0 * d + 16.0 * v * c + 3.0 * a * c * c) / (2.0 * c * c * c * c);
+      double c5 = (12.0 * d - 6.0 * v * c - a * c * c) / (2.0 * c * c * c * c * c);
+      double h = dt;
+      return new double[]{
+         v * h + a * h * h / 2.0 + c3 * h * h * h + c4 * h * h * h * h + c5 * h * h * h * h * h,
+         v + a * h + 3.0 * c3 * h * h + 4.0 * c4 * h * h * h + 5.0 * c5 * h * h * h * h,
+         a + 6.0 * c3 * h + 12.0 * c4 * h * h + 20.0 * c5 * h * h * h
+      };
    }
 
    private static void turn(double yaw, double pitch) {

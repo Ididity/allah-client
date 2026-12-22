@@ -486,6 +486,15 @@ public final class World {
 
          return v;
       }
+
+      @Override
+      public void onDisable() {
+         if (this.old >= 0 && mc.player != null) {
+            Inv.select(this.old);
+         }
+
+         this.old = -1;
+      }
    }
 
    public static class ChestAura extends Module {

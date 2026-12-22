@@ -21,6 +21,16 @@ Die EXE ist nicht signiert. Getestet ist sie unter Wine mit dem Windows-Minecraf
 - Andere Server: Vor dem Beitritt oder beim Injizieren kommt eine Warnung. Nach dem Bestätigen laufen alle Module. Viele Server bannen dafür.
 - HugoSMP, HugoPvP, Realms und die eigene Sperrliste: Cheat-Module bleiben aus.
 
+## Neu in 1.8.2
+
+- Alle Kamera-Bewegungen gleiten wie von Hand: erst schneller, dann sanft bremsen, kein Springen mehr.
+- T-Tap und Dtap: besseres Timing, Obsidian kommt oft schon einen Tick nach dem Schlag. Hinter dem Gegner nur, wenn das Fadenkreuz an ihm vorbeikommt.
+- T-Tap hört nach dem Dtap auf, wenn der letzte Crystal nicht reicht, oder früher, wenn er nach einem Pop noch zwei Totems hat.
+- Schadens-Vorschau neu: nur Mace und Speer, mit One-Hit- und Totem-Pop-Anzeige. Mace rechnet den Crit jetzt richtig, der Speer dein Tempo beim Anlauf.
+- ESP: neue Arten „Skelett“ und „Körper“ in echter Haltung. Der Lebensbalken neben der Box ist aus.
+- Isst jemand einen Goldapfel, steht gelb +8 daneben, beim verzauberten +32.
+- Ausschalten wirkt sofort: laufende Abläufe und Drehungen halten direkt an.
+
 ## Neu in 1.8.1
 
 - T-Tap und Dtap klicken nur noch, was in Vanilla geht: nichts mehr hinter dem Gegner oder durch ihn durch, und das Fadenkreuz muss wirklich auf Obsidian, Crystal oder Gegner liegen.

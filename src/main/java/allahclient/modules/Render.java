@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Bones;
 import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Lang;
@@ -475,6 +476,8 @@ public final class Render {
       private final Setting.Num size = this.num("Schriftgröße", 100.0, 50.0, 250.0, 5.0, "%");
       private final Setting.Num range = this.num("Reichweite", 32.0, 4.0, 128.0, 4.0, "Blöcke");
       private final Setting.Bool heal = this.bool("Auch Heilung", false);
+      private final Setting.Bool apple = this.bool("Goldäpfel", true)
+         .tip("Isst jemand einen Goldapfel, steht gelb daneben, wie viel Leben er bringt: 8 (gelbe Herzen und Regeneration), beim verzauberten 32");
       private final Setting.Bool self = this.bool("Auch mich selbst", false);
       private final Setting.Color color = this.color("Farbe", -927325);
       private final Setting.Color crit = this.color("Farbe bei viel Schaden", -892868);
@@ -493,8 +496,23 @@ public final class Render {
 
       private void show(Entity e, float amount) {
          if (amount > 0.04F || amount < -0.04F) {
-            this.hits.add(new Render.DamageNumbers.Hit(e, e.position(), amount, System.currentTimeMillis()));
+            this.hits.add(new Render.DamageNumbers.Hit(e, e.position(), amount, System.currentTimeMillis(), false));
          }
+      }
+
+      /** Goldapfel aufgegessen? Der Server sagt es nicht, aber nach 32 Ticks Kauen ist er weg. */
+      private void eat(LivingEntity l, Track t) {
+         ItemStack s = l.isUsingItem() ? l.getUseItem() : ItemStack.EMPTY;
+         int kind = s.is(net.minecraft.world.item.Items.GOLDEN_APPLE) ? 8 : (s.is(net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE) ? 32 : 0);
+         boolean again = kind == t.eaten && t.bites >= 40;
+         if (t.eaten > 0 && (kind != t.eaten && t.bites >= 30 || again)) {
+            this.hits.add(new Render.DamageNumbers.Hit(l, l.position(), -t.eaten, System.currentTimeMillis(), true));
+            t.bites = again ? 4 : 0;
+         } else {
+            t.bites = kind > 0 && kind == t.eaten ? t.bites + 1 : (kind > 0 ? 1 : 0);
+         }
+
+         t.eaten = kind;
       }
 
       /** Eigener Schlag: jetzt ausrechnen, denn danach ist die Waffe nicht mehr aufgeladen. */
@@ -569,6 +587,10 @@ public final class Render {
                   this.extra(l, t, t.mine, mc.level.damageSources().playerAttack(mc.player), true, n);
                }
 
+               if (this.apple.value) {
+                  this.eat(l, t);
+               }
+
                if (this.heal.value) {
                   float h = Dmg.health(l);
                   Float o = this.last.get(id);
@@ -607,11 +629,11 @@ public final class Render {
 
             float[] s = d.project(at.add(side).add(0.0, h.e.getBbHeight() * 0.7 + t * 0.35, 0.0));
             if (s != null) {
-               int c = h.amount < 0.0F ? -6501489 : Draw.mix(this.color.get(), this.crit.get(), Math.min(1.0F, h.amount / 12.0F));
+               int c = h.gold ? -10948 : h.amount < 0.0F ? -6501489 : Draw.mix(this.color.get(), this.crit.get(), Math.min(1.0F, h.amount / 12.0F));
                float y = s[1] - newer * 13.0F * this.size.f() / 100.0F;
                d.zoom(s[0], y, k);
                d.shadow(
-                  (h.amount < 0.0F ? "+" : "-") + Lang.num(Math.abs(h.amount), 1),
+                  (h.amount < 0.0F ? "+" : "-") + (h.gold ? String.valueOf(Math.round(-h.amount)) : Lang.num(Math.abs(h.amount), 1)),
                   s[0],
                   y,
                   Draw.Font.NAME,
@@ -635,14 +657,16 @@ public final class Render {
          boolean open;
          long boom = -1L;
          long seen;
+         int eaten;
+         int bites;
       }
 
-      private record Hit(Entity e, Vec3 pos, float amount, long time) {
+      private record Hit(Entity e, Vec3 pos, float amount, long time, boolean gold) {
       }
    }
 
    public static class Esp extends Module {
-      private final Setting.Mode mode = this.mode("Art", 0, "Nur Ecken", "2D-Box", "3D-Box", "Leuchtender Umriss", "Keine Box");
+      private final Setting.Mode mode = this.mode("Art", 0, "Nur Ecken", "2D-Box", "3D-Box", "Leuchtender Umriss", "Keine Box", "Skelett", "Körper");
       private final Setting.Mode health;
       private final Setting.Mode names;
       private final Setting.Num width;
@@ -661,14 +685,14 @@ public final class Render {
 
       public Esp() {
          super("ESP", Category.RENDER, false, "Zeigt Spieler, Mobs und Items durch Wände.");
-         this.width = this.num("Linienbreite", 1.2, 0.5, 5.0, 0.1, "").when(() -> this.mode.value < 3);
-         this.fill = this.num("Füllung", 8.0, 0.0, 100.0, 1.0, "%").when(() -> this.mode.value < 3);
+         this.width = this.num("Linienbreite", 1.2, 0.5, 5.0, 0.1, "").when(() -> this.mode.value < 3 || this.mode.value > 4);
+         this.fill = this.num("Füllung", 8.0, 0.0, 100.0, 1.0, "%").when(() -> this.mode.value < 3 || this.mode.is(6));
          this.dark = this.bool("Dunkler Rand", true).when(() -> this.mode.value < 2);
          this.skeleton = this.bool("Skelett von Spielern", false);
          this.bone = this.color("Farbe Skelett", -3114).when(() -> this.skeleton.value);
          this.look3d = this.bool("Blickrichtung", false);
          this.header("Beschriftung");
-         this.health = this.mode("Lebensbalken", 1, "Aus", "Links", "Unten");
+         this.health = this.mode("Balken für Leben", 0, "Aus", "Links", "Unten");
          this.hp = this.bool("Leben als Zahl", false);
          this.names = this.mode("Name", 0, "Aus", "Nur Spieler", "Alle");
          this.dist = this.bool("Entfernung", false);
@@ -697,8 +721,16 @@ public final class Render {
                   d.box3d(b, this.width.f(), c, f);
                }
 
-               if (this.skeleton.value && e instanceof Player p) {
-                  bones(d, p, this.width.f(), this.bone.get());
+               if (e instanceof LivingEntity le) {
+                  if (this.mode.is(5)) {
+                     Bones.skeleton(d, le, this.width.f(), c | 0xFF000000);
+                  } else if (this.mode.is(6)) {
+                     Bones.body(d, le, this.width.f(), c | 0xFF000000, f);
+                  }
+
+                  if (this.skeleton.value && !this.mode.is(5) && e instanceof Player) {
+                     Bones.skeleton(d, le, this.width.f(), this.bone.get());
+                  }
                }
 
                if (this.look3d.value && e instanceof LivingEntity) {
@@ -811,39 +843,6 @@ public final class Render {
                d.line(x + w - a, yy, x + w, yy, t, c);
                d.line(xx, y + h - b, xx, y + h, t, c);
             }
-         }
-      }
-
-      private static void bones(Draw d, Player p, float width, int c) {
-         Vec3 o = p.getPosition(d.partial);
-         float body = (float)Math.toRadians(p.yBodyRotO + Mth.wrapDegrees(p.yBodyRot - p.yBodyRotO) * d.partial);
-         float k = p.isShiftKeyDown() ? 0.82F : 1.0F;
-         double fx = -Math.sin(body);
-         double fz = Math.cos(body);
-         double sx = Math.cos(body);
-         double sz = Math.sin(body);
-         double lean = p.isShiftKeyDown() ? 0.28 : 0.0;
-         float pos = p.walkAnimation.position(d.partial);
-         float amp = p.walkAnimation.speed(d.partial);
-         double leg = Math.cos(pos * 0.6662) * 1.3 * amp;
-         double arm = Math.cos(pos * 0.6662 + Math.PI) * amp;
-         double swing = Math.sin(Compat.swingAnim(p, d.partial) * Math.PI) * 1.6;
-         Function<double[], Vec3> at = v -> o.add(sx * v[0] + fx * v[2], v[1] * k, sz * v[0] + fz * v[2]);
-         Vec3 hip = at.apply(new double[]{0.0, 0.7, -lean});
-         Vec3 neck = at.apply(new double[]{0.0, 1.4, lean * 0.6});
-         Vec3 head = at.apply(new double[]{0.0, 1.72, lean * 0.8});
-         d.line3d(hip, neck, width, c);
-         d.line3d(neck, head, width, c);
-
-         for (int s = -1; s <= 1; s += 2) {
-            Vec3 sh = at.apply(new double[]{s * 0.3, 1.36, lean * 0.6});
-            Vec3 hj = at.apply(new double[]{s * 0.12, 0.7, -lean});
-            double a = s * arm + (s < 0 == (p.getMainArm() == HumanoidArm.RIGHT) ? -swing : 0.0);
-            double l = s * leg;
-            d.line3d(neck, sh, width, c);
-            d.line3d(hip, hj, width, c);
-            d.line3d(sh, sh.add(-fx * Math.sin(a) * 0.62, -Math.cos(a) * 0.62 * k, -fz * Math.sin(a) * 0.62), width, c);
-            d.line3d(hj, hj.add(-fx * Math.sin(l) * 0.7, -Math.cos(l) * 0.7 * k, -fz * Math.sin(l) * 0.7), width, c);
          }
       }
    }
