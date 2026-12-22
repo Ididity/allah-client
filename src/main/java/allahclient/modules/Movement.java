@@ -260,11 +260,9 @@ public final class Movement {
                this.wait = this.pause.i();
             } else {
                int s = Inv.hotbar(Items.FIREWORK_ROCKET);
-               int old = Inv.selected();
                if (s >= 0) {
                   Inv.select(s);
                   Act.useItem(InteractionHand.MAIN_HAND);
-                  Inv.select(old);
                   this.wait = this.pause.i();
                } else {
                   if (this.inventory.value && Inv.ownInventory()) {

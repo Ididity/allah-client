@@ -36,6 +36,16 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.2
+
+- T-Tap: Beide Obsidians kommen auf dieselbe Seite vom Gegner, die Kamera muss nicht mehr erst nach links und dann nach rechts.
+- T-Tap mit Taste beginnt jetzt mit dem Schwert (mit Sprint). Ablauf: Schlag, Obsidian, Crystal, Pop, Schlag, Obsidian, Crystal, Pop, Crystal.
+- T-Tap sucht den zweiten Platz so aus, dass auch der dritte Crystal noch reicht. Würde der dritte nicht treffen oder nicht reichen, wird er nicht gesetzt.
+- T-Tap startet nur mit mindestens 3 Crystals und 2 Obsidian in Hotbar und Nebenhand. Mit weniger macht es einen Dtap (2 Crystals, 1 Obsidian).
+- Dtap nimmt jetzt genau 2 Crystals. Vorher kam oft noch ein dritter, der kaum Schaden machte.
+- T-Tap und Dtap starten nur, wenn über dem Gegner mindestens 2 Blöcke frei sind. Decken zählen auch in der Flugbahn.
+- Kein Modul wechselt mehr auf das vorherige Item zurück, nur Lunge Swap. Die Einstellungen dafür sind weg.
+
 ## Neu in 1.9.1
 
 - Stun Slam trifft jetzt aus jeder Höhe, auch aus nur 5 Blöcken: Er rechnet den Fall voraus, nimmt die Axt rechtzeitig und schlägt mit dem Streitkolben direkt danach zu.

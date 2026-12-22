@@ -74,9 +74,16 @@ class Combo {
       for (int i = 0; i < n; i++) {
          String hands = dtap ? ",offhand:{id:\"totem_of_undying\"}" : ",offhand:{id:\"totem_of_undying\"},mainhand:{id:\"totem_of_undying\"}";
          arena(2.2 + (i % 4) * 0.2, "attributes:[{id:\"movement_speed\",base:0.0}]," + String.format(ARMOR, dtap ? 4 : 0, "netherite", hands));
+         // Decke mit so viel Luft über seinem Kopf, wenige Crystals und Obsidian
+         if (Integer.getInteger("probe.roof") != null) cmd("fill -8 " + (103 + Integer.getInteger("probe.roof")) + " -8 8 " + (103 + Integer.getInteger("probe.roof")) + " 8 stone");
+         int stock = Integer.getInteger("probe.crystals", 64);
+         if (stock < 64) cmd("item replace entity @a hotbar.2 with end_crystal " + stock);
+         if (Integer.getInteger("probe.obsidian") != null) cmd("item replace entity @a hotbar.1 with obsidian " + Integer.getInteger("probe.obsidian"));
+         c.waitTicks(3);
          // Erste Hälfte: der Gegner stößt mich nicht weg. Zweite Hälfte: er schlägt zurück, ich trage Netherite
          cmd("attribute @p minecraft:knockback_resistance base set " + (i < n / 2 ? "1.0" : "0.4"));
          Crystal.AutoTTap t = Modules.get(Crystal.AutoTTap.class);
+         if (Integer.getInteger("probe.hit1") != null) c.runOnClient(mc -> { set(t, "Erster Schlag", Integer.getInteger("probe.hit1")); set(t, "Erster Schlag mit Sprint", Integer.getInteger("probe.sprint", 1)); });
          c.runOnClient(mc -> t.trigger(dtap, true));
          int k = 0, seen = 0;
          do {
@@ -87,7 +94,7 @@ class Combo {
          ticks += k;
          boolean alive = c.computeOnClient(mc -> husk(mc) != null);
          int left = c.computeOnClient(mc -> { LivingEntity l = husk(mc); return l == null ? 0 : (l.getMainHandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0) + (l.getOffhandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0); });
-         int used = c.computeOnClient(mc -> 64 - mc.player.getInventory().getItem(2).getCount());
+         int used = c.computeOnClient(mc -> stock - mc.player.getInventory().getItem(2).getCount());
          if (!alive) dead++;
          pops += (dtap ? 1 : 2) - left;
          if (used >= (dtap ? 2 : 3)) two++;
@@ -625,7 +632,7 @@ class Combo {
             if (k > 5 && c.computeOnClient(mc -> mc.player.onGround())) break;
          }
          c.waitTicks(5);
-         String end = c.computeOnClient(mc -> (kind(mc)) + (mc.player.getInventory().getSelectedSlot() == 0 ? "" : " Platz!") + (mc.options.keyUse.isDown() ? " Taste!" : ""));
+         String end = c.computeOnClient(mc -> (kind(mc)) + (mc.player.getInventory().getSelectedSlot() != 0 ? "" : " Platz wieder 0!") + (mc.options.keyUse.isDown() ? " Taste!" : ""));
          n++;
          String l = LOG.toString();
          if (l.contains("Speer") && l.contains("Mace") && l.indexOf("Speer") < l.indexOf("Mace")) both++;
@@ -704,7 +711,7 @@ class Combo {
             n++;
             if (dmg > h * 0.8) hit++;
             if (open) off++;
-            each.append(' ').append(h).append('/').append(side).append(was == shield ? ":" : "(Schild falsch):").append(Math.round(dmg)).append(slot == 0 ? "" : "(Platz " + slot + ")");
+            each.append(' ').append(h).append('/').append(side).append(was == shield ? ":" : "(Schild falsch):").append(Math.round(dmg)).append(slot != 0 ? "" : "(Platz wieder 0)");
             c.runOnClient(mc -> s.set(false, false));
          }
       }

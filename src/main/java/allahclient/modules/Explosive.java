@@ -163,7 +163,6 @@ public final class Explosive {
       protected final Setting.Num speed;
       protected final Setting.Bool rotate;
       protected final Setting.Bool suicide;
-      protected final Setting.Bool back;
       protected final Setting.Bool draw;
       protected final Setting.Bool eat;
       protected final Setting.Color color;
@@ -188,7 +187,6 @@ public final class Explosive {
          this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
          this.speed = this.num("Dreh-Tempo", 500.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1100.0, 1800.0).when(() -> this.rotate.value);
          this.eat = this.bool("Pause beim Essen", true);
-         this.back = this.bool("Danach zurückwechseln", true);
          this.header("Schaden");
          this.minDmg = this.num("Mindest-Schaden am Gegner", 6.0, 0.0, 36.0, 0.5, "");
          this.maxSelf = this.num("Höchst-Schaden an mir", 8.0, 0.0, 36.0, 0.5, "");
@@ -210,10 +208,6 @@ public final class Explosive {
       }
 
       protected void drop() {
-         if (this.back.value && this.old >= 0 && mc.player != null) {
-            Inv.select(this.old);
-         }
-
          this.old = -1;
          this.pos = null;
          this.life = 0;
@@ -587,7 +581,6 @@ public final class Explosive {
       private final Setting.Num speed;
       private final Setting.Bool mine;
       private final Setting.Bool rotate;
-      private final Setting.Bool back;
       private final Setting.Listing blocks = this.list(
          "Womit füllen", Setting.Kind.BLOCK, "minecraft:obsidian", "minecraft:cobweb", "minecraft:crying_obsidian"
       );
@@ -599,7 +592,6 @@ public final class Explosive {
          this.perTick = this.num("Blöcke pro Tick", 1.0, 1.0, 8.0, 1.0, "").lv(2.0, 6.0);
          this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
          this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1300.0, 1800.0).when(() -> this.rotate.value);
-         this.back = this.bool("Danach zurückwechseln", true);
          this.targets = new Targets(this, false);
       }
 
@@ -608,7 +600,6 @@ public final class Explosive {
          int slot = Inv.hotbar(s -> s.getItem() instanceof BlockItem b && this.blocks.has(b.getBlock()));
          if (slot >= 0 && mc.gui.screen() == null && Pvp.busy <= 0) {
             int r = (int)Math.ceil(this.range.get());
-            int old = Inv.selected();
             int n = 0;
             BlockPos me = mc.player.blockPosition();
             BlockPos own = null;
@@ -658,9 +649,6 @@ public final class Explosive {
                }
             }
 
-            if (this.back.value) {
-               Inv.select(old);
-            }
          }
       }
    }

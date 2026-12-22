@@ -153,7 +153,6 @@ public final class Pvp {
       private final Setting.Bool snow;
       private final Setting.Bool soft;
       private final Setting.Bool pick;
-      private final Setting.Bool back;
       private int old = -1;
       private int timer;
       private BlockPos placed;
@@ -171,7 +170,6 @@ public final class Pvp {
          this.header("Danach");
          this.pick = this.bool("Wasser wieder aufheben", true);
          this.pickDelay = this.num("Aufheben nach", 5.0, 1.0, 40.0, 1.0, "Ticks").<Setting>lv(3.0, 2.0).when(() -> this.pick.value);
-         this.back = this.bool("Zurückwechseln", true);
       }
 
       private int find() {
@@ -242,20 +240,12 @@ public final class Pvp {
             }
 
             this.placed = null;
-            if (this.back.value && this.old >= 0) {
-               Inv.select(this.old);
-            }
-
             this.old = -1;
          }
       }
 
       @Override
       public void onDisable() {
-         if (this.old >= 0 && mc.player != null) {
-            Inv.select(this.old);
-         }
-
          this.old = -1;
       }
    }
@@ -336,7 +326,6 @@ public final class Pvp {
                   this.to = () -> Rot.far(this.yaw, 88.0F);
                   this.seq.start(50, () -> {
                      this.to = null;
-                     Inv.select(this.old);
                      this.wait = this.pause.i();
                   }).then(0, () -> mc.player.getXRot() > 80.0F);
 
@@ -376,7 +365,6 @@ public final class Pvp {
       private final Setting.Num fov;
       private final Setting.Num speed;
       private final Setting.Num smooth;
-      private final Setting.Num back;
       private final Setting.Mode time;
       private final Setting.Mode pick;
       private final Setting.Bool swap;
@@ -402,14 +390,12 @@ public final class Pvp {
          this.header("Streitkolben");
          this.swap = this.bool("Automatisch wechseln", true);
          this.pick = this.mode("Welcher", 0, "Meister Schaden", "Breach zuerst", "Dichte zuerst", "Erster in der Hotbar").when(() -> this.swap.value);
-         this.back = this.num("Zurück nach", 4.0, 0.0, 40.0, 1.0, "Ticks").<Setting>lv(2.0, 0.0).when(() -> this.swap.value);
          this.targets = new Targets(this, true);
       }
 
       @Override
       public void onTick() {
          if (this.old >= 0 && --this.timer <= 0) {
-            Inv.select(this.old);
             this.old = -1;
          }
 
@@ -446,7 +432,7 @@ public final class Pvp {
                      Inv.select(var9);
                   }
 
-                  this.timer = Math.max(this.timer, this.back.i() + 2);
+                  this.timer = Math.max(this.timer, 4);
                }
 
                if (!(var2 > this.range.get())
@@ -455,7 +441,7 @@ public final class Pvp {
                   && (!this.time.is(1) || var6)
                   && (!this.rotate.value || Act.aimsAt(var1, this.range.get() + 0.3, this.walls.value))
                   && this.gate.go(var6 ? 0 : Human.slack(var1, this.range.get(), true))) {
-                  this.timer = this.back.i() + 1;
+                  this.timer = 3;
                   Pvp.busy = 2;
                   Act.attack(var1);
                }
@@ -465,10 +451,6 @@ public final class Pvp {
 
       @Override
       public void onDisable() {
-         if (this.old >= 0 && mc.player != null) {
-            Inv.select(this.old);
-         }
-
          this.old = -1;
       }
    }
@@ -479,13 +461,11 @@ public final class Pvp {
       private final Setting.Bool crystal;
       private final Setting.Bool anchor;
       private final Setting.Bool fall;
-      private final Setting.Bool back;
       private final Setting.Bool busyOff;
       private final Setting.Bool onlyOff;
       private final Setting.Bool refill;
       private final Setting.Num delay;
       private final Setting.Num health;
-      private final Setting.Num time;
       private final Setting.Num slot;
       private final Setting.Num range;
       private int timer = -1;
@@ -512,9 +492,6 @@ public final class Pvp {
          this.health = this.num("Unter", 6.0, 1.0, 20.0, 0.5, "Leben").when(() -> this.low.value);
          this.onlyOff = this.bool("Nur wenn die Nebenhand kein Totem hat", true).tip("Füllt die Haupthand erst, wenn auch das Totem in der Nebenhand weg ist");
          this.busyOff = this.bool("Nicht während ein Makro läuft", true);
-         this.header("Danach");
-         this.back = this.bool("Danach zurückwechseln", true);
-         this.time = this.num("Festhalten für", 20.0, 1.0, 100.0, 1.0, "Ticks").<Setting>lv(20.0, 10.0).when(() -> this.back.value);
          this.header("Nachschub");
          this.refill = this.bool("Totem in der Hotbar nachlegen", true).tip("Holt ein neues Totem aus dem Inventar");
          this.slot = this.num("In Hotbar-Platz", 8.0, 1.0, 9.0, 1.0, "").when(() -> this.refill.value);
@@ -522,10 +499,6 @@ public final class Pvp {
 
       @Override
       public void onDisable() {
-         if (this.old >= 0 && this.back.value) {
-            Inv.select(this.old);
-         }
-
          this.old = -1;
          this.timer = -1;
       }
@@ -581,7 +554,7 @@ public final class Pvp {
             }
 
             if (var2 && this.old >= 0) {
-               this.hold = this.time.i();
+               this.hold = 20;
             }
 
             if (this.timer >= 0 && this.timer-- == 0) {
@@ -594,11 +567,10 @@ public final class Pvp {
                   Inv.select(var3);
                }
 
-               this.hold = this.time.i();
+               this.hold = 20;
             }
 
-            if (this.old >= 0 && this.back.value && this.timer < 0 && this.hold-- <= 0) {
-               Inv.select(this.old);
+            if (this.old >= 0 && this.timer < 0 && this.hold-- <= 0) {
                this.old = -1;
             }
 
@@ -618,7 +590,6 @@ public final class Pvp {
    public static class ElytraSwap extends Pvp.Macro {
       private final Setting.Num delay = this.num("Pause vor dem Tauschen", 1.0, 0.0, 10.0, 1.0, "Ticks").lv(0.0, 0.0);
       private final Setting.Num rocketDelay;
-      private final Setting.Num back;
       private final Setting.Num smashDist;
       private final Setting.Bool rocket;
       private final Setting.Bool land;
@@ -631,7 +602,6 @@ public final class Pvp {
          super("Elytra Swap", -1, "Tauscht mit einer Taste zwischen Brustplatte und Elytra.");
          this.rocket = this.bool("Danach Rakete zünden", false);
          this.rocketDelay = this.num("Rakete nach", 4.0, 0.0, 20.0, 1.0, "Ticks").when(() -> this.rocket.value);
-         this.back = this.num("Zurückwechseln nach", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.header("Automatisch zurück zur Brustplatte");
          this.land = this.bool("Beim Landen", true);
          this.smash = this.bool("Über einem Gegner mit Streitkolben", true).tip("Ein Smash geht nur ohne Elytra-Flug");
@@ -681,7 +651,7 @@ public final class Pvp {
 
       private void go(boolean var1) {
          this.old = Inv.selected();
-         this.seq.start(60, () -> Inv.select(this.old)).run(this.delay.i(), () -> this.swap(var1));
+         this.seq.start(60, () -> {}).run(this.delay.i(), () -> this.swap(var1));
          if (var1 && this.takeoff.value) {
             this.seq.run(1, () -> {
                if (mc.player.onGround()) {
@@ -700,7 +670,7 @@ public final class Pvp {
             });
          }
 
-         this.seq.run(this.back.i(), () -> {});
+         this.seq.run(2, () -> {});
       }
 
       @Override
@@ -1254,7 +1224,6 @@ public final class Pvp {
       private final Setting.Mode from;
       private final Setting.Num fall;
       private final Setting.Num armor;
-      private final Setting.Num back;
       private final Setting.Bool shield;
       private final Setting.Bool players;
       private final Setting.Bool early;
@@ -1262,13 +1231,12 @@ public final class Pvp {
       private int timer;
 
       public MaceSwap() {
-         super("Mace Swap", Category.MACRO, false, "Nimmt beim Schlagen kurz den Streitkolben und wechselt sofort zurück.");
+         super("Mace Swap", Category.MACRO, false, "Nimmt genau beim Schlagen den Streitkolben.");
          this.when = this.mode("Wann", 0, "Nur beim Fallen", "Bei jedem Schlag");
          this.fall = this.num("Ab Fallhöhe", 1.6, 1.5, 30.0, 0.1, "Blöcke").when(() -> this.when.is(0));
          this.armor = this.num("Nur ab Rüstung", 0.0, 0.0, 20.0, 1.0, "Punkte").<Setting>when(() -> this.when.is(1)).tip("Breach lohnt sich nur gegen Rüstung");
          this.pick = this.mode("Welcher Streitkolben", 0, "Meister Schaden", "Breach zuerst", "Dichte zuerst", "Erster in der Hotbar");
          this.from = this.mode("Nur wenn ich halte", 0, "Egal", "Schwert", "Axt", "Schwert oder Axt");
-         this.back = this.num("Zurück nach", 2.0, 0.0, 40.0, 1.0, "Ticks").<Setting>lv(1.0, 0.0).tip("0 = noch im selben Tick");
          this.shield = this.bool("Nicht gegen Schilde", true);
          this.players = this.bool("Nur gegen Spieler", false);
          this.early = this.bool("Beim Fallen schon vorher nehmen", true)
@@ -1310,7 +1278,7 @@ public final class Pvp {
                   }
 
                   if (this.old >= 0) {
-                     this.timer = Math.max(this.timer, this.back.i() + 2);
+                     this.timer = Math.max(this.timer, 4);
                   }
                   break;
                }
@@ -1336,14 +1304,13 @@ public final class Pvp {
                   }
 
                   Inv.select(var6);
-                  this.timer = this.back.i();
+                  this.timer = 2;
                }
             }
          }
       }
 
       private void restore() {
-         Inv.select(this.old);
          this.old = -1;
       }
 
@@ -1454,7 +1421,6 @@ public final class Pvp {
       private final Setting.Key own;
       private final Setting.Listing items;
       private final Setting.Num before;
-      private final Setting.Num back;
       private final Setting.Num lift;
       private final Setting.Bool inventory;
       private final Seq seq = new Seq();
@@ -1471,7 +1437,6 @@ public final class Pvp {
          this.items = this.list("Eigene Items", Setting.Kind.ITEM, "minecraft:experience_bottle");
          this.header("Ablauf");
          this.before = this.num("Pause vor dem Benutzen", 1.0, 0.0, 10.0, 1.0, "Ticks").lv(0.0, 0.0);
-         this.back = this.num("Zurückwechseln nach", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.inventory = this.bool("Auch aus dem Inventar holen", false);
          this.lift = this.num("Perle höher werfen", 0.0, 0.0, 45.0, 1.0, "°");
       }
@@ -1536,7 +1501,6 @@ public final class Pvp {
                      Inv.toHotbar(this.taken, this.old);
                   }
 
-                  Inv.select(this.old);
                }).run(0, () -> Inv.select(var7)).then(0, () -> {
                   if (var2 <= 0.0F) {
                      return true;
@@ -1544,7 +1508,7 @@ public final class Pvp {
 
                   Rot.look(() -> Rot.far(var5, var6 - var2), 1500.0, 0.0, 20);
                   return Math.abs(mc.player.getXRot() - (var6 - var2)) < 3.0F || var6 - var2 < -89.0F;
-               }).run(this.before.i(), () -> Act.useItem(InteractionHand.MAIN_HAND)).run(this.back.i(), () -> {});
+               }).run(this.before.i(), () -> Act.useItem(InteractionHand.MAIN_HAND)).run(2, () -> {});
             }
          }
       }
@@ -1586,7 +1550,6 @@ public final class Pvp {
       private final Human.Gate gate = new Human.Gate();
       private final Setting.Num fall;
       private final Setting.Num delay;
-      private final Setting.Num back;
       private final Setting.Num range;
       private final Setting.Mode then;
       private final Setting.Bool falling;
@@ -1620,7 +1583,6 @@ public final class Pvp {
             .tip("Aus großer Höhe automatisch kürzer, wenn der zweite Schlag sonst zu spät käme");
          this.then = this.mode("Zweiter Schlag mit", 0, "Streitkolben", "Schwert", "Vorherige Waffe");
          this.range = this.num("Reichweite", 3.2, 1.0, 6.0, 0.1, "Blöcke").lv(3.2, 6.0);
-         this.back = this.num("Zurück nach", 3.0, 0.0, 40.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.spear = this.bool("Speer in der Hand: erst Speer, dann Streitkolben", true)
             .tip("Nur ohne Schild beim Gegner. Der Speer trifft schon ab 4,5 Blöcken, danach sofort der Streitkolben");
          this.players = this.bool("Nur gegen Spieler", false);
@@ -1829,7 +1791,7 @@ public final class Pvp {
          int slot = this.weapon(e);
          this.target = null;
          this.state = BACK;
-         this.timer = Math.max(1, this.back.i());
+         this.timer = 3;
          if (slot >= 0 && e.isAlive() && Act.distance(e) <= this.range.get()) {
             this.aimed(e, true);
             if (now) {
@@ -1843,10 +1805,6 @@ public final class Pvp {
       }
 
       private void end() {
-         if (this.old >= 0) {
-            Inv.select(this.old);
-         }
-
          this.letGo();
          this.old = -1;
          this.armed = 0;
@@ -1954,7 +1912,7 @@ public final class Pvp {
                } else {
                   this.target = null;
                   this.state = BACK;
-                  this.timer = Math.max(1, this.back.i());
+                  this.timer = 3;
                   if (p[1] == 0) {
                      Inv.selectNow(slot);
                      Act.attackNow(e);
@@ -2010,7 +1968,6 @@ public final class Pvp {
       private final Setting.Num maxSelf;
       private final Setting.Num range;
       private final Setting.Num speed;
-      private final Setting.Bool back;
       private final Setting.Bool guard;
       private final Setting.Bool flame = this.bool("Nur mit Flamme auf dem Bogen", true).when(() -> this.weapon.is(0));
       private final Targets targets;
@@ -2037,7 +1994,6 @@ public final class Pvp {
          this.header("Sicherheit");
          this.guard = this.bool("Eigenen Schaden begrenzen", true);
          this.maxSelf = this.num("Höchst-Schaden an mir", 14.0, 1.0, 40.0, 1.0, "").when(() -> this.guard.value);
-         this.back = this.bool("Danach zurückwechseln", true);
          this.targets = new Targets(this, true);
       }
 
@@ -2139,9 +2095,6 @@ public final class Pvp {
             mc.options.keyUse.setDown(false);
          }
 
-         if (this.back.value && this.old >= 0) {
-            Inv.select(this.old);
-         }
       }
 
       private void placing(Seq var1) {
@@ -2255,7 +2208,6 @@ public final class Pvp {
       private final Setting.Num speed;
       private final Setting.Num pickDelay;
       private final Setting.Bool rotate;
-      private final Setting.Bool back;
       private final Setting.Bool pick;
       private final Setting.Bool skip = this.bool("Nicht wenn schon im Netz", true).when(() -> this.what.is(0));
       private final Targets targets;
@@ -2269,7 +2221,6 @@ public final class Pvp {
          this.speed = this.num("Dreh-Tempo", 500.0, 60.0, 1800.0, 10.0, "°/s").lv(1100.0, 1800.0);
          this.pick = this.bool("Lava wieder aufheben", true).when(() -> this.what.is(1));
          this.pickDelay = this.num("Aufheben nach", 12.0, 2.0, 60.0, 1.0, "Ticks").when(() -> this.what.is(1) && this.pick.value);
-         this.back = this.bool("Danach zurückwechseln", true);
          this.targets = new Targets(this, true);
       }
 
@@ -2295,9 +2246,6 @@ public final class Pvp {
                      this.look = var6 ? Vec3.atCenterOf(var3).add(0.0, this.what.is(0) ? (var4 ? 0.6 : -0.4) : -0.5, 0.0) : null;
                      this.seq.start(this.pickDelay.i() + 40, () -> {
                         this.look = null;
-                        if (this.back.value) {
-                           Inv.select(this.old);
-                        }
                      }).then(0, () -> this.look == null || Rot.angleTo(this.look) < 6.0).then(this.delay.i(), () -> this.put(var5));
                      if (this.what.is(0) && this.where.is(2)) {
                         this.seq.then(0, () -> {
@@ -2432,9 +2380,9 @@ public final class Pvp {
          this.angle = this.num("Blick nach unten", 88.0, 45.0, 90.0, 1.0, "°");
          this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").lv(1300.0, 1800.0);
          this.throwDelay = this.num("Werfen nach dem Absprung", 1.0, 0.0, 10.0, 1.0, "Ticks");
-         this.backDelay = this.num("Zurückwechseln nach", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.backDelay = this.num("Blick zurückdrehen nach", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.view = this.bool("Blick zurückdrehen", true);
-         this.after = this.mode("Danach in die Hand", 0, "Vorheriges Item", "Streitkolben");
+         this.after = this.mode("Danach in die Hand", 0, "Windkugel behalten", "Streitkolben");
       }
 
       @Override
@@ -2451,7 +2399,9 @@ public final class Pvp {
                this.seq.start(40, () -> {
                   this.to = null;
                   int var1x = this.after.is(1) ? Inv.hotbar(Items.MACE) : -1;
-                  Inv.select(var1x < 0 ? this.old : var1x);
+                  if (var1x >= 0) {
+                     Inv.select(var1x);
+                  }
                }).then(0, () -> {
                   Rot.look(this.to, this.speed.get(), 0.0, 35);
                   return mc.player.getXRot() > this.angle.get() - 4.0;

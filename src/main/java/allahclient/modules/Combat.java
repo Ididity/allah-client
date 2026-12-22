@@ -271,7 +271,6 @@ public final class Combat {
          if (this.eating && mc.player != null) {
             allahclient.util.Eat.own = false;
             mc.options.keyUse.setDown(false);
-            Inv.select(this.old);
             this.eating = false;
             this.old = -1;
          }
@@ -547,10 +546,8 @@ public final class Combat {
       private final Setting.Bool sharp;
       private final Setting.Bool shield;
       private final Setting.Bool mace;
-      private final Setting.Bool back;
       private final Setting.Bool onlyPlayers;
       private final Setting.Num maceFall;
-      private final Setting.Num backDelay;
       private final Setting.Mode prefer;
       private int old = -1;
       private int timer;
@@ -564,8 +561,6 @@ public final class Combat {
          this.mace = this.bool("Streitkolben beim Fallen", true);
          this.maceFall = this.num("Ab Fallhöhe", 2.0, 1.5, 20.0, 0.5, "Blöcke").when(() -> this.mace.value);
          this.onlyPlayers = this.bool("Nur gegen Spieler", false);
-         this.back = this.bool("Danach zurückwechseln", true);
-         this.backDelay = this.num("Zurück nach", 4.0, 1.0, 40.0, 1.0, "Ticks").when(() -> this.back.value);
       }
 
       private double score(ItemStack var1) {
@@ -608,10 +603,10 @@ public final class Combat {
                   this.old = Inv.selected();
                }
 
-               this.timer = this.backDelay.i();
+               this.timer = 1;
                Inv.select(var3);
             } else {
-               this.timer = this.backDelay.i();
+               this.timer = 1;
             }
          }
       }
@@ -619,20 +614,12 @@ public final class Combat {
       @Override
       public void onTick() {
          if (this.old >= 0 && --this.timer <= 0) {
-            if (this.back.value) {
-               Inv.select(this.old);
-            }
-
             this.old = -1;
          }
       }
 
       @Override
       public void onDisable() {
-         if (this.old >= 0 && mc.player != null) {
-            Inv.select(this.old);
-         }
-
          this.old = -1;
       }
    }
@@ -1022,7 +1009,6 @@ public final class Combat {
       private final Setting.Bool center = this.bool("In Blockmitte rücken", true);
       private final Setting.Bool rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
       private final Setting.Bool offJump;
-      private final Setting.Bool back;
       private int timer;
       private double startY;
 
@@ -1030,7 +1016,6 @@ public final class Combat {
          super("Surround", Category.COMBAT, false, "Baut Obsidian um deine Füße gegen Crystals.");
          this.speed = this.num("Dreh-Tempo", 600.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1200.0, 1800.0).when(() -> this.rotate.value);
          this.offJump = this.bool("Aus beim Springen", true);
-         this.back = this.bool("Danach zurückwechseln", true);
       }
 
       @Override
@@ -1054,7 +1039,6 @@ public final class Combat {
             if (var1 >= 0) {
                BlockPos var2 = BlockPos.containing(mc.player.getX(), mc.player.getY() + 0.2, mc.player.getZ());
                int var3 = 0;
-               int var4 = Inv.selected();
 
                for (int var5 = this.floor.value ? 0 : 1; var5 < 2; var5++) {
                   for (Direction var7 : Plane.HORIZONTAL) {
@@ -1093,9 +1077,6 @@ public final class Combat {
                   this.timer = this.delay.i();
                }
 
-               if (this.back.value) {
-                  Inv.select(var4);
-               }
             }
          }
       }

@@ -369,7 +369,6 @@ public final class World {
    }
 
    public static class AutoTool extends Module {
-      private final Setting.Bool back;
       private final Setting.Bool protect;
       private final Setting.Bool silk;
       private final Setting.Bool fortune;
@@ -381,7 +380,6 @@ public final class World {
 
       public AutoTool() {
          super("Auto Tool", Category.WORLD, false, "Nimmt beim Abbauen das schnellste Werkzeug.");
-         this.back = this.bool("Danach zurückwechseln", true);
          this.protect = this.bool("Kaputte Werkzeuge schonen", true);
          this.min = this.num("Schonen unter", 5.0, 1.0, 50.0, 1.0, "% Haltbarkeit").when(() -> this.protect.value);
          this.silk = this.bool("Behutsamkeit bevorzugen für bestimmte Blöcke", true).tip("Endertruhen und Glas immer, dazu deine Liste");
@@ -426,10 +424,6 @@ public final class World {
       public void onTick() {
          boolean mining = mc.gui.screen() == null && mc.options.keyAttack.isDown() && mc.hitResult instanceof BlockHitResult h && h.getType() == Type.BLOCK;
          if (!mining) {
-            if (this.old >= 0 && this.back.value) {
-               Inv.select(this.old);
-            }
-
             this.old = -1;
          } else if (!this.noSword.value || Modules.get(Combat.KillAura.class).target == null) {
             int s = best(Act.state(((BlockHitResult)mc.hitResult).getBlockPos()));
@@ -489,10 +483,6 @@ public final class World {
 
       @Override
       public void onDisable() {
-         if (this.old >= 0 && mc.player != null) {
-            Inv.select(this.old);
-         }
-
          this.old = -1;
       }
    }
@@ -1062,7 +1052,6 @@ public final class World {
       private final Setting.Bool rotate;
       private final Setting.Bool tower;
       private final Setting.Bool down;
-      private final Setting.Bool back;
       private final Setting.Bool safe;
       private final Setting.Bool falling;
       private final Setting.Listing never;
@@ -1076,7 +1065,6 @@ public final class World {
          this.safe = this.bool("Nicht von Kanten fallen", true);
          this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
          this.speed = this.num("Dreh-Tempo", 500.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1200.0, 1800.0).when(() -> this.rotate.value);
-         this.back = this.bool("Danach zurückwechseln", true);
          this.falling = this.bool("Auch Sand und Kies", false);
          this.never = this.list(
             "Diese Blöcke nie",
@@ -1141,15 +1129,11 @@ public final class World {
                         }
                      }
 
-                     int old = Inv.selected();
                      Inv.select(slot);
                      if (Act.use(hit, InteractionHand.MAIN_HAND)) {
                         this.timer = this.delay.i();
                      }
 
-                     if (this.back.value) {
-                        Inv.select(old);
-                     }
                   }
                }
             }

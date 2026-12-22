@@ -182,14 +182,12 @@ public final class Fight {
       private final Setting.Bool head = this.bool("Auch auf Kopfhöhe", false);
       private final Setting.Bool ground = this.bool("Nur wenn er am Boden ist", true);
       private final Setting.Bool rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
-      private final Setting.Bool back;
       private final Targets targets;
       private int timer;
 
       public AutoWeb() {
          super("Auto Web", Category.COMBAT, false, "Setzt Gegnern dauernd ein Spinnennetz an die Füße.");
          this.speed = this.num("Dreh-Tempo", 600.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1200.0, 1800.0).when(() -> this.rotate.value);
-         this.back = this.bool("Danach zurückwechseln", true);
          this.targets = new Targets(this, false);
       }
 
@@ -217,14 +215,9 @@ public final class Fight {
                                  }
                               }
 
-                              int var12 = Inv.selected();
                               Inv.select(var1);
                               if (Act.use(var10, InteractionHand.MAIN_HAND)) {
                                  this.timer = this.delay.i();
-                              }
-
-                              if (this.back.value) {
-                                 Inv.select(var12);
                               }
 
                               return;
@@ -355,7 +348,6 @@ public final class Fight {
                this.pitch = mc.player.getXRot();
                BlockPos var2 = mc.player.blockPosition();
                this.seq.start(40, () -> {
-                  Inv.select(this.old);
                   this.wait = 20;
                }).then(0, () -> {
                   Rot.look(() -> Rot.far(this.yaw, 90.0F), this.speed.get(), 0.0, 45);
@@ -487,7 +479,6 @@ public final class Fight {
       private final Setting.Bool rotate;
       private final Setting.Bool off;
       private final Setting.Bool self;
-      private final Setting.Bool back;
       private final Setting.Bool legit;
       private final Setting.Bool hop;
       private int hops;
@@ -527,7 +518,6 @@ public final class Fight {
          this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1300.0, 1800.0).when(() -> this.rotate.value || this.legit.value);
          this.self = this.bool("Nicht, wenn ich selbst drin stehe", true);
          this.off = this.bool("Ausschalten, wenn die Box fertig ist", true);
-         this.back = this.bool("Danach zurückwechseln", true);
          this.targets = new Targets(this, false).ghosts();
       }
 
@@ -548,10 +538,6 @@ public final class Fight {
       }
 
       private void goHome() {
-         if (this.home >= 0 && this.back.value && mc.player != null) {
-            Inv.select(this.home);
-         }
-
          this.home = -1;
       }
 
@@ -959,7 +945,6 @@ public final class Fight {
       private final Setting.Bool head;
       private final Setting.Bool rotate;
       private final Setting.Bool off;
-      private final Setting.Bool back;
       private final Setting.Bool legit;
       private final Setting.Listing blocks = this.list("Welche Blöcke benutzen", Setting.Kind.BLOCK, Fight.OBSIDIAN);
 
@@ -973,13 +958,11 @@ public final class Fight {
          this.rotate = this.bool("Kamera drehen", true).<Setting>lv(1.0, 0.0).when(() -> !this.legit.value);
          this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1300.0, 1800.0).when(() -> this.rotate.value || this.legit.value);
          this.off = this.bool("Danach ausschalten", true);
-         this.back = this.bool("Danach zurückwechseln", true);
       }
 
       @Override
       public void onTick() {
          int var1 = Fight.block(this.blocks);
-         int var2 = Inv.selected();
          int var3 = 0;
          if (var1 >= 0 && mc.gui.screen() == null) {
             BlockPos var4 = mc.player.blockPosition();
@@ -1020,10 +1003,6 @@ public final class Fight {
                }
             }
 
-            if (this.back.value) {
-               Inv.select(var2);
-            }
-
             if (this.off.value && !Act.state(var5).canBeReplaced()) {
                this.set(false, true);
             }
@@ -1035,7 +1014,6 @@ public final class Fight {
       private final Human.Gate gate = new Human.Gate();
       private final Setting.Num range;
       private final Setting.Num delay;
-      private final Setting.Num back;
       private final Setting.Num pause;
       private final Setting.Num fov;
       private final Setting.Bool aimed;
@@ -1057,17 +1035,12 @@ public final class Fight {
          this.speed = this.num("Dreh-Tempo", 600.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1200.0, 1800.0).when(() -> !this.aimed.value && this.rotate.value);
          this.delay = this.num("Reaktionszeit", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.swing = this.bool("Von selbst zuschlagen", true).tip("Aus = nimmt nur die Axt in die Hand");
-         this.back = this.num("Zurückwechseln nach", 3.0, 0.0, 40.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.pause = this.num("Pause bis zum nächsten", 10.0, 0.0, 100.0, 1.0, "Ticks").lv(6.0, 4.0);
          this.targets = new Targets(this, false);
       }
 
       @Override
       public void onDisable() {
-         if (this.old >= 0) {
-            Inv.select(this.old);
-         }
-
          this.old = -1;
          this.wait = 0;
       }
@@ -1079,7 +1052,6 @@ public final class Fight {
          }
 
          if (this.old >= 0 && --this.timer <= 0) {
-            Inv.select(this.old);
             this.old = -1;
          }
 
@@ -1124,7 +1096,7 @@ public final class Fight {
                   }
 
                   Inv.select(var6);
-                  this.timer = this.back.i() + 1;
+                  this.timer = 2;
                   this.wait = 0;
                   if (this.swing.value) {
                      Act.attack(var1);

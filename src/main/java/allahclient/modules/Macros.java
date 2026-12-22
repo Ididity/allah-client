@@ -344,7 +344,6 @@ public final class Macros {
       private final Setting.Bool fire;
       private final Setting.Bool knock;
       private final Setting.Bool smite;
-      private final Setting.Num back;
       private final Setting.Num edge;
       private int old = -1;
       private int timer;
@@ -356,7 +355,6 @@ public final class Macros {
          this.smite = this.bool("Bann gegen Untote", true);
          this.knock = this.bool("Rückstoß an Kanten", false).tip("Wenn hinter dem Ziel ein Abgrund ist");
          this.edge = this.num("Abgrund ab", 4.0, 2.0, 30.0, 1.0, "Blöcke").when(() -> this.knock.value);
-         this.back = this.num("Zurückwechseln nach", 1.0, 0.0, 20.0, 1.0, "Ticks");
       }
 
       private int with(ResourceKey<Enchantment> k) {
@@ -426,13 +424,12 @@ public final class Macros {
                }
 
                Inv.select(s);
-               this.timer = this.back.i();
+               this.timer = 1;
             }
          }
       }
 
       private void restore() {
-         Inv.select(this.old);
          this.old = -1;
       }
 
@@ -532,7 +529,7 @@ public final class Macros {
          this.tolerance = this.num("Genauigkeit", 1.0, 0.2, 5.0, 0.1, "°").tip("Wirft erst, wenn die Kamera so genau zielt");
          this.mace = this.bool("Danach Streitkolben in die Hand", true);
          this.view = this.bool("Blick zurückdrehen", true);
-         this.backDelay = this.num("Zurückwechseln nach", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.backDelay = this.num("Blick zurückdrehen nach", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.header("Anzeige");
          this.show = this.bool("Flugbahnen zeigen", true);
          this.preview = this.bool("Treffpunkt schon vorher zeigen, wenn ich eine Perle halte", true).when(() -> this.show.value);
@@ -627,7 +624,9 @@ public final class Macros {
                   .start(80, () -> {
                      this.look = null;
                      int m = this.mace.value ? Inv.hotbar(Items.MACE) : -1;
-                     Inv.select(m < 0 ? this.old : m);
+                     if (m >= 0) {
+                        Inv.select(m);
+                     }
                   })
                   .then(
                      0,
@@ -809,7 +808,7 @@ public final class Macros {
                            float yaw = aim[0];
                            float pitch = aim[1];
                            this.old = Inv.selected();
-                              this.seq.start(40, () -> Inv.select(this.old)).then(0, () -> {
+                              this.seq.start(40, () -> {}).then(0, () -> {
                                  Rot.look(() -> Rot.far(yaw, pitch), this.speed.get(), 0.0, 41);
                                  return Math.abs(Mth.wrapDegrees(mc.player.getYRot() - yaw)) < 0.5 && Math.abs(mc.player.getXRot() - pitch) < 0.5;
                               }).run(0, () -> {
@@ -865,7 +864,6 @@ public final class Macros {
       private final Human.Gate gate = new Human.Gate();
       private final Setting.Num fall;
       private final Setting.Num hits;
-      private final Setting.Num back;
       private final Setting.Num reset;
       private final Setting.Mode pick;
       private final Setting.Bool axe;
@@ -885,7 +883,6 @@ public final class Macros {
          this.hits = this.num("Schläge bis zur Axt", 3.0, 1.0, 20.0, 1.0, "");
          this.axe = this.bool("Danach Axt nehmen", true);
          this.pick = this.mode("Welcher Streitkolben", 1, "Meister Schaden", "Breach zuerst", "Dichte zuerst", "Erster in der Hotbar");
-         this.back = this.num("Zurückwechseln nach", 2.0, 0.0, 40.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.reset = this.num("Neu zählen nach", 6.0, 1.0, 60.0, 1.0, "Sekunden");
          this.players = this.bool("Nur gegen Spieler", false);
          this.count = this.bool("Schild-Haltbarkeit melden", true);
@@ -897,7 +894,6 @@ public final class Macros {
       }
 
       private void restore() {
-         Inv.select(this.old);
          this.old = -1;
       }
 
@@ -933,7 +929,7 @@ public final class Macros {
                }
 
                Inv.select(s);
-               this.timer = this.back.i() + 1;
+               this.timer = 3;
                Pvp.busy = 2;
                ItemStack sh = l.getUseItem();
                if (this.count.value && sh.is(Items.SHIELD)) {

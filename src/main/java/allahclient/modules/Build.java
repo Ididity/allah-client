@@ -452,11 +452,9 @@ public final class Build {
                   && !(Act.distance(var4) > this.range.get())
                   && (this.only.ids.isEmpty() || this.only.has(var4.getType()))) {
                   int var6 = Inv.hotbar(var5::isFood);
-                  int var7 = Inv.selected();
                   if (var6 >= 0) {
                      Inv.select(var6);
                      Act.interact(var4, InteractionHand.MAIN_HAND);
-                     Inv.select(var7);
                      this.fed.put(var4.getId(), var1);
                      this.timer = this.delay.i();
                      return;
@@ -564,7 +562,6 @@ public final class Build {
          } else if (mc.gui.screen() == null) {
             int var1 = (int)Math.ceil(this.range.get());
             int var2 = 0;
-            int var3 = Inv.selected();
             BlockPos var4 = BlockPos.containing(mc.player.getEyePosition());
 
             for (BlockPos var6 : BlockPos.withinManhattan(var4, var1, var1, var1)) {
@@ -618,7 +615,6 @@ public final class Build {
                }
             }
 
-            Inv.select(var3);
             if (var2 > 0) {
                this.timer = this.delay.i();
             }
@@ -643,14 +639,12 @@ public final class Build {
             for (Entity var2 : mc.level.entitiesForRendering()) {
                if (var2 instanceof Sheep var3 && !var3.isBaby() && !var3.isSheared() && !(Act.distance(var2) > this.range.get())) {
                   int var4 = Inv.hotbar(Items.SHEARS);
-                  int var5 = Inv.selected();
                   if (var4 < 0) {
                      return;
                   }
 
                   Inv.select(var4);
                   Act.interact(var2, InteractionHand.MAIN_HAND);
-                  Inv.select(var5);
                   this.timer = this.delay.i();
                   return;
                }
@@ -682,11 +676,9 @@ public final class Build {
                && !(mc.level.getBrightness(LightLayer.BLOCK, var1) > this.light.get())
                && Act.state(var1.below()).isFaceSturdy(mc.level, var1.below(), Direction.UP)) {
                int var2 = Inv.hotbar(var1x -> !var1x.isEmpty() && this.items.has(var1x.getItem()));
-               int var3 = Inv.selected();
                if (var2 >= 0) {
                   Inv.select(var2);
                   Act.use(Act.top(var1.below()), InteractionHand.MAIN_HAND);
-                  Inv.select(var3);
                   this.timer = this.pause.i();
                }
             }
@@ -719,7 +711,6 @@ public final class Build {
       @Override
       public void onTick() {
          int var1 = Inv.hotbar(var1x -> var1x.getItem() instanceof BlockItem var2x && this.blocks.has(var2x.getBlock()));
-         int var2 = Inv.selected();
          int var3 = 0;
          int var4 = (int)Math.ceil(this.range.get());
          if (var1 >= 0 && mc.gui.screen() == null) {
@@ -742,7 +733,6 @@ public final class Build {
                }
             }
 
-            Inv.select(var2);
          }
       }
    }
@@ -966,10 +956,8 @@ public final class Build {
                                     );
                               }
 
-                              int var24 = Inv.selected();
                               Inv.select(var15);
                               boolean var25 = Act.use(var16.hit(), InteractionHand.MAIN_HAND);
-                              Inv.select(var24);
                               this.tried.put(var11, var21);
                               if (var25 && ++var22 >= this.perTick.i()) {
                                  break;

@@ -277,6 +277,21 @@ public final class Spots {
          }
 
          var2 = var2.add(var8 ? walk.scale(5.0) : walk);
+         if (var2.y > 0.0 && Minecraft.getInstance().level != null) {
+            // Decke über ihm: nur bis dahin, dann fällt er
+            AABB me = var0.move(var4.subtract(var0.getCenter().subtract(0.0, var0.getYsize() / 2.0, 0.0))).deflate(0.001);
+            double up = var2.y;
+
+            for (int k = 0; k < 5 && !Minecraft.getInstance().level.noCollision(me.move(0.0, up, 0.0)); k++) {
+               up = k == 4 ? 0.0 : up / 2.0;
+            }
+
+            if (up < var2.y) {
+               var4 = var4.add(0.0, up, 0.0);
+               var2 = new Vec3(var2.x, 0.0, var2.z);
+            }
+         }
+
          Vec3 var15 = var4.add(var2);
          double var10 = floor(var0.move(var15.subtract(var0.getCenter().subtract(0.0, var0.getYsize() / 2.0, 0.0))));
          double var12 = var8 ? 0.546 : 0.91;
