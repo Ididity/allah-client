@@ -521,6 +521,196 @@ class Combo {
       System.out.println("[PROBE] Auto Smash, Timing " + (human ? "an " : "aus") + ": getroffen " + hit + "/" + n + ", halbe Blöcke über dem Boden->Anzahl " + height);
    }
 
+   /** Stun Slam aus verschiedenen Höhen auf einen Husk mit gehobenem Schild. */
+   /** Jedes Modul geht mitten im Essen an (Makros werden dazu ausgelöst). Der Goldapfel muss trotzdem genauso schnell weg sein. */
+   private static void food() {
+      java.util.Set<String> skip = java.util.Set.of("Auto Log", "Logout-Taste");
+      java.util.List<Module> all = new java.util.ArrayList<>();
+      all.add(null);
+      for (Module m : Modules.ALL) {
+         String k = m.category.name();
+         if (!skip.contains(m.name) && (k.equals("COMBAT") || k.equals("CRYSTAL") || k.equals("MACRO") || k.equals("WORLD") || k.equals("MOVEMENT"))) all.add(m);
+      }
+      String[] cut = System.getProperty("probe.cut", "0/1").split("/");
+      boolean off = Boolean.getBoolean("probe.hand");
+      StringBuilder bad = new StringBuilder();
+      int n = 0, ok = 0;
+      for (int i = 0; i < all.size(); i++) {
+         Module m = all.get(i);
+         if (m != null && i % Integer.parseInt(cut[1]) != Integer.parseInt(cut[0])) continue;
+         String name = m == null ? "ohne Modul" : m.name;
+         arena(2.4, "attributes:[{id:\"movement_speed\",base:0.0},{id:\"max_health\",base:1000.0}],Health:1000f,equipment:{offhand:{id:\"shield\"}}");
+         cmd("item replace entity @a hotbar.6 with " + (off ? "bow" : "golden_apple 64"), "item replace entity @a weapon.offhand with " + (off ? "golden_apple 64" : "totem_of_undying"),
+            "item replace entity @a hotbar.7 with respawn_anchor 8", "item replace entity @a hotbar.8 with glowstone 64", "item replace entity @a inventory.0 with totem_of_undying", "item replace entity @a inventory.1 with elytra", "item replace entity @a inventory.2 with netherite_chestplate");
+         if (m instanceof Pvp.DoubleHand && !off) cmd("item replace entity @a weapon.offhand with air");
+         c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(off ? 0 : 6));
+         c.waitTicks(3);
+         c.runOnClient(mc -> mc.options.keyUse.setDown(true));
+         c.waitTicks(6);
+         boolean eats = c.computeOnClient(mc -> mc.player.isUsingItem());
+         c.runOnClient(mc -> {
+            if (m == null) return;
+            m.set(true, false);
+            Module was = Modules.current;
+            Modules.current = m;
+            try {
+               if (m instanceof Crystal.AutoTTap t) t.trigger(false, true);
+               else for (Class<?> k = m.getClass(); k != Module.class; k = k.getSuperclass()) {
+                  try {
+                     java.lang.reflect.Method f = k.getDeclaredMethod("fire");
+                     if (java.lang.reflect.Modifier.isAbstract(f.getModifiers())) continue;
+                     f.setAccessible(true);
+                     f.invoke(m);
+                     break;
+                  } catch (NoSuchMethodException e) { }
+               }
+               m.onAttack(husk(mc));
+               m.afterAttack(husk(mc));
+               m.onTotemPop(mc.player);
+            } catch (Exception e) {
+               System.out.println("[PROBE] Essen " + m.name + ": " + e);
+            } finally {
+               Modules.current = was;
+            }
+         });
+         int took = -1, broke = -1;
+         for (int k = 0; k < 34; k++) {
+            c.waitTick();
+            int[] st = c.computeOnClient(mc -> {
+               int a = 0;
+               for (int x = 0; x < mc.player.getInventory().getContainerSize(); x++) if (mc.player.getInventory().getItem(x).is(Items.GOLDEN_APPLE)) a += mc.player.getInventory().getItem(x).getCount();
+               return new int[]{a, mc.player.isUsingItem() ? 1 : 0};
+            });
+            if (st[0] < 64) { took = k; break; }
+            if (st[1] == 0 && broke < 0) broke = k;
+         }
+         c.runOnClient(mc -> { if (m != null) m.set(false, false); mc.options.keyUse.setDown(false); mc.gui.setScreen(null); if (mc.player.isUsingItem()) mc.gameMode.releaseUsingItem(mc.player); });
+         n++;
+         boolean good = eats && took >= 0 && broke < 0;
+         if (good) ok++;
+         else bad.append(" ").append(name).append(eats ? "" : "(aß gar nicht)").append(" fertig ").append(took).append(" unterbrochen ").append(broke).append(";");
+         if (m == null) System.out.println("[PROBE] Essen ohne Modul: fertig nach " + took);
+         if (n % 4 == 0) System.out.println("[SPUR] Essen " + ok + "/" + n + bad);
+      }
+      System.out.println("[PROBE] Essen " + (off ? "Nebenhand" : "Haupthand") + " Teil " + cut[0] + ": " + ok + "/" + n + " ungestört." + bad);
+   }
+
+   private static final java.util.List<String> LOG = new java.util.concurrent.CopyOnWriteArrayList<>();
+   private static boolean logs;
+
+   /** Speer in der Hand, Gegner ohne Schild: erst Speer, dann Streitkolben. Einmal zäh (alle Treffer zählen), einmal mit einem Totem. Danach Stiche aus 4,2 Blöcken. */
+   private static void lance(boolean human) {
+      if (!logs) {
+         logs = true;
+         net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.ALLOW_DAMAGE.register((e, src, amount) -> {
+            if (e instanceof net.minecraft.world.entity.monster.zombie.Husk && src.getDirectEntity() instanceof LivingEntity a)
+               LOG.add(e.level().getGameTime() % 1000 + (a.getMainHandItem().is(Items.MACE) ? " Mace " : a.getMainHandItem().is(net.minecraft.tags.ItemTags.SPEARS) ? " Speer " : " anderes ") + Math.round(amount));
+            return true;
+         });
+      }
+      Pvp.StunSlam s = Modules.get(Pvp.StunSlam.class);
+      StringBuilder b = new StringBuilder();
+      int n = 0, both = 0;
+      for (String t : System.getProperty("probe.h", "5,10,20,35").split(",")) for (int kind = 0; kind < 3; kind++) {
+         int h = Integer.parseInt(t);
+         arena(kind == 0 ? 0.4 : 1.2, "Rotation:[180f,0f],NoAI:1b," + (kind == 2 ? "Health:" + (h < 10 ? 3 : 4) + "f," + String.format(ARMOR, 3, "netherite", ",offhand:{id:\"totem_of_undying\"}") : "attributes:[{id:\"max_health\",base:1000.0}],Health:1000f"));
+         cmd("item replace entity @a hotbar.0 with netherite_spear", "item replace entity @a hotbar.5 with mace" + (Boolean.getBoolean("probe.plain") ? "" : "[enchantments={density:5}]"));
+         c.runOnClient(mc -> s.set(true, false));
+         c.waitTicks(3);
+         LOG.clear();
+         cmd("tp @a 0.5 " + (101 + h) + " 0.5 0 20");
+         for (int k = 0; k < 130; k++) {
+            c.waitTick();
+            if (Boolean.getBoolean("probe.trace")) System.out.println("[SPUR] " + k + " " + c.computeOnClient(mc -> String.format("y %.2f platz %d nutzt %s/%d pitch %.0f busy %d abstand %.2f", mc.player.getY(), mc.player.getInventory().getSelectedSlot(), mc.player.isUsingItem(), mc.player.getTicksUsingItem(), mc.player.getXRot(), Pvp.busy, husk(mc) == null ? -1 : allahclient.util.Act.distance(husk(mc)))) + " " + LOG);
+            if (k > 5 && c.computeOnClient(mc -> mc.player.onGround())) break;
+         }
+         c.waitTicks(5);
+         String end = c.computeOnClient(mc -> (kind(mc)) + (mc.player.getInventory().getSelectedSlot() == 0 ? "" : " Platz!") + (mc.options.keyUse.isDown() ? " Taste!" : ""));
+         n++;
+         String l = LOG.toString();
+         if (l.contains("Speer") && l.contains("Mace") && l.indexOf("Speer") < l.indexOf("Mace")) both++;
+         b.append(" ").append(h).append(new String[]{"/0.4", "/1.2", "/Totem"}[kind]).append(": ").append(l).append(end).append(";");
+         c.runOnClient(mc -> s.set(false, false));
+      }
+      System.out.println("[PROBE] Speer dann Mace, Timing " + (human ? "an" : "aus") + ": " + both + "/" + n + " " + b);
+      for (Module m : new Module[]{Modules.get(Combat.KillAura.class), Modules.get(Combat.TriggerBot.class)}) {
+         StringBuilder r = new StringBuilder();
+         for (double d : new double[]{4.2, 3.0, 5.4}) {
+            arena(d, "Rotation:[180f,0f],NoAI:1b,attributes:[{id:\"max_health\",base:1000.0},{id:\"knockback_resistance\",base:1.0}],Health:1000f");
+            cmd("item replace entity @a hotbar.0 with netherite_spear");
+            c.waitTicks(30);
+            LOG.clear();
+            c.runOnClient(mc -> m.set(true, false));
+            c.waitTicks(60);
+            c.runOnClient(mc -> m.set(false, false));
+            r.append(" ").append(d).append(": ").append(LOG).append(";");
+         }
+         System.out.println("[PROBE] Speer mit " + m.name + r);
+      }
+   }
+
+   private static String kind(Minecraft mc) {
+      LivingEntity h = husk(mc);
+      return h == null || !h.isAlive() ? " tot" : " lebt" + (h.getOffhandItem().isEmpty() ? " ohne Totem" : "");
+   }
+
+   private static boolean asPlayer;
+
+   /** Nur Spieler verlieren den Schild durch eine Axt, Monster nie. Der Test-Gegner soll sich wie ein Spieler verhalten (gleicher Ablauf wie Player.blockUsingItem). */
+   private static void asPlayer() {
+      if (asPlayer) return;
+      asPlayer = true;
+      net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DAMAGE.register((e, src, base, taken, blocked) -> {
+         if (blocked && e instanceof net.minecraft.world.entity.monster.zombie.Husk && e.isUsingItem() && src.getDirectEntity() instanceof LivingEntity a) {
+            net.minecraft.world.item.ItemStack with = e.getUseItem();
+            net.minecraft.world.item.component.BlocksAttacks b = with.get(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
+            float sec = a.getSecondsToDisableBlocking();
+            if (sec > 0 && b != null) b.disable((net.minecraft.server.level.ServerLevel)e.level(), e, sec, with);
+         }
+      });
+   }
+
+   private static void slam(boolean human, boolean shield) {
+      asPlayer();
+      StringBuilder each = new StringBuilder();
+      int hit = 0, off = 0, n = 0;
+      Pvp.StunSlam s = Modules.get(Pvp.StunSlam.class);
+      for (String t : System.getProperty("probe.h", "4,10,20,35").split(",")) {
+         int h = Integer.parseInt(t);
+         for (double side : new double[]{0.4, 1.5}) {
+            arena(side, "Rotation:[180f,0f],NoAI:1b,attributes:[{id:\"max_health\",base:1000.0},{id:\"knockback_resistance\",base:1.0}],Health:1000f,equipment:{offhand:{id:\"shield\"}}");
+            java.util.function.Consumer<net.minecraft.server.MinecraftServer> up = x -> {
+               for (Entity e : x.overworld().getAllEntities()) if (e instanceof net.minecraft.world.entity.monster.zombie.Husk l && !l.isUsingItem()) l.startUsingItem(net.minecraft.world.InteractionHand.OFF_HAND);
+            };
+            if (shield) w.getServer().runOnServer(x -> up.accept(x));
+            c.waitTicks(8);
+            boolean was = c.computeOnClient(mc -> husk(mc) != null && husk(mc).isBlocking());
+            c.runOnClient(mc -> s.set(true, false));
+            cmd("tp @a 0.5 " + (101 + h) + " 0.5 0 20");
+            for (int k = 0; k < 130; k++) {
+               c.waitTick();
+               if (Boolean.getBoolean("probe.trace")) System.out.println("[SPUR] " + k + " " + c.computeOnClient(mc -> {
+                  LivingEntity l = husk(mc);
+                  return String.format("y %.2f fall %.1f boden %s platz %d pitch %.0f busy %d schild %s abstand %.2f leben %.0f an %s feind %s screen %s", mc.player.getY(), mc.player.fallDistance, mc.player.onGround(), mc.player.getInventory().getSelectedSlot(),
+                     mc.player.getXRot(), Pvp.busy, l != null && l.isBlocking(), l == null ? -1 : allahclient.util.Act.distance(l), l == null ? -1 : l.getHealth(), s.active(), l != null && allahclient.util.Targets.enemy(l), mc.gui.screen());
+               }));
+               if (Boolean.getBoolean("probe.trace")) w.getServer().runOnServer(x -> { for (Entity e : x.overworld().getAllEntities()) if (e instanceof net.minecraft.world.entity.monster.zombie.Husk l) System.out.println("[SPUR] Server " + e.getType() + " " + e.position() + " leben " + l.getHealth() + " nutzt " + l.isUsingItem() + " hurt " + l.hurtTime + "; Spieler fall " + x.getPlayerList().getPlayers().get(0).fallDistance + " hand " + x.getPlayerList().getPlayers().get(0).getMainHandItem()); });
+               if (k > 5 && c.computeOnClient(mc -> mc.player.onGround())) break;
+            }
+            c.waitTicks(3);
+            float dmg = 1000 - c.computeOnClient(mc -> husk(mc) == null ? 0 : husk(mc).getHealth());
+            boolean open = !c.computeOnClient(mc -> husk(mc) != null && husk(mc).isBlocking());
+            int slot = c.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
+            n++;
+            if (dmg > h * 0.8) hit++;
+            if (open) off++;
+            each.append(' ').append(h).append('/').append(side).append(was == shield ? ":" : "(Schild falsch):").append(Math.round(dmg)).append(slot == 0 ? "" : "(Platz " + slot + ")");
+            c.runOnClient(mc -> s.set(false, false));
+         }
+      }
+      System.out.println("[PROBE] Stun Slam " + (shield ? "gegen Schild" : "ohne Schild") + ", Timing " + (human ? "an " : "aus") + ": getroffen " + hit + "/" + n + ", Schild unten " + off + "/" + n + ", Höhe/Abstand:Schaden" + each);
+   }
+
    private static double f(Object o, Class<?> k, String n) throws ReflectiveOperationException {
       Field x = k.getDeclaredField(n);
       x.setAccessible(true);
@@ -584,6 +774,10 @@ class Combo {
          if (part.contains("e") && !on) esp();
          if (part.contains("v") && !on) preview();
          if (part.contains("z") && !on) numbers();
+         if (part.contains("f") && !on) food();
+         if (part.contains("j")) lance(on);
+         if (part.contains("x")) slam(on, true);
+         if (part.contains("y")) slam(on, false);
          if (part.contains("m")) smash(on, n / 2);
          Module dt = Modules.get(Crystal.AutoDtap.class);
          c.runOnClient(mc -> dt.set(true, false));

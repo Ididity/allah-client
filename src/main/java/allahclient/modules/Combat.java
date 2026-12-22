@@ -268,7 +268,8 @@ public final class Combat {
       }
 
       private void stop() {
-         if (this.eating) {
+         if (this.eating && mc.player != null) {
+            allahclient.util.Eat.own = false;
             mc.options.keyUse.setDown(false);
             Inv.select(this.old);
             this.eating = false;
@@ -285,14 +286,18 @@ public final class Combat {
       public void onTick() {
          int var1 = mc.gui.screen() == null ? this.find() : -1;
          if (var1 < 0) {
-            this.stop();
-         } else {
+            // Den angefangenen Bissen noch fertig essen
+            if (mc.gui.screen() != null || !allahclient.util.Eat.on()) {
+               this.stop();
+            }
+         } else if (this.eating || !allahclient.util.Eat.on()) {
             if (!this.eating) {
                this.old = Inv.selected();
                this.eating = true;
             }
 
             Inv.select(var1);
+            allahclient.util.Eat.own = true;
             mc.options.keyUse.setDown(true);
          }
       }
@@ -468,7 +473,8 @@ public final class Combat {
                Movement.freeze = 2;
             }
 
-            if (this.mode.is(0)) {
+            // Beim Essen kein Inventar öffnen, das würde es abbrechen
+            if (this.mode.is(0) || this.phase == 0 && !this.openedOnly.value && allahclient.util.Eat.on()) {
                int[] var1 = this.wanted();
                if (var1 != null && Inv.ownInventory()) {
                   if (this.timer++ >= this.swapDelay.i()) {
@@ -833,7 +839,7 @@ public final class Combat {
       }
 
       private LivingEntity pick() {
-         double var1 = Math.max(this.range.get(), this.aimRange.get());
+         double var1 = Math.max(allahclient.util.Spear.range(this.range.get()), this.aimRange.get());
          if (this.sticky.value && this.target != null && this.candidate(this.target, var1)) {
             return this.target;
          }
@@ -901,19 +907,19 @@ public final class Combat {
                   && (!this.crit.is(2) || Combat.critNow())
                   && (!this.crit.is(1) || Combat.critNow() || mc.player.onGround() || !(mc.player.getDeltaMovement().y > -0.1) || mc.player.isInWater())) {
                   boolean var5 = false;
-                  int slack = Act.distance(var2) <= this.range.get() ? Human.slack(var2, this.range.get(), Combat.critNow()) : Human.FREE;
+                  int slack = Act.distance(var2) <= allahclient.util.Spear.range(this.range.get()) ? Human.slack(var2, allahclient.util.Spear.range(this.range.get()), Combat.critNow()) : Human.FREE;
                   if (this.multi.value) {
                      if (!this.gate.go(slack)) {
                         return;
                      }
 
                      for (Entity var7 : mc.level.entitiesForRendering()) {
-                        if (this.candidate(var7, this.range.get())) {
+                        if (this.candidate(var7, allahclient.util.Spear.range(this.range.get()))) {
                            this.strike(var7);
                            var5 = true;
                         }
                      }
-                  } else if (Act.distance(var2) <= this.range.get() && (!this.mustAim.value || Act.aimsAt(var2, this.range.get() + 0.2, this.walls.value)) && this.gate.go(slack)) {
+                  } else if (Act.distance(var2) <= allahclient.util.Spear.range(this.range.get()) && (!this.mustAim.value || Act.aimsAt(var2, allahclient.util.Spear.range(this.range.get()) + 0.2, this.walls.value)) && this.gate.go(slack)) {
                      this.strike(var2);
                      var5 = true;
                   }
@@ -1126,7 +1132,7 @@ public final class Combat {
             || !(
                Pvp.HitThrough.aimAuto() instanceof EntityHitResult var1
                   && this.targets.ok(var1.getEntity())
-                  && !(Act.distance(var1.getEntity()) > this.range.get())
+                  && !(Act.distance(var1.getEntity()) > allahclient.util.Spear.range(this.range.get()))
             )) {
             this.onTarget = 0;
          } else if (this.onTarget++ >= this.delay.i()
@@ -1135,7 +1141,7 @@ public final class Combat {
             && (!this.onlyClick.value || mc.options.keyAttack.isDown())
             && (!this.onlyCrit.value || Combat.critNow())
             && mc.player.getAttackStrengthScale(0.5F) >= this.cooldown.get() / 100.0
-            && this.gate.go(Math.min(Human.aimSlack(var1.getEntity(), this.range.get()), Combat.critNow() ? Human.fallSlack() : Human.FREE))) {
+            && this.gate.go(Math.min(Human.aimSlack(var1.getEntity(), allahclient.util.Spear.range(this.range.get())), Combat.critNow() ? Human.fallSlack() : Human.FREE))) {
             Act.attack(var1.getEntity());
          }
       }

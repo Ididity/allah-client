@@ -201,6 +201,7 @@ public class AllahClient {
          }
       }
 
+      allahclient.util.Eat.before();
       Rot.tick();
       Act.flush();
       if (Pvp.busy > 0) {
@@ -213,6 +214,7 @@ public class AllahClient {
       Spots.tick();
       long var0 = Perf.start();
       Modules.tick();
+      allahclient.util.Eat.after();
       Perf.end(4, var0);
       Inv.tick();
       Config.tick();

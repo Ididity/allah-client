@@ -87,8 +87,13 @@ public class InteractionManagerMixin {
       }
    }
 
-   @Inject(method = "releaseUsingItem", at = @At("HEAD"))
+   @Inject(method = "releaseUsingItem", at = @At("HEAD"), cancellable = true)
    private void allah$release(Player var1, CallbackInfo var2) {
+      if (allahclient.util.Eat.keepsUse()) {
+         var2.cancel();
+         return;
+      }
+
       allah$used = var1.getUseItem().copy();
       allah$ticks = var1.getTicksUsingItem();
    }

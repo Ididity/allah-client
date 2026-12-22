@@ -1,5 +1,7 @@
 package allahclient.util;
 
+import allahclient.core.Module;
+import allahclient.core.Modules;
 import allahclient.mixin.InteractionManagerAccessor;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
@@ -23,6 +25,7 @@ public final class Inv {
    private static long switchTick = -1L;
    private static int before = -1;
    private static int pending = -1;
+   private static Module asked;
    private static long usedTick = -1L;
    private static long clickTick = -1L;
    public static boolean selfClick;
@@ -42,6 +45,8 @@ public final class Inv {
       if (var0 >= 0 && var0 < 9 && mc.player != null) {
          if (var0 == selected()) {
             pending = -1;
+         } else if (Eat.keepsSlot()) {
+            pending = -1;
          } else if ((switchTick != now || var0 != before) && !Act.waiting()) {
             before = selected();
             switchTick = now;
@@ -50,6 +55,20 @@ public final class Inv {
             sync();
          } else {
             pending = var0;
+            asked = Modules.current;
+         }
+      }
+   }
+
+   /** Wechselt sofort, auch zum zweiten Mal im selben Tick. Nur wenn der nächste Tick zu spät wäre. */
+   public static void selectNow(int slot) {
+      if (slot >= 0 && slot < 9 && mc.player != null) {
+         pending = -1;
+         if (slot != selected() && !Eat.keepsSlot()) {
+            before = selected();
+            switchTick = now;
+            mc.player.getInventory().setSelectedSlot(slot);
+            sync();
          }
       }
    }
@@ -86,8 +105,15 @@ public final class Inv {
    public static void tick() {
       if (pending >= 0 && switchTick < now && !Act.waiting() && mc.player != null) {
          int var0 = pending;
+         Module was = Modules.current;
+         Modules.current = asked;
          pending = -1;
-         select(var0);
+
+         try {
+            select(var0);
+         } finally {
+            Modules.current = was;
+         }
       }
 
       now++;
@@ -150,6 +176,10 @@ public final class Inv {
    }
 
    public static void click(int var0, int var1, ContainerInput var2) {
+      if (Eat.keeps(var0, var1, var2 == ContainerInput.SWAP)) {
+         return;
+      }
+
       if (mc.player != null && (var0 == screenSlot(selected()) || var0 == 45 || var2 == ContainerInput.SWAP && (var1 == selected() || var1 == 40))) {
          clickTick = now;
       }
@@ -176,6 +206,10 @@ public final class Inv {
    }
 
    public static void swap(int var0, int var1) {
+      if (Eat.keeps(screenSlot(var0), 0, false) || Eat.keeps(var1, 0, false)) {
+         return;
+      }
+
       click(screenSlot(var0), 0, ContainerInput.PICKUP);
       click(var1, 0, ContainerInput.PICKUP);
       click(screenSlot(var0), 0, ContainerInput.PICKUP);

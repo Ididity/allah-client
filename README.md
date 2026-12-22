@@ -36,6 +36,14 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.1
+
+- Stun Slam trifft jetzt aus jeder Höhe, auch aus nur 5 Blöcken: Er rechnet den Fall voraus, nimmt die Axt rechtzeitig und schlägt mit dem Streitkolben direkt danach zu.
+- Stun Slam mit Speer in der Hand: Hat der Gegner keinen Schild oben, trifft beim Fallen erst der angelegte Speer, direkt danach der Streitkolben. Der erste Treffer kann so schon ein Totem kosten.
+- Kill Aura und Trigger Bot stechen jetzt richtig mit dem Speer und nutzen seine Reichweite von 4,5 Blöcken.
+- Kein Modul unterbricht mehr das Essen und Trinken, nur Auto D-Hand darf das noch.
+- Mod und App haben jetzt dieselbe Versionsnummer.
+
 ## Neu in 1.9.0
 
 - Neuer Reiter AllahAFK in der App. Die Mod selbst ist weiter 1.8.2.

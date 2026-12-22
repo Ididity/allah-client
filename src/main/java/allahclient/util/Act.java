@@ -46,10 +46,15 @@ public final class Act {
             LATER.removeIf(var1 -> var1.tick() < Inv.now() && var0.add(var1));
 
             for (Act.Later var2 : var0) {
+               allahclient.core.Module was = allahclient.core.Modules.current;
+               allahclient.core.Modules.current = var2.owner();
+
                try {
                   var2.run().run();
                } catch (RuntimeException var4) {
                   AllahClient.LOG.warn("Verzögerte Aktion fehlgeschlagen", var4);
+               } finally {
+                  allahclient.core.Modules.current = was;
                }
             }
          } else {
@@ -82,9 +87,17 @@ public final class Act {
    }
 
    public static void attack(Entity var0) {
+      if (Eat.spoiled()) {
+         return;
+      }
+
       if (Inv.changed() && !replaying) {
          defer(var0);
          deferred = false;
+      } else if (Spear.held()) {
+         if (Spear.stab(var0)) {
+            Inv.used();
+         }
       } else {
          deferred = false;
          Spots.struck();
@@ -98,7 +111,23 @@ public final class Act {
       }
    }
 
+   /** Schlägt noch in diesem Tick, auch direkt nach einem Wechsel. Nur wenn der nächste Tick zu spät wäre. */
+   public static void attackNow(Entity e) {
+      boolean was = replaying;
+      replaying = true;
+
+      try {
+         attack(e);
+      } finally {
+         replaying = was;
+      }
+   }
+
    public static boolean use(BlockHitResult var0, InteractionHand var1) {
+      if (Eat.keepsHand()) {
+         return false;
+      }
+
       if (Inv.changed()) {
          later(() -> use(var0, var1));
          return true;
@@ -115,6 +144,10 @@ public final class Act {
    }
 
    public static void useItem(InteractionHand var0) {
+      if (Eat.keepsHand()) {
+         return;
+      }
+
       if (Inv.changed()) {
          later(() -> useItem(var0));
       } else {
@@ -126,6 +159,10 @@ public final class Act {
    }
 
    public static void interact(Entity var0, InteractionHand var1) {
+      if (Eat.keepsHand()) {
+         return;
+      }
+
       if (Inv.changed()) {
          later(() -> {
             if (var0.isAlive() && !var0.isRemoved()) {

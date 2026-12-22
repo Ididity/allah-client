@@ -16,6 +16,7 @@ import allahclient.util.Dmg;
 import allahclient.util.Inv;
 import allahclient.util.Rot;
 import allahclient.util.Seq;
+import allahclient.util.Spear;
 import allahclient.util.Targets;
 import java.util.Comparator;
 import java.util.Optional;
@@ -1592,10 +1593,22 @@ public final class Pvp {
       private final Setting.Bool players;
       private final Setting.Bool auto;
       private final Setting.Bool turn;
+      private static final int AHEAD = 14;
+      private static final int IDLE = 0;
+      private static final int AXE = 1;
+      private static final int SLAM = 2;
+      private static final int BACK = 3;
       private LivingEntity target;
-      private int timer = -1;
+      private int state;
+      private int timer;
       private int old = -1;
-      private boolean second;
+      private int armed;
+      private int stabs;
+      private boolean stabbed;
+      private boolean pressed;
+      private double vy;
+      private double peak = Double.NaN;
+      private final Setting.Bool spear;
 
       public StunSlam() {
          super("Stun Slam", Category.MACRO, false, "Axt gegen den Schild, direkt danach der Streitkolben.");
@@ -1603,62 +1616,229 @@ public final class Pvp {
          this.turn = this.bool("Zum Gegner drehen", true).when(() -> this.auto.value);
          this.falling = this.bool("Nur beim Fallen", true);
          this.fall = this.num("Ab Fallhöhe", 1.6, 0.0, 30.0, 0.1, "Blöcke").when(() -> this.falling.value);
-         this.delay = this.num("Pause dazwischen", 1.0, 1.0, 10.0, 1.0, "Ticks").tip("Mindestens 1 Tick, damit der Gegner Axt und Streitkolben sieht");
+         this.delay = this.num("Pause dazwischen", 1.0, 1.0, 10.0, 1.0, "Ticks")
+            .tip("Aus großer Höhe automatisch kürzer, wenn der zweite Schlag sonst zu spät käme");
          this.then = this.mode("Zweiter Schlag mit", 0, "Streitkolben", "Schwert", "Vorherige Waffe");
          this.range = this.num("Reichweite", 3.2, 1.0, 6.0, 0.1, "Blöcke").lv(3.2, 6.0);
          this.back = this.num("Zurück nach", 3.0, 0.0, 40.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.spear = this.bool("Speer in der Hand: erst Speer, dann Streitkolben", true)
+            .tip("Nur ohne Schild beim Gegner. Der Speer trifft schon ab 4,5 Blöcken, danach sofort der Streitkolben");
          this.players = this.bool("Nur gegen Spieler", false);
       }
 
       @Override
       public void onDisable() {
-         this.timer = -1;
-         this.second = false;
-         this.target = null;
+         if (mc.player != null) {
+            this.end();
+         }
+      }
+
+      private static int axe() {
+         return Inv.hotbar(x -> x.is(ItemTags.AXES));
+      }
+
+      private int weapon(LivingEntity e) {
+         return this.then.is(0) ? Pvp.bestMace(e, 0) : (this.then.is(1) ? Inv.hotbar(x -> x.is(ItemTags.SWORDS)) : (this.old >= 0 ? this.old : Inv.selected()));
+      }
+
+      private void remember() {
+         if (this.old < 0) {
+            this.old = Inv.selected();
+         }
+      }
+
+      /** Rechnet den Fall voraus: {in wie vielen Ticks der erste Schlag geht, in wie vielen der letzte}. Beides -1: gar nicht. */
+      private int[] plan(LivingEntity e) {
+         Fall f = this.fall(e, this.range.get(), 0.0, 0, this.falling.value ? this.fall.get() : -1.0);
+         return new int[]{f.first(), f.last()};
+      }
+
+      /** first/last: Ticks bis zum ersten und letzten möglichen Schlag. fallen: Fallhöhe beim letzten. speed: Tempo beim ersten. */
+      private record Fall(int first, int last, double fallen, double speed) {
+      }
+
+      /** swept: wie viel vom Weg eines Ticks zur Reichweite zählt. from: frühestens in so vielen Ticks. least: nötige Fallhöhe, unter 0 auch am Boden. */
+      private Fall fall(LivingEntity e, double range, double swept, int from, double least) {
+         Vec3 v = mc.player.getDeltaMovement();
+         Vec3 eye = mc.player.getEyePosition();
+         AABB box = mc.player.getBoundingBox();
+         boolean ground = mc.player.onGround();
+         double fallen = mc.player.fallDistance;
+         double pull = mc.player.hasEffect(net.minecraft.world.effect.MobEffects.SLOW_FALLING) ? 0.01 : 0.08;
+         int first = -1;
+         int last = -1;
+         double deep = 0.0;
+         double speed = 0.0;
+         double now = mc.player.position().subtract(mc.player.xo, mc.player.yo, mc.player.zo).length();
+
+         for (int k = 0; k <= AHEAD; k++) {
+            boolean near = k >= from && Human.dist(eye, Human.box(e, k)) <= range + now * swept && (least < 0.0 || !ground && fallen >= least);
+            if (near) {
+               speed = first < 0 ? now : speed;
+               first = first < 0 ? k : first;
+               last = k;
+               deep = fallen;
+            } else if (first >= 0) {
+               break;
+            }
+
+            if (!ground) {
+               if (!mc.level.noCollision(mc.player, box.expandTowards(v))) {
+                  break;
+               }
+
+               box = box.move(v);
+               eye = eye.add(v);
+               fallen += Math.max(0.0, -v.y);
+               now = v.length();
+               v = new Vec3(v.x * 0.91, (v.y - pull) * 0.98, v.z * 0.91);
+            }
+         }
+
+         return new Fall(first, last, deep, speed);
+      }
+
+      /** Speer in der Hand, kein Schild oben: erst der angelegte Speer, dann der Streitkolben. false: lohnt sich nicht oder passt nicht mehr. */
+      private boolean spear(LivingEntity e) {
+         ItemStack s = mc.player.getMainHandItem();
+         int mace = this.spear.value && this.falling.value && this.then.is(0) && Pvp.spear(s) ? Pvp.bestMace(e, 0) : -1;
+         if (mace < 0 || e.isBlocking() || allahclient.util.Eat.on()) {
+            return false;
+         }
+
+         boolean using = mc.player.isUsingItem() && mc.player.getUseItem() == s;
+         int left = Math.max(0, Spear.delay(s) + 1 - (using ? mc.player.getTicksUsingItem() : 0));
+         Fall stab = this.fall(e, Spear.max(s), 0.9, left, 0.0);
+         Fall slam = this.fall(e, this.range.get(), 0.0, 0, this.fall.get());
+         // Der zweite Schlag zählt nur, wenn er vor der Rüstung mehr Schaden macht als der erste. Sonst gäbe es auch keinen Schutz vor dem Aufprall.
+         if (stab.first() < 0 || slam.last() < stab.first() + 1 || Spear.mace(Inv.get(mace), slam.fallen()) < Spear.charge(s, stab.speed()) + 1.0) {
+            return false;
+         }
+
+         this.remember();
+         this.armed = 3;
+         Pvp.busy = Math.max(Pvp.busy, 2);
+         this.look(e, Math.max(1, stab.first()));
+         if (!using) {
+            this.pressed |= !mc.options.keyUse.isDown();
+            mc.options.keyUse.setDown(true);
+            Act.useItem(InteractionHand.MAIN_HAND);
+         } else if (left == 0 && this.aimed(e, slam.last() <= 2) && Spear.reaches(e, s)) {
+            // Der Server sticht im nächsten Tick zu. Bleibt genug Zeit, einen Tick länger warten, damit es sicher ist
+            if (++this.stabs >= (slam.last() >= 3 ? 2 : 1)) {
+               this.stabs = 0;
+               this.target = e;
+               this.state = SLAM;
+               this.timer = Math.max(1, slam.first());
+               this.stabbed = true;
+            }
+         }
+
+         return true;
+      }
+
+      private void letGo() {
+         if (this.pressed) {
+            mc.options.keyUse.setDown(false);
+         }
+
+         this.pressed = false;
+      }
+
+      /** Wohin der Blick jetzt schon muss, damit das Fadenkreuz in k Ticks auf dem Gegner liegt. */
+      private Vec3 aim(LivingEntity e, int k) {
+         Vec3 v = mc.player.getDeltaMovement();
+         Vec3 move = Vec3.ZERO;
+
+         for (int i = 0; i < k && !mc.player.onGround(); i++) {
+            move = move.add(v);
+            v = new Vec3(v.x * 0.91, (v.y - 0.08) * 0.98, v.z * 0.91);
+         }
+
+         AABB b = Human.box(e, k).inflate(-0.12).move(move.scale(-1.0));
+         return b.contains(mc.player.getEyePosition()) ? b.getCenter() : Act.closest(b);
+      }
+
+      private void look(LivingEntity e, int k) {
+         if (this.auto.value && this.turn.value) {
+            Vec3 to = this.aim(e, k);
+            Rot.look(() -> e.isAlive() ? to : null, 1100.0, 0.3, 14, k);
+         }
+      }
+
+      /** Sitzt das Fadenkreuz? Beim letzten möglichen Tick geht der Blick notfalls sofort hin, das Bild gleitet nach. */
+      private boolean aimed(LivingEntity e, boolean now) {
+         if (Act.aimsAt(e, this.range.get() + 0.2, false)) {
+            return true;
+         }
+
+         Vec3 to = this.aim(e, 0);
+         if (!now || !this.auto.value || !this.turn.value || Act.blockedLook(to)) {
+            return false;
+         }
+
+         float yaw = mc.player.getYRot();
+         float pitch = mc.player.getXRot();
+         float[] a = Rot.angles(to);
+         mc.player.setYRot(yaw + Mth.wrapDegrees(a[0] - yaw));
+         mc.player.setXRot(a[1]);
+         Rot.glide(yaw, pitch);
+         return true;
       }
 
       @Override
       public void onAttack(Entity var1) {
-         if (!this.second
-            && this.timer < 0
-            && var1 instanceof LivingEntity var2
+         if (this.state == IDLE
+            && var1 instanceof LivingEntity e
             && (!this.players.value || var1 instanceof Player)
-            && var2.isBlocking()
+            && e.isBlocking()
             && (!this.falling.value || !mc.player.onGround() && !(mc.player.fallDistance < this.fall.get()))) {
-            int var3 = Inv.hotbar(var0 -> var0.is(ItemTags.AXES));
-            int var4 = this.then.is(0) ? Pvp.bestMace(var2, 0) : (this.then.is(1) ? Inv.hotbar(var0 -> var0.is(ItemTags.SWORDS)) : Inv.selected());
-            if (var3 >= 0 && var4 >= 0) {
-               this.old = Inv.selected();
-               Inv.select(var3);
-               this.target = var2;
-               this.timer = this.delay.i()
-                  + Human.extra(Human.slack(var2, this.range.get(), !mc.player.onGround() && mc.player.getDeltaMovement().y < 0.0) - this.delay.i() - 1);
-               Pvp.busy = this.timer + 2;
+            int axe = axe();
+            if (axe >= 0 && this.weapon(e) >= 0) {
+               this.remember();
+               Inv.select(axe);
+               this.target = e;
+               this.state = AXE;
+               this.timer = 4;
+               Pvp.busy = 3;
             }
          }
       }
 
       @Override
-      public void afterAttack(Entity var1) {
-         if (!this.second && this.target != null && this.timer == 0) {
-            this.slam();
+      public void afterAttack(Entity e) {
+         if (this.state == AXE && e == this.target) {
+            int left = this.plan(this.target)[1];
+            this.state = SLAM;
+            this.timer = Math.min(this.delay.i() + Human.extra(left - this.delay.i() - 1), Math.max(0, left));
+            Pvp.busy = Math.max(Pvp.busy, this.timer + 2);
+            if (this.timer > 0) {
+               // Schon jetzt wechseln, dann geht der zweite Schlag gleich im nächsten Tick
+               Inv.select(this.weapon(this.target));
+               this.look(this.target, 1);
+            } else {
+               this.slam(true);
+            }
          }
       }
 
-      private void slam() {
-         this.timer = -1;
-         LivingEntity var1 = this.target;
-         int var2 = this.then.is(0) ? Pvp.bestMace(var1, 0) : (this.then.is(1) ? Inv.hotbar(var0 -> var0.is(ItemTags.SWORDS)) : this.old);
-         this.second = true;
-         if (var2 >= 0 && var1.isAlive() && Act.distance(var1) <= this.range.get()) {
-            Inv.select(var2);
-            Act.attack(var1);
-         }
-
+      private void slam(boolean now) {
+         LivingEntity e = this.target;
+         this.stabbed = false;
+         this.letGo();
+         int slot = this.weapon(e);
          this.target = null;
-         this.timer = this.back.i();
-         if (this.timer == 0) {
-            this.end();
+         this.state = BACK;
+         this.timer = Math.max(1, this.back.i());
+         if (slot >= 0 && e.isAlive() && Act.distance(e) <= this.range.get()) {
+            this.aimed(e, true);
+            if (now) {
+               Inv.selectNow(slot);
+               Act.attackNow(e);
+            } else {
+               Inv.select(slot);
+               Act.attack(e);
+            }
          }
       }
 
@@ -1667,88 +1847,148 @@ public final class Pvp {
             Inv.select(this.old);
          }
 
+         this.letGo();
          this.old = -1;
-         this.timer = -1;
-         this.second = false;
+         this.armed = 0;
+         this.stabs = 0;
+         this.stabbed = false;
+         this.target = null;
+         this.state = IDLE;
+      }
+
+      /** Ein Treffer mit dem Streitkolben fängt den Fall auf, danach zählt nur noch, was ich neu falle. */
+      private boolean caught() {
+         double y = mc.player.getY();
+         double v = mc.player.getDeltaMovement().y;
+         if (mc.player.onGround()) {
+            this.peak = Double.NaN;
+         } else if (this.vy < -0.3 && v > -0.15) {
+            this.peak = y;
+         }
+
+         this.vy = v;
+         this.peak = Math.max(this.peak, y);
+         return this.peak - y < Math.max(1.5, this.fall.get());
       }
 
       @Override
       public void onTick() {
-         if (this.timer >= 0) {
-            if (this.timer-- > 0) {
-               Pvp.busy = Math.max(Pvp.busy, 1);
-            } else if (this.second) {
+         boolean caught = this.caught();
+         if (this.state == AXE || this.state == BACK) {
+            if (--this.timer <= 0) {
                this.end();
-            } else if (this.target != null) {
-               this.slam();
             }
-         } else if (this.auto.value && mc.gui.screen() == null && (!this.falling.value || !mc.player.onGround() && !(mc.player.getDeltaMovement().y >= 0.0))) {
-            LivingEntity var1 = this.pick();
-            if (var1 != null) {
-               if (this.turn.value) {
-                  Rot.look(
-                     () -> var1.isAlive() ? Combat.aimPoint(var1, 0, mc.getDeltaTracker().getGameTimeDeltaPartialTick(true)) : null,
-                     1100.0,
-                     0.3,
-                     14,
-                     this.untilFall()
-                  );
-               }
-
-               if ((!this.falling.value || !(mc.player.fallDistance < this.fall.get())) && Act.aimsAt(var1, this.range.get() + 0.2, false)
-                  && this.gate.go(Human.slack(var1, this.range.get(), this.falling.value) - this.delay.i() - 1)) {
-                  if (var1.isBlocking() && Inv.hotbar(var0 -> var0.is(ItemTags.AXES)) >= 0) {
-                     Act.attack(var1);
-                  } else {
-                     int var2 = Pvp.bestMace(var1, 0);
-                     if (var2 >= 0 && (!(mc.player.getAttackStrengthScale(0.5F) < 0.9F) || var2 != Inv.selected())) {
-                        this.old = Inv.selected();
-                        Inv.select(var2);
-                        this.second = true;
-                        Act.attack(var1);
-                        this.timer = Math.max(1, this.back.i());
-                     }
-                  }
-               }
+         } else if (this.state == SLAM) {
+            Pvp.busy = Math.max(Pvp.busy, 2);
+            int[] p = this.plan(this.target);
+            boolean end = p[1] <= 0;
+            if (this.stabbed && p[0] > 0) {
+               // Erst jetzt wechseln: der Speer hat schon getroffen, der Streitkolben ist gleich in Reichweite
+               this.letGo();
+               Inv.select(this.weapon(this.target));
+               this.timer = p[0];
+               this.look(this.target, p[0]);
+            } else if (--this.timer <= 0 || end) {
+               this.slam(end || Inv.selected() != this.weapon(this.target));
+            } else {
+               this.look(this.target, 1);
+            }
+         } else if (!this.auto.value || mc.gui.screen() != null || this.falling.value && (caught || mc.player.onGround() || mc.player.getDeltaMovement().y >= 0.0) || !this.fly()) {
+            if (this.armed > 0 && --this.armed == 0) {
+               this.end();
             }
          }
       }
 
-      private double untilFall() {
-         if (!this.falling.value) {
-            return 0.0;
+      /** Vor dem ersten Schlag: zielen, Waffe bereithalten, zuschlagen. false: niemand in Aussicht. */
+      private boolean fly() {
+         LivingEntity e = this.pick();
+         if (e == null) {
+            return false;
          }
 
-         double var1 = this.fall.get() - mc.player.fallDistance;
-         double var3 = mc.player.getDeltaMovement().y;
+         int[] p = this.plan(e);
+         if (p[0] < 0) {
+            return false;
+         }
 
-         int var5;
-         for (var5 = 0; var1 > 0.0 && var5 < 40; var5++) {
-            var3 = (var3 - 0.08) * 0.98;
-            if (var3 < 0.0) {
-               var1 += var3;
+         if (this.spear(e)) {
+            return true;
+         }
+
+         this.letGo();
+         this.look(e, Math.max(1, p[0]));
+         int axe = e.isBlocking() ? axe() : -1;
+         int slot = axe >= 0 && this.weapon(e) >= 0 ? axe : Pvp.bestMace(e, 0);
+         if (slot < 0) {
+            return true;
+         }
+
+         boolean stun = slot == axe;
+         if (p[0] <= 3 && slot != Inv.selected()) {
+            this.remember();
+            Inv.select(slot);
+         }
+
+         if (this.old >= 0) {
+            this.armed = 3;
+            Pvp.busy = Math.max(Pvp.busy, 2);
+         }
+
+         if (p[0] == 0) {
+            // Mit Schild braucht es danach noch einen Tick für den zweiten Schlag
+            boolean late = p[1] <= (stun ? this.delay.i() : 0);
+            boolean ready = stun || this.falling.value || mc.player.getAttackStrengthScale(0.5F) >= 0.9F;
+            if (ready && this.aimed(e, late) && this.gate.go(p[1] - (stun ? this.delay.i() : 0))) {
+               this.remember();
+               this.target = e;
+               if (stun) {
+                  this.state = AXE;
+                  this.timer = 4;
+                  if (p[1] <= 1) {
+                     Inv.selectNow(slot);
+                     Act.attackNow(e);
+                  } else {
+                     Act.attack(e);
+                  }
+               } else {
+                  this.target = null;
+                  this.state = BACK;
+                  this.timer = Math.max(1, this.back.i());
+                  if (p[1] == 0) {
+                     Inv.selectNow(slot);
+                     Act.attackNow(e);
+                  } else {
+                     Act.attack(e);
+                  }
+               }
             }
          }
 
-         return var5;
+         return true;
       }
 
       private LivingEntity pick() {
          if (mc.hitResult instanceof EntityHitResult var1 && var1.getEntity() instanceof LivingEntity var2 && this.ok(var2)) {
             return var2;
-         } else {
-            LivingEntity var10 = null;
-            double var4 = this.range.get() + 1.0;
+         }
 
-            for (Entity var7 : mc.level.entitiesForRendering()) {
-               if (var7 instanceof LivingEntity var8 && this.ok(var8) && Act.distance(var8) < var4) {
-                  var4 = Act.distance(var8);
-                  var10 = var8;
+         LivingEntity best = null;
+         double near = Double.MAX_VALUE;
+         double far = this.range.get() + 1.0 + (this.falling.value ? mc.player.getDeltaMovement().length() * AHEAD + 8.0 : 0.0);
+
+         for (Entity x : mc.level.entitiesForRendering()) {
+            if (x instanceof LivingEntity e && this.ok(e) && Act.distance(e) < far) {
+               int k = this.plan(e)[0];
+               double w = k < 0 ? Double.MAX_VALUE : k * 100.0 + Act.distance(e);
+               if (w < near) {
+                  near = w;
+                  best = e;
                }
             }
-
-            return var10;
          }
+
+         return best;
       }
 
       private boolean ok(LivingEntity var1) {

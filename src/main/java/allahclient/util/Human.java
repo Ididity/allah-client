@@ -112,12 +112,12 @@ public final class Human {
       return crit ? Math.min(s, fallSlack()) : s;
    }
 
-   private static AABB box(Entity e, int ticks) {
+   public static AABB box(Entity e, int ticks) {
       Vec3 move = e instanceof LivingEntity l ? Spots.now(l, ticks).subtract(l.position()) : e.getDeltaMovement().scale(ticks);
       return e.getBoundingBox().move(move);
    }
 
-   private static double dist(Vec3 eye, AABB b) {
+   public static double dist(Vec3 eye, AABB b) {
       return new Vec3(Compat.clamp(eye.x, b.minX, b.maxX), Compat.clamp(eye.y, b.minY, b.maxY), Compat.clamp(eye.z, b.minZ, b.maxZ)).distanceTo(eye);
    }
 

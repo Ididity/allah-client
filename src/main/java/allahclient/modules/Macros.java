@@ -186,7 +186,11 @@ public final class Macros {
       }
 
       private void end() {
-         mc.options.keyUse.setDown(false);
+         if (allahclient.util.Eat.own || !allahclient.util.Eat.on()) {
+            mc.options.keyUse.setDown(false);
+         }
+
+         allahclient.util.Eat.own = false;
          if (this.sneaking) {
             mc.options.keyShift.setDown(false);
             this.sneaking = false;
@@ -224,6 +228,7 @@ public final class Macros {
                   break;
                case 4:
                   this.seq.run(d, () -> {
+                     allahclient.util.Eat.own = true;
                      mc.options.keyUse.setDown(true);
                      ((MinecraftClientAccessor)mc).allah$use();
                   }).run(this.ticks[i].i(), () -> {
@@ -231,6 +236,8 @@ public final class Macros {
                      if (mc.player.isUsingItem()) {
                         mc.gameMode.releaseUsingItem(mc.player);
                      }
+
+                     allahclient.util.Eat.own = false;
                   });
                   break;
                case 5:
