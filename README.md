@@ -41,6 +41,7 @@ Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nich
 - Auto Fullbox springt für die Decke nur noch, wenn sie von oben auch wirklich geht, und dann meist nur einmal. Vorher sprang es teils dreimal umsonst.
 - Bei jedem neuen Gegner fängt Auto Fullbox mit den Sprüngen neu an. Vorher sprang es nach drei Versuchen gar nicht mehr.
 - In niedrigen Gängen springt es nicht mehr gegen die Decke.
+- Die Windows-App aktualisiert sich selbst. Sie schaut beim Start hier nach, lädt eine neuere Version, prüft sie und startet neu. Laufen gerade AFK-Konten oder eine Injektion, wartet sie bis zum nächsten Start.
 
 ## Neu in 1.9.2
 

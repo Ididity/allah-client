@@ -28,6 +28,10 @@ type view struct {
 	info    note
 	busy    bool
 
+	upText         string // Zeile zum Update, leer: nichts Neues
+	upReady, upBad bool
+	restart        func() error
+
 	hover, focus string
 	scroll, high float64
 	hits         []hit
@@ -279,6 +283,13 @@ func (v *view) drawClient(p *paint, m, in, y float64) float64 {
 		v.button(p, id, label, m+in-20-bw, y+(ch-42)/2, bw, 42, false, v.busy, func() { v.once(run) })
 		y += ch + 12
 	}
+	if v.upText != "" {
+		if v.upReady && v.restart != nil {
+			row("up", v.upText, "Jetzt neu starten", func() (string, error) { return "", v.restart() })
+		} else if v.upBad {
+			row("up", v.upText, "Seite öffnen", func() (string, error) { return "", openPath(page) })
+		}
+	}
 	if v.old {
 		row("clean", "Von einer früheren Fassung sind noch feste Launcher-Profile da. Dort startet der Client immer mit.", "Alte Profile entfernen", v.app.CleanOld)
 	}
@@ -299,6 +310,9 @@ func (v *view) drawClient(p *paint, m, in, y float64) float64 {
 		})
 	}
 	y += 14
+	if v.upText != "" && !v.upReady && !v.upBad {
+		v.para(p, m, in, &y, v.upText, cGood)
+	}
 	if v.info.text != "" {
 		c := cGood
 		if v.info.bad {
@@ -308,6 +322,9 @@ func (v *view) drawClient(p *paint, m, in, y float64) float64 {
 	}
 	v.para(p, m, in, &y, "Der Client ist nur in Spielen aktiv, in die du ihn injizierst. Schließt du nur dieses Fenster, bleibt er im Spiel, bis du ihn entfernst oder das Spiel beendest.", cDim)
 	v.para(p, m, in, &y, "Auf 2b2t laufen alle Module sofort. Auf anderen Servern warnt der Client zuerst, denn die meisten Server bannen dafür.", cDim)
+	if version != "" {
+		v.para(p, m, in, &y, "Version "+version+". Neue Versionen lädt die App beim Start von selbst.", cDim)
+	}
 	return y
 }
 

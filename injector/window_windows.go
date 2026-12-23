@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"syscall"
@@ -83,7 +84,8 @@ func ptr[T any](p *T) uintptr { return uintptr(unsafe.Pointer(p)) }
 func window(app *App) bool {
 	runtime.LockOSThread()
 	name := w16(className)
-	if _, _, e := kernel32.NewProc("CreateMutexW").Call(0, 0, ptr(w16(`Local\AllahClientApp`))); e == syscall.Errno(183) {
+	one, _, e := kernel32.NewProc("CreateMutexW").Call(0, 0, ptr(w16(`Local\AllahClientApp`)))
+	if e == syscall.Errno(183) {
 		// Läuft schon: das vorhandene Fenster nach vorne holen
 		if h := call(user32, "FindWindowW", ptr(name), 0); h != 0 {
 			call(user32, "ShowWindow", h, 9)
@@ -122,6 +124,21 @@ func window(app *App) bool {
 	call(user32, "ShowWindow", g.h, 1)
 	call(user32, "SetForegroundWindow", g.h)
 	go g.v.watch()
+	if self, err := os.Executable(); err == nil && version != "" {
+		g.v.restart = func() error {
+			// Erst die Sperre lösen, sonst holt die neue App nur dieses Fenster nach vorne
+			call(kernel32, "CloseHandle", one)
+			call(user32, "SetWindowTextW", g.h, ptr(w16("Allah Client wird neu gestartet")))
+			c := exec.Command(self, os.Args[1:]...)
+			c.Dir = filepath.Dir(self)
+			if err := c.Start(); err != nil {
+				return err
+			}
+			os.Exit(0)
+			return nil
+		}
+		go g.v.updates(self, []string{home()}, g.v.restart)
+	}
 	var m message
 	for int32(call(user32, "GetMessageW", ptr(&m), 0, 0, 0)) > 0 {
 		call(user32, "TranslateMessage", ptr(&m))

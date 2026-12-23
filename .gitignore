@@ -5,6 +5,7 @@ versions/*/run/
 dist/*
 !dist/mods/
 !dist/AllahInjector.exe
+!dist/version.json
 injector/data/
 live/build/
 live/out/
