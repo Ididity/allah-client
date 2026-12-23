@@ -343,11 +343,15 @@ public final class Act {
    }
 
    public static BlockHitResult legitHit(BlockPos var0, boolean entities) {
+      return legitHit(var0, entities, mc.player.getEyePosition());
+   }
+
+   /** Dasselbe, aber von einer anderen Augenhöhe aus gerechnet, zum Beispiel oben im Sprung. */
+   public static BlockHitResult legitHit(BlockPos var0, boolean entities, Vec3 var1) {
       if (!state(var0).canBeReplaced()) {
          return null;
       }
 
-      Vec3 var1 = mc.player.getEyePosition();
       double var2 = mc.player.blockInteractionRange();
       BlockHitResult var4 = null;
       double var5 = Double.MAX_VALUE;

@@ -482,6 +482,9 @@ public final class Fight {
       private final Setting.Bool legit;
       private final Setting.Bool hop;
       private int hops;
+      private double ground;
+      private int lastId = -1;
+      private Vec3 lastPos = Vec3.ZERO;
       private int stuck;
       private int closed;
       private boolean told;
@@ -530,6 +533,7 @@ public final class Fight {
       public void onDisable() {
          this.target = null;
          this.hops = 0;
+         this.lastId = -1;
          this.stuck = 0;
          this.closed = 0;
          this.told = false;
@@ -571,6 +575,31 @@ public final class Fight {
          return var4;
       }
 
+      private boolean hopping() {
+         return this.hop.value && this.legit.value && !this.hidden && this.hops < 3;
+      }
+
+      /** Meine Augen oben im Sprung, oder null, wenn eine Decke über mir im Weg ist. */
+      private Vec3 top() {
+         double up = this.ground + 1.1 - mc.player.getY();
+         if (up > 0.0 && !mc.level.noCollision(mc.player, mc.player.getBoundingBox().move(0.0, up, 0.0))) {
+            return null;
+         }
+
+         return mc.player.getEyePosition().add(0.0, up, 0.0);
+      }
+
+      /** Ist dieser Block von hier oder oben im Sprung sauber zu setzen? */
+      private boolean reach(BlockPos p, Vec3 top) {
+         return Act.free(p) && (Act.legitHit(p) != null || top != null && Act.legitHit(p, false, top) != null);
+      }
+
+      /** Zeigt die Seite dieses Stützblocks, an die die Decke kommt, zu mir? */
+      private static boolean faces(BlockPos side, BlockPos roof) {
+         Vec3 to = Vec3.atCenterOf(roof).subtract(Vec3.atCenterOf(side));
+         return mc.player.getEyePosition().subtract(Vec3.atCenterOf(side).add(to.scale(0.5))).multiply(1.0, 0.0, 1.0).dot(to) > 0.05;
+      }
+
       private List<BlockPos> plan(List<BlockPos> var1) {
          ArrayList var2 = new ArrayList();
          HashSet var3 = new HashSet(var1);
@@ -607,13 +636,14 @@ public final class Fight {
             for (BlockPos var16 : var1) {
                BlockPos var18 = var16.above(2);
                if (Act.state(var18).canBeReplaced() && !var2.contains(var18)) {
-                  if (Act.placeHit(var18) == null) {
+                  Vec3 top = this.hopping() ? this.top() : null;
+                  if (Act.placeHit(var18) == null || top != null && !this.reach(var18, top)) {
                      // Am besten ein Stützblock hinter ihm: dessen Seite zeigt zu mir, daran lässt sich die Decke anklicken
                      BlockPos[] sides = Builder.around(var18);
                      Arrays.sort(sides, Comparator.comparingDouble(q -> -Vec3.atCenterOf(q).distanceToSqr(mc.player.getEyePosition())));
 
                      for (BlockPos var10 : sides) {
-                        if (Act.placeHit(var10) != null) {
+                        if (Act.placeHit(var10) != null && !var3.contains(var10.below(2)) && (top == null || faces(var10, var18) && this.reach(var10, top))) {
                            if (!var2.contains(var10)) {
                               var2.add(var10);
                            }
@@ -652,6 +682,19 @@ public final class Fight {
 
             if (this.target != null && var22 >= 0) {
                Vec3 var23 = Spots.now(this.target);
+               if (mc.player.onGround()) {
+                  this.ground = mc.player.getY();
+               }
+
+               if (this.target.getId() != this.lastId || var23.distanceTo(this.lastPos) > 2.0) {
+                  // Neuer Gegner oder neue Stelle: wieder sauber anfangen, auch mit den Sprüngen
+                  this.lastId = this.target.getId();
+                  this.lastPos = var23;
+                  this.hops = 0;
+                  this.stuck = 0;
+                  this.hidden = false;
+               }
+
                BlockPos var5 = BlockPos.containing(var23.x, var23.y + 0.2, var23.z);
                List<BlockPos> var6 = this.feet(this.target);
                if (this.self.value) {
@@ -715,10 +758,12 @@ public final class Fight {
 
                var26.sort(Comparator.comparingDouble(var15::get));
 
-               boolean open = var26.stream().anyMatch(q -> q.getY() >= var14 + 2);
+               Vec3 top = this.hopping() ? this.top() : null;
+               // Nur wenn die Decke oder ihr Stützblock von hier oder im Sprung auch wirklich geht
+               boolean open = this.hopping() && var26.stream().anyMatch(q -> q.getY() >= var14 + 2 && this.reach(q, top));
 
                for (BlockPos var32 : var26) {
-                  if (open && var15.get(var32) >= 28000.0 && this.hop.value && this.legit.value && !this.hidden && this.hops < 3) {
+                  if (open && var15.get(var32) >= 28000.0) {
                      // Vorne erst zu, wenn die Decke liegt, sonst ist der Blick darauf versperrt
                      break;
                   }
@@ -749,15 +794,6 @@ public final class Fight {
                   this.goHome();
                }
 
-               boolean var31 = false;
-
-               for (BlockPos var35 : var26) {
-                  if (var35.getY() >= var14 + 2 && Act.state(var35).canBeReplaced()) {
-                     var31 = true;
-                  }
-               }
-
-               boolean roof = var31;
                if (var9 || var10) {
                   this.closed = 0;
                   this.stuck = 0;
@@ -779,7 +815,7 @@ public final class Fight {
                } else {
                   this.closed = 0;
                   this.stuck++;
-                  if (roof && this.hop.value && this.legit.value && !this.hidden && this.hops < 3) {
+                  if (open) {
                      if (mc.player.onGround()) {
                         mc.player.jumpFromGround();
                         this.hops++;

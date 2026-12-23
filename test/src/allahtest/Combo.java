@@ -469,17 +469,38 @@ class Combo {
 
    private static void box(int i) {
       double dist = 2.2 + (i % 4) * 0.5, side = i % 2 == 0 ? 0 : 0.5;
+      // Beim Umbauen soll er noch nicht anfangen
+      if (System.getProperty("probe.box", "").equals("an")) c.runOnClient(mc -> set(Modules.get(allahclient.modules.Fight.FullBox.class), "Reichweite", 0));
       arena(dist, "attributes:[{id:\"movement_speed\",base:0.0},{id:\"knockback_resistance\",base:1.0}]");
       cmd("tp @e[type=husk] " + (0.5 + side) + " 101 " + (0.5 + Math.round(dist)));
       c.waitTicks(3);
       allahclient.modules.Fight.FullBox b = Modules.get(allahclient.modules.Fight.FullBox.class);
+      String how = System.getProperty("probe.box", "");
+      // Bleibt an und bekommt immer neue Gegner, enger Gang über mir, seitlich laufen
+      if (how.equals("an")) c.runOnClient(mc -> set(b, "Ausschalten, wenn die Box fertig ist", 0));
+      if (how.equals("gang")) cmd("fill -1 103 -1 1 103 1 stone");
+      if (how.equals("lauf")) c.runOnClient(mc -> (i % 2 == 0 ? mc.options.keyLeft : mc.options.keyRight).setDown(true));
+      if (how.equals("an")) c.runOnClient(mc -> set(b, "Reichweite", 4.5));
       c.runOnClient(mc -> b.set(true, false));
       int k = 0;
       // Der Server nimmt einmal den vordersten Block wieder weg, wie im Bild von centralpvp
       String front = "0 101 " + (Math.round(dist) - 1);
       boolean[] gone = {i % 3 == 2};
-      while (k++ < 300 && c.computeOnClient(mc -> b.enabled())) {
+      int jumps = 0, first = 0; boolean was = true;
+      while (k++ < (how.equals("an") ? 90 : 160) && c.computeOnClient(mc -> b.enabled())) {
+         if (how.equals("lauf") && k == 14) c.runOnClient(mc -> { mc.options.keyLeft.setDown(false); mc.options.keyRight.setDown(false); });
          c.waitTick();
+         boolean ground = c.computeOnClient(mc -> mc.player.onGround());
+         if (was && !ground) { jumps++; if (first == 0) first = k; }
+         was = ground;
+         if (Boolean.getBoolean("probe.trace")) {
+            int z = (int)Math.round(dist);
+            System.out.println("[SPUR] " + k + " " + c.computeOnClient(mc -> {
+               StringBuilder t = new StringBuilder(String.format("y %.2f yaw %.0f pitch %.0f ", mc.player.getY(), mc.player.getYRot(), mc.player.getXRot()));
+               for (int y = 100; y <= 104; y++) { t.append(' ').append(y).append(':'); for (int zz = z - 1; zz <= z + 1; zz++) for (int x = -2; x <= 2; x++) t.append(mc.level.getBlockState(new net.minecraft.core.BlockPos(x, y, zz)).canBeReplaced() ? '.' : '#').append(x == 2 ? "/" : ""); }
+               return t.toString();
+            }));
+         }
          if (!gone[0] && c.computeOnClient(mc -> mc.level.getBlockState(new net.minecraft.core.BlockPos(0, 102, (int)Math.round(dist) - 1)).is(net.minecraft.world.level.block.Blocks.OBSIDIAN))) {
             gone[0] = true;
             c.waitTicks(3);
@@ -504,8 +525,8 @@ class Combo {
          }
          return "Decke " + roof + "/" + all + ", offene Seiten " + open;
       });
-      c.runOnClient(mc -> b.set(false, false));
-      System.out.println("[PROBE] Fullbox Abstand " + Math.round(dist) + " seitlich " + side + ": " + r + ", Ticks " + k);
+      if (!how.equals("an")) c.runOnClient(mc -> b.set(false, false));
+      System.out.println("[PROBE] Fullbox Abstand " + Math.round(dist) + " seitlich " + side + ": " + r + ", Ticks " + k + ", Sprünge " + jumps + ", erster bei " + first);
    }
 
    private static void smash(boolean human, int n) {

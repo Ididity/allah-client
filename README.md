@@ -36,6 +36,12 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.3
+
+- Auto Fullbox springt für die Decke nur noch, wenn sie von oben auch wirklich geht, und dann meist nur einmal. Vorher sprang es teils dreimal umsonst.
+- Bei jedem neuen Gegner fängt Auto Fullbox mit den Sprüngen neu an. Vorher sprang es nach drei Versuchen gar nicht mehr.
+- In niedrigen Gängen springt es nicht mehr gegen die Decke.
+
 ## Neu in 1.9.2
 
 - T-Tap: Beide Obsidians kommen auf dieselbe Seite vom Gegner, die Kamera muss nicht mehr erst nach links und dann nach rechts.
