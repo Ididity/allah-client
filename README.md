@@ -36,6 +36,11 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.6
+
+- Neues HUD-Modul "Stats Calculator": Taste drücken, eine Zahl aus dem Scoreboard anklicken, der Client zeigt sie live mit Veränderung, Änderung pro Minute und kleinem Verlaufsgraph. Erkennt Zahlen auch im Text (mit Tausenderpunkten und k/m/b).
+- Der Client speichert seine Einstellungen jetzt im Hintergrund statt im Spiel-Takt - das nimmt eine mögliche Ruckel-Quelle weg.
+
 ## Neu in 1.9.5
 
 - Auto T-Tap: Der Luftschlag-Boost trifft den zweiten Obsidian jetzt besser, auch wenn der Gegner hüpft. Klappt es doch nicht, geht es sauber auf Dtap.

@@ -2284,5 +2284,15 @@
   "Blendet ausgewählte Mobs aus dem Bild aus. Sie laufen ganz normal weiter, nur siehst du sie nicht – im Einzelspieler arbeiten Farmen also weiter. Sichtbar werden sie, wenn sie dich angreifen oder du die Taste drückst.": "Hides selected mobs from view. They keep running normally, you just don't see them – so farms keep working in singleplayer. They become visible when they attack you or you press the key.",
   "Wird zusätzlich auf deine echte Angriffsreichweite begrenzt, weiter kannst du eh nicht treffen": "Also limited to your real attack reach, you can't hit further anyway",
   "Als Allah Client beschriften": "Label as Allah Client",
-  "Macht aus \"Minecraft Java Edition\" unten links \"Allah Client\" und aus dem gelben Spruch einen Cheat-Spruch": "Turns \"Minecraft Java Edition\" bottom-left into \"Allah Client\" and the yellow line into a cheat splash"
+  "Macht aus \"Minecraft Java Edition\" unten links \"Allah Client\" und aus dem gelben Spruch einen Cheat-Spruch": "Turns \"Minecraft Java Edition\" bottom-left into \"Allah Client\" and the yellow line into a cheat splash",
+  "Stats Calculator": "Stats Calculator",
+  "Verfolgt eine Zahl vom Scoreboard und zeigt, wie sie sich über die Zeit verändert. Taste zum Anklicken der Zahl setzen.": "Tracks a number from the scoreboard and shows how it changes over time. Set a key to click the number.",
+  "Zahl auswählen": "Pick number",
+  "Verlaufsgraph": "History graph",
+  "Änderung pro Minute": "Change per minute",
+  "Verlauf behalten": "Keep history",
+  "Keine Zahl gewählt": "No number picked",
+  "/min": "/min",
+  "Kein Scoreboard zu sehen": "No scoreboard visible",
+  "Klicke die Zahl, die du verfolgen willst": "Click the number you want to track"
 }

@@ -98,14 +98,28 @@ public final class Config {
          }
       }
 
-      try {
-         Files.createDirectories(var0.getParent());
-         Path var7 = var0.resolveSibling(var0.getFileName() + ".tmp");
-         Files.writeString(var7, GSON.toJson(var2));
-         Files.move(var7, var0, StandardCopyOption.REPLACE_EXISTING);
-      } catch (Exception var6) {
-         AllahClient.LOG.error("Config konnte nicht gespeichert werden", var6);
-      }
+      // Serialisieren und auf die Platte schreiben läuft im Hintergrund, damit das Spiel nicht kurz hängt
+      writeAsync(var0, var2);
+   }
+
+   private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+      Thread t = new Thread(r, "Allah-Config");
+      t.setDaemon(true);
+      return t;
+   });
+
+   private static void writeAsync(Path file, JsonObject data) {
+      String json = GSON.toJson(data);
+      WRITER.submit(() -> {
+         try {
+            Files.createDirectories(file.getParent());
+            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+            Files.writeString(tmp, json);
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+         } catch (Exception e) {
+            AllahClient.LOG.error("Config konnte nicht gespeichert werden", e);
+         }
+      });
    }
 
    private static boolean load(Path var0, boolean var1) {
@@ -165,6 +179,16 @@ public final class Config {
    public static void save() {
       dirtyTicks = -1;
       save(FILE, true);
+   }
+
+   /** Wie save(), wartet aber, bis wirklich geschrieben ist. Für den Moment beim Entfernen des Clients. */
+   public static void saveBlocking() {
+      save();
+
+      try {
+         WRITER.submit(() -> {}).get(3L, java.util.concurrent.TimeUnit.SECONDS);
+      } catch (Exception var1) {
+      }
    }
 
    private static void dhand() {

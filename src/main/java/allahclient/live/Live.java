@@ -108,7 +108,7 @@ public final class Live {
    public static void stop() throws Exception {
       main(() -> {
          Minecraft mc = Minecraft.getInstance();
-         Config.save();
+         Config.saveBlocking();
 
          for (Module m : Modules.ALL) {
             m.shutdown();

@@ -236,6 +236,7 @@ public final class Modules {
          new Visual.Tooltips()
       );
       add(
+         new Hud.StatsCalc(),
          new Hud.Watermark(),
          new Hud.ModuleList(),
          new Hud.Info(),

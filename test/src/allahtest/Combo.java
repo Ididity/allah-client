@@ -25,6 +25,10 @@ class Combo {
    private static final String ARMOR = "equipment:{head:{id:\"netherite_helmet\",components:{\"minecraft:enchantments\":{\"minecraft:protection\":%1$d}}},chest:{id:\"%2$s_chestplate\",components:{\"minecraft:enchantments\":{\"minecraft:protection\":%1$d}}},"
       + "legs:{id:\"%2$s_leggings\",components:{\"minecraft:enchantments\":{\"minecraft:protection\":%1$d}}},feet:{id:\"%2$s_boots\",components:{\"minecraft:enchantments\":{\"minecraft:protection\":%1$d}}}%3$s}";
 
+   private static void check(String what, boolean ok) {
+      System.out.println("[PROBE] " + (ok ? "OK   " : "FAIL ") + what);
+   }
+
    private static void cmd(String... s) {
       for (String x : s) w.getServer().runCommand(x);
    }
@@ -119,6 +123,44 @@ class Combo {
 
    private static void hop() {
       w.getServer().runOnServer(x -> { for (Entity e : x.overworld().getAllEntities()) if (e instanceof net.minecraft.world.entity.monster.zombie.Husk l && l.onGround()) { l.setDeltaMovement(l.getDeltaMovement().x, 0.42, l.getDeltaMovement().z); l.needsSync = true; } });
+   }
+
+   /** Stats Calculator: Scoreboard setzen, Leser prüfen, Auswahl-Screen zeigen, HUD-Wert verfolgen. */
+   private static void stats() {
+      arena(6, "NoAI:1b");
+      cmd("scoreboard objectives add allahtest dummy \"Insel Farm\"",
+         "scoreboard objectives setdisplay sidebar allahtest",
+         "scoreboard players set Coins allahtest 1200",
+         "scoreboard players set Kills allahtest 17",
+         "scoreboard players set Rang allahtest 3");
+      c.waitTicks(10);
+      int lines = c.computeOnClient(mc -> allahclient.util.Scores.lines().size());
+      check("Scoreboard gelesen (" + lines + ")", lines == 3);
+      double coins = c.computeOnClient(mc -> allahclient.util.Scores.find("Coins", -1) == null ? -1 : allahclient.util.Scores.find("Coins", -1).value());
+      check("Zahl aus Spalte (" + coins + ")", coins == 1200.0);
+      // Zahlen aus dem Text (mit Tausenderpunkt und k/m)
+      double a = c.computeOnClient(mc -> allahclient.util.Scores.number("Coins: 1.234.567"));
+      double b = c.computeOnClient(mc -> allahclient.util.Scores.number("Money $12,500"));
+      double d = c.computeOnClient(mc -> allahclient.util.Scores.number("Balance 3.5k"));
+      check("Zahl im Text (" + a + ", " + b + ", " + d + ")", a == 1234567.0 && b == 12500.0 && d == 3500.0);
+      allahclient.modules.Hud.StatsCalc sc = Modules.get(allahclient.modules.Hud.StatsCalc.class);
+      c.runOnClient(mc -> sc.set(true, false));
+      c.runOnClient(mc -> mc.gui.setScreen(new allahclient.gui.StatsPickScreen(null, (k, i) -> {})));
+      c.waitTicks(10);
+      check("Auswahl-Screen offen", c.computeOnClient(mc -> mc.gui.screen() instanceof allahclient.gui.StatsPickScreen));
+      c.takeScreenshot("stats-auswahl");
+      c.runOnClient(mc -> mc.gui.setScreen(null));
+      // Verfolgen: Coins auswählen, Wert ändern, prüfen dass der Verlauf wächst
+      c.runOnClient(mc -> sc.pickForTest("Coins", 0));
+      cmd("scoreboard players set Coins allahtest 1500");
+      c.waitTicks(10);
+      cmd("scoreboard players set Coins allahtest 1800");
+      c.waitTicks(10);
+      int hp = c.computeOnClient(mc -> sc.historyForTest());
+      check("Verlauf aufgezeichnet (" + hp + ")", hp >= 2);
+      c.takeScreenshot("stats-hud");
+      c.runOnClient(mc -> sc.set(false, false));
+      cmd("scoreboard objectives remove allahtest");
    }
 
    private static void hits(boolean human, int ticks) {
@@ -821,6 +863,7 @@ class Combo {
          if (part.contains("v") && !on) preview();
          if (part.contains("z") && !on) numbers();
          if (part.contains("f") && !on) food();
+         if (part.contains("c") && !on) stats();
          if (part.contains("j")) lance(on);
          if (part.contains("x")) slam(on, true);
          if (part.contains("y")) slam(on, false);

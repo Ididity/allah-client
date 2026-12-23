@@ -635,6 +635,146 @@ public final class Hud {
       }
    }
 
+   public static class StatsCalc extends Hud.Element {
+      private final Setting.Key open = this.bind("Zahl auswählen", 0);
+      private final Setting.Bool graph = this.bool("Verlaufsgraph", true);
+      private final Setting.Bool rate = this.bool("Änderung pro Minute", true);
+      private final Setting.Num span = this.num("Verlauf behalten", 5.0, 1.0, 60.0, 1.0, "Minuten");
+      private final Setting.Str savedKey = this.str("", "", 256);
+      private final Setting.Str savedLabel = this.str("", "", 256);
+      private final java.util.ArrayDeque<double[]> hist = new java.util.ArrayDeque<>();
+      private boolean was;
+      private int idx = -1;
+      private double last = Double.NaN;
+
+      public StatsCalc() {
+         super("Stats Calculator", "Verfolgt eine Zahl vom Scoreboard und zeigt, wie sie sich über die Zeit verändert. Taste zum Anklicken der Zahl setzen.", 1.0, 30.0, false);
+         this.words = "Scoreboard Zahl Verlauf Statistik Graph Counter";
+      }
+
+      private String key() {
+         return this.savedKey.value;
+      }
+
+      public void pickForTest(String k, int i) {
+         this.savedKey.value = k;
+         this.idx = i;
+         this.hist.clear();
+         this.last = Double.NaN;
+      }
+
+      public int historyForTest() {
+         return this.hist.size();
+      }
+
+      @Override
+      public void onTick() {
+         boolean down = this.open.down();
+         if (down && !this.was && mc.gui.screen() == null) {
+            mc.gui.setScreen(new allahclient.gui.StatsPickScreen(null, (k, i) -> {
+               this.savedKey.value = k;
+               this.idx = i;
+               this.hist.clear();
+               this.last = Double.NaN;
+               allahclient.core.Config.markDirty();
+            }));
+         }
+
+         this.was = down;
+         if (mc.level == null || this.key().isEmpty()) {
+            return;
+         }
+
+         allahclient.util.Scores.Line line = allahclient.util.Scores.find(this.key(), this.idx);
+         if (line == null || Double.isNaN(line.value())) {
+            return;
+         }
+
+         this.savedLabel.value = line.text();
+         long now = System.currentTimeMillis();
+         if (this.hist.isEmpty() || line.value() != this.last) {
+            this.hist.addLast(new double[]{now, line.value()});
+            this.last = line.value();
+         }
+
+         long keep = (long)(this.span.get() * 60000.0);
+         while (this.hist.size() > 2 && now - (long)this.hist.peekFirst()[0] > keep) {
+            this.hist.removeFirst();
+         }
+      }
+
+      @Override
+      protected void paint(Draw var1, boolean var2) {
+         String label = this.savedLabel.value.isBlank() ? Lang.t("Stats Calculator") : this.savedLabel.value;
+         if (this.key().isEmpty()) {
+            label = Lang.t("Keine Zahl gewählt");
+         }
+
+         String val = this.hist.isEmpty() ? "--" : allahclient.gui.StatsPickScreen.num(this.hist.peekLast()[1]);
+         String right = "";
+         if (!this.hist.isEmpty() && this.hist.size() > 1) {
+            double[] a = this.hist.peekFirst();
+            double[] b = this.hist.peekLast();
+            double d = b[1] - a[1];
+            double mins = Math.max(1.0E-4, (b[0] - a[0]) / 60000.0);
+            right = (d >= 0.0 ? "+" : "") + allahclient.gui.StatsPickScreen.num(d);
+            if (this.rate.value) {
+               right = right + "  (" + (d >= 0.0 ? "+" : "") + allahclient.gui.StatsPickScreen.num(d / mins) + Lang.t("/min") + ")";
+            }
+         }
+
+         float wLabel = var1.width(label, Hud.B);
+         float wVal = var1.width(val, Hud.F);
+         float wRight = right.isEmpty() ? 0.0F : var1.width(right, Hud.S) + 10.0F;
+         float w = Math.max(96.0F, Math.max(wLabel + 18.0F, wVal + wRight + 18.0F));
+         boolean g = this.graph.value && this.hist.size() > 1;
+         float h = g ? 54.0F : 34.0F;
+         this.panel(var1, w, h);
+         this.txt(var1, label, this.x + 9.0F, this.y + 11.0F, Hud.B, this.soft(), 0.0F);
+         this.txt(var1, val, this.x + 9.0F, this.y + 25.0F, Hud.F, this.ink(), 0.0F);
+         if (!right.isEmpty()) {
+            this.txt(var1, right, this.x + this.w - 9.0F, this.y + 25.0F, Hud.S, this.soft(), 1.0F);
+         }
+
+         if (g) {
+            this.sparkline(var1, this.x + 9.0F, this.y + 33.0F, this.w - 18.0F, 15.0F);
+         }
+      }
+
+      private void sparkline(Draw var1, float x, float y, float w, float h) {
+         double min = Double.MAX_VALUE;
+         double max = -Double.MAX_VALUE;
+
+         for (double[] p : this.hist) {
+            min = Math.min(min, p[1]);
+            max = Math.max(max, p[1]);
+         }
+
+         double range = max - min;
+         if (range < 1.0E-6) {
+            range = 1.0;
+         }
+
+         long t0 = (long)this.hist.peekFirst()[0];
+         long t1 = (long)this.hist.peekLast()[0];
+         double tr = Math.max(1.0, t1 - t0);
+         float px = -1.0F;
+         float py = -1.0F;
+         int col = this.ink();
+
+         for (double[] p : this.hist) {
+            float fx = x + (float)((p[0] - t0) / tr) * w;
+            float fy = y + h - (float)((p[1] - min) / range) * h;
+            if (px >= 0.0F) {
+               var1.line(px, py, fx, fy, 1.2F, col);
+            }
+
+            px = fx;
+            py = fy;
+         }
+      }
+   }
+
    public static class Effects extends Hud.Element {
       private final Setting.Bool bars = this.bool("Farbpunkt", true);
       private final Setting.Bool hidden = this.bool("Auch versteckte Effekte", false);
