@@ -30,6 +30,7 @@
         "LightmapTextureManagerMixin",
         "LivingEntityAccessor",
         "LivingEntityMixin",
+        "LoadingOverlayMixin",
         "LogoDrawerMixin",
         "MinecraftClientAccessor",
         "MinecraftClientMixin",

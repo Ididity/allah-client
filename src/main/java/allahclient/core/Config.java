@@ -84,7 +84,7 @@ public final class Config {
 
    private static void save(Path var0, boolean var1) {
       JsonObject var2 = new JsonObject();
-      var2.addProperty("_version", 4);
+      var2.addProperty("_version", 5);
 
       for (Module var4 : Modules.ALL) {
          if (var1 || var4.category != Category.CLIENT) {
@@ -169,6 +169,10 @@ public final class Config {
             dhand();
          }
 
+         if (var8 < 5) {
+            totems();
+         }
+
          return true;
       } catch (Exception var7) {
          AllahClient.LOG.error("Config {} konnte nicht geladen werden", var0, var7);
@@ -188,6 +192,18 @@ public final class Config {
       try {
          WRITER.submit(() -> {}).get(3L, java.util.concurrent.TimeUnit.SECONDS);
       } catch (Exception var1) {
+      }
+   }
+
+   /** Ziel-Anzeige aus, dafür stehen Totems über den Spielern. Wer den Pop Counter aus hatte, bekommt keine Meldungen dazu. */
+   private static void totems() {
+      for (Module m : Modules.ALL) {
+         if (m instanceof Hud.TargetHud) {
+            m.set(false, false);
+         } else if (m instanceof allahclient.modules.Render.PopCounter p && !p.enabled()) {
+            p.message.value = false;
+            p.set(true, false);
+         }
       }
    }
 

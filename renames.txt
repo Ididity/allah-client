@@ -23,6 +23,7 @@
 >=26.3 | (FLnet/minecraft/world/level/ClipContext\$Block;Z)\)Ljava/util/Collection; | $1Z)Ljava/util/Collection;
 >=26.4 | GuiGraphicsExtractor c, (DeltaTracker t|float delta|int x, int y, float delta), CallbackInfo ci | GuiGraphicsExtractor c, CallbackInfo ci
 >=26.4 | extractScoreboardSidebar\(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;\)V | extractScoreboardSidebar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+>=26.3 | com\.mojang\.blaze3d\.textures\.FilterMode\b | com.mojang.renderpearl.api.textures.FilterMode
 # ---- 1.21.11
 <26.0 | \.gui\.screen\(\) | .screen
 <26.0 | \.gui\.setScreen\( | .setScreen(
@@ -80,3 +81,4 @@
 <26.0 | method = "submitWater" | method = "renderWater"
 <26.0 | method = "submitBlockSprite" | method = "renderTex"
 <26.0 | net\.minecraft\.client\.renderer\.state\.level\.LevelRenderState | net.minecraft.client.renderer.state.LevelRenderState
+<26.0 | method = "extractProgressBar" | method = "drawProgressBar"

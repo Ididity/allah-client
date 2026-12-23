@@ -18,6 +18,7 @@ import allahclient.util.Hurt;
 import allahclient.util.Inv;
 import allahclient.util.Seen;
 import allahclient.util.Spots;
+import allahclient.util.Tally;
 import allahclient.util.Targets;
 import allahclient.util.Rot;
 import java.util.ArrayDeque;
@@ -471,13 +472,10 @@ public final class Render {
    }
 
    public static class DamageNumbers extends Module {
-      private final Map<Integer, Float> last = new HashMap<>();
-      private final Map<Integer, Track> tracks = new HashMap<>();
       private final List<Render.DamageNumbers.Hit> hits = new ArrayList<>();
       private final Setting.Num life = this.num("Anzeigen für", 1.2, 0.3, 5.0, 0.1, "Sekunden");
       private final Setting.Num size = this.num("Schriftgröße", 100.0, 50.0, 250.0, 5.0, "%");
       private final Setting.Num range = this.num("Reichweite", 32.0, 4.0, 128.0, 4.0, "Blöcke");
-      private final Setting.Bool heal = this.bool("Auch Heilung", false);
       private final Setting.Bool apple = this.bool("Goldäpfel", true)
          .tip("Isst jemand einen Goldapfel, steht gelb daneben, wie viel Leben er bringt: 8 (gelbe Herzen und Regeneration), beim verzauberten 32");
       private final Setting.Bool self = this.bool("Auch mich selbst", false);
@@ -485,128 +483,38 @@ public final class Render {
       private final Setting.Color crit = this.color("Farbe bei viel Schaden", -892868);
 
       public DamageNumbers() {
-         super("Schadens-Zahlen", Category.RENDER, false, "Zeigt neben dem Gegner, wie viel Schaden er bekommt. Der Client rechnet das aus Waffe, Explosion, Rüstung und Verzauberungen aus.");
+         super("Schadens-Zahlen", Category.RENDER, false, "Zeigt neben dem Gegner, wie viel Schaden er bekommt. Ausgerechnet aus Waffe, Explosion, Rüstung und Verzauberungen. Lässt es sich nicht sicher ausrechnen, steht nichts da.");
          this.words = "Damage Indicator Schaden Anzeige Hit";
       }
 
       @Override
       public void onDisable() {
-         this.last.clear();
          this.hits.clear();
-         this.tracks.clear();
       }
 
-      private void show(Entity e, float amount) {
-         if (amount > 0.04F || amount < -0.04F) {
-            this.hits.add(new Render.DamageNumbers.Hit(e, e.position(), amount, System.currentTimeMillis(), false));
+      private boolean wanted(Entity e) {
+         return (e != mc.player || this.self.value) && e.distanceTo(mc.player) <= this.range.get();
+      }
+
+      /** Kommt aus util/Hits: ausgerechneter Schaden. */
+      public static void hurt(LivingEntity e, float amount) {
+         DamageNumbers m = Modules.get(DamageNumbers.class);
+         if (m != null && m.shows() && m.wanted(e)) {
+            m.hits.add(new Render.DamageNumbers.Hit(e, e.position(), amount, System.currentTimeMillis(), false));
          }
       }
 
-      /** Goldapfel aufgegessen? Der Server sagt es nicht, aber nach 32 Ticks Kauen ist er weg. */
-      private void eat(LivingEntity l, Track t) {
-         ItemStack s = l.isUsingItem() ? l.getUseItem() : ItemStack.EMPTY;
-         int kind = s.is(net.minecraft.world.item.Items.GOLDEN_APPLE) ? 8 : (s.is(net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE) ? 32 : 0);
-         boolean again = kind == t.eaten && t.bites >= 40;
-         if (t.eaten > 0 && (kind != t.eaten && t.bites >= 30 || again)) {
-            this.hits.add(new Render.DamageNumbers.Hit(l, l.position(), -t.eaten, System.currentTimeMillis(), true));
-            t.bites = again ? 4 : 0;
-         } else {
-            t.bites = kind > 0 && kind == t.eaten ? t.bites + 1 : (kind > 0 ? 1 : 0);
-         }
-
-         t.eaten = kind;
-      }
-
-      /** Eigener Schlag: jetzt ausrechnen, denn danach ist die Waffe nicht mehr aufgeladen. */
-      @Override
-      public void onAttack(Entity e) {
-         if (e instanceof LivingEntity l) {
-            Track t = this.tracks.computeIfAbsent(e.getId(), k -> new Track());
-            t.mine = Hurt.mine(l);
-            t.real = Hurt.real(l, t.mine, mc.level.damageSources().playerAttack(mc.player), true);
-            t.at = Inv.now();
-            t.open = true;
+      /** Goldapfel aufgegessen. */
+      public static void healed(LivingEntity e, float amount) {
+         DamageNumbers m = Modules.get(DamageNumbers.class);
+         if (m != null && m.apple.value && m.shows() && m.wanted(e)) {
+            m.hits.add(new Render.DamageNumbers.Hit(e, e.position(), -amount, System.currentTimeMillis(), true));
          }
       }
 
-      /** Der Treffer kam in der Schutzzeit an: dann zählt nur, was über dem letzten liegt. */
-      private void extra(LivingEntity l, Track t, float raw, DamageSource s, boolean mine, long n) {
-         if (n - t.tick <= 10L && raw > t.raw + 0.01F) {
-            this.show(l, Hurt.real(l, raw - t.raw, s, mine));
-            t.raw = raw;
-         }
-      }
-
-      @Override
-      public void onTick() {
-         Map<Integer, Float> now = new HashMap<>();
-         long n = Inv.now();
-         int lag = Spots.lag();
-
-         for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof LivingEntity l && (e != mc.player || this.self.value) && !(e.distanceTo(mc.player) > this.range.get())) {
-               int id = e.getId();
-               Track t = this.tracks.computeIfAbsent(id, k -> new Track());
-               t.seen = n;
-               boolean hit = l.hurtTime > t.hurt;
-               t.hurt = l.hurtTime;
-               // Echte Höhe vom Server, das Bild hinkt etwas hinterher
-               double y = l == mc.player ? l.getY() : Spots.now(l).y;
-               if (l.onGround()) {
-                  t.ground++;
-               } else {
-                  t.top = t.ground > 0 ? y : Math.max(t.top, y);
-                  t.ground = 0;
-               }
-
-               float blast = Dmg.lastBlast(l);
-               long boom = Dmg.blastTick(l);
-               DamageSource s = l.getLastDamageSource();
-               if (hit && s != null) {
-                  float raw;
-                  float real;
-                  if (s.is(DamageTypeTags.IS_EXPLOSION)) {
-                     raw = blast;
-                     real = Hurt.real(l, raw, s, false);
-                     t.boom = boom;
-                  } else if (s.getDirectEntity() == mc.player && t.at >= n - 40L && !s.is(DamageTypeTags.IS_PROJECTILE)) {
-                     raw = t.mine;
-                     real = t.real;
-                     t.open = false;
-                  } else {
-                     raw = Hurt.raw(l, s, t.top - Math.min(y, Spots.floor(l.getBoundingBox())));
-                     real = Hurt.real(l, raw, s, false);
-                  }
-
-                  t.raw = raw;
-                  t.tick = n;
-                  this.show(l, real);
-               } else if (blast > 0.0F && boom != t.boom && mc.level.getGameTime() - boom >= 1L) {
-                  t.boom = boom;
-                  this.extra(l, t, blast, mc.level.damageSources().explosion(null), false, n);
-               } else if (t.open && n - t.at > lag + 2) {
-                  t.open = false;
-                  this.extra(l, t, t.mine, mc.level.damageSources().playerAttack(mc.player), true, n);
-               }
-
-               if (this.apple.value) {
-                  this.eat(l, t);
-               }
-
-               if (this.heal.value) {
-                  float h = Dmg.health(l);
-                  Float o = this.last.get(id);
-                  now.put(id, h);
-                  if (o != null && h > o + 0.1F) {
-                     this.show(l, o - h);
-                  }
-               }
-            }
-         }
-
-         this.last.clear();
-         this.last.putAll(now);
-         this.tracks.values().removeIf(t -> n - Math.max(t.seen, t.at) > 100L);
+      /** Auch die Schadens-Vorschau zeigt diese Zahlen. */
+      private boolean shows() {
+         return this.active() || Modules.get(Explosive.DamagePreview.class).numbered();
       }
 
       @Override
@@ -645,22 +553,6 @@ public final class Render {
                d.unzoom(k);
             }
          }
-      }
-
-      private static final class Track {
-         int hurt = 10;
-         int ground;
-         double top;
-         float raw;
-         long tick = -100L;
-         float mine;
-         float real;
-         long at = -100L;
-         boolean open;
-         long boom = -1L;
-         long seen;
-         int eaten;
-         int bites;
       }
 
       private record Hit(Entity e, Vec3 pos, float amount, long time, boolean gold) {
@@ -1556,19 +1448,153 @@ public final class Render {
       }
    }
 
+   /** Eine kleine Zeile über dem Kopf, lift Pixel über dem Scheitel. */
+   static void above(Draw d, LivingEntity e, float lift, float k, List<String> t, List<Integer> c) {
+      float[] s = d.project(e.getPosition(d.partial).add(0.0, e.getBbHeight() + 0.45, 0.0));
+      if (s == null || s[0] < -100.0F || s[1] < -50.0F || s[0] > d.w + 100.0F || s[1] > d.h + 50.0F) {
+         return;
+      }
+
+      k *= 1.0F - 0.3F * Math.min(1.0F, Minecraft.getInstance().player.distanceTo(e) / 48.0F);
+      Draw.Font f = Draw.Font.BODY;
+      float w = 8.0F;
+
+      for (String x : t) {
+         w += d.width(x, f) + 6.0F;
+      }
+
+      d.zoom(s[0], s[1], k);
+      float x = s[0] - w / 2.0F;
+      float y = s[1] - lift;
+      d.round(x, y, w, 15.0F, 3.5F, Draw.fade(Theme.deep(), 0.8F));
+      d.border(x + 0.5F, y + 0.5F, w - 1.0F, 14.0F, 3.5F, 0.7F, Draw.fade(Theme.on(), 0.5F));
+      float cx = x + 7.0F;
+
+      for (int i = 0; i < t.size(); i++) {
+         d.text(t.get(i), cx, y + 7.6F, f, c.get(i));
+         cx += d.width(t.get(i), f) + 6.0F;
+      }
+
+      d.unzoom(k);
+   }
+
+   /** Zählt über dem Kopf mit, was ein Spieler im Kampf abbekommt und wieder gutmacht. */
+   public static class HealthIndicator extends Module {
+      private final Setting.Bool life;
+      private final Setting.Bool damage;
+      private final Setting.Bool heal;
+      private final Setting.Bool food;
+      private final Setting.Bool pops;
+      private final Setting.Num fresh;
+      private final Setting.Num range;
+      private final Setting.Num size;
+
+      public HealthIndicator() {
+         super("Health Indicator", Category.RENDER, false, "Zählt über Spielern mit: ausgerechneter Schaden, Heilung durch Goldäpfel, Essen und Totems.");
+         this.words = "Lebensanzeige Leben Zähler Damage Counter Heal";
+         this.life = this.bool("Leben laut Server", false).tip("Die Zahlen beim Mitzählen sind ausgerechnet. Dieses hier wird nur abgelesen, manche Server schicken es falsch");
+         this.header("Mitzählen");
+         this.damage = this.bool("Schaden", true);
+         this.heal = this.bool("Heilung", true);
+         this.food = this.bool("Gegessen", true);
+         this.pops = this.bool("Totems", true);
+         this.fresh = this.num("Neu anfangen nach", 30.0, 0.0, 300.0, 5.0, "Sekunden ohne Schaden").zero("Nie");
+         this.header("Aussehen");
+         this.range = this.num("Reichweite", 48.0, 4.0, 128.0, 4.0, "Blöcke");
+         this.size = this.num("Größe", 100.0, 50.0, 250.0, 5.0, "%");
+      }
+
+      /** Die Zählung als Texte mit Farben, für diese Anzeige und die Ziel-Anzeige. */
+      static void counts(LivingEntity e, boolean damage, boolean heal, boolean food, boolean pops, List<String> t, List<Integer> c) {
+         Tally n = Tally.of(e);
+         if (damage && n.damage >= 0.05F) {
+            t.add("-" + Lang.num(n.damage, 1));
+            c.add(-1027990);
+         }
+
+         if (heal && n.heal >= 0.05F) {
+            t.add("+" + Lang.num(n.heal, 1));
+            c.add(-6501489);
+         }
+
+         if (food && n.food > 0) {
+            t.add(Lang.f("%sx gegessen", n.food));
+            c.add(Theme.second());
+         }
+
+         if (pops && n.pops > 0) {
+            t.add(Lang.f(n.pops == 1 ? "%s Totem" : "%s Totems", n.pops));
+            c.add(-998308);
+         }
+      }
+
+      @Override
+      public void onTick() {
+         Tally.fresh = this.fresh.i() * 20;
+      }
+
+      @Override
+      public void onWorldDraw(Draw d) {
+         Render.Nametags tags = Modules.get(Render.Nametags.class);
+         Render.PopCounter pc = Modules.get(Render.PopCounter.class);
+
+         for (Player p : mc.level.players()) {
+            if (p == mc.player || !p.isAlive() || mc.player.distanceTo(p) > this.range.get()) {
+               continue;
+            }
+
+            List<String> t = new ArrayList<>();
+            List<Integer> c = new ArrayList<>();
+            boolean tag = tags != null && tags.shows(p);
+            if (this.life.value) {
+               t.add(Lang.num(Dmg.health(p), 1));
+               c.add(Render.healthColor(Math.min(1.0F, p.getHealth() / p.getMaxHealth())));
+            }
+
+            boolean twice = pc != null && pc.active() && pc.above.value;
+            counts(p, this.damage.value, this.heal.value, this.food.value, this.pops.value && !twice, t, c);
+            if (!t.isEmpty()) {
+               float lift = (tag ? 58.0F : 24.0F) + (twice && PopCounter.POPS.getOrDefault(p.getUUID(), 0) > 0 ? 17.0F : 0.0F);
+               Render.above(d, p, lift, this.size.f() / 100.0F, t, c);
+            }
+         }
+      }
+   }
+
    public static class PopCounter extends Module {
       public static final Map<UUID, Integer> POPS = new HashMap<>();
       private final Setting.Bool self = this.bool("Auch meine", false);
+      private final Setting.Bool above = this.bool("Über dem Kopf zeigen", true);
+      private final Setting.Num size = this.num("Größe", 100.0, 50.0, 250.0, 5.0, "%").when(() -> this.above.value);
+      public final Setting.Bool message = this.bool("Meldung bei jedem Totem", true);
 
       public PopCounter() {
-         super("Pop Counter", Category.RENDER, false, "Zählt, wie viele Totems andere verbraucht haben.");
+         super("Pop Counter", Category.RENDER, false, "Zählt, wie viele Totems andere verbraucht haben, und zeigt es über ihrem Kopf.");
+         this.words = "Totem Pops";
+         this.defaultOn();
+      }
+
+      @Override
+      public void onWorldDraw(Draw d) {
+         if (!this.above.value) {
+            return;
+         }
+
+         Render.Nametags tags = Modules.get(Render.Nametags.class);
+
+         for (Player p : mc.level.players()) {
+            int n = POPS.getOrDefault(p.getUUID(), 0);
+            if (n > 0 && p.isAlive() && (p != mc.player || this.self.value && !mc.options.getCameraType().isFirstPerson())) {
+               Render.above(d, p, tags != null && tags.shows(p) ? 58.0F : 24.0F, this.size.f() / 100.0F, List.of(Lang.f(n == 1 ? "%s Totem" : "%s Totems", n)), List.of(-998308));
+            }
+         }
       }
 
       @Override
       public void onTotemPop(LivingEntity e) {
          if (e instanceof Player && (e != mc.player || this.self.value)) {
             int n = POPS.merge(e.getUUID(), 1, Integer::sum);
-            Notify.warn(e.getName().getString(), Lang.f(n == 1 ? "%s Totem verbraucht" : "%s Totems verbraucht", n));
+            if (this.message.value) Notify.warn(e.getName().getString(), Lang.f(n == 1 ? "%s Totem verbraucht" : "%s Totems verbraucht", n));
          }
       }
 
@@ -1577,7 +1603,7 @@ public final class Render {
          for (Player p : mc.level.players()) {
             if (p.isDeadOrDying() || p.getHealth() <= 0.0F) {
                Integer n = POPS.remove(p.getUUID());
-               if (n != null && p != mc.player) {
+               if (n != null && p != mc.player && this.message.value) {
                   Notify.good(p.getName().getString(), Lang.f("Gestorben nach %s Totems", n));
                }
             }

@@ -11,7 +11,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -36,49 +35,25 @@ public final class Hurt {
       return raw;
    }
 
-   /** Schlag von jemand anderem, voll aufgeladen. */
-   private static float other(LivingEntity a) {
-      ItemStack s = a.getMainHandItem();
-      double d = a.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE) ? a.getAttributeBaseValue(Attributes.ATTACK_DAMAGE) : 1.0;
-      d = (a instanceof Player ? 1.0 : d) + Inv.attribute(s, EquipmentSlot.MAINHAND, Attributes.ATTACK_DAMAGE);
-      MobEffectInstance e = a.getEffect(MobEffects.STRENGTH);
-      if (e != null) {
-         d += 3 * (e.getAmplifier() + 1);
-      }
-
-      if (a instanceof Player && !a.onGround() && !a.isSprinting() && a.getY() < a.yo) {
-         d *= 1.5;
-      }
-
-      int n = Inv.enchant(s, Enchantments.SHARPNESS);
-      return (float)(d + (n > 0 ? 0.5 * n + 0.5 : 0.0));
-   }
-
-   /** Schaden vor der Rüstung. Kleiner 0: Ursache unbekannt. */
+   /** Schaden vor der Rüstung. Kleiner 0: nicht sicher auszurechnen. */
    public static float raw(LivingEntity e, DamageSource s, double fall) {
       Entity by = s.getDirectEntity();
       if (s.is(DamageTypeTags.IS_FALL)) {
          double safe = e.getAttributes().hasAttribute(Attributes.SAFE_FALL_DISTANCE) ? e.getAttributeValue(Attributes.SAFE_FALL_DISTANCE) : 3.0;
-         return (float)Math.floor(Math.max(0.0, fall - safe));
+         return (float)Math.floor(Math.max(0.0, fall + 0.001 - safe));
       }
 
-      if (by instanceof Projectile p) {
-         return (float)Math.ceil(p.getDeltaMovement().length() * 2.0);
-      }
-
-      if (by instanceof LivingEntity a) {
-         return other(a);
+      // Wie weit jemand anderes aufgeladen hatte oder wie schnell ein Pfeil war, weiß der Client nicht sicher
+      if (by != null) {
+         return -1.0F;
       }
 
       return switch (s.getMsgId()) {
-         case "arrow" -> 6.0F;
-         case "trident" -> 8.0F;
          case "lava" -> 4.0F;
          case "drown" -> 2.0F;
          case "outOfWorld", "genericKill" -> 4.0F;
          case "lightningBolt" -> 5.0F;
-         case "inFire", "onFire", "hotFloor", "cactus", "sweetBerryBush", "starve", "wither", "magic", "inWall", "cramming", "freeze", "dryout" -> 1.0F;
-         case "thorns" -> 3.0F;
+         case "inFire", "onFire", "hotFloor", "cactus", "sweetBerryBush", "starve", "wither", "inWall", "cramming", "freeze", "dryout" -> 1.0F;
          default -> -1.0F;
       };
    }

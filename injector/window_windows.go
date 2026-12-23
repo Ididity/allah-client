@@ -134,6 +134,7 @@ func window(app *App) bool {
 			if err := c.Start(); err != nil {
 				return err
 			}
+			app.handOver(c.Process.Pid)
 			os.Exit(0)
 			return nil
 		}

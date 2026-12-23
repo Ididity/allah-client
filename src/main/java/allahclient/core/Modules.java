@@ -86,6 +86,7 @@ public final class Modules {
       add(
          new Crystal.CrystalAura(),
          new Crystal.CrystalMacro(),
+         new Crystal.CrystalBreaker(),
          new Crystal.AutoDtap(),
          new Crystal.AutoTTap(),
          new Crystal.AnchorMacro(),
@@ -99,7 +100,8 @@ public final class Modules {
          new Explosive.HoleFill(),
          new Explosive.HoleSnap(),
          new Explosive.CityEsp(),
-         new Explosive.DamagePreview()
+         new Explosive.DamagePreview(),
+         new Explosive.TapText()
       );
       add(
          new Macros.Macro1(),
@@ -232,6 +234,7 @@ public final class Modules {
          new Render.LightOverlay(),
          new Render.DamageNumbers(),
          new Render.PopCounter(),
+         new Render.HealthIndicator(),
          new Render.Fullbright(),
          new Render.Zoom(),
          new Render.NoRender(),
@@ -369,6 +372,7 @@ public final class Modules {
          allahclient.util.Human.struck(e, allahclient.modules.Combat.critNow() && net.minecraft.client.Minecraft.getInstance().player.getAttackStrengthScale(0.5F) > 0.9F);
       }
 
+      allahclient.util.Hits.attack(e);
       each(m -> m.onAttack(e));
    }
 
@@ -381,6 +385,7 @@ public final class Modules {
    }
 
    public static void pop(LivingEntity e) {
+      allahclient.util.Tally.pop(e);
       each(m -> m.onTotemPop(e));
    }
 

@@ -509,6 +509,16 @@ public final class Draw {
       m.popMatrix();
    }
 
+   /** Ganzes Bild (tw x th Pixel) in das Rechteck gelegt. */
+   public void picture(Identifier id, float x, float y, float w, float h, int tw, int th) {
+      this.batch.flush(this.ctx);
+      Matrix3x2fStack m = this.ctx.pose();
+      m.pushMatrix();
+      m.translate(x, y).scale(w / tw, h / th);
+      this.ctx.blit(RenderPipelines.GUI_TEXTURED, id, 0, 0, 0.0F, 0.0F, tw, th, tw, th, this.a(-1));
+      m.popMatrix();
+   }
+
    public static float[][] normals(float[][] pts) {
       int n = pts.length;
       float[][] o = new float[n][];

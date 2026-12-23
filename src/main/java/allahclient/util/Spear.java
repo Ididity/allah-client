@@ -68,6 +68,21 @@ public final class Spear {
       return true;
    }
 
+   /** Merkt sich, wen der Stich gerade trifft. Der Server meldet das erst einen Ping später. */
+   public static void stabbed() {
+      if (mc.player == null || mc.level == null) {
+         return;
+      }
+
+      ItemStack s = mc.player.getMainHandItem();
+
+      for (Entity e : mc.level.entitiesForRendering()) {
+         if (e instanceof net.minecraft.world.entity.LivingEntity l && l != mc.player && l.isAlive() && l.distanceToSqr(mc.player) < 100.0 && reaches(l, s)) {
+            Dmg.dealt(l, Dmg.meleeRaw(mc.player, l));
+         }
+      }
+   }
+
    /** Ab wie vielen Ticks Anlegen der Anlauf Schaden macht. */
    public static int delay(ItemStack s) {
       KineticWeapon k = s.get(DataComponents.KINETIC_WEAPON);

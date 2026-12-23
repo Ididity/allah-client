@@ -422,27 +422,16 @@ public final class Explosive {
       private final Setting.Mode style = this.mode("Stil", 0, "Dunkel", "Wie der Client");
       private final Setting.Num range = this.num("Gegner suchen bis", 12.0, 3.0, 24.0, 1.0, "Blöcke");
       private final Setting.Bool real = this.bool("Auch Schaden neben dem Gegner", true)
-         .tip("Bekommt jemand Schaden, steht daneben wie viel, ausgerechnet mit seiner Rüstung. Aussehen und Dauer stehen bei Schadens-Zahlen");
+         .tip("Bekommt jemand Schaden, steht daneben wie viel, ausgerechnet mit seiner Rüstung. Nur wenn es sicher stimmt. Aussehen und Dauer stehen bei Schadens-Zahlen");
+
+      /** Zeigt dieses Modul gerade die Zahlen neben den Gegnern? */
+      public boolean numbered() {
+         return this.active() && this.real.value;
+      }
 
       private Render.DamageNumbers numbers() {
          Render.DamageNumbers n = Modules.get(Render.DamageNumbers.class);
          return this.real.value && n != null && !n.active() ? n : null;
-      }
-
-      @Override
-      public void onTick() {
-         Render.DamageNumbers n = this.numbers();
-         if (n != null) {
-            n.onTick();
-         }
-      }
-
-      @Override
-      public void onAttack(Entity e) {
-         Render.DamageNumbers n = this.numbers();
-         if (n != null) {
-            n.onAttack(e);
-         }
       }
 
       public DamagePreview() {
@@ -551,6 +540,93 @@ public final class Explosive {
          d.round(x, y, w, 14.0F, 3.0F, c[0]);
          d.rect(x + 4.0F, y + 12.6F, w - 8.0F, 0.8F, Draw.fade(c[2], kill ? 1.0F : 0.55F));
          d.text(text, d.w / 2.0F, y + 6.4F, Draw.Font.BOLD, color, 0.5F);
+      }
+   }
+
+   /** Zwei Crystals kurz nacheinander am selben Gegner sind ein D-Tap, drei ein T-Tap. Egal ob von Hand oder vom Client. */
+   public static class TapText extends Module {
+      private final Setting.Num size = this.num("Größe", 1.0, 0.5, 2.0, 0.1, "x");
+      private final Setting.Num stay = this.num("Bleibt stehen", 1.6, 0.5, 5.0, 0.1, "s");
+      private final Setting.Num gap = this.num("Höchstens zwischen den Crystals", 1.6, 0.6, 4.0, 0.1, "s")
+         .tip("Liegt mehr Zeit dazwischen, fängt die Zählung neu an");
+      private final Setting.Bool dtap = this.bool("D-Tap zeigen", true);
+      private final Setting.Bool ttap = this.bool("T-Tap zeigen", true);
+      private int id = -1;
+      private long last = -1000L;
+      private int hits;
+      public String text = "";
+      private long shown;
+
+      public TapText() {
+         super("Tap Anzeige", Category.CRYSTAL, true, "Schreibt nach einem D-Tap oder T-Tap groß D-TAP oder T-TAP unter das Fadenkreuz, auch wenn du ihn selbst gemacht hast.");
+         this.words = "DTap TTap Triple Double Combo Text";
+      }
+
+      /** Mein Crystal hat diesem Gegner wirklich Schaden gemacht. */
+      public static void hit(LivingEntity e) {
+         TapText m = Modules.get(TapText.class);
+         if (m != null && m.active()) {
+            m.count(e);
+         }
+      }
+
+      private void count(LivingEntity e) {
+         long now = mc.level.getGameTime();
+         if (now == this.last && e.getId() != this.id) {
+            return;
+         }
+
+         this.hits = e.getId() == this.id && now >= this.last && now - this.last <= this.gap.get() * 20.0 ? this.hits + 1 : 1;
+         this.id = e.getId();
+         this.last = now;
+         if (this.hits == 2 && this.dtap.value || this.hits == 3 && this.ttap.value) {
+            this.text = this.hits == 2 ? "D-TAP" : "T-TAP";
+            this.shown = System.currentTimeMillis();
+         }
+
+         if (this.hits >= 3) {
+            this.hits = 0;
+            this.id = -1;
+         }
+      }
+
+      @Override
+      public void onDisable() {
+         this.id = -1;
+         this.text = "";
+      }
+
+      @Override
+      public void onWorldDraw(Draw d) {
+         float t = (System.currentTimeMillis() - this.shown) / 1000.0F;
+         float all = (float)this.stay.get();
+         if (this.text.isEmpty() || t < 0.0F || t > all) {
+            return;
+         }
+
+         boolean triple = this.text.charAt(0) == 'T';
+         // Springt groß herein, sitzt dann fest und blendet am Ende aus
+         float in = Math.min(1.0F, t / 0.16F);
+         float show = Math.min(1.0F, Math.min(in, (all - t) / 0.35F));
+         float s = (float)this.size.get() * (triple ? 1.9F : 1.6F) * (1.0F + 0.7F * (1.0F - in) * (1.0F - in));
+         float cx = d.w / 2.0F;
+         float cy = d.h / 2.0F + 14.0F + 16.0F * (float)this.size.get() + (Modules.get(DamagePreview.class).active() ? 10.0F : 0.0F);
+         float half = d.width(this.text, Draw.Font.TITLE) / 2.0F;
+         int gold = Theme.on();
+         int light = Draw.mix(gold, -1, triple ? 0.55F : 0.3F);
+         d.zoom(cx, cy, s);
+         d.glow(cx - half, cy - 7.0F, half * 2.0F, 14.0F, 7.0F, 16.0F, Draw.fade(gold, 0.35F * show));
+         d.text(this.text, cx + 0.8F, cy + 0.9F, Draw.Font.TITLE, Draw.fade(-16777216, 0.75F * show), 0.5F);
+         d.text(this.text, cx, cy, Draw.Font.TITLE, Draw.fade(light, show), 0.5F);
+         // Zierlinien wachsen von der Mitte nach außen, beim T-Tap eine mehr
+         float w = (half + 10.0F) * Math.min(1.0F, t / 0.35F);
+         for (int i = 0; i < (triple ? 2 : 1); i++) {
+            float y = cy + 11.0F + i * 2.6F, r = w * (1.0F - 0.35F * i);
+            d.gradH(cx - r, y, r, 0.9F, Draw.fade(gold, 0.0F), Draw.fade(gold, show));
+            d.gradH(cx, y, r, 0.9F, Draw.fade(gold, show), Draw.fade(gold, 0.0F));
+         }
+
+         d.unzoom(s);
       }
    }
 

@@ -9,7 +9,7 @@ Client für Minecraft 1.21.11, 26.2, 26.3, 26.4 und 26.4.1. Der Injector findet 
 3. „Injizieren“ klicken. Im Spiel öffnet die rechte Umschalttaste das Menü.
 4. „Entfernen“ stellt den Originalcode von Minecraft wieder her.
 
-Ohne Injizieren ist der Client aus. Nach einem Neustart des Spiels ist er weg. Wird nur das Fenster der App geschlossen, bleibt er im Spiel, bis man ihn entfernt oder das Spiel beendet.
+Ohne Injizieren ist der Client aus. Nach einem Neustart des Spiels ist er weg. Geht die App zu, egal wie, wird der Client innerhalb von ein paar Sekunden von selbst aus dem Spiel entfernt.
 
 Wer den Client lieber fest installiert: Die einzelnen Fabric-Jars liegen in [`dist/mods`](dist/mods). Nötig sind Fabric Loader ab 0.19.3 und die Fabric API.
 
@@ -35,6 +35,21 @@ Der rechte Reiter in der App (nur Windows). Er hält ein oder mehrere Konten ohn
 Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort sieht die App nie. Gemerkt wird nur ein Schlüssel, den Windows für den eigenen Benutzer verschlüsselt. Schließt man das Fenster, gehen die Konten offline. Viele Server haben Regeln für AFK-Programme.
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
+
+## Neu in 1.9.14
+
+- Sky Selector im `#`-Menü: zeigt mit Bild alle Himmel aus den Paketen im Texturenpaket-Ordner, dazu den normalen und die eigenen. Ein Klick nimmt nur den Himmel, das Paket muss nicht an sein
+- App zu heißt Client raus: Wird die App geschlossen oder beendet, geht der Client von selbst aus dem Spiel
+- Totems stehen über den Köpfen der Spieler. Die Ziel-Anzeige ist dafür von Anfang an aus. Wer sie anmacht, wählt zwischen festem Platz und neben dem Spieler (bis 10 Blöcke, einstellbar), und die Zeilen liegen nicht mehr übereinander
+- Neues Modul Health Indicator: zählt über Spielern ausgerechneten Schaden, Heilung durch Goldäpfel, Essen und Totems mit
+- Auto Fullbox baut schneller und mit leicht wechselnden Pausen. Nimmt der Server Blöcke zurück, wird sie kurz langsamer
+- Treffer gehen nicht mehr immer auf die Mitte, sondern irgendwo auf die Hitbox
+- Dtap nach einem Speer-Stich wartet, bis der nächste Treffer wieder zählt
+- T-Tap: Der zweite und dritte Crystal warten, bis der Gegner wieder nah genug herunterkommt, oder kommen gleich auf einen Platz unter seiner Flugbahn. Würde der erste ihn nicht poppen, wird gar nichts gesetzt, und würde der letzte nichts bringen, wird er weggelassen. Der dritte kommt einen Tick früher
+- Neues Modul Tap Anzeige: Nach einem D-Tap oder T-Tap steht groß D-TAP oder T-TAP unter dem Fadenkreuz, auch wenn du ihn selbst gemacht hast
+- Neues Modul Crystal Breaker: sprengt liegende Crystals neben dem Gegner, wenn sie dich nicht poppen, oder dich höchstens poppen und den Gegner auch
+- Schaden und Heilung werden überall ausgerechnet und nicht vom Leben abgelesen. Lässt sich etwas nicht sicher ausrechnen, steht dort nichts
+- Ladebildschirm für Texturenpakete im Stil vom Client
 
 ## Neu in 1.9.13
 

@@ -2245,13 +2245,23 @@ public final class Hud {
       private final Setting.Bool players;
       private final Setting.Bool effects;
       private final Setting.Bool drawn;
+      private final Setting.Mode where;
+      private final Setting.Num near;
+      private final Setting.Bool cDamage;
+      private final Setting.Bool cHeal;
+      private final Setting.Bool cFood;
       private LivingEntity target;
       private long seen;
       private float hp = 1.0F;
       private float show;
 
       public TargetHud() {
-         super("Ziel-Anzeige", "Zeigt Leben und Ausrüstung deines Gegners.", 73.0, 61.0, true, false);
+         super("Ziel-Anzeige", "Zeigt Leben und Ausrüstung deines Gegners.", 73.0, 61.0, false, false);
+         this.words = "Target HUD Health Indicator";
+         this.where = this.mode("Wo zeigen", 1, "Fester Platz", "Neben dem Spieler")
+            .<Setting.Mode>main()
+            .tip("Neben dem Spieler: die Anzeige klebt an ihm, solange er nah genug ist. Sonst steht sie am festen Platz. Den verschiebst du bei HUD verschieben");
+         this.near = this.num("Daneben bis Abstand", 10.0, 2.0, 40.0, 1.0, "Blöcke").when(() -> this.where.is(1));
          this.width = this.num("Breite", 176.0, 130.0, 280.0, 2.0, "");
          this.face = this.bool("Figur zeigen", true);
          this.items = this.bool("Ausrüstung", true);
@@ -2265,6 +2275,11 @@ public final class Hud {
          this.effects = this.bool("Anzahl Trank-Effekte", false);
          this.players = this.bool("Nur Spieler", false);
          this.drawn = this.bool("Nur wenn der Spieler gerade gerendert wird", true);
+         this.header("Mitzählen");
+         this.cDamage = this.bool("Schaden", true);
+         this.cHeal = this.bool("Heilung", true);
+         this.cFood = this.bool("Gegessen", true);
+         this.header("Wann");
          this.keep = this.num("Noch anzeigen für", 2.0, 0.0, 10.0, 0.5, "Sekunden");
       }
 
@@ -2282,6 +2297,26 @@ public final class Hud {
          this.target = null;
       }
 
+      /** Klebt die Anzeige rechts neben den Spieler, links wenn dort kein Platz ist. */
+      private void beside(Draw d, LivingEntity e) {
+         if (this.where.is(1) && mc.player != null && e != mc.player && mc.player.distanceTo(e) <= this.near.get()) {
+            float[] r = d.rect2d(e.getBoundingBox().move(e.getPosition(d.partial).subtract(e.position())));
+            float k = this.scale();
+            if (r != null) {
+               float x = r[2] + 8.0F;
+               if (x + this.w * k > d.w - 4.0F) {
+                  x = r[0] - 8.0F - this.w * k;
+               }
+
+               float nx = Math.max(4.0F, Math.min(d.w - 4.0F - this.w * k, x));
+               float ny = Math.max(4.0F, Math.min(d.h - 4.0F - this.h * k, (r[1] + r[3]) / 2.0F - this.h * k / 2.0F));
+               // Gezeichnet wird schon vergrößert um den festen Platz, darum umrechnen
+               this.x += (nx - this.x) / k;
+               this.y += (ny - this.y) / k;
+            }
+         }
+      }
+
       @Override
       protected void paint(Draw var1, boolean var2) {
          LivingEntity var3 = var2 && this.target == null ? mc.player : this.target;
@@ -2289,7 +2324,22 @@ public final class Hud {
             || var3 != null && var3.isAlive() && System.currentTimeMillis() - this.seen < this.keep.get() * 1000.0 && (!this.drawn.value || Seen.visible(var3));
          this.show = this.show + ((var4 ? 1 : 0) - this.show) * 0.18F;
          this.w = this.width.f();
-         this.h = this.items.value ? 54.0F : 36.0F;
+         List<String> count = new ArrayList<>();
+         List<Integer> tint = new ArrayList<>();
+         boolean hurts = !this.damage.is(0) && mc.player != null && mc.level != null && var3 != mc.player;
+         if (var3 != null) {
+            Render.HealthIndicator.counts(var3, this.cDamage.value, this.cHeal.value, this.cFood.value, false, count, tint);
+         }
+
+         boolean first = this.dist.value || this.pops.value || this.effects.value;
+         // Jede Angabe hat ihre eigene Zeile, damit nichts übereinander steht
+         int rows = (first ? 1 : 0) + (hurts ? 1 : 0) + (count.isEmpty() ? 0 : 1);
+         float list = 25.0F + rows * 10.0F;
+         this.h = list + (this.items.value ? 19.0F : 3.0F);
+         if (!var2 && var3 != null) {
+            this.beside(var1, var3);
+         }
+
          if (!(this.show < 0.02F) && var3 != null) {
             float var5 = var1.alpha;
             var1.alpha = var5 * this.show;
@@ -2317,19 +2367,23 @@ public final class Hud {
             var1.rect(var8, this.y + 21.0F, var9, 2.4F, Draw.fade(Theme.line(), 0.8F));
             var1.gradH(var8, this.y + 21.0F, var9 * this.hp, 2.4F, Draw.mix(Theme.on(), -16777216, 0.25F), Theme.second());
             var1.pearl(var8 + var9 * this.hp, this.y + 22.2F, 3.0F, Theme.on());
-            float var10 = this.y + (this.items.value ? 29.5F : 29.0F);
+            float var10 = this.y + 30.0F;
             String var11 = this.dist.value && mc.player != null ? Lang.num(Act.distance(var3), 1) + " m" : "";
             int var12 = this.pops.value ? Render.PopCounter.POPS.getOrDefault(var3.getUUID(), 0) : 0;
             if (var12 > 0) {
-               var11 = var11 + (var11.isEmpty() ? "" : "   ") + Lang.f("%s Totems weg", var12);
+               var11 = var11 + (var11.isEmpty() ? "" : "   ") + Lang.f(var12 == 1 ? "%s Totem weg" : "%s Totems weg", var12);
             }
 
             if (this.effects.value && !var3.getActiveEffects().isEmpty()) {
                var11 = var11 + (var11.isEmpty() ? "" : "   ") + Lang.f("%s Effekte", var3.getActiveEffects().size());
             }
 
-            this.txt(var1, var11, var8, var10, Hud.S, this.soft(), 0.0F);
-            if (!this.damage.is(0) && mc.player != null && mc.level != null && var3 != mc.player) {
+            this.txt(var1, var1.clip(var11, var9, Hud.S), var8, var10, Hud.S, this.soft(), 0.0F);
+            if (first) {
+               var10 += 10.0F;
+            }
+
+            if (hurts) {
                String var13 = "";
                if (this.damage.is(1) || this.damage.is(3)) {
                   var13 = Lang.f(
@@ -2378,7 +2432,15 @@ public final class Hud {
                }
 
                var13 = var13 + " " + Lang.t("Herzen");
-               this.txt(var1, var1.clip(var13, this.w * 0.62F, Hud.S), this.x + this.w - 10.0F, var10, Hud.S, Draw.mix(Theme.on(), Theme.muted(), 0.2F), 1.0F);
+               this.txt(var1, var1.clip(var13, var9, Hud.S), var8, var10, Hud.S, Draw.mix(Theme.on(), Theme.muted(), 0.2F), 0.0F);
+               var10 += 10.0F;
+            }
+
+            float at = var8;
+
+            for (int i = 0; i < count.size(); i++) {
+               this.txt(var1, count.get(i), at, var10, Hud.S, tint.get(i), 0.0F);
+               at += var1.width(count.get(i), Hud.S) + 7.0F;
             }
 
             if (this.items.value) {
@@ -2387,7 +2449,7 @@ public final class Hud {
                for (EquipmentSlot var24 : new EquipmentSlot[]{
                   EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND
                }) {
-                  var1.item(var3.getItemBySlot(var24), var20, this.y + 36.0F, 13.0F);
+                  var1.item(var3.getItemBySlot(var24), var20, this.y + list + 1.0F, 13.0F);
                   var20 += 16.0F;
                }
             }

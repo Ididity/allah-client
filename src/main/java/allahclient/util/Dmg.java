@@ -347,8 +347,9 @@ public final class Dmg {
       if (mc.level != null && !(var1 <= 0.0F)) {
          long var2 = mc.level.getGameTime();
          Dmg.Frame var4 = frames.get(var0.getId());
-         if (var4 == null || var2 - var4.start >= 12L && (var4.seen || var2 - var4.start >= 20L)) {
-            if (var0.hurtTime > 0) {
+         if (var4 == null || var2 - var4.start >= GAP && (var4.seen || var2 - var4.start >= 20L)) {
+            // Ist er noch vom vorigen, bekannten Treffer rot, stört das nicht
+            if (var0.hurtTime > 0 && !(var4 != null && var4.seen && var0.hurtTime <= 12L - var2 + var4.start)) {
                frames.put(var0.getId(), new Dmg.Frame(1000000.0F, var2 - (10 - var0.hurtTime), true));
             } else {
                frames.put(var0.getId(), new Dmg.Frame(var1, var2, false));
@@ -363,6 +364,9 @@ public final class Dmg {
       }
    }
 
+   /** So viele Ticks nach einem Treffer zählt der nächste wieder voll. Der Server braucht 10, einer davon ist Reserve. */
+   private static final long GAP = Long.getLong("allahclient.gap", 11L);
+
    public static int protectedFor(LivingEntity var0) {
       Dmg.Frame var1 = frames.get(var0.getId());
       if (var1 != null && mc.level != null) {
@@ -371,12 +375,13 @@ public final class Dmg {
             var1.seen = true;
          }
 
-         int var4 = (int)Math.max(0L, 12L - var2);
+         int var4 = (int)Math.max(0L, GAP - var2);
          if (!var1.seen && var2 < 20L) {
             var4 = Math.max(var4, 2);
          }
 
-         return Math.max(var4, var0.hurtTime);
+         // Das Rotwerden gehört zu genau diesem Treffer: dann ist die eigene Rechnung genauer
+         return var1.seen && var0.hurtTime <= 12L - var2 ? var4 : Math.max(var4, var0.hurtTime);
       } else {
          return var0.hurtTime;
       }
@@ -391,6 +396,22 @@ public final class Dmg {
    public static long blastTick(LivingEntity e) {
       Blast b = blasts.get(e.getId());
       return b == null ? -1L : b.tick;
+   }
+
+   /** Ein Crystal, den ich gerade gesprengt habe. Vor exploded rufen, solange der alte Treffer-Schutz noch bekannt ist. */
+   public static void mine(Vec3 at) {
+      if (mc.level == null) {
+         return;
+      }
+
+      for (Entity e : mc.level.entitiesForRendering()) {
+         if (e instanceof LivingEntity l && l != mc.player && l.isAlive() && l.distanceToSqr(at) < 144.0 && Targets.enemy(l)) {
+            float d = reduce(l, counts(l, explosionRawAt(l, Spots.now(l), at, 6.0F, null)));
+            if (d >= 1.0F) {
+               allahclient.modules.Explosive.TapText.hit(l);
+            }
+         }
+      }
    }
 
    public static void exploded(Vec3 var0, float var1) {

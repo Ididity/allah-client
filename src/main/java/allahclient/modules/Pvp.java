@@ -1161,7 +1161,7 @@ public final class Pvp {
                            LivingEntity var1x = Pvp.nearest(this.targets, this.autoMax.get(), 360.0, 0, false);
                            if (var1x != null) {
                               Rot.look(
-                                 () -> var1x.getBoundingBox().getCenter(),
+                                 () -> Rot.body(var1x),
                                  this.speed.get(),
                                  0.0,
                                  20,
@@ -1169,7 +1169,7 @@ public final class Pvp {
                                     0.0, (this.cooldown.get() / 100.0 - mc.player.getAttackStrengthScale(0.5F)) * mc.player.getCurrentItemAttackStrengthDelay()
                                  )
                               );
-                              if (Rot.angleTo(var1x.getBoundingBox().getCenter()) > 6.0) {
+                              if (Rot.angleTo(Rot.body(var1x)) > 6.0) {
                                  return false;
                               }
                            }
@@ -1324,7 +1324,7 @@ public final class Pvp {
                   && (!this.players.value || var4 instanceof Player)
                   && (!this.shield.value || !var5.isBlocking())
                   && Act.distance(var4) <= var1
-                  && Rot.angleTo(var4.getBoundingBox().getCenter()) < 25.0) {
+                  && Rot.angleTo(Rot.body(var4)) < 25.0) {
                   int var6 = Pvp.bestMace(var5, this.pick.value);
                   if (var6 >= 0 && var6 != Inv.selected()) {
                      if (this.old < 0) {

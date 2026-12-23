@@ -218,6 +218,8 @@ public class AllahClient {
       }
 
       Stats.tick();
+      allahclient.util.Hits.tick();
+      allahclient.util.Tally.tick();
       Seen.tick();
       Modules.get(Client.AutoReconnect.class).always();
       Spots.tick();

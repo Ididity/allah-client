@@ -54,9 +54,16 @@ public class InteractionManagerMixin {
          if (var2 instanceof LivingEntity var4) {
             Dmg.dealt(var4, Dmg.meleeRaw(var1, var4));
          } else if (var2 instanceof EndCrystal var5) {
+            Dmg.mine(var5.position());
             Dmg.exploded(var5.position(), 6.0F);
          }
       }
+   }
+
+   /** Auch ein Stich mit dem Speer startet den Treffer-Schutz. Sonst schlägt der Dtap danach zu früh nach. */
+   @Inject(method = "piercingAttack", at = @At("HEAD"))
+   private void allah$stab(CallbackInfo ci) {
+      allahclient.util.Spear.stabbed();
    }
 
    @Inject(method = "attack", at = @At("TAIL"))

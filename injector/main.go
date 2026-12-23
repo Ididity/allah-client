@@ -65,6 +65,7 @@ func main() {
 		fmt.Println(msg)
 		return
 	}
+	app.stay = true
 	// Unter Windows ein eigenes Fenster, sonst im Browser
 	if *noOpen || !window(app) {
 		serve(app, *noOpen)

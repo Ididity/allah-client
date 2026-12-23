@@ -54,6 +54,9 @@ func unpack() (string, error) {
 	}
 	old, _ := os.ReadDir(base)
 	for _, e := range old {
+		if i, err := e.Info(); err == nil && strings.HasPrefix(e.Name(), "app-") && time.Since(i.ModTime()) > 7*24*time.Hour {
+			os.Remove(filepath.Join(base, e.Name())) // von einem Spiel, das längst zu ist
+		}
 		if len(e.Name()) == 16 && e.Name() != name {
 			os.RemoveAll(filepath.Join(base, e.Name())) // schlägt fehl, solange ein Spiel sie benutzt
 		}
@@ -147,6 +150,10 @@ func (a *App) Do(op string, pid int) (string, error) {
 	}
 	g.Busy = true
 	os.Remove(a.offFile(pid))
+	os.Remove(a.appFile(pid))
+	if op == "inject" && a.stay {
+		os.WriteFile(a.appFile(pid), []byte(strconv.Itoa(os.Getpid())), 0o600)
+	}
 	a.mu.Unlock()
 	s, msg, err := a.attach(op, g)
 	a.mu.Lock()
@@ -167,6 +174,9 @@ func (a *App) Do(op string, pid int) (string, error) {
 	}
 	if msg != "" {
 		msg = " " + msg + "."
+	}
+	if a.stay {
+		msg += " Lass die App offen: Wenn du sie schließt, geht der Client wieder raus."
 	}
 	return "Drin. Im Spiel öffnet die rechte Umschalttaste das Menü." + msg, nil
 }

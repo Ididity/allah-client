@@ -37,6 +37,7 @@ type Game struct {
 type App struct {
 	dir   string
 	tools string // entpackter Agent samt Jars
+	stay  bool   // Fenster offen: geht die App zu, geht der Client aus dem Spiel
 	mu    sync.Mutex
 	games map[int]*Game
 	order []int
@@ -194,6 +195,23 @@ func (a *App) Scan() []Game {
 		}()
 	}
 	return a.list()
+}
+
+// appFile: darin steht, welche App das Spiel im Auge behalten soll. Ist sie weg, geht der Client von selbst heraus.
+func (a *App) appFile(pid int) string {
+	// Neben dem Ordner der Fassung, denn den räumt eine neue App weg
+	return filepath.Join(filepath.Dir(a.tools), "app-"+strconv.Itoa(pid))
+}
+
+// handOver: Nach einem Update startet die App neu. Dann passt die neue auf, und der Client bleibt im Spiel.
+func (a *App) handOver(app int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for pid, g := range a.games {
+		if g.On && exists(a.appFile(pid)) {
+			os.WriteFile(a.appFile(pid), []byte(strconv.Itoa(app)), 0o600)
+		}
+	}
 }
 
 func (a *App) offFile(pid int) string {

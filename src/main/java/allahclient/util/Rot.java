@@ -31,7 +31,56 @@ public final class Rot {
    private static int ttl;
    private static long last;
 
+   /** Wo auf der Hitbox gerade hingeschaut wird, je Gegner. Wandert langsam und ist fast nie genau die Mitte. */
+   private static final java.util.Map<Integer, float[]> BODY = new java.util.HashMap<>();
+
    private Rot() {
+   }
+
+   /** Ein Punkt sicher innerhalb der Hitbox. Welcher, ist für den Treffer egal, darum nicht immer die Mitte. */
+   public static Vec3 body(net.minecraft.world.entity.Entity e) {
+      return body(e, e.getBoundingBox());
+   }
+
+   public static Vec3 body(net.minecraft.world.entity.Entity e, net.minecraft.world.phys.AABB b) {
+      long now = mc.level == null ? 0L : mc.level.getGameTime();
+      if (BODY.size() > 64) {
+         BODY.clear();
+      }
+
+      float[] o = BODY.computeIfAbsent(e.getId(), k -> {
+         float[] n = new float[8];
+         goal(n);
+         System.arraycopy(n, 3, n, 0, 3);
+         n[6] = now % 100000L;
+         n[7] = 8.0F;
+         return n;
+      });
+      long gone = Math.min(20L, Math.floorMod(now % 100000L - (long)o[6], 100000L));
+      if (gone > 0L) {
+         o[6] = now % 100000L;
+         float k = 1.0F - (float)Math.pow(0.82, gone);
+
+         for (int i = 0; i < 3; i++) {
+            o[i] += (o[i + 3] - o[i]) * k;
+         }
+
+         o[7] -= gone;
+         if (o[7] <= 0.0F) {
+            goal(o);
+            o[7] = 7.0F + (float)Math.random() * 14.0F;
+         }
+      }
+
+      return new Vec3(
+         b.minX + b.getXsize() * (0.5 + o[0]), b.minY + b.getYsize() * o[1], b.minZ + b.getZsize() * (0.5 + o[2])
+      );
+   }
+
+   private static void goal(float[] o) {
+      o[3] = (float)((Math.random() + Math.random() - 1.0) * 0.32);
+      o[4] = 0.38F + (float)((Math.random() + Math.random()) * 0.21);
+      o[5] = (float)((Math.random() + Math.random() - 1.0) * 0.32);
    }
 
    public static void look(Supplier<Vec3> to, double speed, double smooth, int prio) {

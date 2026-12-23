@@ -142,10 +142,14 @@ public final class Visual {
       public final Setting.Bool caravan;
       public final Setting.Bool meteors;
       public final Setting.Bool storm;
+      /** Dateiname im Texturenpaket-Ordner, leer = Wüstenhimmel. */
+      public final Setting.Str pack;
 
       public DesertSky() {
          super("Wüstenhimmel", Category.RENDER, true, "Eigener Himmel im Wüstenstil: Dünen am Horizont, Abendsonne oder Sternennacht.");
-         this.words = "Sky Skybox Himmel";
+         this.words = "Sky Skybox Himmel Selector Texturenpaket";
+         this.action("Himmel aussuchen", "Sky Selector", () -> mc.gui.setScreen(new allahclient.gui.SkyScreen(mc.gui.screen())));
+         this.pack = this.str("Himmel aus Paket", "", 200).when(() -> false);
          this.defaultOn();
          this.scene = this.mode("Motiv", 0, "Passend zur Tageszeit", "Sonnenaufgang", "Goldener Tag", "Wüstennacht");
          this.bright = this.num("Helligkeit", 100.0, 20.0, 150.0, 5.0, "%");
@@ -214,6 +218,10 @@ public final class Visual {
       public boolean here() {
          ResourceKey<Level> d = mc.level.dimension();
          return d == Level.NETHER ? this.nether.value : d != Level.END || this.end.value;
+      }
+
+      public boolean packed() {
+         return !this.pack.value.isEmpty();
       }
 
       public int horizon() {

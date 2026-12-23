@@ -495,6 +495,9 @@ public final class Fight {
       private int timer;
       private int home = -1;
       private LivingEntity target;
+      /** Gesetzte Blöcke und wann. Sind sie später wieder weg, hat der Server sie nicht angenommen. */
+      private final HashMap<BlockPos, Long> laid = new HashMap<>();
+      private int careful;
 
       public FullBox() {
          super("Auto Fullbox", Category.COMBAT, false, "Baut den Gegner komplett in Obsidian ein, immer mit Decke.");
@@ -507,7 +510,8 @@ public final class Fight {
          this.web = this.bool("Spinnennetz hinein", false);
          this.header("Ablauf");
          this.perTick = this.num("Blöcke pro Tick", 1.0, 1.0, 8.0, 1.0, "").lv(2.0, 8.0);
-         this.delay = this.num("Pause", 1.0, 0.0, 10.0, 1.0, "Ticks").lv(0.0, 0.0);
+         this.delay = this.num("Pause nach jedem Block", 0.0, 0.0, 10.0, 1.0, "Ticks").<Setting.Num>lv(0.0, 0.0)
+            .tip("Ab und zu kommt von selbst ein Tick dazu. Nimmt der Server Blöcke wieder weg, wird kurz langsamer gebaut");
          this.legit = this.bool("Nur Blöcke, die man auch normal setzen könnte", true)
             .<Setting>main()
             .<Setting>lv(1.0, 0.0)
@@ -518,7 +522,7 @@ public final class Fight {
             .<Setting>when(() -> this.legit.value)
             .tip("Auf gleicher Höhe sieht man die Fläche für die Decke nicht. Ein kurzer Sprung, dann geht sie ohne Airplace");
          this.rotate = this.bool("Kamera drehen", true).<Setting>lv(1.0, 0.0).when(() -> !this.legit.value);
-         this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1300.0, 1800.0).when(() -> this.rotate.value || this.legit.value);
+         this.speed = this.num("Tempo beim Drehen", 1000.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1400.0, 1800.0).when(() -> this.rotate.value || this.legit.value);
          this.self = this.bool("Nicht, wenn ich selbst drin stehe", true);
          this.off = this.bool("Ausschalten, wenn die Box fertig ist", true);
          this.targets = new Targets(this, false).ghosts();
@@ -543,6 +547,35 @@ public final class Fight {
 
       private void goHome() {
          this.home = -1;
+      }
+
+      /** Schaut nach, ob der Server Blöcke zurückgenommen hat. Dann eine Weile mit mehr Pause weiter. */
+      private void check() {
+         long now = mc.level.getGameTime();
+         int lag = Spots.lag();
+         int gone = 0;
+
+         for (var it = this.laid.entrySet().iterator(); it.hasNext();) {
+            var e = it.next();
+            long age = now - e.getValue();
+            if (age < 0L || age > 30L + lag) {
+               it.remove();
+            } else if (age > 1L && Act.state(e.getKey()).canBeReplaced()) {
+               it.remove();
+               gone++;
+            }
+         }
+
+         if (gone > 0) {
+            this.careful = Math.min(60, this.careful + 20);
+         } else if (this.careful > 0) {
+            this.careful--;
+         }
+      }
+
+      private int rest() {
+         int extra = this.careful > 0 ? 1 + (this.careful > 30 ? 1 : 0) : 0;
+         return this.delay.i() + extra + (Math.random() < 0.2 ? 1 : 0);
       }
 
       private List<BlockPos> feet(LivingEntity var1) {
@@ -662,6 +695,7 @@ public final class Fight {
 
       @Override
       public void onTick() {
+         this.check();
          if (this.timer > 0) {
             this.timer--;
          } else if (mc.gui.screen() == null) {
@@ -776,14 +810,15 @@ public final class Fight {
                         break;
                      }
 
-                     if (++var25 >= this.perTick.i()) {
+                     this.laid.put(var32.immutable(), mc.level.getGameTime());
+                     if (++var25 >= (this.careful > 0 ? 1 : this.perTick.i())) {
                         break;
                      }
                   }
                }
 
                if (var25 > 0) {
-                  this.timer = this.delay.i();
+                  this.timer = this.rest();
                }
 
                if ((var25 > 0 || var10) && this.home < 0 && var24 != var22) {
@@ -959,10 +994,10 @@ public final class Fight {
                && !(var2.distanceTo(mc.player) > this.range.get() + 4.0)) {
                if (this.rotate.value) {
                   double come = (Act.distance(var2) - this.range.get()) / Math.max(0.05, var2.getDeltaMovement().length());
-                  Rot.look(() -> var2.getBoundingBox().getCenter(), 900.0, 0.0, 30, Math.min(20.0, come - 1.0));
+                  Rot.look(() -> Rot.body(var2), 900.0, 0.0, 30, Math.min(20.0, come - 1.0));
                }
 
-               if (Act.distance(var2) <= this.range.get() && (!this.rotate.value || Rot.angleTo(var2.getBoundingBox().getCenter()) < 15.0)) {
+               if (Act.distance(var2) <= this.range.get() && (!this.rotate.value || Rot.angleTo(Rot.body(var2)) < 15.0)) {
                   int left = (int)(Act.distance(var2) / Math.max(0.05, var2.getDeltaMovement().length())) - 2;
                   if (this.gate.go(Math.min(left, Human.reachSlack(var2, this.range.get())))) {
                      Act.attack(var2);
@@ -1117,7 +1152,7 @@ public final class Fight {
                if (var6 >= 0 && this.wait++ >= this.delay.i()) {
                   LivingEntity var8 = var1;
                   if (!this.aimed.value && this.rotate.value) {
-                     Rot.look(() -> var8.getBoundingBox().getCenter(), this.speed.get(), 0.0, 15);
+                     Rot.look(() -> Rot.body(var8), this.speed.get(), 0.0, 15);
                      if (!Act.aimsAt(var1, this.range.get() + 0.3, false)) {
                         return;
                      }

@@ -149,7 +149,9 @@ public final class Spots {
       if (frozen(var0)) {
          return new Spots.State(var2, Vec3.ZERO);
       } else if (var3 != null && var3.last != null && mc.level != null) {
-         int var4 = (int)Math.min(8L, mc.level.getGameTime() - var3.tick + var1);
+         long old = mc.level.getGameTime() - var3.tick;
+         // Alte Meldungen nicht zu weit fortschreiben. Wer weiter vorausschaut, will aber die ganze Flugbahn
+         int var4 = (int)(var1 <= 8 ? Math.min(8L, old + var1) : Math.min(8L, old) + var1);
          return var4 > 0 && !(var3.vel.lengthSqr() < 1.0E-6)
             ? fly(var0.getBoundingBox().move(var2.subtract(var0.position())), var2, var3.vel, var4)
             : new Spots.State(var2, var3.vel);
@@ -303,7 +305,8 @@ public final class Spots {
          }
 
          Vec3 var15 = var4.add(var2);
-         double var10 = floor(var0.move(var15.subtract(var0.getCenter().subtract(0.0, var0.getYsize() / 2.0, 0.0))));
+         // Boden von der alten Höhe aus suchen: im schnellen Fall läge er sonst schon über den Füßen und er fiele hindurch
+         double var10 = floor(var0.move(new Vec3(var15.x, Math.max(var15.y, var4.y), var15.z).subtract(var0.getCenter().subtract(0.0, var0.getYsize() / 2.0, 0.0))));
          double var12 = var8 ? 0.546 : 0.91;
          if (var15.y <= var10 && var2.y <= 0.0) {
             var15 = new Vec3(var15.x, var10, var15.z);

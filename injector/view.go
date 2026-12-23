@@ -320,7 +320,7 @@ func (v *view) drawClient(p *paint, m, in, y float64) float64 {
 		}
 		v.para(p, m, in, &y, v.info.text, c)
 	}
-	v.para(p, m, in, &y, "Der Client ist nur in Spielen aktiv, in die du ihn injizierst. Schließt du nur dieses Fenster, bleibt er im Spiel, bis du ihn entfernst oder das Spiel beendest.", cDim)
+	v.para(p, m, in, &y, "Der Client ist nur in Spielen aktiv, in die du ihn injizierst. Schließt du diese App, wird er automatisch aus dem Spiel entfernt.", cDim)
 	v.para(p, m, in, &y, "Auf 2b2t laufen alle Module sofort. Auf anderen Servern warnt der Client zuerst, denn die meisten Server bannen dafür.", cDim)
 	if version != "" {
 		v.para(p, m, in, &y, "Version "+version+". Neue Versionen lädt die App beim Start von selbst.", cDim)

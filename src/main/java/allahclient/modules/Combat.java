@@ -78,11 +78,13 @@ public final class Combat {
       AABB var4 = Combat.Hitboxes.grow(var0, var0.getBoundingBox()).move(var3);
       double var5 = var4.maxY - var4.minY;
 
+      Vec3 any = Rot.body(var0, var4);
+
       return switch (var1) {
          case 0 -> nearLook(var4.inflate(-Math.min(0.15, var5 / 6.0)));
-         case 1 -> new Vec3(var4.getCenter().x, var4.minY + var5 * 0.88, var4.getCenter().z);
-         case 2 -> new Vec3(var4.getCenter().x, var4.minY + var5 * 0.6, var4.getCenter().z);
-         default -> new Vec3(var4.getCenter().x, var4.minY + var5 * 0.15, var4.getCenter().z);
+         case 1 -> new Vec3(any.x, var4.minY + var5 * 0.88, any.z);
+         case 2 -> new Vec3(any.x, var4.minY + var5 * 0.6, any.z);
+         default -> new Vec3(any.x, var4.minY + var5 * 0.15, any.z);
       };
    }
 

@@ -90,6 +90,7 @@ public class QuickMenu extends UiScreen {
    private List<Tool> tools() {
       return List.of(
          new Tool("bundle", "Item Mixer", Lang.t("Texturen aus Paketen mischen"), () -> mc.gui.setScreen(new MixerScreen(this))),
+         new Tool("sunflower", "Sky Selector", Lang.t("Himmel aus deinen Paketen"), () -> mc.gui.setScreen(new SkyScreen(this))),
          new Tool("jukebox", "Minigames", Lang.t("Spiele und Duelle"), () -> this.big(Category.MINIGAMES)),
          new Tool("item_frame", Lang.t("HUD verschieben"), Lang.t("Anzeigen anordnen"), () -> mc.gui.setScreen(new HudEditor(this))),
          new Tool("filled_map", "Stats Calculator", Lang.t("Zahlen vom Scoreboard verfolgen"), () -> this.settings(Modules.get(allahclient.modules.Hud.StatsCalc.class)))

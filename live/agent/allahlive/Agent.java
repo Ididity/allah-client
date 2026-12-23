@@ -56,6 +56,7 @@ public final class Agent {
          if (a[0].equals("inject")) {
             inject(Path.of(a[1]), inst);
             state("on", note);
+            watch(Path.of(a[1]));
          } else {
             eject(inst);
             state("off", "");
@@ -124,6 +125,54 @@ public final class Agent {
       } catch (Throwable e) {
          e.printStackTrace();
       }
+   }
+
+   private static Thread guard;
+
+   /** Die App, die uns hereingeholt hat. Steht nicht da, wenn ohne Fenster injiziert wurde. */
+   private static ProcessHandle owner(Path dir) {
+      try {
+         String s = Files.readString(dir.toAbsolutePath().resolveSibling("app-" + ProcessHandle.current().pid())).trim();
+         return ProcessHandle.of(Long.parseLong(s)).filter(ProcessHandle::isAlive).orElse(null);
+      } catch (Exception e) {
+         return null;
+      }
+   }
+
+   /** Ist die App zu, abgestürzt oder im Task-Manager beendet, geht auch der Client aus dem Spiel. */
+   private static void watch(Path dir) {
+      ProcessHandle first = owner(dir);
+      if (first == null || guard != null && guard.isAlive()) {
+         return;
+      }
+
+      guard = new Thread(() -> {
+         ProcessHandle app = first;
+
+         try {
+            while (weaver != null) {
+               if (!app.isAlive()) {
+                  // Eine neue App kann das Spiel schon übernommen haben
+                  app = owner(dir);
+                  if (app == null) {
+                     self(dir);
+                     // Klappt es gerade nicht, zum Beispiel beim Laden, gleich noch einmal
+                     if (weaver == null) {
+                        return;
+                     }
+
+                     app = first;
+                  }
+               }
+
+               Thread.sleep(700L);
+            }
+         } catch (InterruptedException e) {
+            return;
+         }
+      }, "Allah Client App");
+      guard.setDaemon(true);
+      guard.start();
    }
 
    private static void call(String name, Class<?>[] t, Object... a) throws Throwable {

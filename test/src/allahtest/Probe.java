@@ -27,6 +27,12 @@ public class Probe implements FabricClientGameTest {
    @Override
    public void runTest(ClientGameTestContext c) {
       c.waitTicks(20);
+      if (!Boolean.getBoolean("probe.combo")) this.menus(c);
+      this.world(c);
+   }
+
+   /** Alles vor der Welt. Bei einzelnen Messungen ausgelassen, die große Runde prüft es weiter jedes Mal. */
+   private void menus(ClientGameTestContext c) {
       c.takeScreenshot("1-titel");
       c.runOnClient(mc -> mc.gui.setScreen(new IntroScreen(mc.gui.screen())));
       c.waitTicks(60);
@@ -72,7 +78,9 @@ public class Probe implements FabricClientGameTest {
       c.waitTicks(40);
       c.runOnClient(mc -> mc.gui.setScreen(null));
       c.waitTicks(10);
+   }
 
+   private void world(ClientGameTestContext c) {
       try (var w = c.worldBuilder().create()) {
          c.waitTicks(60);
          check("Einzelspieler erlaubt", c.computeOnClient(mc -> ServerGate.allowed()));

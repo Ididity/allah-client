@@ -64,7 +64,7 @@ class Combo {
    }
 
    private static void arena(double dist, String nbt) {
-      cmd("kill @e[type=!player]", "fill -8 100 -8 8 100 8 stone", "fill -8 101 -8 8 112 8 air", "effect clear @a", "effect give @a instant_health 1 9",
+      cmd("kill @e[type=!player]", "fill -20 100 -8 20 100 28 stone", "fill -8 101 -8 8 112 12 air", "fill -20 101 -8 20 103 28 air", "effect clear @a", "effect give @a instant_health 1 9",
          "effect give @a resistance 9999 4 true", "effect give @a saturation 9999 4 true", "tp @a 0.5 101 0.5 0 10",
          "clear @a", "item replace entity @a hotbar.0 with netherite_sword" + (knock > 0 ? "[enchantments={knockback:" + knock + "}]" : ""), "item replace entity @a hotbar.1 with obsidian 64",
          "item replace entity @a hotbar.2 with end_crystal 64", "item replace entity @a hotbar.3 with netherite_axe", "item replace entity @a hotbar.4 with totem_of_undying",
@@ -153,6 +153,238 @@ class Combo {
          each.append(i == n / 2 ? " | schlägt zurück: " : " ").append((one ? 1 : 2) - left).append(alive ? "" : "+").append("/").append(used);
       }
       System.out.println("[PROBE] " + what + " Rückstoß " + knock + " Timing " + (human ? "an " : "aus") + ": alle Crystals gezündet " + two + "/" + n + ", tot " + dead + "/" + n + ", Totems " + pops + ", Ticks im Schnitt " + ticks / n + ", Totems(+tot)/Crystals:" + each);
+   }
+
+   private static byte[] png(int w, int h, java.util.function.IntBinaryOperator f) throws Exception {
+      var i = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+      for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) i.setRGB(x, y, f.applyAsInt(x, y));
+      var o = new java.io.ByteArrayOutputStream();
+      javax.imageio.ImageIO.write(i, "png", o);
+      return o.toByteArray();
+   }
+
+   private static void zip(java.nio.file.Path p, Object... files) throws Exception {
+      try (var z = new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(p))) {
+         for (int i = 0; i < files.length; i += 2) {
+            z.putNextEntry(new java.util.zip.ZipEntry((String)files[i]));
+            z.write(files[i + 1] instanceof byte[] b ? b : ((String)files[i + 1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            z.closeEntry();
+         }
+      }
+   }
+
+   /** Sky Selector: echte und kaputte Pakete, nur der Himmel, kein Paket wird dafür angeschaltet. */
+   private static void sky() {
+      try {
+         java.nio.file.Path dir = c.computeOnClient(mc -> mc.getResourcePackDirectory());
+         java.nio.file.Files.createDirectories(dir);
+         String meta = "{\"pack\":{\"pack_format\":1,\"description\":\"x\"}}";
+         int[] face = {0xFF30406A, 0xFF7A9CE0, 0xFFD06A4A, 0xFF56A86A, 0xFFB070C8, 0xFFD8B040};
+         byte[] atlas = png(768, 512, (x, y) -> { int k = x / 256 + y / 256 * 3; int a = x % 256, b = y % 256; boolean line = a < 4 || b < 4 || a > 251 || b > 251; boolean dot = Math.hypot(a - 128, b - 60) < 20; return line ? 0xFFFFFFFF : dot ? 0xFF101010 : allahclient.render.Draw.mix(face[k], 0xFF000000, b / 512.0F); });
+         byte[] stars = png(768, 512, (x, y) -> { long h = (x * 73856093L ^ y * 19349663L) & 0xFFFFF; return h % 211 == 0 ? 0xFFFFFFFF : 0xFF10042A + (y % 256) / 8; });
+         zip(dir.resolve("Bunter Himmel.zip"), "pack.mcmeta", meta, "assets/minecraft/optifine/sky/world0/sky1.properties", "startFadeIn=5:00\nendFadeIn=6:00\nstartFadeOut=18:00\nendFadeOut=19:00\nblend=replace\nrotate=false\nsource=./tag.png\n", "assets/minecraft/optifine/sky/world0/tag.png", atlas,
+            "assets/minecraft/optifine/sky/world0/sky2.properties", "startFadeIn=18:00\nendFadeIn=19:00\nstartFadeOut=5:00\nendFadeOut=6:00\nblend=add\nrotate=true\nspeed=1.0\naxis=0.0 0.0 1.0\n", "assets/minecraft/optifine/sky/world0/sky2.png", stars);
+         java.nio.file.Path f = dir.resolve("Ordner Himmel");
+         java.nio.file.Files.createDirectories(f.resolve("assets/fabricskyboxes/sky"));
+         java.nio.file.Files.writeString(f.resolve("pack.mcmeta"), meta);
+         StringBuilder t = new StringBuilder();
+         String[] n = {"north", "east", "south", "west", "top", "bottom"};
+         for (int i = 0; i < 6; i++) { int k = i; java.nio.file.Files.write(f.resolve("assets/fabricskyboxes/sky/" + n[i] + ".png"), png(256, 256, (x, y) -> x < 4 || y < 4 || x > 251 || y > 251 ? 0xFFFFFFFF : y < 40 + 20 * k && x < 40 ? 0xFF000000 : face[k])); t.append(i > 0 ? "," : "").append("\"" + n[i] + "\":\"fabricskyboxes:sky/" + n[i] + ".png\""); }
+         java.nio.file.Files.writeString(f.resolve("assets/fabricskyboxes/sky/a.json"), "{\"schemaVersion\":2,\"type\":\"square-textured\",\"textures\":{" + t + "},\"properties\":{\"fade\":{\"alwaysOn\":true}}}");
+         zip(dir.resolve("Nur Sonne.zip"), "pack.mcmeta", meta, "assets/minecraft/textures/environment/sun.png", png(64, 64, (x, y) -> Math.hypot(x - 32, y - 32) < 26 ? 0xFFFF40A0 : 0xFF000000));
+         zip(dir.resolve("Ohne Himmel.zip"), "pack.mcmeta", meta, "assets/minecraft/textures/item/apple.png", atlas);
+         java.nio.file.Files.write(dir.resolve("Kaputt.zip"), new byte[]{1, 2, 3, 4});
+         byte[] big = png(8, 8, (x, y) -> -1).clone(); big[16] = 0; big[17] = 0; big[18] = (byte)0xEA; big[19] = 0x60; big[20] = 0; big[21] = 0; big[22] = (byte)0xEA; big[23] = 0x60;
+         zip(dir.resolve("Zu gross.zip"), "pack.mcmeta", meta, "assets/minecraft/optifine/sky/world0/sky1.properties", "", "assets/minecraft/optifine/sky/world0/sky1.png", big);
+         zip(dir.resolve("Raus.zip"), "pack.mcmeta", meta, "assets/minecraft/optifine/sky/world0/sky1.properties", "source=./../../../../../../options.txt", "assets/fabricskyboxes/sky/x.json", "[[[[");
+         var s = Modules.get(allahclient.modules.Visual.DesertSky.class);
+         int packs = c.computeOnClient(mc -> mc.options.resourcePacks.size());
+         cmd("time set 6000", "gamerule doDaylightCycle false", "weather clear", "tp @a 0.5 140 0.5 0 -20");
+         c.runOnClient(mc -> { s.set(false, false); mc.gui.setScreen(new allahclient.gui.SkyScreen(null)); });
+         int k = 0;
+         while (k++ < 200 && (k < 5 || allahclient.render.SkyPacks.busy)) c.waitTick();
+         java.util.List<String> names = allahclient.render.SkyPacks.found.stream().map(e -> e.name).toList();
+         check("Sky Selector findet genau die Pakete mit Himmel: " + names + " nach " + k + " Ticks", names.equals(java.util.List.of("Bunter Himmel", "Nur Sonne", "Ordner Himmel")));
+         c.waitTicks(20);
+         c.takeScreenshot("sky-menue");
+         c.runOnClient(mc -> mc.gui.setScreen(null));
+         String[] file = {"Bunter Himmel.zip", "Ordner Himmel", "Nur Sonne.zip"};
+         for (String x : file) {
+            c.runOnClient(mc -> { s.pack.value = x; s.set(true, false); });
+            for (k = 0; k < 100 && !c.computeOnClient(mc -> allahclient.render.SkyPacks.sky(x) != null); k++) c.waitTick();
+            check("Himmel geladen: " + x + " nach " + k + " Ticks", k < 100);
+            c.waitTicks(10);
+            c.takeScreenshot("sky-" + x.charAt(0) + "-tag");
+            cmd("time set 18000"); c.waitTicks(15);
+            c.takeScreenshot("sky-" + x.charAt(0) + "-nacht");
+            cmd("time set 6000", "tp @a 0.5 140 0.5 90 -60"); c.waitTicks(15);
+            c.takeScreenshot("sky-" + x.charAt(0) + "-oben");
+            cmd("tp @a 0.5 140 0.5 0 -20"); c.waitTicks(4);
+         }
+         check("Kein Paket wurde dafür angeschaltet", packs == c.computeOnClient(mc -> mc.options.resourcePacks.size()));
+         c.runOnClient(mc -> { s.pack.value = "weg.zip"; }); c.waitTicks(20);
+         check("Fehlendes Paket: normaler Himmel statt Fehler", c.computeOnClient(mc -> allahclient.render.SkyPacks.sky("weg.zip") == null));
+         c.runOnClient(mc -> { s.pack.value = ""; }); c.waitTicks(5);
+         c.runOnClient(mc -> mc.reloadResourcePacks());
+         c.waitTicks(2);
+         c.takeScreenshot("laden");
+         for (k = 0; k < 400 && c.computeOnClient(mc -> mc.gui.overlay() != null); k++) c.waitTick();
+         check("Neuladen endet nach " + k + " Ticks", k < 400);
+         c.waitTicks(20);
+         c.takeScreenshot("nach-laden");
+      } catch (Exception e) {
+         check("Sky Selector: " + e, false);
+      }
+   }
+
+   /** So kommt es vom Server an. */
+   private static void using(net.minecraft.world.entity.LivingEntity e, boolean on) {
+      try {
+         var m = net.minecraft.world.entity.LivingEntity.class.getDeclaredMethod("setLivingEntityFlag", int.class, boolean.class);
+         m.setAccessible(true);
+         m.invoke(e, 1, on);
+      } catch (ReflectiveOperationException x) {
+         throw new RuntimeException(x);
+      }
+   }
+
+   /** Totems und Zählung über den Köpfen, Ziel-Anzeige neben dem Spieler. */
+   private static void heads() {
+      cmd("kill @e[type=!player]", "fill -8 100 -8 8 100 16 stone", "fill -8 101 -8 8 112 16 air", "tp @a 0.5 101 0.5 0 0", "time set 6000", "gamemode creative @a");
+      c.waitTicks(5);
+      var ind = Modules.get(allahclient.modules.Render.HealthIndicator.class);
+      var pops = Modules.get(allahclient.modules.Render.PopCounter.class);
+      var th = Modules.get(allahclient.modules.Hud.TargetHud.class);
+      check("Ziel-Anzeige ist von Anfang an aus, Totems über Spielern an", !th.enabled() && pops.enabled());
+      net.minecraft.client.player.RemotePlayer[] q = new net.minecraft.client.player.RemotePlayer[2];
+      c.runOnClient(mc -> {
+         allahclient.util.Tally.clear();
+         ind.set(true, false); th.set(true, false);
+         for (int i = 0; i < 2; i++) {
+            q[i] = new net.minecraft.client.player.RemotePlayer(mc.level, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes(new byte[]{(byte)(70 + i)}), i == 0 ? "Gegner" : "Weitweg"));
+            q[i].setPos(i == 0 ? 0.5 : 5.5, 101, i == 0 ? 5.5 : 14.5); q[i].xo = q[i].getX(); q[i].yo = 101; q[i].zo = q[i].getZ();
+            q[i].setId(9000 + i); q[i].setHealth(20); mc.level.addEntity(q[i]);
+         }
+      });
+      c.waitTicks(3);
+      // Leben ändert sich ohne Treffer: das darf nicht mitgezählt werden, nur Ausgerechnetes
+      c.runOnClient(mc -> q[0].setHealth(12));
+      c.waitTicks(4);
+      c.runOnClient(mc -> q[0].setHealth(15));
+      c.waitTicks(3);
+      var t = c.computeOnClient(mc -> { var x = allahclient.util.Tally.of(q[0]); return new float[]{x.damage, x.heal, x.food, x.pops}; });
+      check(String.format("Abgelesenes Leben zählt nicht: Schaden %.1f, Heilung %.1f", t[0], t[1]), t[0] == 0 && t[1] == 0);
+      c.runOnClient(mc -> { q[0].handleDamageEvent(mc.level.damageSources().lava()); q[0].hurtTime = 10; });
+      c.waitTicks(4);
+      c.runOnClient(mc -> { Modules.pop(q[0]); q[0].setHealth(1); });
+      c.waitTicks(3);
+      t = c.computeOnClient(mc -> { var x = allahclient.util.Tally.of(q[0]); return new float[]{x.damage, x.heal, x.food, x.pops}; });
+      check(String.format("Ausgerechnet: Lava %.1f (4), Totems %.0f (1)", t[0], t[3]), Math.abs(t[0] - 4) < 0.1 && t[3] == 1);
+      c.runOnClient(mc -> { q[0].setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(Items.GOLDEN_APPLE, 5)); using(q[0], true); });
+      c.waitTicks(31);
+      c.runOnClient(mc -> { using(q[0], false); q[0].getMainHandItem().shrink(1); });
+      c.waitTicks(10);
+      c.runOnClient(mc -> using(q[0], true));
+      c.waitTicks(31);
+      c.runOnClient(mc -> using(q[0], false));
+      c.waitTicks(3);
+      t = c.computeOnClient(mc -> { var x = allahclient.util.Tally.of(q[0]); return new float[]{x.damage, x.heal, x.food, x.pops}; });
+      check(String.format("Gegessen: %.0f (1), Abbruch zählt nicht, Heilung %.0f (8)", t[2], t[1]), t[2] == 1 && t[1] == 8);
+      c.waitTicks(5);
+      c.takeScreenshot("koepfe");
+      int out = c.computeOnClient(mc -> {
+         int bad = 0;
+         var b = q[0].getBoundingBox();
+         for (int i = 0; i < 3000; i++) {
+            var p = allahclient.util.Rot.body(new net.minecraft.world.entity.Entity[]{q[0]}[0], b);
+            if (!b.deflate(0.02).contains(p)) bad++;
+         }
+         return bad;
+      });
+      double[] w = new double[4]; w[0] = 9; w[2] = 9; w[1] = -9; w[3] = -9;
+      int in = 0, all = 0;
+      for (int i = 0; i < 60; i++) {
+         c.waitTick();
+         double[] p = c.computeOnClient(mc -> { var b = q[0].getBoundingBox(); var v = allahclient.util.Rot.body(q[0]); var eye = mc.player.getEyePosition(); var far = eye.add(v.subtract(eye).normalize().scale(20)); return new double[]{v.x - b.getCenter().x, (v.y - b.minY) / b.getYsize(), b.clip(eye, far).isPresent() ? 1 : 0}; });
+         w[0] = Math.min(w[0], p[0]); w[1] = Math.max(w[1], p[0]); w[2] = Math.min(w[2], p[1]); w[3] = Math.max(w[3], p[1]); in += (int)p[2]; all++;
+      }
+      check(String.format("Blickpunkt wandert auf der Hitbox: seitlich %.2f bis %.2f, Höhe %.2f bis %.2f, daneben %d, Blick trifft %d/%d", w[0], w[1], w[2], w[3], out, in, all), out == 0 && in == all && w[1] - w[0] > 0.02);
+      c.runOnClient(mc -> { ind.set(false, false); th.set(false, false); for (var x : q) mc.level.removeEntity(x.getId(), Entity.RemovalReason.DISCARDED); });
+   }
+
+   /** Erst ein Stich mit dem Speer, dann sofort die Dtap-Taste: der nächste Treffer muss warten, bis er wieder zählt. */
+   /** Liegengebliebener Crystal: Gegner am Boden, mal ungefährlich, mal kostet er ein Totem, mal würde er mich töten. */
+   private static void leftover() {
+      Crystal.CrystalBreaker m = Modules.get(Crystal.CrystalBreaker.class);
+      String[] what = {"tut mir nichts", "poppt uns beide", "poppt nur mich", "wäre mein Tod", "kein Gegner da"};
+      boolean[] want = {true, true, false, false, false};
+      for (int i = 0; i < 5; i++) {
+         arena(i == 4 ? 14 : 4.0, "NoAI:1b," + String.format(ARMOR, 4, "netherite", ",offhand:{id:\"totem_of_undying\"}"));
+         cmd("effect clear @a resistance", "setblock 0 100 " + (i == 0 ? 3 : 2) + " obsidian", "item replace entity @a armor.chest with netherite_chestplate[enchantments={protection:4,blast_protection:4}]");
+         if (i == 0) cmd("effect give @a resistance 9999 3 true");
+         if (i == 1) cmd("data modify entity @e[type=husk,limit=1] Health set value 2f");
+         if (i == 3) cmd("item replace entity @a weapon.offhand with air", "data modify entity @e[type=husk,limit=1] Health set value 2f");
+         c.waitTicks(4);
+         c.runOnClient(mc -> m.set(true, false));
+         cmd("summon end_crystal 0.5 101 " + (i == 0 ? 3.5 : 2.5) + " {ShowBottom:0b}");
+         int k = 0;
+         boolean gone = false, seen = false;
+         while (k++ < 40 && !gone) {
+            c.waitTick();
+            boolean there = c.computeOnClient(mc -> { for (Entity e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal) return true; return false; });
+            seen |= there;
+            gone = seen && !there;
+         }
+         String info = c.computeOnClient(mc -> "lebt " + mc.player.isAlive() + ", Leben " + mc.player.getHealth() + ", Totem noch da " + allahclient.util.Dmg.holdsTotem(mc.player));
+         check("Liegender Crystal, " + what[i] + ": " + (gone ? "gesprengt nach " + k + " Ticks" : "bleibt liegen") + ", " + info, seen && gone == want[i] && c.computeOnClient(mc -> mc.player.isAlive()));
+         c.runOnClient(mc -> m.set(false, false));
+         cmd("kill @e[type=end_crystal]");
+      }
+   }
+
+   /** Drei Crystals von Hand am selben Gegner: erst D-TAP, dann T-TAP. */
+   private static void tapText() {
+      allahclient.modules.Explosive.TapText m = Modules.get(allahclient.modules.Explosive.TapText.class);
+      c.runOnClient(mc -> m.set(true, false));
+      for (int slow = 0; slow < 2; slow++) {
+         arena(4.0, "NoAI:1b,attributes:[{id:\"max_health\",base:1000.0}],Health:1000f");
+         c.runOnClient(mc -> m.text = "");
+         cmd("setblock 0 100 3 obsidian", "attribute @p minecraft:explosion_knockback_resistance base set 1.0");
+         StringBuilder b = new StringBuilder();
+         for (int i = 0; i < 3; i++) {
+            cmd("summon end_crystal 0.5 101 3.5 {ShowBottom:0b}");
+            c.waitTicks(4);
+            c.runOnClient(mc -> { for (Entity e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal) { allahclient.util.Act.attack(e); break; } });
+            c.waitTicks(5);
+            String now = c.computeOnClient(mc -> m.text);
+            b.append(now).append('|');
+            if (slow == 0 && i > 0) c.takeScreenshot("tap-" + (i + 1));
+            c.waitTicks(slow == 0 ? 16 : 45);
+         }
+         check("Tap Anzeige " + (slow == 0 ? "schnell" : "langsam") + ": " + b, b.toString().equals(slow == 0 ? "|D-TAP|T-TAP|" : "|||"));
+      }
+   }
+
+   private static void stabTap(int i) {
+      arena(2.9, "attributes:[{id:\"movement_speed\",base:0.0}]," + String.format(ARMOR, 4, "netherite", ",offhand:{id:\"totem_of_undying\"},mainhand:{id:\"totem_of_undying\"}"));
+      cmd("item replace entity @a hotbar.6 with netherite_spear[enchantments={sharpness:5}]", "effect give @a strength 9999 1 true");
+      c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(6));
+      c.waitTicks(25);
+      Crystal.AutoTTap t = Modules.get(Crystal.AutoTTap.class);
+      int guard = c.computeOnClient(mc -> { allahclient.util.Act.attack(husk(mc)); int g = allahclient.util.Dmg.protectedFor(husk(mc)); t.set(true, false); t.trigger(true, true); return g; });
+      java.util.List<Integer> at = new java.util.ArrayList<>();
+      int last = 0, k = 0;
+      float hp = 99;
+      while (k++ < 90) {
+         c.waitTick();
+         float[] now = c.computeOnClient(mc -> { var l = husk(mc); return l == null ? new float[]{0, 0} : new float[]{l.hurtTime, l.getHealth()}; });
+         if (now[0] > last) at.add(k);
+         last = (int)now[0];
+      }
+      int left = c.computeOnClient(mc -> { LivingEntity l = husk(mc); return l == null ? 0 : (l.getMainHandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0) + (l.getOffhandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0); });
+      int min = 99;
+      for (int j = 1; j < at.size(); j++) min = Math.min(min, at.get(j) - at.get(j - 1));
+      check("Speer, dann Dtap " + i + ": Schutz direkt nach dem Stich " + guard + ", Treffer bei " + at + ", Totems " + (2 - left), guard >= 10 && min >= 9);
    }
 
    private static void hop() {
@@ -265,6 +497,47 @@ class Combo {
       c.getInput().pressKey(allahclient.util.Compat.keyOut(256));
       c.waitTicks(3);
       check("Escape schließt es", c.computeOnClient(mc -> mc.gui.screen() == null));
+   }
+
+   /** Triple an 50 Stellen auf einem einzelnen Block in flacher Fläche: wo lagen Obsidian und Crystals, und ging alles durch? */
+   private static void spots(int from, int to) {
+      Crystal.AutoTTap t = Modules.get(Crystal.AutoTTap.class);
+      boolean refill = Boolean.getBoolean("probe.refill");
+      for (int i = from; i < to; i++) {
+         double ox = i == 49 ? 0.0 : (i % 7 - 3) * 0.15, oz = i == 49 ? 0.0 : (i / 7 - 3) * 0.15;
+         arena(3.0, "attributes:[{id:\"movement_speed\",base:0.0}]," + String.format(ARMOR, Integer.getInteger("probe.prot", 0), "netherite", ",offhand:{id:\"totem_of_undying\"},mainhand:{id:\"totem_of_undying\"}"));
+         if (!Boolean.getBoolean("probe.flat")) cmd("setblock 0 101 3 stone");
+         cmd(String.format(java.util.Locale.ROOT, "tp @e[type=husk] %.3f %d %.3f", 0.5 + ox, Boolean.getBoolean("probe.flat") ? 101 : 102, 3.5 + oz));
+         cmd("attribute @p minecraft:knockback_resistance base set 1.0", "effect give @a strength 9999 1 true",
+            "item replace entity @a hotbar.0 with netherite_sword[enchantments={sharpness:5}]",
+            "data modify entity @e[type=husk,limit=1] Health set value " + System.getProperty("probe.life", "20") + "f");
+         c.waitTicks(6);
+         System.out.println(String.format(java.util.Locale.ROOT, "[PROBE] Stelle %d %.2f %.2f", i, ox, oz));
+         c.runOnClient(mc -> { set(t, "Start", 0); t.set(true, false); mc.player.getInventory().setSelectedSlot(0); mc.options.keyUp.setDown(true); mc.options.keySprint.setDown(true); });
+         int go = 0;
+         while (go++ < 20 && !c.computeOnClient(mc -> mc.player.isSprinting() && allahclient.util.Act.distance(husk(mc)) < 2.6)) c.waitTick();
+         c.runOnClient(mc -> { allahclient.util.Act.attack(husk(mc)); mc.options.keyUp.setDown(false); mc.options.keySprint.setDown(false); });
+         java.util.Set<String> crystals = new java.util.LinkedHashSet<>();
+         int k = 0;
+         do {
+            c.waitTick();
+            if (refill) cmd("item replace entity @e[type=husk] weapon.mainhand with totem_of_undying", "item replace entity @e[type=husk] weapon.offhand with totem_of_undying");
+            crystals.addAll(c.computeOnClient(mc -> {
+               java.util.List<String> l = new java.util.ArrayList<>();
+               for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) if (e.getType().toString().contains("end_crystal")) l.add(e.getBlockX() + "," + (e.getBlockY() - 102) + "," + (e.getBlockZ() - 3));
+               return l;
+            }));
+         } while (++k < 140 && c.computeOnClient(mc -> t.running()));
+         c.waitTicks(3);
+         String obsidian = c.computeOnClient(mc -> {
+            StringBuilder b = new StringBuilder();
+            for (net.minecraft.core.BlockPos q : net.minecraft.core.BlockPos.betweenClosed(-9, 101, -4, 9, 108, 14)) if (mc.level.getBlockState(q).is(net.minecraft.world.level.block.Blocks.OBSIDIAN)) b.append(q.getX()).append(',').append(q.getY() - 102).append(',').append(q.getZ() - 3).append(' ');
+            return b.toString().trim();
+         });
+         boolean dead = c.computeOnClient(mc -> husk(mc) == null);
+         int used = c.computeOnClient(mc -> 64 - mc.player.getInventory().getItem(2).getCount());
+         System.out.println("[PROBE] Ergebnis " + i + ": " + (dead ? "tot" : "lebt") + " Crystals " + used + " Ticks " + k + " | Obsidian " + obsidian + " | Crystal " + String.join(" ", crystals));
+      }
    }
 
    /** Smash-Anzeige: Gegner mit nur 2 Leben. One-Hit darf trotzdem erst ab der Höhe dastehen, die 24 Leben schafft. */
@@ -833,7 +1106,7 @@ class Combo {
                c.waitTicks(3);
                c.runOnClient(mc -> { for (Entity e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal) { allahclient.util.Act.attack(e); break; } });
             }
-            if (i == 4) cmd("execute as @e[type=husk] at @s run tp @s ~ ~10 ~");
+            if (i == 4) { cmd("execute as @e[type=husk] at @s run fill ~ ~9 ~ ~ ~9 ~ stone", "execute as @e[type=husk] at @s run tp @s ~ ~10 ~"); c.waitTicks(6); cmd("execute as @e[type=husk] at @s run setblock ~ ~-1 ~ air"); }
             if (i == 5) cmd("execute as @e[type=husk] at @s run damage @s 1 minecraft:in_fire");
             c.waitTicks(i == 4 ? 26 : 8);
             float real = h - c.computeOnClient(mc -> husk(mc).getHealth());
@@ -1180,6 +1453,7 @@ class Combo {
          if (part.contains("e") && !on) esp();
          if (part.contains("v") && !on) preview();
          if (part.contains("S") && !on) smashText();
+         if (part.contains("P") && !on) spots(Integer.getInteger("probe.from", 0), Integer.getInteger("probe.to", 12));
          if (part.contains("z") && !on) numbers();
          if (part.contains("f") && !on) food();
          if (part.contains("c") && !on) stats();
@@ -1191,6 +1465,11 @@ class Combo {
          if (part.contains("B") && !on) slamBack();
          if (part.contains("Q") && !on) quick();
          if (part.contains("g") && !on) trigger();
+         if (part.contains("H") && !on) sky();
+         if (part.contains("T") && !on) heads();
+         if (part.contains("D") && !on) for (int i = 0; i < n; i++) stabTap(i);
+         if (part.contains("L") && !on) leftover();
+         if (part.contains("U") && !on) tapText();
          if (part.contains("j")) lance(on);
          if (part.contains("x")) slam(on, true);
          if (part.contains("y")) slam(on, false);
