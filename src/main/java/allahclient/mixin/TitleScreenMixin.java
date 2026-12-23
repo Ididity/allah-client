@@ -37,6 +37,14 @@ public abstract class TitleScreenMixin extends Screen {
       }
    }
 
+   @Inject(method = "extractRenderState", at = @At("HEAD"))
+   private void allah$glitch(CallbackInfo ci) {
+      net.minecraft.network.chat.Component s = this.splash == null ? null : Client.TitleLook.glitch();
+      if (s != null) {
+         this.splash = new net.minecraft.client.gui.components.SplashRenderer(s);
+      }
+   }
+
    @Inject(method = "init", at = @At("TAIL"))
    private void allah$copyright(CallbackInfo ci) {
       net.minecraft.network.chat.Component spruch = Client.TitleLook.splashText();

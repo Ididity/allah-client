@@ -50,6 +50,8 @@ Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nich
 - Neues Modul Crystal Breaker: sprengt liegende Crystals neben dem Gegner, wenn sie dich nicht poppen, oder dich höchstens poppen und den Gegner auch
 - Schaden und Heilung werden überall ausgerechnet und nicht vom Leben abgelesen. Lässt sich etwas nicht sicher ausrechnen, steht dort nichts
 - Ladebildschirm für Texturenpakete im Stil vom Client
+- One-Hit-Smash steht mit der Mace da, sobald die Fallhöhe reicht, auch ohne Gegner in der Nähe und im Sturzflug
+- Die Sprüche im Hauptmenü haben Farbe, dazu neue Virus-Sprüche in Grün mit Glitch
 
 ## Neu in 1.9.13
 

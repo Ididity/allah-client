@@ -1249,6 +1249,21 @@ public final class Crystal {
       }
 
       /** Kommt er auf, bevor Obsidian, Crystal und Sprengen in Ruhe fertig wären? Dann ohne Pausen. */
+      /** Solange er noch lange genug fliegt, kann beim Hinterherlaufen ein Platz frei werden. */
+      private boolean tooLate() {
+         if (this.sinceSecond > FALL || this.enemy.onGround()) {
+            return true;
+         }
+
+         for (int k = 1; k <= 5 + Spots.lag(); k++) {
+            if (this.stands(Spots.server(this.enemy, k))) {
+               return true;
+            }
+         }
+
+         return false;
+      }
+
       private boolean landsSoon() {
          if (this.enemy == null || this.enemy.onGround()) {
             return false;
@@ -1504,10 +1519,14 @@ public final class Crystal {
                } else if (!this.dtap && Crystal.AutoDtap.blast(this.enemy) > 0) {
                   this.abort("Gegner hat Explosionsschutz, T-Tap geht nicht");
                } else if (this.land.value && this.step > 0 && this.landing.landed(this.enemy) && !this.afterLanding()) {
+                  if (this.step >= 5) {
+                     log("Kein Platz für den nächsten Crystal: " + this.noThird);
+                  }
+
                   this.abort("Er ist wieder am Boden");
                } else if (this.refill.value && this.pops > 0 && this.pops + this.held(this.enemy) > 2 && ++this.extra > 4) {
                   this.abort("Er hat Totems nachgelegt und würde überleben");
-               } else if (!this.dtap && this.hopeless.value && this.step >= 6 && this.crystals == 1 && ++this.sinceSecond > 3 && !this.lastKills() && this.third() == null) {
+               } else if (!this.dtap && this.hopeless.value && this.step >= 6 && this.crystals == 1 && ++this.sinceSecond > 3 && !this.lastKills() && this.third() == null && this.tooLate()) {
                   log("Kein Platz für den letzten Crystal: " + this.noThird);
                   this.abort("Der letzte Crystal würde nicht reichen, nach dem Dtap aufgehört");
                } else if (!this.dtap && this.noPop.value && this.step == 4 && this.pops == 0 && ++this.sinceBlow > 4) {
@@ -1683,22 +1702,37 @@ public final class Crystal {
       }
 
       /** Nach dem zweiten Crystal: dorthin laufen, wo der letzte hinkommt, egal wohin ich gerade schaue. */
+      /** Dort kommt er wieder auf. */
+      private Vec3 landing() {
+         for (int k = 1; k <= FALL; k++) {
+            Spots.State st = Spots.server(this.enemy, k);
+            if (this.stands(st)) {
+               return st.pos();
+            }
+         }
+
+         return Spots.now(this.enemy);
+      }
+
       private boolean chase() {
-         if (this.dtap || this.crystals != 1 || this.step < 6 || !this.follow.value || !this.enemy.isAlive() || mc.gui.screen() != null) {
+         boolean second = this.step == 5 || this.crystals != 1;
+         if (this.dtap || this.step < 5 || second && this.pops < 1 || !this.follow.value || !this.enemy.isAlive() || mc.gui.screen() != null) {
             return false;
          }
 
-         Third t = this.step == 6 && !this.base.equals(this.moved) ? this.third() : null;
-         Vec3 to = (t != null ? Crystal.AutoDtap.spot(t.pos()) : this.base.equals(this.moved) ? Crystal.AutoDtap.spot(this.base) : Spots.now(this.enemy))
+         Third t = (this.step == 5 || this.step == 6 && !this.lastKills()) && !this.base.equals(this.moved) ? this.third() : null;
+         Vec3 to = (t != null ? Crystal.AutoDtap.spot(t.pos()) : this.base.equals(this.moved) || this.step == 7 || this.step == 6 && (second || this.lastKills()) ? Crystal.AutoDtap.spot(this.base) : this.landing())
             .subtract(mc.player.position())
             .multiply(1.0, 0.0, 1.0);
-         boolean go = to.length() > 2.0;
+         boolean go = to.length() > (second ? 2.6 : 2.0);
          float a = Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-to.x, to.z)) - mc.player.getYRot());
          float b = Math.abs(a);
          this.press(mc.options.keyUp, go && b < 67.5F);
          this.press(mc.options.keyDown, go && b > 112.5F);
          this.press(mc.options.keyRight, go && a > 22.5F && a < 157.5F);
          this.press(mc.options.keyLeft, go && a < -22.5F && a > -157.5F);
+         // Oft steht der Block im Weg, auf dem er stand: drüberspringen
+         this.press(mc.options.keyJump, go && !second && mc.player.onGround() && (mc.player.horizontalCollision || this.blockAhead(to)));
          this.chasing = true;
          if (go && b < 45.0F && to.length() > 3.0 && mc.player.onGround() && mc.player.getFoodData().getFoodLevel() > 6 && mc.player.input.hasForwardImpulse()) {
             mc.player.setSprinting(true);
@@ -1709,6 +1743,12 @@ public final class Crystal {
 
       private boolean chasing;
       private int poor;
+
+      /** Liegt in Laufrichtung gleich ein Block, über den ich springen kann? */
+      private boolean blockAhead(Vec3 to) {
+         AABB b = mc.player.getBoundingBox().deflate(0.01).move(to.normalize().scale(0.6)).move(0.0, 0.02, 0.0);
+         return !mc.level.noCollision(mc.player, b) && mc.level.noCollision(mc.player, b.move(0.0, 1.05, 0.0)) && mc.level.noCollision(mc.player, mc.player.getBoundingBox().deflate(0.01).move(0.0, 1.05, 0.0));
+      }
 
       private void press(net.minecraft.client.KeyMapping k, boolean on) {
          if (on) {
@@ -1758,6 +1798,7 @@ public final class Crystal {
             this.press(mc.options.keyDown, false);
             this.press(mc.options.keyLeft, false);
             this.press(mc.options.keyRight, false);
+            this.press(mc.options.keyJump, false);
          }
 
          if (this.walking) {
@@ -2090,10 +2131,12 @@ public final class Crystal {
                var7 = all;
             }
 
-            if (!var1 && !this.dtap && this.noPop.value && var7.stream().noneMatch(p -> p.dmg() >= this.effHealth(this.enemy) + 0.5F)) {
+            boolean pop = var7.stream().anyMatch(p -> p.dmg() >= this.effHealth(this.enemy) + 0.5F);
+            boolean lasts = pop && (var7.getFirst().kills() || this.comesDown(this.enemy, var14.pos(), var14.vel(), Crystal.AutoDtap.spot(var7.getFirst().pos())));
+            if (!var1 && !this.dtap && this.noPop.value && !lasts) {
                // Oben ist er zu weit weg. Dort hinsetzen, wo er wieder herunterkommt, und so lange warten
                Third t = this.third();
-               if (t != null) {
+               if (t != null && (!pop || this.foundGood)) {
                   this.crystals = 0;
                   this.move(t);
                   if (this.wanted == null) {
@@ -2800,6 +2843,8 @@ public final class Crystal {
 
       private BlockPos moved;
       private Third found;
+      /** Nach diesem Platz käme auch der dritte Crystal noch hin. */
+      private boolean foundGood;
       private String noThird = "";
       private long foundAt = -1L;
 
@@ -2811,6 +2856,7 @@ public final class Crystal {
 
          this.foundAt = Inv.now();
          this.found = null;
+         this.foundGood = false;
          if (this.pops < this.before() || !this.enemy.isAlive()) {
             return null;
          }
@@ -2905,7 +2951,7 @@ public final class Crystal {
                continue;
             }
 
-            if (++tries > 12) {
+            if (++tries > 24) {
                break;
             }
 
@@ -2922,15 +2968,27 @@ public final class Crystal {
                   + (p.equals(this.wanted) ? 2.0F : 0.0F)
                   + (now ? 3.0F : 0.0F)
                   + 100.0F;
+               boolean good = false;
                if (this.before() == 1) {
-                  // Danach kommt noch einer: er soll nicht aus meiner Reichweite fliegen
-                  Vec3 to = Spots.blast(this.enemy, states.get(t.in()).pos(), states.get(t.in()).vel(), at, 6.0F, 18, lies ? null : p).pos();
-                  double far = to.subtract(mc.player.position()).multiply(1.0, 0.0, 1.0).length();
-                  score -= 4.0F * (float)Math.max(0.0, far - 5.0);
+                  // Danach kommt noch einer: er soll so wegfliegen, dass ich an die Landestelle noch hinkomme
+                  for (int k = Math.max(soon, t.in() - 4); k <= Math.min(path.size() - 1, t.in() + 4); k += 2) {
+                     Spots.State st = states.get(k);
+                     if (this.stands(st)) {
+                        break;
+                     }
+
+                     float power = Dmg.explosionRawAt(this.enemy, st.pos(), at, 6.0F, lies ? null : p);
+                     if (Dmg.reduce(this.enemy, k > prot ? power : Dmg.counts(this.enemy, power)) >= need + 0.5F && this.comesDown(this.enemy, st.pos(), st.vel(), at)) {
+                        score += 30.0F;
+                        good = true;
+                        break;
+                     }
+                  }
                }
                if (score > top) {
                   top = score;
                   this.found = new Third(p, now ? hit : null, dmg, t.in());
+                  this.foundGood = good;
                }
             }
          }
@@ -3179,6 +3237,7 @@ public final class Crystal {
             && !this.enemy.onGround()
             && (this.stands(Spots.server(this.enemy, 2)) || this.stands(Spots.server(this.enemy, 3)))
             && this.counted(var1, 1) > 0.5F
+            && !(this.counted(var1, 1) < this.effHealth(this.enemy) && this.counted(var1, 2) >= this.effHealth(this.enemy) + 0.3F)
             && !(var2 && this.lastKills())) {
             log("Er landet gleich, jetzt sprengen");
             return true;
@@ -3188,7 +3247,12 @@ public final class Crystal {
          double var4 = this.rotate.value && !this.onBox(var1) ? Rot.angleTo(var1.getBoundingBox().getCenter()) : 0.0;
          int var6 = var4 < 12.0 ? 0 : (var4 < 30.0 ? 1 : 2);
          float var7 = this.counted(var1, 1 + var6);
-         if (!(var7 >= var3 + 0.05F) && this.waited <= (var2 ? FALL : 16) && (var2 || !(var7 >= var3 * 0.9F) || !(this.enemy.getDeltaMovement().y < -0.05))) {
+         int edge = this.lastChance(var1, var3);
+         if (edge > 0) {
+            return edge == 1;
+         }
+
+         if (!(var7 >= var3 + 0.05F) && this.waited <= (var2 ? FALL : 16) && (var2 || !(var7 >= var3 * 0.9F) || !(this.enemy.getDeltaMovement().y < -0.05) || Math.max(this.counted(var1, 2 + var6), this.counted(var1, 3 + var6)) >= var3)) {
             float var8 = 0.0F;
             int down = 0;
             int var9 = var2 ? FALL - Math.min(this.waited, FALL - 4) : Math.min(14, Math.max(this.dtap && this.crystals == 0 ? 12 : 4, Dmg.protectedFor(this.enemy) + 2));
@@ -3231,8 +3295,57 @@ public final class Crystal {
 
             return var13;
          } else {
-            return true;
+            return !this.betterLater(var1, var7);
          }
+      }
+
+      /**
+       * Der Server schützt ihn 10 Ticks, ich rechne sonst mit einem mehr als Reserve. Ist er danach schon zu tief,
+       * dann genau im letzten Tick sprengen. So viele Ticks sind es bis dahin, 0 wenn es das nicht braucht.
+       */
+      private int lastChance(EndCrystal c, float need) {
+         int prot = Dmg.protectedFor(this.enemy);
+         if (this.dtap || !this.waitHurt.value || prot < 1 || prot > 8) {
+            return 0;
+         }
+
+         for (int k = 1; k <= prot + 6; k++) {
+            if (this.counted(c, k) >= need + 0.05F) {
+               return 0;
+            }
+         }
+
+         Vec3 at = Spots.now(this.enemy, prot);
+         return Dmg.reduce(this.enemy, Dmg.explosionRawAt(this.enemy, at, c.position(), 6.0F, null)) >= need + 0.3F ? prot : 0;
+      }
+
+      /** Poppt der zweite jetzt schon, aber der Gegner flöge dann außer Reichweite? Dann auf den Moment warten, nach dem auch der dritte noch geht. */
+      private boolean betterLater(EndCrystal c, float now) {
+         if (!this.patient() || this.crystals != 0 || !this.hopeless.value || now < this.effHealth(this.enemy)) {
+            return false;
+         }
+
+         Spots.State first = Spots.server(this.enemy, 1);
+         if (this.comesDown(this.enemy, first.pos(), first.vel(), c.position())) {
+            return false;
+         }
+
+         for (int k = 2; k <= 24; k++) {
+            Spots.State st = Spots.server(this.enemy, k);
+            if (this.stands(st)) {
+               return false;
+            }
+
+            if (this.counted(c, k) >= this.effHealth(this.enemy) + 0.4F && this.comesDown(this.enemy, st.pos(), st.vel(), c.position())) {
+               if (this.held++ == 0) {
+                  log("Zweiter Crystal wartet " + (k - 1) + " Ticks, damit der dritte noch hinkommt");
+               }
+
+               return true;
+            }
+         }
+
+         return false;
       }
 
       /** Einen Tick später sprengen nur, wenn der Schaden in den nächsten Ticks sicher auch noch reicht. */

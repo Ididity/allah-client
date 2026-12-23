@@ -342,6 +342,17 @@ class Combo {
       }
    }
 
+   private static void titel() {
+      for (int i = 0; i < 6; i++) {
+         c.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen()));
+         c.waitTicks(i == 0 ? 30 : 5);
+         c.takeScreenshot("titel-" + i);
+         String t = c.computeOnClient(mc -> allahclient.modules.Client.TitleLook.glitch().getString());
+         check("Spruch: " + t, !t.isEmpty());
+      }
+      c.runOnClient(mc -> mc.gui.setScreen(null));
+   }
+
    /** Drei Crystals von Hand am selben Gegner: erst D-TAP, dann T-TAP. */
    private static void tapText() {
       allahclient.modules.Explosive.TapText m = Modules.get(allahclient.modules.Explosive.TapText.class);
@@ -555,6 +566,18 @@ class Combo {
          if (v[1] >= 26 && !high) { high = true; c.takeScreenshot("smash-hoch"); }
          if (i % 6 == 0) System.out.println(String.format(java.util.Locale.ROOT, "[PROBE] Smash Fall %.1f Schaden %.1f", v[0], v[1]));
       }
+      // Kein Gegner weit und breit: ab der richtigen Höhe steht es trotzdem durchgehend da
+      cmd("kill @e[type=husk]", "fill -3 101 -3 3 101 3 water");
+      c.waitTicks(4);
+      cmd("tp @a 0.5 230 0.5 0 0");
+      float from = 0; int gaps = 0, on = 0;
+      for (int i = 0; i < 90; i++) {
+         c.waitTick();
+         float[] v = c.computeOnClient(mc -> new float[]{(float)mc.player.fallDistance, ((allahclient.modules.Explosive.DamagePreview)m).ready ? 1 : 0, mc.player.onGround() || mc.player.isInWater() ? 1 : 0});
+         if (v[2] > 0 && on > 0) break;
+         if (v[1] > 0) { if (from == 0) { from = v[0]; c.takeScreenshot("smash-allein"); } on++; } else if (from > 0 && v[0] > from) gaps++;
+      }
+      check(String.format("Smash ohne Gegner: ab %.1f Blöcken Fall, %d Ticks lang, Lücken %d", from, on, gaps), from > 3 && on > 10 && gaps == 0);
       c.runOnClient(mc -> m.set(false, false));
    }
 
@@ -1470,6 +1493,7 @@ class Combo {
          if (part.contains("D") && !on) for (int i = 0; i < n; i++) stabTap(i);
          if (part.contains("L") && !on) leftover();
          if (part.contains("U") && !on) tapText();
+         if (part.contains("V") && !on) titel();
          if (part.contains("j")) lance(on);
          if (part.contains("x")) slam(on, true);
          if (part.contains("y")) slam(on, false);

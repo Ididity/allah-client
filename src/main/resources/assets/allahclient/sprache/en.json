@@ -10,7 +10,6 @@
   "Speer: noch zu langsam": "Spear: still too slow",
   "Speer-Anlauf: %s Schaden": "Spear charge: %s damage",
   "Speer-Stich: %s Schaden": "Spear jab: %s damage",
-  "Rechnet mit Fallhöhe, Verzauberungen und der Rüstung vom Gegner in der Nähe. Ohne Gegner: Schaden ohne Rüstung": "Uses fall height, enchantments and the armor of the nearby enemy. Without an enemy: damage without armor",
   "Weihnachten": "Christmas",
   "Winternacht": "Winter night",
   "Dunkel": "Dark",
@@ -2459,5 +2458,6 @@
   "Bekommt jemand Schaden, steht daneben wie viel, ausgerechnet mit seiner Rüstung. Nur wenn es sicher stimmt. Aussehen und Dauer stehen bei Schadens-Zahlen": "When someone takes damage, the amount shows next to them, calculated with their armor. Only if it is certain. Look and duration are set in Damage Numbers",
   "Leben laut Server": "Health from server",
   "Die Zahlen beim Mitzählen sind ausgerechnet. Dieses hier wird nur abgelesen, manche Server schicken es falsch": "The counted numbers are calculated. This one is only read, some servers send it wrong",
-  "Zählt über Spielern mit: ausgerechneter Schaden, Heilung durch Goldäpfel, Essen und Totems.": "Counts above players: calculated damage, healing from golden apples, food and totems."
+  "Zählt über Spielern mit: ausgerechneter Schaden, Heilung durch Goldäpfel, Essen und Totems.": "Counts above players: calculated damage, healing from golden apples, food and totems.",
+  "Rechnet mit Fallhöhe, Verzauberungen und der Rüstung vom Gegner in der Nähe. Ohne Gegner: gegen volle Netherite-Rüstung mit Schutz 4": "Uses fall height, enchantments and the armor of a nearby enemy. Without an enemy: against full Protection 4 netherite"
 }

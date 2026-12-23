@@ -896,6 +896,12 @@ public final class Client {
          "better than lunar btw", "autocrystal on steroids", "they call it hacking, we call it skill",
          "touch grass? i touch obsidian", "server owner is crying rn"
       };
+      /** Die Virus-Sprüche glitchen grün. */
+      private static final String[] VIREN = {
+         "Got a Rat?", "totally not a virus", "trojan camel edition", "free RAM inside", "installing 1 of 9999 viruses...",
+         "your antivirus is jealous", "System32 says hi", "mining bitcoin... jk", "trust me bro.exe", "rat free since today",
+         "this is fine.exe", "404: skill not found"
+      };
 
       public static String versionText() {
          Client.TitleLook t = me();
@@ -908,8 +914,57 @@ public final class Client {
             return null;
          }
 
-         String s = SPRUECHE[(int)(System.nanoTime() % SPRUECHE.length)];
-         return net.minecraft.network.chat.Component.literal(s);
+         int n = new java.util.Random().nextInt(SPRUECHE.length + VIREN.length);
+         virus = n >= SPRUECHE.length;
+         spruch = virus ? VIREN[n - SPRUECHE.length] : SPRUECHE[n];
+         return glitch();
+      }
+
+      private static String spruch;
+      private static boolean virus;
+      /** Verläufe für die übrigen Sprüche: Gold, Bernstein, Koralle, Himmelblau, Flieder. */
+      private static final int[][] FARBEN = {
+         {0xFFFFE9A8, 0xFFF0B63C}, {0xFFFFD08A, 0xFFFF8A3D}, {0xFFFFC2B0, 0xFFFF6B6B}, {0xFFC8F1FF, 0xFF4FC3F7}, {0xFFEBD3FF, 0xFFB388FF}
+      };
+      private static final String STOER = "#$%&/01<>|\\_=+*";
+
+      /** Der Spruch mit Farbe. Viren-Sprüche in Hacker-Grün: flackern leicht, ab und zu springt ein Buchstabe. null, wenn der eigene Spruch aus ist. */
+      public static net.minecraft.network.chat.Component glitch() {
+         Client.TitleLook t = me();
+         if (spruch == null || t == null || !t.enabled() || !t.title.value || !t.brand.value) {
+            return null;
+         }
+
+         long now = System.currentTimeMillis();
+         java.util.Random r = new java.util.Random(now / 70L);
+         // Meistens ruhig, alle paar Sekunden ein kurzer Aussetzer
+         boolean burst = now % 2600L < 260L;
+         net.minecraft.network.chat.MutableComponent out = net.minecraft.network.chat.Component.empty();
+
+         if (!virus) {
+            int[] f = FARBEN[Math.floorMod(spruch.hashCode(), FARBEN.length)];
+
+            for (int i = 0; i < spruch.length(); i++) {
+               int color = allahclient.render.Draw.mix(f[0], f[1], i / (float)Math.max(1, spruch.length() - 1));
+               out.append(net.minecraft.network.chat.Component.literal(String.valueOf(spruch.charAt(i))).withColor(color & 0xFFFFFF));
+            }
+
+            return out;
+         }
+
+         for (int i = 0; i < spruch.length(); i++) {
+            char c = spruch.charAt(i);
+            float wave = 0.5F + 0.5F * (float)Math.sin(now / 180.0 - i * 0.55);
+            int color = allahclient.render.Draw.mix(0xFF0FA83A, 0xFF5CFF7A, wave);
+            if (c != ' ' && r.nextFloat() < (burst ? 0.3F : 0.015F)) {
+               c = STOER.charAt(r.nextInt(STOER.length()));
+               color = r.nextBoolean() ? 0xFFD8FFE0 : 0xFF00FF41;
+            }
+
+            out.append(net.minecraft.network.chat.Component.literal(String.valueOf(c)).withColor(color & 0xFFFFFF));
+         }
+
+         return out;
       }
 
       public static boolean noLogo() {

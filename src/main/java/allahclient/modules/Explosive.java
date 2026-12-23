@@ -416,8 +416,10 @@ public final class Explosive {
    public static class DamagePreview extends Module {
       /** Volles Leben plus 2 Absorptions-Herzen. Erst ab hier steht One-Hit da, egal wie viele Herzen er gerade hat. */
       private static final float FULL = 24.0F;
+      /** Steht gerade One-Hit da? */
+      public boolean ready;
       private final Setting.Bool smash = this.bool("Mace-Smash beim Fallen", true)
-         .tip("Rechnet mit Fallhöhe, Verzauberungen und der Rüstung vom Gegner in der Nähe. Ohne Gegner: Schaden ohne Rüstung");
+         .tip("Rechnet mit Fallhöhe, Verzauberungen und der Rüstung vom Gegner in der Nähe. Ohne Gegner: gegen volle Netherite-Rüstung mit Schutz 4");
       private final Setting.Bool old = this.bool("Auch Zahlen für Crystals und Anker", false);
       private final Setting.Mode style = this.mode("Stil", 0, "Dunkel", "Wie der Client");
       private final Setting.Num range = this.num("Gegner suchen bis", 12.0, 3.0, 24.0, 1.0, "Blöcke");
@@ -453,9 +455,12 @@ public final class Explosive {
          ItemStack held = mc.player.getMainHandItem();
          LivingEntity e = this.near(Pvp.mace(held) ? 80.0 : 12.0);
          double fall = mc.player.fallDistance;
+         this.ready = false;
          if (this.smash.value && Pvp.mace(held)) {
-            if (fall > 1.5 && !mc.player.onGround() && !mc.player.isFallFlying()) {
-               float dmg = e == null ? raw(fall) : Dmg.weapon(mc.player, e, held, fall, !mc.player.isSprinting());
+            // Auch im Sturzflug mit der Elytra: die Fallhöhe bleibt, sobald man sie auszieht
+            if (fall > 1.5 && !mc.player.onGround()) {
+               float dmg = e == null ? armored(held, fall) : Dmg.weapon(mc.player, e, held, fall, !mc.player.isSprinting());
+               this.ready = dmg >= FULL;
                this.pill(d, dmg >= FULL ? this.kill(e, "ONE-HIT SMASH!") : Lang.f("Mace-Smash: %s Schaden (%sm)", Lang.num(dmg, 1), Lang.num(fall, 1)), dmg >= FULL);
             }
          }
@@ -512,9 +517,14 @@ public final class Explosive {
          return best;
       }
 
-      private static float raw(double fall) {
+      /** Noch kein Gegner zu sehen: rechnet gegen volle Netherite-Rüstung mit Schutz 4, damit es sicher stimmt. */
+      private static float armored(ItemStack mace, double fall) {
          double x = fall <= 3.0 ? 4.0 * fall : (fall <= 8.0 ? 12.0 + 2.0 * (fall - 3.0) : 22.0 + fall - 8.0);
-         return (float)((6.0 + x) * (mc.player.isSprinting() ? 1.0 : 1.5));
+         x += 0.5 * Inv.enchant(mace, net.minecraft.world.item.enchantment.Enchantments.DENSITY) * fall;
+         var power = mc.player.getEffect(net.minecraft.world.effect.MobEffects.STRENGTH);
+         double hit = (6.0 + (power == null ? 0 : 3 * (power.getAmplifier() + 1)) + x) * (mc.player.isSprinting() ? 1.0 : 1.5);
+         double block = Math.max(4.0, 20.0 - hit / 5.0) / 25.0 - 0.15 * Inv.enchant(mace, net.minecraft.world.item.enchantment.Enchantments.BREACH);
+         return (float)(hit * (1.0 - Math.max(0.0, block)) * (1.0 - 16.0 / 25.0));
       }
 
       /** Hintergrund, Rahmen, Akzent. */
