@@ -36,6 +36,11 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.7
+
+- Anchor Makro: neue Optionen - "Schnell laden" (so schnell wie möglich, leicht ungleichmäßig), "In die Luft setzen" (Anker ohne Block daneben platzieren, mit "Wiederholen solange gehalten" kommt nach dem Sprengen gleich ein neuer) und "Sicher sprengen" (legt vorher einen Schutzblock und sprengt erst, wenn du kaum Schaden bekommst).
+- Auto T-Tap startet nach deinem Schlag nur noch, wenn du mit einem Sprint-Schlag ohne Knockback triffst.
+
 ## Neu in 1.9.6
 
 - Neues HUD-Modul "Stats Calculator": Taste drücken, eine Zahl aus dem Scoreboard anklicken, der Client zeigt sie live mit Veränderung, Änderung pro Minute und kleinem Verlaufsgraph. Erkennt Zahlen auch im Text (mit Tausenderpunkten und k/m/b).

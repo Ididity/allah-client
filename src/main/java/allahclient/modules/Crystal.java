@@ -127,6 +127,10 @@ public final class Crystal {
       private final Setting.Bool guard;
       private final Setting.Bool shield;
       private final Setting.Listing cover;
+      private final Setting.Bool fast;
+      private final Setting.Bool airplace;
+      private final Setting.Bool safe;
+      private final Setting.Num safeDmg;
       private BlockPos pos;
       private int step;
       private int timer;
@@ -144,12 +148,28 @@ public final class Crystal {
          this.chargeDelay = this.num("Nach jedem Laden", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.boomDelay = this.num("Vor dem Sprengen", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.header("Sprengen");
+         this.fast = this.bool("Schnell laden", false)
+            .tip("Glowstone rein und Totem-Klick so schnell wie möglich, mit leicht ungleichmäßigem Timing (menschlicher)");
+         this.airplace = this.bool("In die Luft setzen", false)
+            .tip("Setzt den Anker auch ohne Block daneben dorthin, wo du hinschaust. Zusammen mit \"Wiederholen solange gehalten\" kommt nach dem Sprengen gleich ein neuer");
          this.explodeWith = this.mode("Sprengen mit", 0, "Totem in der Hand", "Fester Hotbar-Platz", "Beliebiges anderes Item");
          this.slot = this.num("Hotbar-Platz", 9.0, 1.0, 9.0, 1.0, "").when(() -> this.explodeWith.is(1));
+         this.safe = this.bool("Sicher sprengen", false)
+            .tip("Legt vorher einen Schutzblock und sprengt erst, wenn du dabei fast keinen Schaden bekommst");
+         this.safeDmg = this.num("Dabei höchstens", 2.0, 0.0, 10.0, 0.5, "Schaden").when(() -> this.safe.value);
          this.guard = this.bool("Nicht sprengen, wenn es mich tötet", true).tip("Totems werden nicht mitgerechnet");
          this.shield = this.bool("Vorher einen Schutzblock zwischen mich und den Anker", false);
          this.cover = this.list("Schutzblock", Setting.Kind.BLOCK, "minecraft:obsidian", "minecraft:glowstone", "minecraft:crying_obsidian")
             .when(() -> this.shield.value);
+      }
+
+      /** Wartezeit: normal mit menschlichem Zufall, im Schnell-Modus fast null mit leichtem Wackeln. */
+      private int delay(int base) {
+         if (this.fast.value) {
+            return java.util.concurrent.ThreadLocalRandom.current().nextInt(4) == 0 ? 1 : 0;
+         }
+
+         return Human.pause(base);
       }
 
       private void cover() {
@@ -161,6 +181,16 @@ public final class Crystal {
             Inv.select(var3);
             Act.use(var4, InteractionHand.MAIN_HAND);
          }
+      }
+
+      public void fireForTest() {
+         this.left = this.repeat.i();
+         this.old = Inv.selected();
+         this.start();
+      }
+
+      public boolean busyForTest() {
+         return this.pos != null;
       }
 
       @Override
@@ -221,13 +251,13 @@ public final class Crystal {
                         Notify.bad(this.name, "Kein Glowstone in der Hotbar");
                         this.finish();
                      } else if (Act.use(this.hit(), var5)) {
-                        this.timer = Human.pause(this.chargeDelay.i());
+                        this.timer = this.delay(this.chargeDelay.i());
                      }
                   } else {
                      if (this.step < 2) {
                         this.step = 2;
-                        this.timer = Human.pause(this.boomDelay.i());
-                        if (this.shield.value) {
+                        this.timer = this.delay(this.boomDelay.i());
+                        if (this.shield.value || this.safe.value) {
                            this.cover();
                            this.timer = Math.max(1, this.timer);
                         }
@@ -238,9 +268,21 @@ public final class Crystal {
                      }
 
                      if (this.step == 2) {
-                        if (this.guard.value && Dmg.explosion(mc.player, Vec3.atCenterOf(this.pos), 5.0F) >= Dmg.health(mc.player)) {
+                        float self = Dmg.explosion(mc.player, Vec3.atCenterOf(this.pos), 5.0F);
+                        if (this.guard.value && self >= Dmg.health(mc.player)) {
                            Notify.warn(this.name, "Abgebrochen: würde dich töten");
                            this.finish();
+                           return;
+                        }
+
+                        if (this.safe.value && self > this.safeDmg.get()) {
+                           // Noch nicht sicher: auf den Schutzblock warten, sonst abbrechen
+                           this.cover();
+                           if (++this.life > 20) {
+                              Notify.warn(this.name, "Abgebrochen: nicht sicher genug");
+                              this.finish();
+                           }
+
                            return;
                         }
 
@@ -274,20 +316,57 @@ public final class Crystal {
          this.step = 0;
          if (mc.level.dimension() == Level.NETHER) {
             Notify.warn(this.name, "Im Nether explodieren Anker nicht");
-         } else if (mc.hitResult instanceof BlockHitResult var1 && var1.getType() == Type.BLOCK) {
-            if (Act.state(var1.getBlockPos()).is(Blocks.RESPAWN_ANCHOR)) {
-               this.pos = var1.getBlockPos();
-            } else {
-               BlockPos var4 = Act.state(var1.getBlockPos()).canBeReplaced() ? var1.getBlockPos() : var1.getBlockPos().relative(var1.getDirection());
-               InteractionHand var3 = Crystal.hold(Items.RESPAWN_ANCHOR);
-               if (var3 == null) {
-                  Notify.bad(this.name, "Kein Seelenanker in der Hotbar");
-               } else if (Act.use(var1, var3)) {
-                  this.pos = var4;
-                  this.timer = Human.pause(this.placeDelay.i());
-               }
+            return;
+         }
+
+         // Schon ein Anker im Fadenkreuz? Dann nur laden und sprengen
+         if (mc.hitResult instanceof BlockHitResult var1 && var1.getType() == Type.BLOCK && Act.state(var1.getBlockPos()).is(Blocks.RESPAWN_ANCHOR)) {
+            this.pos = var1.getBlockPos();
+            return;
+         }
+
+         // Wohin der Anker kommt: auf einen Block (normal) oder frei in die Luft, wohin ich schaue
+         BlockPos target = null;
+         BlockHitResult where = null;
+         if (mc.hitResult instanceof BlockHitResult var2 && var2.getType() == Type.BLOCK) {
+            target = Act.state(var2.getBlockPos()).canBeReplaced() ? var2.getBlockPos() : var2.getBlockPos().relative(var2.getDirection());
+            where = var2;
+         } else if (this.airplace.value) {
+            target = this.airTarget();
+            where = target == null ? null : this.airHit(target);
+         }
+
+         if (where != null && target != null && Act.state(target).canBeReplaced()) {
+            InteractionHand var3 = Crystal.hold(Items.RESPAWN_ANCHOR);
+            if (var3 == null) {
+               Notify.bad(this.name, "Kein Seelenanker in der Hotbar");
+            } else if (Act.use(where, var3)) {
+               this.pos = target;
+               this.timer = this.delay(this.placeDelay.i());
             }
          }
+      }
+
+      /** Der freie Platz, auf den ich gerade schaue, in Reichweite. */
+      private BlockPos airTarget() {
+         Vec3 eye = mc.player.getEyePosition();
+         double reach = mc.player.blockInteractionRange();
+
+         for (double d = 1.0; d <= reach; d += 0.25) {
+            BlockPos p = BlockPos.containing(eye.add(Rot.look().scale(d)));
+            if (Act.state(p).canBeReplaced()) {
+               return p;
+            }
+         }
+
+         return null;
+      }
+
+      /** Ein Klick-Ziel, das auf diesen Platz zeigt, auch ohne Block daneben (Airplace). */
+      private BlockHitResult airHit(BlockPos p) {
+         Direction face = Direction.getApproximateNearest(mc.player.getEyePosition().subtract(Vec3.atCenterOf(p)));
+         Vec3 at = Vec3.atCenterOf(p).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+         return new BlockHitResult(at, face, p, false);
       }
    }
 
@@ -1005,6 +1084,7 @@ public final class Crystal {
       private int airborne;
       private int extra;
       private boolean weak;
+      private boolean sprintNoKb;
       private LivingEntity enemy;
       private BlockPos base;
       private Vec3 velAtHit = Vec3.ZERO;
@@ -1122,6 +1202,7 @@ public final class Crystal {
       @Override
       public void onAttack(Entity var1) {
          if (!this.ours && this.step < 0) {
+            this.sprintNoKb = mc.player.isSprinting() && Inv.enchant(mc.player.getMainHandItem(), Enchantments.KNOCKBACK) == 0;
             // Den Sprint-Rückstoß gibt es nur bei vollem Schlag
             this.hitExtra = mc.player.getAttackStrengthScale(0.5F) > 0.9F ? Spots.extraKnock() : 0.0;
             this.weak = var1 instanceof LivingEntity e && Spots.lift(e, 0, this.hitExtra) < this.liftNeeded(e);
@@ -1131,7 +1212,7 @@ public final class Crystal {
 
       @Override
       public void afterAttack(Entity var1) {
-         if (!this.ours && this.step < 0 && this.start.is(0) && var1 instanceof LivingEntity var2 && this.fresh(var2)) {
+         if (!this.ours && this.step < 0 && this.start.is(0) && this.sprintNoKb && var1 instanceof LivingEntity var2 && this.fresh(var2)) {
             this.begin(var2);
             log(
                String.format(

@@ -125,6 +125,90 @@ class Combo {
       w.getServer().runOnServer(x -> { for (Entity e : x.overworld().getAllEntities()) if (e instanceof net.minecraft.world.entity.monster.zombie.Husk l && l.onGround()) { l.setDeltaMovement(l.getDeltaMovement().x, 0.42, l.getDeltaMovement().z); l.needsSync = true; } });
    }
 
+   /** Auto T-Tap darf nach dem eigenen Schlag nur bei Sprint-Hit ohne Knockback starten. */
+   private static void trigger() {
+      Crystal.AutoTTap t = Modules.get(Crystal.AutoTTap.class);
+      String[] names = {"Sprint ohne KB", "kein Sprint", "mit KB"};
+      boolean[] want = {true, false, false};
+      for (int k = 0; k < 3; k++) {
+         arena(2.4, "attributes:[{id:\"movement_speed\",base:0.0}]," + String.format(ARMOR, 0, "netherite", ",offhand:{id:\"totem_of_undying\"}"));
+         String sword = "netherite_sword";
+         cmd("item replace entity @a hotbar.0 with " + sword,
+            "item replace entity @a hotbar.1 with obsidian 16",
+            "item replace entity @a hotbar.2 with end_crystal 16");
+         boolean sprint = k != 1;
+         c.runOnClient(mc -> { set(t, "Start", 0); t.set(true, false); mc.player.getInventory().setSelectedSlot(0); });
+         if (k == 2) { cmd("enchant @a minecraft:knockback 1"); c.waitTicks(2); }
+         int w = 0;
+         while (w < 30 && c.computeOnClient(mc -> husk(mc) == null)) { c.waitTick(); w++; }
+         if (c.computeOnClient(mc -> husk(mc) == null)) { check("T-Tap Start bei '" + names[k] + "': kein Gegner", false); continue; }
+         c.runOnClient(mc -> { mc.player.setSprinting(sprint); allahclient.util.Act.attack(husk(mc)); });
+         c.waitTicks(3);
+         boolean run = c.computeOnClient(mc -> t.running());
+         int ench = c.computeOnClient(mc -> allahclient.util.Inv.enchant(mc.player.getMainHandItem(), net.minecraft.world.item.enchantment.Enchantments.KNOCKBACK));
+         check("T-Tap Start bei '" + names[k] + "' = " + run + " (KB-Level " + ench + ")", run == want[k]);
+         c.runOnClient(mc -> t.set(false, false));
+         c.waitTicks(2);
+      }
+   }
+
+   /** Anchor-Makro: Airplace, schnelles Laden und sicheres Sprengen. */
+   private static void anchor() {
+      allahclient.modules.Crystal.AnchorMacro am = Modules.get(allahclient.modules.Crystal.AnchorMacro.class);
+      // Boden bauen, frei darüber, Spieler etwas abseits, schaut auf einen freien Platz
+      cmd("fill -4 100 -4 4 100 4 stone", "fill -4 101 -4 4 104 4 air",
+         "item replace entity @a hotbar.0 with respawn_anchor 16",
+         "item replace entity @a hotbar.1 with glowstone 16",
+         "item replace entity @a hotbar.2 with obsidian 16",
+         "item replace entity @a weapon.offhand with totem_of_undying",
+         "tp @a 3.5 101 0.5 -90 10");
+      c.waitTicks(6);
+      c.runOnClient(mc -> { am.set(true, false); set(am, "In die Luft setzen", 1); set(am, "Ladungen", 1); set(am, "Sicher sprengen", 0); set(am, "Schnell laden", 0); mc.player.getInventory().setSelectedSlot(0); });
+      // Airplace: Anker in die Luft, laden, sprengen
+      net.minecraft.core.BlockPos[] seen = {null};
+      c.runOnClient(mc -> am.fireForTest());
+      for (int i = 0; i < 40; i++) {
+         c.waitTick();
+         Object[] st = c.computeOnClient(mc -> {
+            net.minecraft.core.BlockPos p = null;
+            for (int dx = -5; dx <= 5; dx++) for (int dy = 0; dy <= 4; dy++) for (int dz = -5; dz <= 5; dz++) {
+               net.minecraft.core.BlockPos q = new net.minecraft.core.BlockPos(dx, 101 + dy, dz);
+               if (mc.level.getBlockState(q).is(net.minecraft.world.level.block.Blocks.RESPAWN_ANCHOR)) p = q;
+            }
+            return new Object[]{p, am.busyForTest()};
+         });
+         if (st[0] != null) seen[0] = (net.minecraft.core.BlockPos)st[0];
+      }
+      check("Airplace: Anker war da und ist gesprengt", seen[0] != null && c.computeOnClient(mc -> !mc.level.getBlockState(seen[0]).is(net.minecraft.world.level.block.Blocks.RESPAWN_ANCHOR)));
+      c.takeScreenshot("anker");
+
+      // Schnell: deutlich weniger Ticks als normal
+      int[] ticks = new int[2];
+      for (int mode = 0; mode < 2; mode++) {
+         boolean fast = mode == 1;
+         cmd("fill -4 101 -4 4 104 4 air", "tp @a 3.5 101 0.5 -90 10");
+         c.waitTicks(4);
+         c.runOnClient(mc -> { set(am, "Schnell laden", fast ? 1 : 0); mc.player.getInventory().setSelectedSlot(0); am.fireForTest(); });
+         int t = 0;
+         while (t < 60 && c.computeOnClient(mc -> am.busyForTest())) { c.waitTick(); t++; }
+         ticks[mode] = t;
+      }
+      check("Schnell ist schneller (" + ticks[0] + " -> " + ticks[1] + ")", ticks[1] <= ticks[0]);
+
+      // Sicher: auch wenn der Anker direkt neben mir liegt, darf ich kaum Schaden nehmen
+      cmd("fill -4 101 -4 4 104 4 air", "effect give @a minecraft:instant_health 1 20 true", "tp @a 1.5 101 0.5 -90 0");
+      c.waitTicks(10);
+      float before = c.computeOnClient(mc -> mc.player.getHealth());
+      c.runOnClient(mc -> { set(am, "In die Luft setzen", 1); set(am, "Sicher sprengen", 1); set(am, "Schnell laden", 0); set(am, "Dabei höchstens", 2); mc.player.getInventory().setSelectedSlot(0); am.fireForTest(); });
+      int t2 = 0;
+      while (t2 < 60 && c.computeOnClient(mc -> am.busyForTest())) { c.waitTick(); t2++; }
+      c.waitTicks(4);
+      float after = c.computeOnClient(mc -> mc.player.getHealth());
+      boolean covered = c.computeOnClient(mc -> { for (int dx=-3;dx<=3;dx++) for(int dy=0;dy<=2;dy++) for(int dz=-3;dz<=3;dz++){ var q=new net.minecraft.core.BlockPos(dx,101+dy,dz); var st=mc.level.getBlockState(q); if (st.is(net.minecraft.world.level.block.Blocks.OBSIDIAN)||st.is(net.minecraft.world.level.block.Blocks.GLOWSTONE)) return true;} return false; });
+      check("Sicher: kaum Schaden genommen (" + before + " -> " + after + ", Schutzblock " + covered + ")", before - after <= 4.0F);
+      c.runOnClient(mc -> am.set(false, false));
+   }
+
    /** Stats Calculator: Scoreboard setzen, Leser prüfen, Auswahl-Screen zeigen, HUD-Wert verfolgen. */
    private static void stats() {
       arena(6, "NoAI:1b");
@@ -864,6 +948,8 @@ class Combo {
          if (part.contains("z") && !on) numbers();
          if (part.contains("f") && !on) food();
          if (part.contains("c") && !on) stats();
+         if (part.contains("a") && !on) anchor();
+         if (part.contains("g") && !on) trigger();
          if (part.contains("j")) lance(on);
          if (part.contains("x")) slam(on, true);
          if (part.contains("y")) slam(on, false);

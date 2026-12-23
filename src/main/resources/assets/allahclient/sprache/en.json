@@ -2294,5 +2294,13 @@
   "Keine Zahl gewählt": "No number picked",
   "/min": "/min",
   "Kein Scoreboard zu sehen": "No scoreboard visible",
-  "Klicke die Zahl, die du verfolgen willst": "Click the number you want to track"
+  "Klicke die Zahl, die du verfolgen willst": "Click the number you want to track",
+  "Schnell laden": "Fast charge",
+  "Glowstone rein und Totem-Klick so schnell wie möglich, mit leicht ungleichmäßigem Timing (menschlicher)": "Glowstone and totem click as fast as possible, with slightly uneven timing (more human)",
+  "In die Luft setzen": "Place in air",
+  "Setzt den Anker auch ohne Block daneben dorthin, wo du hinschaust. Zusammen mit \"Wiederholen solange gehalten\" kommt nach dem Sprengen gleich ein neuer": "Places the anchor where you look even without a block next to it. With \"Repeat while held\" a new one comes right after it explodes",
+  "Sicher sprengen": "Safe explode",
+  "Legt vorher einen Schutzblock und sprengt erst, wenn du dabei fast keinen Schaden bekommst": "Places a shield block first and only explodes when you take almost no damage",
+  "Dabei höchstens": "At most",
+  "Abgebrochen: nicht sicher genug": "Cancelled: not safe enough"
 }
