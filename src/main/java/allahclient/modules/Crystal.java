@@ -1203,7 +1203,8 @@ public final class Crystal {
       @Override
       public void onAttack(Entity var1) {
          if (!this.ours && this.step < 0) {
-            this.sprintNoKb = mc.player.isSprinting() && Inv.enchant(mc.player.getMainHandItem(), Enchantments.KNOCKBACK) == 0;
+            // Auslösen bei jedem Schlag mit einer Waffe ohne Knockback (Schwert, Axt, Speer) – nicht bei Knockback-Items
+            this.sprintNoKb = Inv.enchant(mc.player.getMainHandItem(), Enchantments.KNOCKBACK) == 0 && Combat.weapon(mc.player.getMainHandItem());
             // Den Sprint-Rückstoß gibt es nur bei vollem Schlag
             this.hitExtra = mc.player.getAttackStrengthScale(0.5F) > 0.9F ? Spots.extraKnock() : 0.0;
             this.weak = var1 instanceof LivingEntity e && Spots.lift(e, 0, this.hitExtra) < this.liftNeeded(e);
@@ -2099,6 +2100,17 @@ public final class Crystal {
                   for (int var21 = -2; var21 <= 2; var21++) {
                      var13.add(var18.offset(var20, var19, var21));
                   }
+               }
+            }
+         }
+
+         // Fliegt der Gegner hoch, liegt der Boden-Platz zu tief. Darum auch Plätze direkt beim Gegner
+         // (auf schon liegenden Obsidianen), damit der Crystal ihn in der Luft erreicht.
+         BlockPos feet = BlockPos.containing(var2.x, var2.y, var2.z);
+         for (int fy = -2; fy <= 1; fy++) {
+            for (int fx = -1; fx <= 1; fx++) {
+               for (int fz = -1; fz <= 1; fz++) {
+                  var13.add(feet.offset(fx, fy, fz));
                }
             }
          }
