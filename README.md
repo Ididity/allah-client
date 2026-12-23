@@ -36,6 +36,10 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.10
+
+- Auto T-Tap: Wichtiger Fix - der Schlag in der Luft hat manchmal gesprintet und den Gegner aus der Reichweite geschleudert, dann hörte der Triple nach dem ersten Pop auf. Jetzt sprintet der Luftschlag nie mehr. Gegen einen stehenden Gegner klappt der Triple jetzt in allen Tests (8/8).
+
 ## Neu in 1.9.9
 
 - Neuer Tab "Minigames": Coinflip, Glücksrad, Giveaway (zieht einen Gewinner aus Namen, auch von Online-Spielern), Blackjack, Snake und Duell.

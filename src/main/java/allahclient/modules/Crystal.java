@@ -1085,6 +1085,7 @@ public final class Crystal {
       private int extra;
       private boolean weak;
       private boolean sprintNoKb;
+      private int noSprint;
       private LivingEntity enemy;
       private BlockPos base;
       private Vec3 velAtHit = Vec3.ZERO;
@@ -1275,6 +1276,7 @@ public final class Crystal {
          this.life = 0;
          this.waited = 0;
          this.best = 0.0F;
+         this.noSprint = 0;
          if (mc.player != null && this.enemy != null) {
             this.preselect();
          }
@@ -1655,6 +1657,11 @@ public final class Crystal {
                return;
             }
 
+            if (this.step == 4 && mc.player.isSprinting() && this.noSprint < 4) {
+               this.stopWalk();
+               return;
+            }
+
             if (var8) {
                mc.options.keyUp.setDown(true);
                this.walking = true;
@@ -1809,6 +1816,13 @@ public final class Crystal {
                this.aim();
             } else if (this.step == 0 && !this.dtap && this.sprint.value && !this.sprints() && mc.player.isSprinting()) {
                mc.player.setSprinting(false);
+               this.aim();
+            } else if (this.step == 4 && mc.player.isSprinting() && ++this.noSprint < 4) {
+               // Der Schlag in der Luft darf nicht sprinten, sonst fliegt der Gegner zu weit weg.
+               // Sprint und Vorwärtslaufen kurz stoppen, bis der Sprint sicher abgefallen ist.
+               mc.player.setSprinting(false);
+               this.releaseSprint();
+               this.stopWalk();
                this.aim();
             } else {
                if (this.step == 0 && this.airborne < 30 && (!this.lifts(0) || Dmg.protectedFor(this.enemy) > 0)) {

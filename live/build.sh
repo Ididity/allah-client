@@ -1,7 +1,7 @@
 #!/bin/bash
 # Baut live/out: agent.jar und je Version die Jar zum Einweben. Vorher: gradle build (und einmal gradle cp für die Klassenpfade).
 set -e; cd "$(dirname "$0")/.."; export -n JAVA_TOOL_OPTIONS _JAVA_OPTIONS; unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
-J=${JDK25:-/usr/lib/jvm/java-25-openjdk-amd64}/bin; G=~/.gradle/caches; V=1.9.9; mkdir -p live/build live/out
+J=${JDK25:-/usr/lib/jvm/java-25-openjdk-amd64}/bin; G=~/.gradle/caches; V=1.9.10; mkdir -p live/build live/out
 g() { find $G/modules-2/files-2.1/$1 -name "$2" | grep -v sources | head -1; }
 ASM=(); for m in asm asm-tree asm-commons asm-util asm-analysis; do ASM+=("$(g org.ow2.asm/$m "$m-9.10.1.jar")"); done
 CP=$(IFS=:; echo "${ASM[*]}"):$(g net.fabricmc/tiny-remapper 'tiny-remapper-0.15.0.jar'):$(g net.fabricmc/mapping-io 'mapping-io-0.8.0.jar')
