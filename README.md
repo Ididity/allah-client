@@ -36,6 +36,11 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.9
+
+- Neuer Tab "Minigames": Coinflip, Glücksrad, Giveaway (zieht einen Gewinner aus Namen, auch von Online-Spielern), Blackjack, Snake und Duell.
+- Duell: Gegner eintippen (Tab vervollständigt mit Freunden/Online-Spielern), Spiel und Einsatz/Gewinn wählen, Herausforderung in den Chat senden. Auf Knopfdruck wird der Gewinner automatisch ausgezahlt (/pay Name Betrag und danach dieselbe Nachricht mit confirm).
+
 ## Neu in 1.9.8
 
 - Neuer Tab "Baritone" mit eigener Wegfindung (kein echtes Baritone): Gehen zu (Koordinaten), Auto Mine (Blockart wählen, "Wenn mehr" baut weiter solange welche da sind), Suchen (Blockart zählen und als Kästen zeigen, "Wenn mehr") und Folgen (hinter einem Spieler her). Kommt über Stufen, aber nicht über große Lücken.

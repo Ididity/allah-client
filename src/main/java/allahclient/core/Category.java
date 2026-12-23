@@ -8,6 +8,7 @@ public enum Category {
    MACRO("Makros", "Mace, Lunge, Cart und andere Kombos"),
    MOVEMENT("Movement", "Laufen, fliegen, springen"),
    BARITONE("Baritone", "Wege, Abbauen und Suchen"),
+   MINIGAMES("Minigames", "Spiele und Duelle"),
    WORLD("Welt", "Bauen, abbauen, Inventar"),
    RENDER("Render", "Alles, was du siehst"),
    HUD("HUD", "Anzeigen auf dem Bildschirm"),

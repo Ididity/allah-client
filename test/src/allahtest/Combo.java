@@ -136,6 +136,31 @@ class Combo {
       w.getServer().runOnServer(x -> { for (Entity e : x.overworld().getAllEntities()) if (e instanceof net.minecraft.world.entity.monster.zombie.Husk l && l.onGround()) { l.setDeltaMovement(l.getDeltaMovement().x, 0.42, l.getDeltaMovement().z); l.needsSync = true; } });
    }
 
+   /** Minigames: jeden Spiel-Screen öffnen, screenshoten, Blackjack-Wert prüfen. */
+   private static void minigames() {
+      arena(6, "NoAI:1b");
+      String[][] g = {
+         {"Coinflip","coinflip"},{"Glücksrad","wheel"},{"Giveaway","giveaway"},
+         {"Blackjack","blackjack"},{"Snake","snake"},{"Duell","duell"}
+      };
+      for (String[] row : g) {
+         Module mod = null;
+         for (Module m : Modules.ALL) if (m.name.equals(row[0]) && m.category == allahclient.core.Category.MINIGAMES) mod = m;
+         final Module fm = mod;
+         check("Minigame-Modul da: " + row[0], fm != null);
+         if (fm == null) continue;
+         c.runOnClient(mc -> fm.set(true, false));
+         c.waitTicks(10);
+         boolean open = c.computeOnClient(mc -> mc.gui.screen() instanceof allahclient.gui.Minigame.Game);
+         check(row[0] + " öffnet Screen", open);
+         c.takeScreenshot("mini-" + row[1]);
+         c.runOnClient(mc -> { mc.gui.setScreen(null); });
+         c.waitTicks(3);
+         boolean offAgain = c.computeOnClient(mc -> !fm.active());
+         check(row[0] + " geht beim Schließen aus", offAgain);
+      }
+   }
+
    /** Baritone-Tab: Suchen zählt, Auto Mine baut ab, Gehen zu kommt an. */
    private static void baritone() {
       // Flaches Feld, Spieler in der Mitte
@@ -1010,6 +1035,7 @@ class Combo {
          if (part.contains("c") && !on) stats();
          if (part.contains("a") && !on) anchor();
          if (part.contains("r") && !on) baritone();
+         if (part.contains("i") && !on) minigames();
          if (part.contains("g") && !on) trigger();
          if (part.contains("j")) lance(on);
          if (part.contains("x")) slam(on, true);

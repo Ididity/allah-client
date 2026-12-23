@@ -11,6 +11,7 @@ import allahclient.modules.Fast;
 import allahclient.modules.Fight;
 import allahclient.modules.Hud;
 import allahclient.modules.Macros;
+import allahclient.modules.Minigames;
 import allahclient.modules.Movement;
 import allahclient.modules.Pvp;
 import allahclient.modules.Render;
@@ -171,6 +172,14 @@ public final class Modules {
          new Baritone.AutoMine(),
          new Baritone.Find(),
          new Baritone.Follow()
+      );
+      add(
+         new Minigames.Coinflip(),
+         new Minigames.Wheel(),
+         new Minigames.Giveaway(),
+         new Minigames.Blackjack(),
+         new Minigames.Snake(),
+         new Minigames.Duel()
       );
       add(
          new Build.LitematicaPlacer(),
