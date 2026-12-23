@@ -119,6 +119,11 @@ public class ClickGui extends UiScreen {
       var1.go(var0);
    }
 
+   public static void show(Category var0) {
+      cat = var0;
+      sel = first(var0);
+   }
+
    public static void show(Module var0) {
       cat = var0.category;
       sel = var0;
@@ -353,7 +358,7 @@ public class ClickGui extends UiScreen {
       }
    }
 
-   private static String norm(String var0) {
+   static String norm(String var0) {
       return var0.toLowerCase(Locale.ROOT).replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss").replace("-", "").replace(" ", "");
    }
 
@@ -540,9 +545,8 @@ public class ClickGui extends UiScreen {
             this.click(starX, var11, 16.0F, var7, (var2x, var3x, var4x) -> {
                if (var2x == 0) {
                   sound(var15.favorite ? 0.85F : 1.15F);
-                  var15.favorite = !var15.favorite;
+                  allahclient.util.Favorites.toggle(var15);
                   this.foundFor = null;
-                  Config.markDirty();
                } else {
                   this.pick(var15);
                }
@@ -1397,9 +1401,11 @@ public class ClickGui extends UiScreen {
       for (int var4 = 0; var4 < var2.length; var4++) {
          Category var5 = var2[var4];
          float var6 = ease(this.open * 1.6F - var4 * 0.07F);
-         float var7 = this.ox + 189.3F + var4 * 65.4F;
+         // Breite dynamisch, damit auch viele Tabs vor dem Sprache-Link passen
+         float var4step = Math.min(65.4F, 655.0F / var2.length);
+         float var7 = this.ox + 189.3F + var4 * var4step;
          float var8 = this.oy + 450.7F + (1.0F - var6) * 26.0F;
-         float var9 = 63.6F;
+         float var9 = var4step * 0.972F;
          float var10 = 83.0F;
          boolean var11 = var5 == cat && !var3;
          boolean var12 = this.hover(var7, var8, var9, var10);
@@ -1467,7 +1473,7 @@ public class ClickGui extends UiScreen {
       }
    }
 
-   private static float[][] star(float var0, float var1, float var2) {
+   static float[][] star(float var0, float var1, float var2) {
       float[][] var3 = new float[10][];
 
       for (int var4 = 0; var4 < 10; var4++) {

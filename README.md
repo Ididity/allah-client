@@ -36,6 +36,19 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.13
+
+- Auto T-Tap: Bricht bei Übungs-Bots, die Totems nachfüllen, nicht mehr nach dem ersten Pop ab. Wer das Abbrechen will, schaltet "Abbrechen, wenn er Totems nachlegt" an.
+- Auto T-Tap: Ein Platz, der sicher poppt, wird nicht mehr verworfen, nur weil der dritte Crystal dort schwächer wäre. Findet er nah nichts, sucht er weiter.
+- Auto T-Tap: Löst wieder nur nach einem Sprint-Schlag ohne Rückstoß aus. In 1.9.12 kam er versehentlich auch bei normalen Schwert-Schlägen.
+- Auto Dtap: Beide Crystals poppen jetzt viel öfter (im Test 15 statt 8 von 16 Totems bei einem angeschlagenen Gegner; mit vollem Leben und voller Schutz-Rüstung bleibt es meist bei einem). Würde das Schwert dem ersten Crystal zu viel Schaden wegnehmen, schlägt er mit etwas Leichterem. Der zweite Crystal kommt auf einen näheren Platz, wenn der alte nicht mehr reicht. Mit dem Speer in der Hand wechselt er vorher.
+- Stun Slam: Neue Einstellung "Danach zurück auf den Speer" mit Wartezeit.
+- Lunge Swap: Neue Taste "Lunge zum Gegner". Dreht dich hin und macht den Lunge genau zu ihm.
+- Neue Übersicht auf der Taste #: Werkzeuge (Item Mixer, Minigames, HUD, Stats Calculator), Favoriten und alle Module als Kacheln, mit Suche über alles. Ein Klick öffnet das Modul im großen Menü. Favoriten sind in jeder Minecraft-Version dieselben.
+- One-Hit-Smash-Anzeige: ohne Speer und ohne Weihnachts-Look. "One-Hit" und "Totem-Pop" stehen erst ab der Fallhöhe da, bei der der Schlag seine Rüstung aus vollem Leben plus 2 Absorptions-Herzen besiegt. Darunter zählt der Schaden hoch.
+- Menü: Der Sprache-Knopf liegt nicht mehr über den letzten Tabs.
+- App: Schaut alle 30 Sekunden nach einer neuen Version statt alle drei Stunden.
+
 ## Neu in 1.9.12
 
 - Auto T-Tap: Wird der Gegner hoch in die Luft geschleudert, sucht der Client den Platz für den nächsten Obsidian jetzt auch direkt beim Gegner (auf schon liegenden Obsidianen), statt nur am Boden. So bricht er seltener mit "kein Platz" ab, wenn der Gegner abhebt.

@@ -87,10 +87,18 @@ class Combo {
       int dead = 0, pops = 0, two = 0;
       long ticks = 0;
       for (int i = 0; i < n; i++) {
-         String hands = dtap ? ",offhand:{id:\"totem_of_undying\"}" : ",offhand:{id:\"totem_of_undying\"},mainhand:{id:\"totem_of_undying\"}";
-         arena(2.2 + (i % 4) * 0.2, "attributes:[{id:\"movement_speed\",base:0.0}]," + String.format(ARMOR, dtap ? 4 : 0, "netherite", hands));
+         boolean one = dtap && !Boolean.getBoolean("probe.two");
+         String hands = one ? ",offhand:{id:\"totem_of_undying\"}" : ",offhand:{id:\"totem_of_undying\"},mainhand:{id:\"totem_of_undying\"}";
+         arena(2.2 + (i % 4) * 0.2, "attributes:[{id:\"movement_speed\",base:0.0}]," + String.format(ARMOR, Integer.getInteger("probe.prot", dtap ? 4 : 0), "netherite", hands));
          // Decke mit so viel Luft über seinem Kopf, wenige Crystals und Obsidian
          if (Integer.getInteger("probe.roof") != null) cmd("fill -8 " + (103 + Integer.getInteger("probe.roof")) + " -8 8 " + (103 + Integer.getInteger("probe.roof")) + " 8 stone");
+         // Speer statt Schwert: 1 = beides, in der Hand der Speer, 2 = nur Speer
+         int lance = Integer.getInteger("probe.lance", 0);
+         if (lance > 0) {
+            cmd("item replace entity @a hotbar.6 with netherite_spear[enchantments={lunge:3,sharpness:5}]");
+            if (lance == 2) cmd("item replace entity @a hotbar.0 with air", "item replace entity @a hotbar.3 with air");
+            c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(6));
+         }
          int stock = Integer.getInteger("probe.crystals", 64);
          if (stock < 64) cmd("item replace entity @a hotbar.2 with end_crystal " + stock);
          if (Integer.getInteger("probe.obsidian") != null) cmd("item replace entity @a hotbar.1 with obsidian " + Integer.getInteger("probe.obsidian"));
@@ -102,7 +110,20 @@ class Combo {
          // Der Gegner hüpft ständig, wie echte Spieler
          int hop = Integer.getInteger("probe.hop", 0);
          if (hop > 0) for (int j = 0; j < 14 + (i * 5) % 12; j++) { hop(); c.waitTick(); }
-         c.runOnClient(mc -> t.trigger(dtap, true));
+         // Wie im echten Kampf: eigener Sprint-Schlag startet den Ablauf, starkes Schwert, angeschlagener Gegner
+         boolean real = Boolean.getBoolean("probe.real");
+         if (real) {
+            cmd("effect give @a strength 9999 1 true", "data modify entity @e[type=husk,limit=1] Health set value " + System.getProperty("probe.life", "15.2") + "f");
+            cmd("item replace entity @a hotbar.0 with " + (lance == 2 ? "air" : "netherite_sword[enchantments={sharpness:5}]"));
+         }
+         if (real && !dtap) {
+            c.runOnClient(mc -> { set(t, "Start", 0); t.set(true, false); mc.player.getInventory().setSelectedSlot(0); mc.options.keyUp.setDown(true); mc.options.keySprint.setDown(true); });
+            int go = 0;
+            while (go++ < 20 && !c.computeOnClient(mc -> mc.player.isSprinting() && allahclient.util.Act.distance(husk(mc)) < 2.6)) c.waitTick();
+            c.runOnClient(mc -> { allahclient.util.Act.attack(husk(mc)); mc.options.keyUp.setDown(false); mc.options.keySprint.setDown(false); });
+         } else {
+            c.runOnClient(mc -> t.trigger(dtap, true));
+         }
          int k = 0, seen = 0;
          double[] top = new double[2];
          int[] at = {-1, -1, -1};
@@ -110,10 +131,12 @@ class Combo {
             c.waitTick();
             k++;
             if (hop > 0 && at[0] < 0) hop();
+            // Wie die Übungsgegner auf PvP-Servern: ein geplatztes Totem liegt sofort wieder in der Hand
+            if (Boolean.getBoolean("probe.refill")) cmd("item replace entity @e[type=husk] weapon.mainhand with totem_of_undying", "item replace entity @e[type=husk] weapon.offhand with totem_of_undying");
             double[] now = c.computeOnClient(mc -> { LivingEntity l = husk(mc); return l == null ? null : new double[]{l.getY() - 101, l.hurtTime, (l.getMainHandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0) + (l.getOffhandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0)}; });
             if (now != null) {
                if (at[0] < 0 && now[1] > 0) { at[0] = k; top[0] = now[0]; System.out.println("[PROBE]   Runde " + i + String.format(java.util.Locale.ROOT, ": erster Treffer bei %d, Höhe da %.2f", k, now[0])); }
-               if (at[1] < 0 && now[2] < (dtap ? 1 : 2)) at[1] = k;
+               if (at[1] < 0 && now[2] < (one ? 1 : 2)) at[1] = k;
                if (at[0] >= 0) top[at[1] < 0 ? 0 : 1] = Math.max(top[at[1] < 0 ? 0 : 1], now[0]);
                if (at[1] >= 0 && at[2] < 0 && k > at[1] + 2 && now[0] < 0.02) at[2] = k;
             }
@@ -125,15 +148,141 @@ class Combo {
          int used = c.computeOnClient(mc -> stock - mc.player.getInventory().getItem(2).getCount());
          System.out.println("[PROBE]   Runde " + i + String.format(java.util.Locale.ROOT, ": Schlag hob ihn auf %.2f, Crystal auf %.2f, Pop bei +%d, wieder unten bei +%d, %s, Crystals %d", top[0], top[1], at[1] - at[0], at[2] < 0 ? 99 : at[2] - at[0], alive ? "lebt" : "tot", used));
          if (!alive) dead++;
-         pops += (dtap ? 1 : 2) - left;
+         pops += (one ? 1 : 2) - left;
          if (used >= (dtap ? 2 : 3)) two++;
-         each.append(i == n / 2 ? " | schlägt zurück: " : " ").append((dtap ? 1 : 2) - left).append(alive ? "" : "+").append("/").append(used);
+         each.append(i == n / 2 ? " | schlägt zurück: " : " ").append((one ? 1 : 2) - left).append(alive ? "" : "+").append("/").append(used);
       }
       System.out.println("[PROBE] " + what + " Rückstoß " + knock + " Timing " + (human ? "an " : "aus") + ": alle Crystals gezündet " + two + "/" + n + ", tot " + dead + "/" + n + ", Totems " + pops + ", Ticks im Schnitt " + ticks / n + ", Totems(+tot)/Crystals:" + each);
    }
 
    private static void hop() {
       w.getServer().runOnServer(x -> { for (Entity e : x.overworld().getAllEntities()) if (e instanceof net.minecraft.world.entity.monster.zombie.Husk l && l.onGround()) { l.setDeltaMovement(l.getDeltaMovement().x, 0.42, l.getDeltaMovement().z); l.needsSync = true; } });
+   }
+
+   private static void menushot() {
+      c.runOnClient(mc -> mc.gui.setScreen(new allahclient.gui.ClickGui()));
+      c.waitTicks(15);
+      c.takeScreenshot("menu-normal");
+      c.runOnClient(mc -> { for (Module x : Modules.ALL) if (x.category == allahclient.core.Category.MINIGAMES) x.favorite = true; });
+      c.waitTicks(5);
+      c.takeScreenshot("menu-fav");
+      c.runOnClient(mc -> mc.gui.setScreen(null));
+   }
+
+   /** Lunge-Taste: Blick weg vom Gegner, teils mit seitlichem Schwung. Wie nah komme ich ran? */
+   private static void lungeTo() {
+      Pvp.LungeSwap m = Modules.get(Pvp.LungeSwap.class);
+      for (int i = 0; i < 6; i++) {
+         double dist = new double[]{5, 8, 11}[i % 3];
+         int side = i < 3 ? 0 : 1;
+         arena(1, "NoAI:1b");
+         cmd("kill @e[type=husk]", "fill -12 100 -8 12 100 16 stone", "fill -12 101 -8 12 106 16 air", "tp @a 0.5 101 -6 90 0", "item replace entity @a hotbar.7 with netherite_spear[enchantments={lunge:3}]");
+         c.waitTicks(2);
+         cmd("summon husk " + (0.5 + (i % 2 == 0 ? 2 : -2)) + " 101 " + (-6 + dist) + " {PersistenceRequired:1b,NoAI:1b,attributes:[{id:\"max_health\",base:1000.0},{id:\"knockback_resistance\",base:1.0}],Health:1000f}");
+         c.waitTicks(28);
+         if (side == 1) { c.runOnClient(mc -> { mc.options.keyUp.setDown(true); }); c.waitTicks(8); }
+         c.runOnClient(mc -> m.set(true, false));
+         double start = c.computeOnClient(mc -> allahclient.util.Act.distance(husk(mc)));
+         c.runOnClient(mc -> {
+            try {
+               java.lang.reflect.Field g = Pvp.LungeSwap.class.getDeclaredField("goal");
+               g.setAccessible(true);
+               g.set(m, husk(mc));
+               java.lang.reflect.Method f = Pvp.LungeSwap.class.getDeclaredMethod("fire");
+               f.setAccessible(true);
+               f.invoke(m);
+            } catch (ReflectiveOperationException e) { System.out.println("[PROBE] FAIL " + e); }
+         });
+         double near = 99;
+         for (int t = 0; t < 40; t++) {
+            c.waitTick();
+            if (t == 1) c.runOnClient(mc -> mc.options.keyUp.setDown(false));
+            near = Math.min(near, c.computeOnClient(mc -> husk(mc) == null ? 99.0 : allahclient.util.Act.distance(husk(mc))));
+         }
+         check(String.format(java.util.Locale.ROOT, "Lunge zum Gegner %d: Abstand vorher %.1f, am nächsten %.1f", i, start, near), near < 2.5);
+         c.runOnClient(mc -> m.set(false, false));
+      }
+   }
+
+   /** Stun Slam: danach wieder Speer in der Hand, und nur wenn eingestellt. */
+   private static void slamBack() {
+      asPlayer();
+      Pvp.StunSlam s = Modules.get(Pvp.StunSlam.class);
+      for (int i = 0; i < 4; i++) {
+         boolean back = i % 2 == 0;
+         arena(0.6, "Rotation:[180f,0f],NoAI:1b,attributes:[{id:\"max_health\",base:1000.0},{id:\"knockback_resistance\",base:1.0}],Health:1000f");
+         cmd("item replace entity @a hotbar.0 with netherite_spear");
+         c.runOnClient(mc -> { set(s, "Danach zurück auf den Speer", back ? 1 : 0); set(s, "Zurück auf den Speer nach", 5); s.set(true, false); });
+         c.waitTicks(4);
+         cmd("tp @a 0.5 " + (i < 2 ? 109 : 116) + " 0.5 0 20");
+         int mace = -1, spear = -1;
+         for (int k = 0; k < 70; k++) {
+            c.waitTick();
+            int now = c.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
+            float dmg = c.computeOnClient(mc -> husk(mc) == null ? 0F : 1000 - husk(mc).getHealth());
+            if (now == 5 && dmg > 15 && mace < 0) mace = k;
+            if (mace >= 0 && spear < 0 && now == 0) spear = k;
+         }
+         check("Stun Slam zurück=" + back + ": Streitkolben traf bei " + mace + ", Speer wieder bei " + spear, mace >= 0 && back == spear >= 0);
+         c.runOnClient(mc -> { set(s, "Danach zurück auf den Speer", 0); s.set(false, false); });
+      }
+   }
+
+   /** Raute-Taste öffnet das Schnellmenü, Suche und Enter schalten, Favorit landet in der gemeinsamen Datei. */
+   private static void quick() {
+      c.runOnClient(mc -> mc.gui.setScreen(null));
+      c.waitTicks(5);
+      c.getInput().pressKey(allahclient.util.Compat.keyOut(92));
+      c.waitTicks(20);
+      check("Raute-Taste öffnet das Schnellmenü", c.computeOnClient(mc -> mc.gui.screen() instanceof allahclient.gui.QuickMenu));
+      Module x = Modules.get(Pvp.StunSlam.class);
+      c.runOnClient(mc -> { if (!x.favorite) allahclient.util.Favorites.toggle(x); });
+      c.getInput().pressKey(allahclient.util.Compat.keyOut(256));
+      c.waitTicks(5);
+      c.getInput().pressKey(allahclient.util.Compat.keyOut(92));
+      c.waitTicks(20);
+      c.takeScreenshot("schnellmenue");
+      c.getInput().typeChars("stun");
+      c.waitTicks(5);
+      c.takeScreenshot("schnellmenue-suche");
+      boolean was = x.enabled();
+      c.getInput().pressKey(allahclient.util.Compat.keyOut(257));
+      c.waitTicks(8);
+      check("Suche + Enter öffnet Stun Slam im großen Menü, ohne es zu schalten",
+         x.enabled() == was && c.computeOnClient(mc -> mc.gui.screen() instanceof allahclient.gui.ClickGui) && allahclient.gui.ClickGui.selected() == x);
+      c.takeScreenshot("schnellmenue-modul");
+      c.getInput().pressKey(allahclient.util.Compat.keyOut(256));
+      c.waitTicks(3);
+      check("Escape geht zurück zur Übersicht", c.computeOnClient(mc -> mc.gui.screen() instanceof allahclient.gui.QuickMenu));
+      c.runOnClient(mc -> mc.gui.screen().mouseScrolled(0, 0, 0, -9));
+      c.runOnClient(mc -> { x.set(false, false); x.favorite = false; allahclient.util.Favorites.load(); });
+      check("Favorit kommt aus der gemeinsamen Datei zurück", x.favorite);
+      c.getInput().pressKey(allahclient.util.Compat.keyOut(256));
+      c.waitTicks(15);
+      c.runOnClient(mc -> mc.gui.screen().mouseScrolled(0, 0, 0, -9));
+      c.waitTicks(15);
+      c.takeScreenshot("schnellmenue-unten");
+      c.getInput().pressKey(allahclient.util.Compat.keyOut(256));
+      c.waitTicks(3);
+      check("Escape schließt es", c.computeOnClient(mc -> mc.gui.screen() == null));
+   }
+
+   /** Smash-Anzeige: Gegner mit nur 2 Leben. One-Hit darf trotzdem erst ab der Höhe dastehen, die 24 Leben schafft. */
+   private static void smashText() {
+      Module m = Modules.get(allahclient.modules.Explosive.DamagePreview.class);
+      arena(1.2, "NoAI:1b,Health:2f," + String.format(ARMOR, 4, "netherite", ",offhand:{id:\"totem_of_undying\"}"));
+      cmd("fill -3 101 -3 3 145 3 air");
+      c.runOnClient(mc -> { m.set(true, false); mc.player.getInventory().setSelectedSlot(5); });
+      cmd("tp @a 0.5 145 0.5 0 80");
+      boolean low = false, high = false;
+      for (int i = 0; i < 80; i++) {
+         c.waitTick();
+         float[] v = c.computeOnClient(mc -> new float[]{(float)mc.player.fallDistance, husk(mc) == null ? 0 : allahclient.util.Dmg.weapon(mc.player, husk(mc), mc.player.getMainHandItem(), mc.player.fallDistance, true)});
+         if (v[0] > 3 && v[1] > 3 && v[1] < 15 && !low) { low = true; c.takeScreenshot("smash-niedrig"); }
+         if (v[1] >= 26 && !high) { high = true; c.takeScreenshot("smash-hoch"); }
+         if (i % 6 == 0) System.out.println(String.format(java.util.Locale.ROOT, "[PROBE] Smash Fall %.1f Schaden %.1f", v[0], v[1]));
+      }
+      c.runOnClient(mc -> m.set(false, false));
    }
 
    /** Minigames: jeden Spiel-Screen öffnen, screenshoten, Blackjack-Wert prüfen. */
@@ -1030,12 +1179,17 @@ class Combo {
          if (part.contains("o") && !on) off();
          if (part.contains("e") && !on) esp();
          if (part.contains("v") && !on) preview();
+         if (part.contains("S") && !on) smashText();
          if (part.contains("z") && !on) numbers();
          if (part.contains("f") && !on) food();
          if (part.contains("c") && !on) stats();
          if (part.contains("a") && !on) anchor();
          if (part.contains("r") && !on) baritone();
          if (part.contains("i") && !on) minigames();
+         if (part.contains("G") && !on) menushot();
+         if (part.contains("L") && !on) lungeTo();
+         if (part.contains("B") && !on) slamBack();
+         if (part.contains("Q") && !on) quick();
          if (part.contains("g") && !on) trigger();
          if (part.contains("j")) lance(on);
          if (part.contains("x")) slam(on, true);

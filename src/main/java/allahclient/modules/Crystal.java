@@ -1086,6 +1086,7 @@ public final class Crystal {
       private boolean weak;
       private boolean sprintNoKb;
       private int noSprint;
+      private int dtSlot = -1;
       private LivingEntity enemy;
       private BlockPos base;
       private Vec3 velAtHit = Vec3.ZERO;
@@ -1152,9 +1153,9 @@ public final class Crystal {
          this.hopeless = this.bool("Nach dem Dtap aufhören, wenn der letzte Crystal nicht reicht", true)
             .<Setting>more()
             .tip("Rechnet nach dem zweiten Crystal nach, ob der letzte ihn noch besiegt, bevor er landet");
-         this.refill = this.bool("Abbrechen, wenn er so viele Totems nachlegt, dass er überlebt", true)
+         this.refill = this.bool("Abbrechen, wenn er Totems nachlegt", false)
             .<Setting>more()
-            .tip("Der Ablauf schafft zwei Pops und dann den Tod. Hält er nach den Pops noch mehr Totems, hört es auf");
+            .tip("Übungs-Bots legen endlos Totems nach. Ist das an, hört es bei ihnen nach dem ersten Pop auf");
          this.land = this.bool("Abbrechen, wenn er wieder am Boden ist", true)
             .<Setting>more()
             .tip("Sobald er nach dem Hochschlagen landet, kommt kein Crystal mehr. Gilt für Dtap und T-Tap");
@@ -1203,8 +1204,7 @@ public final class Crystal {
       @Override
       public void onAttack(Entity var1) {
          if (!this.ours && this.step < 0) {
-            // Auslösen bei jedem Schlag mit einer Waffe ohne Knockback (Schwert, Axt, Speer) – nicht bei Knockback-Items
-            this.sprintNoKb = Inv.enchant(mc.player.getMainHandItem(), Enchantments.KNOCKBACK) == 0 && Combat.weapon(mc.player.getMainHandItem());
+            this.sprintNoKb = mc.player.isSprinting() && Inv.enchant(mc.player.getMainHandItem(), Enchantments.KNOCKBACK) == 0;
             // Den Sprint-Rückstoß gibt es nur bei vollem Schlag
             this.hitExtra = mc.player.getAttackStrengthScale(0.5F) > 0.9F ? Spots.extraKnock() : 0.0;
             this.weak = var1 instanceof LivingEntity e && Spots.lift(e, 0, this.hitExtra) < this.liftNeeded(e);
@@ -1393,6 +1393,7 @@ public final class Crystal {
          this.crystals = 0;
          this.brokenId = -1;
          this.base = null;
+         this.dtSlot = -1;
          this.timer = 0;
          this.waited = 0;
          this.pops = 0;
@@ -1574,13 +1575,14 @@ public final class Crystal {
                                        this.enemy,
                                        Dmg.explosionRawAt(
                                           this.enemy,
-                                          Spots.predict(this.enemy, Math.max(1, Dmg.protectedFor(this.enemy) - 1), 0.0, 0.0),
+                                          Spots.predict(this.enemy, Math.max(4, Dmg.protectedFor(this.enemy)), 0.0, 0.0),
                                           Crystal.AutoDtap.spot(this.base),
                                           6.0F,
                                           null
                                        )
                                     )
-                                    >= this.minDmg.get()) {
+                                    >= Math.max(this.minDmg.get(), this.effHealth(this.enemy) + 1.5F)) {
+                                 // Nur wenn er dort wirklich noch poppt, sonst einen näheren Platz suchen
                                  this.crystals = 0;
                                  log("Zweiter Crystal auf denselben Obsidian");
                                  this.go(6, 0);
@@ -1867,6 +1869,46 @@ public final class Crystal {
          }
       }
 
+      /** Roher Schaden von einem vollen Schlag mit diesem Platz der Hotbar. */
+      private static float rawHit(int slot) {
+         ItemStack s = Inv.get(slot);
+         int sharp = Inv.enchant(s, Enchantments.SHARPNESS);
+         double strength = mc.player.hasEffect(net.minecraft.world.effect.MobEffects.STRENGTH)
+            ? 3.0 * (mc.player.getEffect(net.minecraft.world.effect.MobEffects.STRENGTH).getAmplifier() + 1)
+            : 0.0;
+         return (float)(1.0 + Inv.attribute(s, EquipmentSlot.MAINHAND, Attributes.ATTACK_DAMAGE) + strength + (sharp > 0 ? 0.5 * sharp + 0.5 : 0.0));
+      }
+
+      /** So viel fehlt dem ersten Crystal nach diesem Schlag zum Pop. Unter 0: er poppt. Der Schlag zieht seinen Schaden vom Crystal ab. */
+      private float missing(int slot, float crystal) {
+         float hit = rawHit(slot);
+         return Dmg.health(this.enemy) - Dmg.reduce(this.enemy, hit) - Dmg.reduce(this.enemy, Math.max(0.0F, crystal - hit));
+      }
+
+      /** Dtap: das Schwert, solange der erste Crystal danach noch poppt. Sonst etwas Leichteres. Nie der Speer, der trifft so nah gar nicht. */
+      private int dtapSlot(int sword) {
+         Vec3 up = Spots.now(this.enemy).add(0.0, 1.0, 0.0);
+         float crystal = Dmg.explosionRawAt(this.enemy, up, up.add(1.0, 0.0, 0.6), 6.0F, null);
+         int best = sword;
+
+         if (sword < 0 || this.missing(sword, crystal) > -0.5F) {
+            for (int i = 0; i < 9; i++) {
+               ItemStack s = Inv.get(i);
+               if (!s.isEmpty()
+                  && !Pvp.spear(s)
+                  && !Pvp.mace(s)
+                  && Inv.enchant(s, Enchantments.KNOCKBACK) == 0
+                  && (best < 0 || this.missing(i, crystal) < this.missing(best, crystal) - 0.2F)) {
+                  best = i;
+               }
+            }
+         }
+
+         best = best < 0 ? Inv.selected() : best;
+         log(String.format(Locale.ROOT, "Dtap schlägt mit %s, bis zum Pop fehlen %.1f (Schwert %.1f)", Inv.get(best).getItem(), this.missing(best, crystal), sword < 0 ? 99.0F : this.missing(sword, crystal)));
+         return best;
+      }
+
       private int weapon(int var1) {
          if (var1 == 5) {
             // Dtap: Schwert mit möglichst wenig Rückstoß, sonst fliegt er am zweiten Crystal vorbei
@@ -1879,9 +1921,11 @@ public final class Crystal {
                }
             }
 
-            if (best >= 0) {
-               return best;
+            if (this.dtSlot < 0) {
+               this.dtSlot = this.dtapSlot(best);
             }
+
+            return this.dtSlot;
          }
 
          int var2 = Inv.hotbar(Items.TOTEM_OF_UNDYING);
@@ -1926,16 +1970,9 @@ public final class Crystal {
             if (!var1 && !this.dtap) {
                var2 += this.break2.i() + 2;
             }
-            if (this.dtap && !var1 && this.crystals == 0) {
-               List var4 = Spots.path(this.enemy, 24, var3 ? 0.4 : 0.0, var3 ? this.hitExtra : 0.0);
-
-               for (int var5 = 1; var5 < var4.size(); var5++) {
-                  if (Math.abs(((Spots.State)var4.get(var5)).pos().y - ((Spots.State)var4.get(var5 - 1)).pos().y) < 0.001
-                     && Math.abs(((Spots.State)var4.get(var5)).vel().y) < 0.1) {
-                     var2 = Math.max(var2, var5 + 1);
-                     break;
-                  }
-               }
+            if (this.dtap && !var1) {
+               // Dtap: hier kommt nur noch ein Crystal. Er zählt, sobald die Schutzzeit vorbei ist, dort muss er ihn treffen
+               var2 = Math.max(var2 + 1, Dmg.protectedFor(this.enemy) + 1);
             }
 
             Spots.State var14 = Spots.state(this.enemy, var2, var3 ? 0.4 : 0.0, var3 ? this.hitExtra : 0.0);
@@ -1948,7 +1985,7 @@ public final class Crystal {
             if (first != null && this.rotate.value) {
                // Nicht erst links, dann rechts: die andere Seite nur, wenn auf dieser gar nichts geht
                List<Crystal.AutoTTap.Pick> same = var7.stream().filter(p -> !this.across(first, p.pos())).toList();
-               if (same.isEmpty() || !this.dtap && same.stream().noneMatch(Crystal.AutoTTap.Pick::kills)) {
+               if (same.isEmpty() || same.stream().noneMatch(Crystal.AutoTTap.Pick::kills)) {
                   same = var7;
                }
 
@@ -2083,7 +2120,15 @@ public final class Crystal {
          }
       }
 
+      /** Erst nah suchen, das reicht fast immer. Weit nur, wenn nah nichts geht: das kostet mehr Zeit. */
       private List<Crystal.AutoTTap.Pick> picks(LivingEntity var1, Vec3 var2, Vec3 var3, boolean var4, Vec3 var5) {
+         List<Crystal.AutoTTap.Pick> near = this.picks(var1, var2, var3, var4, var5, false);
+         return near.isEmpty() && !this.planning ? this.picks(var1, var2, var3, var4, var5, true) : near;
+      }
+
+      private List<Crystal.AutoTTap.Pick> picks(LivingEntity var1, Vec3 var2, Vec3 var3, boolean var4, Vec3 var5, boolean wide) {
+         int rh = wide ? 2 : 1;
+         int rw = wide ? 4 : 2;
          int[] var6 = new int[6];
          AABB var7 = Spots.box(var1);
          AABB var8 = var7.move(var2.subtract(Spots.now(var1)));
@@ -2095,9 +2140,9 @@ public final class Crystal {
          for (AABB var17 : new AABB[]{var8, var7, var7.move(var2.subtract(Spots.now(var1)).scale(0.5))}) {
             BlockPos var18 = Spots.support(var17);
 
-            for (int var19 = -1; var19 <= 1; var19++) {
-               for (int var20 = -2; var20 <= 2; var20++) {
-                  for (int var21 = -2; var21 <= 2; var21++) {
+            for (int var19 = -rh; var19 <= rh; var19++) {
+               for (int var20 = -rw; var20 <= rw; var20++) {
+                  for (int var21 = -rw; var21 <= rw; var21++) {
                      var13.add(var18.offset(var20, var19, var21));
                   }
                }
@@ -2107,9 +2152,9 @@ public final class Crystal {
          // Fliegt der Gegner hoch, liegt der Boden-Platz zu tief. Darum auch Plätze direkt beim Gegner
          // (auf schon liegenden Obsidianen), damit der Crystal ihn in der Luft erreicht.
          BlockPos feet = BlockPos.containing(var2.x, var2.y, var2.z);
-         for (int fy = -2; fy <= 1; fy++) {
-            for (int fx = -1; fx <= 1; fx++) {
-               for (int fz = -1; fz <= 1; fz++) {
+         for (int fy = -rh - 1; fy <= rh; fy++) {
+            for (int fx = 1 - rw; fx <= rw - 1; fx++) {
+               for (int fz = 1 - rw; fz <= rw - 1; fz++) {
                   var13.add(feet.offset(fx, fy, fz));
                }
             }
@@ -2261,17 +2306,18 @@ public final class Crystal {
                         }
 
                         float var51 = var4 ? Dmg.explosionAt(var1, Spots.blast(var1, var2, var3, var46, 6.0F, 10, var47).pos(), var46, 6.0F, null) : var24;
-                        if (var24 < this.minDmg.get() || var4 && (var51 < this.minDmg.get() || this.dtap && !this.twice(var1, var2, var46, var24))) {
+                        // T-Tap: Ein Platz, der ihn sicher poppt, reicht immer. Ob dort auch der dritte Crystal gut wäre, entscheidet nur die Wertung
+                        boolean sure = this.dtap || var24 >= this.effHealth(var1) + 0.5F;
+                        if (var24 < this.minDmg.get() || var4 && !sure && var51 < this.minDmg.get()) {
                            var6[5]++;
                            if (System.getProperty("allahclient.ttapwhy") != null) {
                               log(
                                  String.format(
                                     Locale.ROOT,
-                                    "  zu schwach %s d=%.1f d3=%.1f zweimal=%s at=%.2f %.2f %.2f",
+                                    "  zu schwach %s d=%.1f d3=%.1f at=%.2f %.2f %.2f",
                                     var38.toShortString(),
                                     var24,
                                     var51,
-                                    var4 && this.twice(var1, var2, var46, var24),
                                     var2.x,
                                     var2.y,
                                     var2.z
@@ -2282,12 +2328,18 @@ public final class Crystal {
                            float var53;
                            boolean kills = false;
                            if (var4) {
-                              var53 = Math.min(var24, var51) * this.side(var1, var38);
+                              var53 = (this.dtap ? var24 : Math.min(var24, var51)) * this.side(var1, var38);
+                              if (this.dtap) {
+                                 // Der letzte Crystal muss poppen. Das zählt mehr als die bequeme Seite
+                                 kills = var24 >= this.effHealth(var1) + 1.0F;
+                                 var53 *= kills ? 6.0F : 1.0F;
+                              }
+
                               if (!this.dtap) {
                                  // Der dritte Crystal kommt vom selben Platz: ohne genug Schaden dort lohnt sich der Platz weniger
                                  float last = this.last(var1, var2, var3, var46);
                                  kills = last >= K;
-                                 var53 = Math.min(var24, 14.0F) * (kills ? 2.0F : Math.min(1.0F, last / K)) * this.side(var1, var38);
+                                 var53 = Math.min(var24, 14.0F) * (kills ? 2.0F : Math.max(0.05F, Math.min(1.0F, last / K))) * this.side(var1, var38);
                               }
 
                               if (this.rotate.value && !this.dtap) {
@@ -2416,14 +2468,6 @@ public final class Crystal {
                var1x -> !var1x.isSpectator() && !(var1x instanceof ItemEntity) && var1x.getId() != this.brokenId
             )
             .isEmpty();
-      }
-
-      private boolean twice(LivingEntity var1, Vec3 var2, Vec3 var3, float var4) {
-         double var5 = var2.add(0.0, var1.getBbHeight() / 2.0F, 0.0).distanceTo(var3);
-         double var7 = Math.max(0.0, 1.0 - var5 / 12.0);
-         double var9 = var5 + var7 * 2.0;
-         double var11 = Math.max(0.0, 1.0 - var9 / 12.0);
-         return var7 > 0.0 && var4 * (var11 * var11 + var11) / (var7 * var7 + var7) >= this.minDmg.get();
       }
 
       /** Schaden vom dritten Crystal, nachdem der zweite ihn weggeschleudert hat und sein Schutz vorbei ist. Am Boden zählt es nicht mehr. */

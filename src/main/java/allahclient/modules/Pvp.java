@@ -1016,10 +1016,16 @@ public final class Pvp {
       private final Setting.Bool auto;
       private final Setting.Bool aim;
       private final Targets targets;
+      private final Setting.Key toEnemy;
+      private final Setting.Num toMax;
+      private boolean toWas;
+      private LivingEntity goal;
       private int wait;
 
       public LungeSwap() {
          super("Lunge Swap", 82, "Nimmt kurz den Speer, springt mit Lunge nach vorne und wechselt zurück.");
+         this.toEnemy = this.bind("Taste: Lunge zum Gegner", -1).tip("Dreht dich zum Gegner und macht den Lunge genau zu ihm hin");
+         this.toMax = this.num("Gegner höchstens entfernt", 12.0, 3.0, 20.0, 0.5, "Blöcke").when(() -> !this.toEnemy.none());
          this.header("Ablauf");
          this.cooldown = this.num("Vorher laden bis", 100.0, 0.0, 100.0, 1.0, "%").tip("Die Ladung deiner jetzigen Waffe gilt auch für den Speer");
          this.jump = this.bool("Dabei springen", true);
@@ -1062,11 +1068,50 @@ public final class Pvp {
       }
 
       @Override
+      public boolean needsKey() {
+         return super.needsKey() && this.toEnemy.none();
+      }
+
+      /** Dorthin schauen, damit der Lunge beim Gegner endet: wo er gleich ist, und gegen meinen eigenen Schwung zur Seite. */
+      private Vec3 aimAt(LivingEntity e) {
+         Vec3 eye = mc.player.getEyePosition();
+         int level = Math.max(1, Inv.enchant(Inv.get(Math.max(0, this.find())), Enchantments.LUNGE));
+         double push = 0.458 * level;
+         Vec3 to = e.getBoundingBox().getCenter().subtract(eye);
+         double far = Math.sqrt(to.x * to.x + to.z * to.z);
+         double ticks = Math.min(10.0, far / Math.max(0.4, push * 0.8));
+         to = to.add((e.getX() - e.xo) * ticks, 0.0, (e.getZ() - e.zo) * ticks);
+         far = Math.sqrt(to.x * to.x + to.z * to.z);
+         if (far < 0.5) {
+            return eye.add(to);
+         }
+
+         double ux = to.x / far;
+         double uz = to.z / far;
+         Vec3 v = mc.player.getDeltaMovement();
+         double side = Math.max(-0.5, Math.min(0.5, (v.x * -uz + v.z * ux) / push));
+         double ahead = Math.sqrt(1.0 - side * side);
+         return eye.add((ux * ahead + uz * side) * far, to.y, (uz * ahead - ux * side) * far);
+      }
+
+      @Override
       protected void idle() {
          if (this.wait > 0) {
             this.wait--;
          }
 
+         boolean down = this.toEnemy.down();
+         if (down && !this.toWas && !this.seq.running() && mc.gui.screen() == null) {
+            LivingEntity e = Pvp.nearest(this.targets, this.toMax.get(), 360.0, 0, false);
+            if (e == null) {
+               this.fail("Kein Gegner in Lunge-Reichweite");
+            } else {
+               this.goal = e;
+               this.fire();
+            }
+         }
+
+         this.toWas = down;
          if (this.auto.value && this.wait <= 0 && !this.seq.running() && mc.gui.screen() == null) {
             LivingEntity var1 = Pvp.nearest(this.targets, this.autoMax.get(), this.autoFov.get(), 0, false);
             if (var1 != null && Act.distance(var1) >= this.autoMin.get()) {
@@ -1080,6 +1125,8 @@ public final class Pvp {
 
       @Override
       protected void fire() {
+         LivingEntity to = this.goal;
+         this.goal = null;
          if (this.wait <= 0 && mc.gui.screen() == null && (this.air.value || mc.player.onGround())) {
             int var1 = this.find();
             if (var1 < 0) {
@@ -1100,7 +1147,17 @@ public final class Pvp {
                   .then(
                      0,
                      () -> {
-                        if (this.aim.value) {
+                        if (to != null) {
+                           if (!to.isAlive()) {
+                              this.seq.cancel();
+                              return false;
+                           }
+
+                           Rot.look(() -> this.aimAt(to), Math.max(900.0, this.speed.get()), 0.0, 24);
+                           if (Rot.angleTo(this.aimAt(to)) > 3.0) {
+                              return false;
+                           }
+                        } else if (this.aim.value) {
                            LivingEntity var1x = Pvp.nearest(this.targets, this.autoMax.get(), 360.0, 0, false);
                            if (var1x != null) {
                               Rot.look(
@@ -1572,6 +1629,9 @@ public final class Pvp {
       private double vy;
       private double peak = Double.NaN;
       private final Setting.Bool spear;
+      private final Setting.Bool back;
+      private final Setting.Num backWait;
+      private int toSpear;
 
       public StunSlam() {
          super("Stun Slam", Category.MACRO, false, "Axt gegen den Schild, direkt danach der Streitkolben.");
@@ -1585,13 +1645,32 @@ public final class Pvp {
          this.range = this.num("Reichweite", 3.2, 1.0, 6.0, 0.1, "Blöcke").lv(3.2, 6.0);
          this.spear = this.bool("Speer in der Hand: erst Speer, dann Streitkolben", true)
             .tip("Nur ohne Schild beim Gegner. Der Speer trifft schon ab 4,5 Blöcken, danach sofort der Streitkolben");
+         this.back = this.bool("Danach zurück auf den Speer", false).tip("Nach dem Schlag mit dem Streitkolben kommt der Speer wieder in die Hand");
+         this.backWait = this.num("Zurück auf den Speer nach", 4.0, 1.0, 40.0, 1.0, "Ticks").when(() -> this.back.value);
          this.players = this.bool("Nur gegen Spieler", false);
       }
 
       @Override
       public void onDisable() {
+         this.toSpear = 0;
          if (mc.player != null) {
             this.end();
+         }
+      }
+
+      /** Zählt nach dem Schlag mit dem Streitkolben herunter, dann kommt der Speer zurück. Wer selbst wechselt, behält sein Item. */
+      private void spearBack() {
+         if (this.toSpear > 0 && --this.toSpear == 0 && this.back.value && Pvp.mace(Inv.get(Inv.selected()))) {
+            int slot = Inv.hotbar(Pvp::spear);
+            if (slot >= 0) {
+               Inv.select(slot);
+            }
+         }
+      }
+
+      private void maced() {
+         if (this.back.value && Pvp.mace(Inv.get(Inv.selected()))) {
+            this.toSpear = this.backWait.i() + 1;
          }
       }
 
@@ -1801,6 +1880,8 @@ public final class Pvp {
                Inv.select(slot);
                Act.attack(e);
             }
+
+            this.maced();
          }
       }
 
@@ -1832,6 +1913,7 @@ public final class Pvp {
       @Override
       public void onTick() {
          boolean caught = this.caught();
+         this.spearBack();
          if (this.state == AXE || this.state == BACK) {
             if (--this.timer <= 0) {
                this.end();
@@ -1919,6 +2001,8 @@ public final class Pvp {
                   } else {
                      Act.attack(e);
                   }
+
+                  this.maced();
                }
             }
          }

@@ -221,6 +221,7 @@ public final class Config {
 
    public static void load() {
       load(FILE, false);
+      allahclient.util.Favorites.load();
    }
 
    private static Path profile(String var0) {
@@ -232,7 +233,9 @@ public final class Config {
    }
 
    public static boolean loadProfile(String var0) {
-      return load(profile(var0), true);
+      boolean ok = load(profile(var0), true);
+      allahclient.util.Favorites.load();
+      return ok;
    }
 
    public static void deleteProfile(String var0) {

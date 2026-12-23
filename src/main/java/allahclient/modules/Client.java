@@ -490,6 +490,7 @@ public final class Client {
 
    public static class Menu extends Module {
       public final Setting.Key open;
+      public final Setting.Key quick;
       public final Setting.Mode language;
       public final Setting.Mode theme;
       public final Setting.Mode corners;
@@ -515,6 +516,8 @@ public final class Client {
          super("Menü und Design", Category.CLIENT, true, "Sprache, Farben, Form und Größe des ganzen Clients.");
          this.switchable = false;
          this.open = this.bind("Menü öffnen", 344);
+         // 92 ist auf der deutschen Tastatur die Raute-Taste
+         this.quick = this.bind("Übersicht öffnen", 92).tip("Suche über alle Module, Favoriten stehen oben. Auf der deutschen Tastatur die Taste #");
          this.language = this.mode("Sprache", 0, "Wie in Minecraft", "Deutsch", "English", "Eigene Datei");
          this.action("Vorlage für eine eigene Sprache", "Erstellen", Lang::writeTemplate);
          this.action("HUD verschieben", "Öffnen", () -> mc.gui.setScreen(new HudEditor()));
@@ -886,7 +889,7 @@ public final class Client {
 
       private static final String[] SPRUECHE = {
          "Meteor on Crack!", "DUPE!!!", "Better than PrestigeClient", "100% undetected*", "crystal diff", "skid proof",
-         "made by Ididity & Sky", "totem pop simulator", "now with 200% more haram", "free bans included",
+         "made by Ididity", "totem pop simulator", "now with 200% more haram", "free bans included",
          "your anticheat is a joke", "32k enjoyer", "insert allah akbar here", "fly hack go brrr",
          "no cap fr fr", "ratio + you fell off", "we do a little trolling", "patched? never heard of it",
          "hypixel watchdog sleeping", "anchor diff", "self destruct in 3..2..1", "it just works",

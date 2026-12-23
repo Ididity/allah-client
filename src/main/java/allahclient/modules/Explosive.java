@@ -414,11 +414,12 @@ public final class Explosive {
    }
 
    public static class DamagePreview extends Module {
+      /** Volles Leben plus 2 Absorptions-Herzen. Erst ab hier steht One-Hit da, egal wie viele Herzen er gerade hat. */
+      private static final float FULL = 24.0F;
       private final Setting.Bool smash = this.bool("Mace-Smash beim Fallen", true)
          .tip("Rechnet mit Fallhöhe, Verzauberungen und der Rüstung vom Gegner in der Nähe. Ohne Gegner: Schaden ohne Rüstung");
-      private final Setting.Bool spear = this.bool("Speer", true).tip("Stich voll aufgeladen. Beim Anlegen: Schaden nach deinem jetzigen Tempo");
       private final Setting.Bool old = this.bool("Auch Zahlen für Crystals und Anker", false);
-      private final Setting.Mode style = this.mode("Aussehen", 0, "Weihnachten", "Winternacht", "Dunkel", "Wie der Client");
+      private final Setting.Mode style = this.mode("Stil", 0, "Dunkel", "Wie der Client");
       private final Setting.Num range = this.num("Gegner suchen bis", 12.0, 3.0, 24.0, 1.0, "Blöcke");
       private final Setting.Bool real = this.bool("Auch Schaden neben dem Gegner", true)
          .tip("Bekommt jemand Schaden, steht daneben wie viel, ausgerechnet mit seiner Rüstung. Aussehen und Dauer stehen bei Schadens-Zahlen");
@@ -445,8 +446,8 @@ public final class Explosive {
       }
 
       public DamagePreview() {
-         super("Schadens-Vorschau", Category.CRYSTAL, false, "Zeigt unter dem Fadenkreuz, wie viel Schaden dein Mace-Smash oder Speer macht und ob es ein One-Shot ist.");
-         this.words = "Damage Indicator Mace Smash Spear Speer One Shot Hit Preview";
+         super("Schadens-Vorschau", Category.CRYSTAL, false, "Zeigt unter dem Fadenkreuz, wie viel Schaden dein Mace-Smash macht und ob es ein One-Shot ist.");
+         this.words = "Damage Indicator Mace Smash One Shot Hit Preview";
       }
 
       @Override
@@ -462,19 +463,12 @@ public final class Explosive {
 
          ItemStack held = mc.player.getMainHandItem();
          LivingEntity e = this.near(Pvp.mace(held) ? 80.0 : 12.0);
-         float hp = e == null ? 20.0F : Dmg.health(e);
          double fall = mc.player.fallDistance;
          if (this.smash.value && Pvp.mace(held)) {
             if (fall > 1.5 && !mc.player.onGround() && !mc.player.isFallFlying()) {
                float dmg = e == null ? raw(fall) : Dmg.weapon(mc.player, e, held, fall, !mc.player.isSprinting());
-               this.pill(d, dmg >= hp ? this.kill(e, "ONE-HIT SMASH!") : Lang.f("Mace-Smash: %s Schaden (%sm)", Lang.num(dmg, 1), Lang.num(fall, 1)), dmg >= hp);
+               this.pill(d, dmg >= FULL ? this.kill(e, "ONE-HIT SMASH!") : Lang.f("Mace-Smash: %s Schaden (%sm)", Lang.num(dmg, 1), Lang.num(fall, 1)), dmg >= FULL);
             }
-         } else if (this.spear.value && Pvp.spear(held) && e != null) {
-            boolean charge = mc.player.isUsingItem();
-            float run = Dmg.charge(mc.player, e, held);
-            float dmg = Dmg.spear(mc.player, e, held);
-            String text = charge || run >= dmg ? (dmg <= 0.0F ? Lang.t("Speer: noch zu langsam") : Lang.f("Speer-Anlauf: %s Schaden", Lang.num(dmg, 1))) : Lang.f("Speer-Stich: %s Schaden", Lang.num(dmg, 1));
-            this.pill(d, dmg >= hp ? this.kill(e, "ONE-HIT SPEER!") : text, dmg >= hp);
          }
 
          // Alte Zahlen am Fadenkreuz für Crystals und Anker, nur wenn eingeschaltet
@@ -534,42 +528,28 @@ public final class Explosive {
          return (float)((6.0 + x) * (mc.player.isSprinting() ? 1.0 : 1.5));
       }
 
-      /** Hintergrund, Rahmen, zwei Streifen, Text, Akzent. */
+      /** Hintergrund, Rahmen, Akzent. */
       private int[] colors() {
-         return switch (this.style.value) {
-            case 1 -> new int[]{-15787213, -13808002, -7420417, -1, -5654320, -6631169};
-            case 2 -> new int[]{-15592424, -14012874, -5223169, -12959926, -6643542, -5223169};
-            case 3 -> new int[]{-15592424, Draw.mix(Theme.on(), -16777216, 0.5F), Theme.on(), Theme.second(), Theme.muted(), Theme.on()};
-            default -> new int[]{-15848932, -8774114, -2742232, -461592, -4666946, -11930};
-         };
+         return this.style.is(1)
+            ? new int[]{Theme.deep(), Draw.mix(Theme.on(), -16777216, 0.5F), Theme.on()}
+            : new int[]{-15592424, -14012874, -5223169};
       }
 
-      /** Feld mit laufenden Streifen, mittig unter dem Fadenkreuz. */
+      /** Schlichtes Feld mittig unter dem Fadenkreuz. */
       private void pill(Draw d, String text, boolean kill) {
          float y = d.h / 2.0F + 14.0F;
          int color = -6629121;
          int[] c = this.colors();
          long now = System.currentTimeMillis();
          if (kill) {
-            color = Draw.mix(c[5], -1, (0.5F + 0.5F * (float)Math.sin(now * Math.PI * 2.0 / 300.0)) * 0.6F);
+            color = Draw.mix(c[2], -1, (0.5F + 0.5F * (float)Math.sin(now * Math.PI * 2.0 / 300.0)) * 0.6F);
          }
 
          float w = d.width(text, Draw.Font.BOLD) + 14.0F;
          float x = (d.w - w) / 2.0F;
          d.round(x - 0.7F, y - 0.7F, w + 1.4F, 15.4F, 3.7F, c[1]);
          d.round(x, y, w, 14.0F, 3.0F, c[0]);
-         float left = x + 2.0F;
-         float right = x + w - 2.0F;
-
-         for (float s = left - 8.0F + now / 90L % 8L; s < right; s += 4.0F) {
-            int n = Math.round((s - left - now / 90L % 8L) / 4.0F);
-            float a = Math.max(left, s);
-            float b = Math.min(right, s + 4.0F);
-            if (b > a) {
-               d.rect(a, y + 12.4F, b - a, 1.2F, (n & 1) == 0 ? c[2] : c[3]);
-            }
-         }
-
+         d.rect(x + 4.0F, y + 12.6F, w - 8.0F, 0.8F, Draw.fade(c[2], kill ? 1.0F : 0.55F));
          d.text(text, d.w / 2.0F, y + 6.4F, Draw.Font.BOLD, color, 0.5F);
       }
    }

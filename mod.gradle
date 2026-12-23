@@ -12,7 +12,7 @@ dependencies {
 tasks.register('cp') { def f = file("$rootDir/build/cp-${mc}.txt"); def c = sourceSets.main.compileClasspath
   doLast { f.parentFile.mkdirs(); f.text = c.files.join(':') } }
 
-version = "1.9.12+$mc"
+version = "1.9.13+$mc"
 base { archivesName = 'allah-client' }
 java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
 def src = file("$rootDir/src/main"), gen = layout.buildDirectory.dir('pp').get().asFile

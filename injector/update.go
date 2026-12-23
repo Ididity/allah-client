@@ -23,6 +23,12 @@ var (
 
 const page = "https://github.com/Ididity/allah-client"
 
+// So oft wird nach einer neuen Version geschaut, und so lange gewartet, wenn das Laden nicht klappte.
+const (
+	poll  = 30 * time.Second
+	retry = 3 * time.Minute
+)
+
 type fassung struct {
 	Version string `json:"version"`
 	Sha256  string `json:"sha256"`
@@ -155,7 +161,7 @@ func (v *view) news(text string, ready, bad bool) {
 	v.changed()
 }
 
-// updates schaut beim Start und danach alle drei Stunden nach. Von selbst startet die App nur direkt nach dem Öffnen neu.
+// updates schaut beim Start und danach alle 30 Sekunden nach. Von selbst startet die App nur direkt nach dem Öffnen neu.
 func (v *view) updates(self string, also []string, restart func() error) {
 	sweep(self)
 	for first := true; ; first = false {
@@ -165,6 +171,8 @@ func (v *view) updates(self string, also []string, restart func() error) {
 			if err != nil {
 				// Zum Beispiel kein Netz mehr, oder GitHub hat die Dateien gerade erst bekommen
 				v.news("", false, false)
+				// Nicht alle 30 Sekunden das ganze Programm neu laden
+				time.Sleep(retry)
 			} else if err = swap(self, b); err != nil {
 				v.news("Version "+n.Version+" ist da, ließ sich hier aber nicht ablegen. Lade sie von Hand.", false, true)
 				return
@@ -181,7 +189,7 @@ func (v *view) updates(self string, also []string, restart func() error) {
 				return
 			}
 		}
-		time.Sleep(3 * time.Hour)
+		time.Sleep(poll)
 	}
 }
 

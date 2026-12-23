@@ -44,6 +44,7 @@ public class AllahClient {
    private static final boolean TEST = Boolean.getBoolean("allahclient.test") || System.getProperty("fabric.client.gametest") != null;
    private static boolean started;
    private static boolean openMenu;
+   private static boolean openQuick;
    private static boolean menuKeyHeld;
    public static long menuClosed;
    public static final String VERSION = allahclient.util.Env.version();
@@ -201,6 +202,14 @@ public class AllahClient {
          }
       }
 
+      if (openQuick) {
+         openQuick = false;
+         Screen now = mc.gui.screen();
+         if (mc.gui.overlay() == null && (now == null || now instanceof TitleScreen || now instanceof PauseScreen)) {
+            mc.gui.setScreen(new allahclient.gui.QuickMenu(now));
+         }
+      }
+
       allahclient.util.Eat.before();
       Rot.tick();
       Act.flush();
@@ -250,6 +259,8 @@ public class AllahClient {
          Screen var2 = mc.gui.screen();
          if ((var2 == null || var2 instanceof TitleScreen || var2 instanceof PauseScreen) && Modules.get(Client.Menu.class).open.hit(var0) > 0) {
             openMenu = true;
+         } else if ((var2 == null || var2 instanceof TitleScreen || var2 instanceof PauseScreen) && Modules.get(Client.Menu.class).quick.hit(var0) > 0) {
+            openQuick = true;
          } else if (var2 == null) {
             Modules.key(var0, true);
          }
