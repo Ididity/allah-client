@@ -36,6 +36,10 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.8
+
+- Neuer Tab "Baritone" mit eigener Wegfindung (kein echtes Baritone): Gehen zu (Koordinaten), Auto Mine (Blockart wählen, "Wenn mehr" baut weiter solange welche da sind), Suchen (Blockart zählen und als Kästen zeigen, "Wenn mehr") und Folgen (hinter einem Spieler her). Kommt über Stufen, aber nicht über große Lücken.
+
 ## Neu in 1.9.7
 
 - Anchor Makro: neue Optionen - "Schnell laden" (so schnell wie möglich, leicht ungleichmäßig), "In die Luft setzen" (Anker ohne Block daneben platzieren, mit "Wiederholen solange gehalten" kommt nach dem Sprengen gleich ein neuer) und "Sicher sprengen" (legt vorher einen Schutzblock und sprengt erst, wenn du kaum Schaden bekommst).

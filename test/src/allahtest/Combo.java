@@ -40,6 +40,17 @@ class Combo {
       return null;
    }
 
+   private static void setList(Module m, String name, String... ids) {
+      for (Setting s : m.settings) {
+         if (s.name.equals(name) && s instanceof Setting.Listing l) {
+            l.ids.clear();
+            for (String id : ids) l.ids.add(id);
+            return;
+         }
+      }
+      throw new IllegalStateException(name);
+   }
+
    private static void set(Module m, String name, double v) {
       for (Setting s : m.settings) {
          if (s.name.equals(name)) {
@@ -123,6 +134,55 @@ class Combo {
 
    private static void hop() {
       w.getServer().runOnServer(x -> { for (Entity e : x.overworld().getAllEntities()) if (e instanceof net.minecraft.world.entity.monster.zombie.Husk l && l.onGround()) { l.setDeltaMovement(l.getDeltaMovement().x, 0.42, l.getDeltaMovement().z); l.needsSync = true; } });
+   }
+
+   /** Baritone-Tab: Suchen zählt, Auto Mine baut ab, Gehen zu kommt an. */
+   private static void baritone() {
+      // Flaches Feld, Spieler in der Mitte
+      cmd("gamemode creative @a", "fill -12 100 -12 12 100 12 stone", "fill -12 101 -12 12 108 12 air", "tp @a 0.5 101 0.5 0 0");
+      c.waitTicks(6);
+      // Suchen: 9 Diamanterz setzen
+      cmd("fill 3 101 3 5 101 5 diamond_ore");
+      c.waitTicks(4);
+      allahclient.modules.Baritone.Find find = Modules.get(allahclient.modules.Baritone.Find.class);
+      c.runOnClient(mc -> { set(find, "Umkreis", 32); set(find, "Gesuchte Anzahl", 1); find.set(true, false); });
+      c.waitTicks(25);
+      int cnt = c.computeOnClient(mc -> find.count());
+      check("Suchen zählt 9 Diamanterze (" + cnt + ")", cnt == 9);
+      c.takeScreenshot("baritone-find");
+      c.runOnClient(mc -> find.set(false, false));
+      cmd("fill 3 101 3 5 101 5 air");
+
+      // Auto Mine: 3 Erze in Reichweite, werden abgebaut
+      cmd("setblock 1 101 2 iron_ore", "setblock 0 101 2 iron_ore", "setblock -1 101 2 iron_ore");
+      c.waitTicks(4);
+      allahclient.modules.Baritone.AutoMine mine = Modules.get(allahclient.modules.Baritone.AutoMine.class);
+      c.runOnClient(mc -> { setList(mine, "Welche Blöcke abbauen", "minecraft:iron_ore"); set(mine, "Suchbereich", 16); set(mine, "Wenn mehr", 1); mine.set(true, false); });
+      // Der Test-Client kann keine Blöcke abbauen (Harness-Grenze), darum prüfen wir nur, dass Auto Mine
+      // das nächste Erz korrekt anvisiert und in Reichweite dagegenschlägt.
+      boolean[] aim = {false};
+      net.minecraft.core.BlockPos[] tgt = {null};
+      for (int i = 0; i < 60 && !aim[0]; i++) {
+         c.waitTick();
+         tgt[0] = c.computeOnClient(mc -> mine.targetForTest());
+         aim[0] = c.computeOnClient(mc -> mine.aimedForTest());
+      }
+      boolean onOre = tgt[0] != null && c.computeOnClient(mc -> mc.level.getBlockState(mine.targetForTest()).is(net.minecraft.world.level.block.Blocks.IRON_ORE));
+      check("Auto Mine visiert ein Erz an und schlägt (Ziel " + (tgt[0]==null?"-":tgt[0].toShortString()) + ", schlägt " + aim[0] + ")", aim[0] && onOre);
+      c.runOnClient(mc -> mine.set(false, false));
+
+      // Gehen zu: Ziel 8 Blöcke weg, Spieler soll ankommen
+      cmd("tp @a 0.5 101 0.5 0 0");
+      c.waitTicks(4);
+      allahclient.modules.Baritone.GoTo go = Modules.get(allahclient.modules.Baritone.GoTo.class);
+      c.runOnClient(mc -> { set(go, "X", 0.5); set(go, "Z", 8.5); set(go, "Beim Einschalten das Fadenkreuz-Ziel nehmen", 0); set(go, "Sprinten", 1); go.set(true, false); });
+      double[] d = {99};
+      for (int i = 0; i < 100 && d[0] > 1.5; i++) {
+         c.waitTick();
+         d[0] = c.computeOnClient(mc -> Math.hypot(mc.player.getX() - 0.5, mc.player.getZ() - 8.5));
+      }
+      check("Gehen zu angekommen (Abstand " + String.format(java.util.Locale.ROOT, "%.1f", d[0]) + ")", d[0] <= 1.5);
+      c.runOnClient(mc -> go.set(false, false));
    }
 
    /** Auto T-Tap darf nach dem eigenen Schlag nur bei Sprint-Hit ohne Knockback starten. */
@@ -949,6 +1009,7 @@ class Combo {
          if (part.contains("f") && !on) food();
          if (part.contains("c") && !on) stats();
          if (part.contains("a") && !on) anchor();
+         if (part.contains("r") && !on) baritone();
          if (part.contains("g") && !on) trigger();
          if (part.contains("j")) lance(on);
          if (part.contains("x")) slam(on, true);

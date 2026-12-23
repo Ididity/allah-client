@@ -43,6 +43,7 @@ public class ClickGui extends UiScreen {
       Category.CRYSTAL,
       Category.MACRO,
       Category.MOVEMENT,
+      Category.BARITONE,
       Category.WORLD,
       Category.RENDER,
       Category.HUD,

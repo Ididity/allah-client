@@ -1,6 +1,7 @@
 package allahclient.core;
 
 import allahclient.AllahClient;
+import allahclient.modules.Baritone;
 import allahclient.modules.Build;
 import allahclient.modules.Client;
 import allahclient.modules.Combat;
@@ -164,6 +165,12 @@ public final class Modules {
          new Movement.RideSpeed(),
          new Movement.Timer(),
          new Movement.Freecam()
+      );
+      add(
+         new Baritone.GoTo(),
+         new Baritone.AutoMine(),
+         new Baritone.Find(),
+         new Baritone.Follow()
       );
       add(
          new Build.LitematicaPlacer(),

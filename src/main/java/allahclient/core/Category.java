@@ -7,6 +7,7 @@ public enum Category {
    CRYSTAL("Crystal", "Crystals, Anker und Löcher"),
    MACRO("Makros", "Mace, Lunge, Cart und andere Kombos"),
    MOVEMENT("Movement", "Laufen, fliegen, springen"),
+   BARITONE("Baritone", "Wege, Abbauen und Suchen"),
    WORLD("Welt", "Bauen, abbauen, Inventar"),
    RENDER("Render", "Alles, was du siehst"),
    HUD("HUD", "Anzeigen auf dem Bildschirm"),
