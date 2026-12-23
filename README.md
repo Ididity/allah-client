@@ -36,6 +36,10 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.11
+
+- Auto T-Tap: Der zweite Obsidian wird nicht mehr abgelehnt, nur weil nicht beide letzten Crystals vom selben Platz perfekt treffen. Reicht ein Platz zum Poppen, wird er genommen - kein "kein Platz" mehr, wenn es eigentlich geht.
+
 ## Neu in 1.9.10
 
 - Auto T-Tap: Wichtiger Fix - der Schlag in der Luft hat manchmal gesprintet und den Gegner aus der Reichweite geschleudert, dann hörte der Triple nach dem ersten Pop auf. Jetzt sprintet der Luftschlag nie mehr. Gegen einen stehenden Gegner klappt der Triple jetzt in allen Tests (8/8).

@@ -2249,7 +2249,7 @@ public final class Crystal {
                         }
 
                         float var51 = var4 ? Dmg.explosionAt(var1, Spots.blast(var1, var2, var3, var46, 6.0F, 10, var47).pos(), var46, 6.0F, null) : var24;
-                        if (var24 < this.minDmg.get() || var4 && (var51 < this.minDmg.get() || !this.twice(var1, var2, var46, var24))) {
+                        if (var24 < this.minDmg.get() || var4 && (var51 < this.minDmg.get() || this.dtap && !this.twice(var1, var2, var46, var24))) {
                            var6[5]++;
                            if (System.getProperty("allahclient.ttapwhy") != null) {
                               log(
