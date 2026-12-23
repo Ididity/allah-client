@@ -75,6 +75,8 @@ public final class Live {
             AllahClient.init();
             loaded = true;
          }
+
+         allahclient.util.LogClean.quiet();
       });
    }
 
@@ -114,6 +116,7 @@ public final class Live {
 
          allahclient.util.Day.fake = -1L;
          on = false;
+         allahclient.util.LogClean.scrub();
          Screen s = mc.gui.screen();
          if (s != null && (s.getClass().getName().startsWith("allahclient.") || s.getClass().getName().startsWith("de.itemmixer."))) {
             mc.gui.setScreen(mc.level == null ? new TitleScreen() : null);

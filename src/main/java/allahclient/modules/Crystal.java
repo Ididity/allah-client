@@ -1826,6 +1826,10 @@ public final class Crystal {
          } else {
             int var2 = (var1 ? this.obs1.i() + this.place1.i() : this.obs2.i() + this.place2.i()) + 3;
             boolean var3 = !this.noHit && this.enemy.getDeltaMovement().distanceToSqr(this.velAtHit) < 1.0E-6;
+            // Obsidian 2: der Gegner fliegt nach dem Luftschlag noch weiter, bis der Crystal zündet. So weit vorausschauen
+            if (!var1 && !this.dtap) {
+               var2 += this.break2.i() + 2;
+            }
             if (this.dtap && !var1 && this.crystals == 0) {
                List var4 = Spots.path(this.enemy, 24, var3 ? 0.4 : 0.0, var3 ? this.hitExtra : 0.0);
 

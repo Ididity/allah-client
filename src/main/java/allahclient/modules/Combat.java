@@ -678,7 +678,7 @@ public final class Combat {
          this.projectiles = this.bool("Auch Feuerbälle und Shulker-Geschosse", true);
          this.header("Wann");
          this.weapon = this.bool("Nur mit einer Waffe in der Hand", true).lv(1.0, 0.0);
-         this.far = this.num("Nur bis Abstand", 6.0, 1.0, 8.0, 0.5, "Blöcke");
+         this.far = this.num("Nur bis Abstand", 8.0, 1.0, 12.0, 0.5, "Blöcke").tip("Wird zusätzlich auf deine echte Angriffsreichweite begrenzt, weiter kannst du eh nicht treffen");
          this.header("Anzeige");
          this.show = this.bool("Größere Hitbox zeigen", false);
          this.color = this.color("Farbe", -1458590).when(() -> this.show.value);
@@ -692,12 +692,18 @@ public final class Combat {
          return this.width.text().replaceAll(" .*", "");
       }
 
+      /** So weit greift der Hitbox-Ausbau wirklich: höchstens so weit, wie du angreifen kannst. */
+      private double reach() {
+         double r = mc.player.entityInteractionRange();
+         return Math.min(this.far.get(), r + this.width.get());
+      }
+
       private AABB bigger(Entity var1, AABB var2) {
          if (mc.player == null
             || var1 == null
             || var1 == mc.player
             || this.weapon.value && !Combat.weapon(mc.player.getMainHandItem())
-            || var1.distanceTo(mc.player) > this.far.get() + 1.0) {
+            || var1.distanceTo(mc.player) > this.reach() + 1.0) {
             return var2;
          }
 

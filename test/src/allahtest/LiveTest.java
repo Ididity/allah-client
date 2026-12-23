@@ -62,7 +62,21 @@ public class LiveTest {
          case "menu" -> on(() -> { mc.gui.setScreen(new ClickGui()); return 0; });
          case "pause" -> { on(() -> { mc.gui.setScreen(new PauseScreen(true)); return 0; }); }
          case "zu" -> { on(() -> { mc.gui.setScreen(null); return 0; }); }
-         case "off" -> check("nach dem Entfernen läuft nichts mehr", !Live.on && active() == 0 && on(() -> mc.gui.screen() == null || !mc.gui.screen().getClass().getName().startsWith("allah")));
+         case "off" -> {
+            check("nach dem Entfernen läuft nichts mehr", !Live.on && active() == 0 && on(() -> mc.gui.screen() == null || !mc.gui.screen().getClass().getName().startsWith("allah")));
+            java.nio.file.Path log = mc.gameDirectory.toPath().resolve("logs").resolve("latest.log");
+            long spuren = 0;
+            if (java.nio.file.Files.exists(log)) {
+               for (String line : java.nio.file.Files.readAllLines(log, java.nio.charset.StandardCharsets.UTF_8)) {
+                  String low = line.toLowerCase(java.util.Locale.ROOT);
+                  if (low.contains("allahclient") || low.contains("itemmixer") || low.contains("allah client") || low.contains("[auto t-tap]")) {
+                     spuren++;
+                     if (spuren <= 3) System.out.println("[PROBE] Rest-Spur: " + line);
+                  }
+               }
+            }
+            check("keine Client-Spuren mehr in latest.log (" + spuren + ")", spuren == 0);
+         }
          case "leave" -> { mc.execute(Live::remove); Thread.sleep(3000); }
          case "again" -> {
             Thread.sleep(500);

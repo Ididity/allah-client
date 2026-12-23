@@ -36,6 +36,13 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.5
+
+- Auto T-Tap: Der Luftschlag-Boost trifft den zweiten Obsidian jetzt besser, auch wenn der Gegner hüpft. Klappt es doch nicht, geht es sauber auf Dtap.
+- Beim Entfernen des Clients werden auch alle Spuren aus der latest.log gelöscht, und solange er drin ist, schreibt er gar nicht erst hinein.
+- Hitboxes greift jetzt überall, wo du auch wirklich triffst (an deine echte Reichweite gekoppelt), statt an einer festen Grenze.
+- Startbildschirm: "Minecraft Java Edition" wird zu "Allah Client", der gelbe Spruch zu einem zufälligen Cheat-Spruch.
+
 ## Neu in 1.9.4
 
 - Auto T-Tap: Der Gegner wird jetzt zuverlässig hoch genug geboostet. Steht er, klappt der Triple in den Tests jedes Mal. Hüpft er wild, geht es oft, sonst wechselt der Client sauber auf Dtap.

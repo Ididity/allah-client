@@ -854,6 +854,7 @@ public final class Client {
       public final Setting.Bool wind;
       public final Setting.Bool splash;
       public final Setting.Bool texts;
+      public final Setting.Bool brand;
       public final Setting.Mode time;
       public final Setting.Num letters;
 
@@ -865,8 +866,10 @@ public final class Client {
          this.time = this.mode("Tageszeit", 0, "Sonnenaufgang", "Nacht", "Nach der echten Uhrzeit");
          this.letters = this.num("Größe der Buchstaben", 100.0, 40.0, 140.0, 5.0, "%");
          this.logo = this.bool("Minecraft-Schriftzug ausblenden", true);
-         this.splash = this.bool("Gelben Spruch ausblenden", true);
-         this.texts = this.bool("Texte unten ausblenden", true).tip("Version und Copyright im Startbildschirm");
+         this.brand = this.bool("Als Allah Client beschriften", true)
+            .tip("Macht aus \"Minecraft Java Edition\" unten links \"Allah Client\" und aus dem gelben Spruch einen Cheat-Spruch");
+         this.splash = this.bool("Gelben Spruch ausblenden", false).when(() -> !this.brand.value);
+         this.texts = this.bool("Texte unten ausblenden", false).<Setting>when(() -> !this.brand.value).tip("Version und Copyright im Startbildschirm");
          this.buttons = this.bool("Goldene Knöpfe", true);
          this.move = this.bool("Kamera bewegt sich leicht mit der Maus", true);
          this.wind = this.bool("Sand im Wind", true);
@@ -881,6 +884,31 @@ public final class Client {
          return t != null && t.enabled() && (titleScreen ? t.title.value : t.others.value);
       }
 
+      private static final String[] SPRUECHE = {
+         "Meteor on Crack!", "DUPE!!!", "Better than PrestigeClient", "100% undetected*", "crystal diff", "skid proof",
+         "made by Ididity & Sky", "totem pop simulator", "now with 200% more haram", "free bans included",
+         "your anticheat is a joke", "32k enjoyer", "insert allah akbar here", "fly hack go brrr",
+         "no cap fr fr", "ratio + you fell off", "we do a little trolling", "patched? never heard of it",
+         "hypixel watchdog sleeping", "anchor diff", "self destruct in 3..2..1", "it just works",
+         "better than lunar btw", "autocrystal on steroids", "they call it hacking, we call it skill",
+         "touch grass? i touch obsidian", "server owner is crying rn"
+      };
+
+      public static String versionText() {
+         Client.TitleLook t = me();
+         return t != null && t.enabled() && t.title.value && t.brand.value ? "Allah Client" : null;
+      }
+
+      public static net.minecraft.network.chat.Component splashText() {
+         Client.TitleLook t = me();
+         if (t == null || !t.enabled() || !t.title.value || !t.brand.value) {
+            return null;
+         }
+
+         String s = SPRUECHE[(int)(System.nanoTime() % SPRUECHE.length)];
+         return net.minecraft.network.chat.Component.literal(s);
+      }
+
       public static boolean noLogo() {
          Client.TitleLook t = me();
          return t != null && t.enabled() && t.title.value && t.logo.value;
@@ -888,12 +916,12 @@ public final class Client {
 
       public static boolean noSplash() {
          Client.TitleLook t = me();
-         return t != null && t.enabled() && t.title.value && t.splash.value;
+         return t != null && t.enabled() && t.title.value && !t.brand.value && t.splash.value;
       }
 
       public static boolean noTexts() {
          Client.TitleLook t = me();
-         return t != null && t.enabled() && t.title.value && t.texts.value;
+         return t != null && t.enabled() && t.title.value && !t.brand.value && t.texts.value;
       }
 
       public static boolean gold() {
