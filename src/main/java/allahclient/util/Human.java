@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** Schlägt zufällig etwas später, aber nur so lange der Treffer (oder Crit) dabei sicher bleibt. */
@@ -121,6 +122,30 @@ public final class Human {
       return new Vec3(Compat.clamp(eye.x, b.minX, b.maxX), Compat.clamp(eye.y, b.minY, b.maxY), Compat.clamp(eye.z, b.minZ, b.maxZ)).distanceTo(eye);
    }
 
+   private static Entity critted;
+   private static long critTick = -100L;
+
+   /** Bei jedem eigenen Schlag, kurz bevor er rausgeht. */
+   public static void struck(Entity e, boolean crit) {
+      critted = crit ? e : null;
+      critTick = Inv.now();
+   }
+
+   /** Crit-Kette: Der letzte Schlag war schon ein Crit auf ihn und ist gerade erst her. Ab da wird perfekt geschlagen. */
+   public static boolean chain(Entity e) {
+      return e != null && e == critted && Inv.now() - critTick <= 30L;
+   }
+
+   private static Entity aimed;
+   private static int since;
+
+   /** Jeden Tick: Wie lange liegt das Fadenkreuz schon auf demselben Gegner? */
+   public static void tick() {
+      Entity e = mc.level != null && mc.hitResult instanceof EntityHitResult h ? h.getEntity() : null;
+      since = e != null && e == aimed ? since + 1 : 0;
+      aimed = e;
+   }
+
    /** Hält einen Schlag ein paar Ticks zurück. Jeden Tick fragen, sobald er möglich wäre. */
    public static final class Gate {
       private int left = -1;
@@ -145,6 +170,11 @@ public final class Human {
 
          this.left--;
          return false;
+      }
+
+      /** Wenn man selbst zielt: Bleibt das Fadenkreuz auf ihm, sofort. Sonst höchstens ein Tick später. */
+      public boolean aimed(Entity e, int slack) {
+         return e == aimed && since > 0 || this.go(slack, 1);
       }
 
       /** Bei Kombos: höchstens einen Tick am Stück und nur, wenn der nächste Tick genauso gut ist. */

@@ -78,7 +78,7 @@ public final class Client {
       public final Setting.Bool combos;
 
       public Timing() {
-         super("Menschliches Timing", Category.CLIENT, true, "Schläge, Crits, Crystals und Anker kommen zufällig ein bisschen später statt immer im perfekten Moment.");
+         super("Menschliches Timing", Category.CLIENT, true, "Schläge, Crits, Crystals und Anker kommen zufällig ein bisschen später statt immer im perfekten Moment. In einer Crit-Kette kommt ab dem zweiten Crit jeder sofort.");
          this.words = "Zufall Verzögerung Random Delay Legit Human";
          this.most = this.num("Höchstens später", 2.0, 1.0, 5.0, 1.0, "Ticks")
             .tip("Ein Tick ist eine Zwanzigstelsekunde. Würde der Treffer oder Crit dabei verloren gehen, kommt der Schlag sofort");

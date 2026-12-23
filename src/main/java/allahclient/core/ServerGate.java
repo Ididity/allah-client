@@ -10,6 +10,15 @@ import net.minecraft.client.multiplayer.ServerData;
 public final class ServerGate {
    public static final List<String> NEVER = List.of("hugosmp", "hugopvp");
    public static final List<String> FREE = List.of("2b2t.org");
+   /** Diese Spieler kommen mit dem Client gar nicht erst auf die Server aus NEVER. Nur Prüfsummen, damit hier keine Namen stehen. */
+   private static final java.util.Set<String> OUT = java.util.Set.of(
+      "34ce1301efec0f80d0601c78b1bcbb1e916e94112e54a9b03b72354088ede5da",
+      "f78f4b50b3a7bb23928e76f9b6f7b992919a2044d5c415fc809c15a9d866f2ae",
+      "ba9104e85050e1c704e9a40f42c2ce167899767a4067a1eca76e89bcf675988c"
+   );
+   public static final String OUT_TEXT = "Mit dem Client kommst du hier nicht drauf. Entferne ihn zuerst, dann geht es ganz normal.";
+   /** Nur für Tests. */
+   public static String pretendName;
    private static volatile boolean confirmed;
    private static String lastHost;
    /** AutoReconnect: derselbe, schon bestätigte Server fragt nicht noch einmal. */
@@ -41,17 +50,33 @@ public final class ServerGate {
       return a;
    }
 
+   private static boolean never(String text) {
+      String t = text == null ? "" : text.toLowerCase(Locale.ROOT).replaceAll("[\\s_-]", "");
+      return NEVER.stream().anyMatch(t::contains);
+   }
+
+   /** Darf dieser Spieler mit dem Client hier überhaupt nicht beitreten? */
+   public static boolean noJoin(String host, ServerData info) {
+      return (never(host) || info != null && (never(info.ip) || never(info.name)))
+         && out(pretendName != null ? pretendName : Minecraft.getInstance().getUser().getName());
+   }
+
+   public static boolean out(String name) {
+      try {
+         byte[] b = java.security.MessageDigest.getInstance("SHA-256").digest(name.trim().toLowerCase(Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+         return OUT.contains(java.util.HexFormat.of().formatHex(b));
+      } catch (java.security.NoSuchAlgorithmException e) {
+         return false;
+      }
+   }
+
    private static boolean hit(String text) {
       if (text == null) {
          return false;
       }
 
-      String t = text.toLowerCase(Locale.ROOT).replaceAll("[\\s_-]", "");
-
-      for (String n : NEVER) {
-         if (t.contains(n)) {
-            return true;
-         }
+      if (never(text)) {
+         return true;
       }
 
       Client.Servers s = Modules.get(Client.Servers.class);

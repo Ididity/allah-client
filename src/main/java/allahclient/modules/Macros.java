@@ -79,7 +79,7 @@ public final class Macros {
 
                while (this.l >= 1.0) {
                   this.l--;
-                  if (!this.full.value || mc.player.getAttackStrengthScale(0.5F) >= 1.0F && this.gate.go(Human.FREE)) {
+                  if (!this.full.value || mc.player.getAttackStrengthScale(0.5F) >= 1.0F && (!(mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult h) ? this.gate.go(Human.FREE) : this.gate.aimed(h.getEntity(), Human.FREE))) {
                      a.allah$setAttackCooldown(0);
                      a.allah$attack();
                   }
@@ -953,7 +953,7 @@ public final class Macros {
             && (!this.players.value || l instanceof Player)
             && !(mc.player.getAttackStrengthScale(0.5F) < 0.9F)) {
             if ((mc.player.fallDistance >= this.fall.get() || this.done >= this.hits.i())
-               && this.gate.go(Human.slack(l, mc.player.entityInteractionRange(), !mc.player.onGround()))) {
+               && this.gate.aimed(l, Human.slack(l, mc.player.entityInteractionRange(), !mc.player.onGround()))) {
                Act.attack(l);
             }
          }

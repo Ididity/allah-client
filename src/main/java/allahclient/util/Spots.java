@@ -16,6 +16,7 @@ import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -108,6 +109,11 @@ public final class Spots {
                Spots.Track var5 = tracks.computeIfAbsent(var4.getId(), var0x -> new Spots.Track());
                Vec3 var6 = target(var4);
                Vec3 var7 = var4.getDeltaMovement();
+               if (var5.ground && !var4.onGround() && var5.last != null && var6.y > var5.last.y) {
+                  var5.jump = var0;
+               }
+
+               var5.ground = var4.onGround();
                if (var5.last == null) {
                   var5.last = var6;
                   var5.tick = var0;
@@ -243,6 +249,10 @@ public final class Spots {
       double var10 = 1.0 - kbRes(var0);
       boolean var12 = var0.onGround() || var0.getY() - floor(var9) < 0.05;
       if (var2 > 0.0 && var10 > 0.0) {
+         if (!var12 && var0 instanceof Player) {
+            var8 = new Vec3(var8.x, leap(var0, 0), var8.z);
+         }
+
          var8 = knockback(var8, var2 * var10, mc.player.getX() - var0.getX(), mc.player.getZ() - var0.getZ(), var12);
          if (var4 > 0.0) {
             float var13 = (Inv.now() - hitTick <= 5L ? hitYaw : mc.player.getYRot()) * (float) (Math.PI / 180.0);
@@ -329,6 +339,33 @@ public final class Spots {
       return fly(var7, var1, var2, var5);
    }
 
+   /**
+    * Mit wie viel Schwung nach oben fliegt er los, wenn ihn mein Schlag in n Ticks trifft?
+    * Der Server hebt nur an, wer am Boden steht. In der Luft bleibt der Schwung, den er schon hat.
+    */
+   public static double lift(LivingEntity e, int n, double extra) {
+      Spots.State s = server(e, n);
+      AABB b = e.getBoundingBox().move(s.pos().subtract(e.position()));
+      double free = 1.0 - kbRes(e);
+      if (s.vel().y <= 0.0 && s.pos().y - floor(b) < 0.05) {
+         return hop(e, extra);
+      }
+
+      return e instanceof Player ? leap(e, n) : s.vel().y;
+   }
+
+   /** Der Schwung nach oben, wenn er beim Schlag am Boden steht. */
+   public static double hop(LivingEntity e, double extra) {
+      double free = 1.0 - kbRes(e), y = 0.4 * free;
+      return extra > 0.0 ? Math.min(0.4, y / 2.0 + extra * free) : y;
+   }
+
+   /** Bei Spielern merkt sich der Server vom letzten Absprung den Schwung nach oben, er wird nur langsam kleiner. */
+   private static double leap(LivingEntity e, int n) {
+      Spots.Track t = tracks.get(e.getId());
+      return t == null || t.jump < 0L ? 0.0 : 0.42 * Math.pow(0.98, mc.level.getGameTime() - t.jump + n);
+   }
+
    public static double kbRes(LivingEntity var0) {
       double var1 = 0.0;
 
@@ -364,6 +401,8 @@ public final class Spots {
    private static final class Track {
       Vec3 last;
       long tick;
+      long jump = -1L;
+      boolean ground;
       Vec3 vel = Vec3.ZERO;
       Vec3 clientVel = Vec3.ZERO;
    }

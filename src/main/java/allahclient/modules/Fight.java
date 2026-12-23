@@ -1069,7 +1069,7 @@ public final class Fight {
          this.fov = this.num("Sichtfeld", 120.0, 10.0, 360.0, 5.0, "°").when(() -> !this.aimed.value);
          this.rotate = this.bool("Kamera drehen", true).when(() -> !this.aimed.value);
          this.speed = this.num("Dreh-Tempo", 600.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1200.0, 1800.0).when(() -> !this.aimed.value && this.rotate.value);
-         this.delay = this.num("Reaktionszeit", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
+         this.delay = this.num("Reaktionszeit", 1.0, 0.0, 1.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.swing = this.bool("Von selbst zuschlagen", true).tip("Aus = nimmt nur die Axt in die Hand");
          this.pause = this.num("Pause bis zum nächsten", 10.0, 0.0, 100.0, 1.0, "Ticks").lv(6.0, 4.0);
          this.targets = new Targets(this, false);
@@ -1123,7 +1123,7 @@ public final class Fight {
                      }
                   }
 
-                  if (!this.gate.go(Human.reachSlack(var1, this.range.get()))) {
+                  if (!this.gate.aimed(var1, Human.reachSlack(var1, this.range.get()))) {
                      return;
                   }
 

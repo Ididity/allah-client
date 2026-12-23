@@ -36,6 +36,20 @@ public class Probe implements FabricClientGameTest {
       check("2b2t ohne Warnung", c.computeOnClient(mc -> !ServerGate.mustWarn("2b2t.org", null)));
       check("fremder Server warnt", c.computeOnClient(mc -> ServerGate.mustWarn("example.invalid", null)));
       check("hugosmp gesperrt", c.computeOnClient(mc -> { ServerGate.confirm("hugosmp.net", null); return ServerGate.mustWarn("hugosmp.net", null); }));
+      check("andere Namen nur mit Warnung auf Hugo", c.computeOnClient(mc -> !ServerGate.noJoin("play.hugosmp.net", null)));
+      if (System.getProperty("probe.names") != null) {
+         check("Namen", java.util.stream.Stream.of(System.getProperty("probe.names").split(",")).filter(x -> !x.isBlank()).allMatch(ServerGate::out) && !ServerGate.out("Test") && !ServerGate.out(""));
+         c.runOnClient(mc -> {
+            ServerGate.pretendName = System.getProperty("probe.names").split(",")[0];
+            ServerData d = new ServerData("Test", "play.hugosmp.net", ServerData.Type.OTHER);
+            ConnectScreen.startConnecting(mc.gui.screen(), mc, ServerAddress.parseString(d.ip), d, false, null);
+         });
+         c.waitTicks(5);
+         check("gesperrter Name kommt nicht auf Hugo", c.computeOnClient(mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.DisconnectedScreen));
+         c.takeScreenshot("3-kein-beitritt");
+         check("gesperrter Name darf woanders hin", c.computeOnClient(mc -> !ServerGate.noJoin("example.invalid", null) && !ServerGate.noJoin("2b2t.org", null)));
+         c.runOnClient(mc -> { ServerGate.pretendName = null; mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen()); });
+      }
       c.runOnClient(mc -> {
          ServerData d = new ServerData("Test", "example.invalid", ServerData.Type.OTHER);
          ConnectScreen.startConnecting(mc.gui.screen(), mc, ServerAddress.parseString(d.ip), d, false, null);

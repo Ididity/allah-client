@@ -44,9 +44,11 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.HangingEntity;
@@ -1504,6 +1506,53 @@ public final class Render {
             mc.player.removeEffect(MobEffects.DARKNESS);
             mc.player.removeEffect(MobEffects.NAUSEA);
          }
+      }
+   }
+
+   public static class HideMobs extends Module {
+      private final Setting.Listing types = this.list("Welche Mobs ausblenden (leer = keine)", Setting.Kind.ENTITY);
+      private final Setting.Bool aggro = this.bool("Zeigen, wenn sie dich angreifen", true)
+         .tip("Sobald ein Mob dich als Ziel hat, wird er sichtbar");
+      private final Setting.Bool baby = this.bool("Auch Jungtiere", true);
+      private final Setting.Bool items = this.bool("Auch ihre Drops und Erfahrung", false)
+         .tip("Items am Boden und Erfahrungskugeln von diesen Mobs ausblenden");
+      private final Setting.Key reveal = this.bind("Taste zum kurz Zeigen", 0);
+
+      public HideMobs() {
+         super(
+            "Mobs ausblenden",
+            Category.RENDER,
+            false,
+            "Blendet ausgewählte Mobs aus dem Bild aus. Sie laufen ganz normal weiter, nur siehst du sie nicht \u2013 im Einzelspieler arbeiten Farmen also weiter. Sichtbar werden sie, wenn sie dich angreifen oder du die Taste drückst."
+         );
+         this.words = "No Entity Hide Mobs Farm Unsichtbar Verstecken";
+      }
+
+      @Override
+      public String info() {
+         return this.reveal.down() ? Lang.t("zeigt") : "";
+      }
+
+      /** Soll dieses Wesen gerade unsichtbar sein? */
+      public boolean hides(Entity e) {
+         if (!this.active() || e == mc.player || this.reveal.down() || this.types.ids.isEmpty()) {
+            return false;
+         }
+
+         if (this.types.has(e.getType())) {
+            if (this.aggro.value && e instanceof Mob m && m.getTarget() == mc.player) {
+               return false;
+            }
+
+            if (!this.baby.value && e instanceof LivingEntity l && l.isBaby()) {
+               return false;
+            }
+
+            return true;
+         }
+
+         // Drops und Erfahrung gehören keinem Typ aus der Liste an, darum nur grob am Ausschalter
+         return this.items.value && (e instanceof ItemEntity || e instanceof ExperienceOrb);
       }
    }
 

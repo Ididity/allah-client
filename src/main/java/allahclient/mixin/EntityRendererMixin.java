@@ -26,7 +26,8 @@ public class EntityRendererMixin {
    @ModifyReturnValue(method = "shouldRender", at = @At("RETURN"))
    private boolean allah$hide(boolean v, Entity e, Frustum f, double x, double y, double z) {
       Render.NoRender n = Modules.get(Render.NoRender.class);
-      boolean show = v && (n == null || !n.hides(e));
+      Render.HideMobs h = Modules.get(Render.HideMobs.class);
+      boolean show = v && (n == null || !n.hides(e)) && (h == null || !h.hides(e));
       if (show) {
          Seen.drawn(e);
       }

@@ -440,7 +440,7 @@ public final class Pvp {
                   && !Inv.changed()
                   && (!this.time.is(1) || var6)
                   && (!this.rotate.value || Act.aimsAt(var1, this.range.get() + 0.3, this.walls.value))
-                  && this.gate.go(var6 ? 0 : Human.slack(var1, this.range.get(), true))) {
+                  && this.gate.go(var6 || Human.chain(var1) ? 0 : Human.slack(var1, this.range.get(), true))) {
                   this.timer = 3;
                   Pvp.busy = 2;
                   Act.attack(var1);

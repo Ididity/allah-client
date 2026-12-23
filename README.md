@@ -36,6 +36,14 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.4
+
+- Auto T-Tap: Der Gegner wird jetzt zuverlässig hoch genug geboostet. Steht er, klappt der Triple in den Tests jedes Mal. Hüpft er wild, geht es oft, sonst wechselt der Client sauber auf Dtap.
+- Crits kommen nur noch in einer Crit-Kette (ab dem zweiten Crit hintereinander) perfekt getimt, einzelne Crits bleiben leicht verzögert.
+- Trigger Bot und selbst gezielte Schläge kommen nur perfekt, solange dein Fadenkreuz auf dem Gegner bleibt, sonst höchstens einen Tick später.
+- Neues Modul „Mobs ausblenden": blendet ausgewählte Mobs aus, Farmen laufen weiter. Sie werden sichtbar, wenn sie dich angreifen oder du die Taste drückst.
+- Bestimmte Namen kommen mit injiziertem Client gar nicht erst auf gesperrte Server.
+
 ## Neu in 1.9.3
 
 - Auto Fullbox springt für die Decke nur noch, wenn sie von oben auch wirklich geht, und dann meist nur einmal. Vorher sprang es teils dreimal umsonst.

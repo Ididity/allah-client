@@ -946,7 +946,7 @@ public final class Crystal {
 
    public static class AutoTTap extends Module {
       /** Strafe pro Grad Schwenk bis dorthin, wo er nach dem ersten Crystal hinfliegt. */
-      private static final float W1 = 1.0F;
+      private static final float W1 = 0.4F;
       /** Wie stark der Schwenk von Obsidian 1 zu Obsidian 2 zählt. */
       private static final float W2 = 0.5F;
       /** So viel Schaden soll der dritte Crystal laut Vorhersage noch machen. */
@@ -1002,6 +1002,9 @@ public final class Crystal {
       private boolean sprintKey;
       private int eta;
       private int charging;
+      private int airborne;
+      private int extra;
+      private boolean weak;
       private LivingEntity enemy;
       private BlockPos base;
       private Vec3 velAtHit = Vec3.ZERO;
@@ -1110,6 +1113,8 @@ public final class Crystal {
       public void onTotemPop(LivingEntity var1) {
          if (this.step >= 0 && var1 == this.enemy) {
             this.pops++;
+            // Das geplatzte Totem verschwindet bei mir erst etwas später aus seiner Hand
+            this.extra = 0;
             log("Totem " + this.pops + " geplatzt");
          }
       }
@@ -1117,7 +1122,9 @@ public final class Crystal {
       @Override
       public void onAttack(Entity var1) {
          if (!this.ours && this.step < 0) {
-            this.hitExtra = Spots.extraKnock();
+            // Den Sprint-Rückstoß gibt es nur bei vollem Schlag
+            this.hitExtra = mc.player.getAttackStrengthScale(0.5F) > 0.9F ? Spots.extraKnock() : 0.0;
+            this.weak = var1 instanceof LivingEntity e && Spots.lift(e, 0, this.hitExtra) < this.liftNeeded(e);
             this.firstHit = var1 instanceof LivingEntity var2 ? Dmg.meleeRaw(mc.player, var2) : 0.0F;
          }
       }
@@ -1138,6 +1145,12 @@ public final class Crystal {
             );
             this.step = 1;
             this.timer = this.afterHit.i();
+            if (this.weak) {
+               // So käme er nicht hoch genug: den ersten Schlag gleich noch einmal richtig machen
+               log("Dein Schlag hebt ihn zu wenig, ich schlage noch einmal mit Sprint");
+               this.step = 0;
+               this.timer = 0;
+            }
          }
       }
 
@@ -1302,6 +1315,7 @@ public final class Crystal {
          this.repick = 0;
          this.wanted = null;
          this.charging = 0;
+         this.airborne = 0;
          this.velAtHit = var1.getDeltaMovement();
          this.noHit = false;
          this.firstChecked = false;
@@ -1401,7 +1415,7 @@ public final class Crystal {
                   this.abort("Gegner hat Explosionsschutz, T-Tap geht nicht");
                } else if (this.land.value && this.step > 0 && this.landing.landed(this.enemy)) {
                   this.abort("Er ist wieder am Boden");
-               } else if (this.refill.value && this.pops > 0 && this.pops + this.held(this.enemy) > 2) {
+               } else if (this.refill.value && this.pops > 0 && this.pops + this.held(this.enemy) > 2 && ++this.extra > 4) {
                   this.abort("Er hat Totems nachgelegt und würde überleben");
                } else if (!this.dtap && this.hopeless.value && this.step >= 6 && this.crystals == 1 && ++this.sinceSecond > 3 && !this.lastKills()) {
                   this.abort("Der letzte Crystal würde nicht reichen, nach dem Dtap aufgehört");
@@ -1602,10 +1616,29 @@ public final class Crystal {
          return var2 >= var1 ? 0 : (int)Math.ceil((var1 - var2) * mc.player.getCurrentItemAttackStrengthDelay());
       }
 
+      /** So viel Schwung nach oben braucht er. Ohne Sprint ist bei Netherite nicht mehr drin als der normale Schlag. */
+      private double liftNeeded(LivingEntity e) {
+         return this.sprint.value || this.dtap ? 0.3 : Math.min(0.3, 0.36 * (1.0 - Spots.kbRes(e)));
+      }
+
+      /** Hebt ihn ein Schlag, der in so vielen Ticks losgeht, richtig hoch? In der Luft gibt es keinen Schub. */
+      private boolean lifts(int in) {
+         double extra = this.sprints() ? Math.max(0.5, Spots.extraKnock()) : Spots.extraKnock();
+         return Spots.frozen(this.enemy) || Spots.lift(this.enemy, Spots.lag() + in, extra) >= Math.min(this.liftNeeded(this.enemy), 0.9 * Spots.hop(this.enemy, extra));
+      }
+
       private boolean sprintReady() {
          if (++this.charging > 30) {
             log("Sprint oder Aufladen klappt nicht, schlage trotzdem");
             return true;
+         }
+
+         double wx = this.enemy.getX() - mc.player.getX();
+         double wz = this.enemy.getZ() - mc.player.getZ();
+         if (wx * wx + wz * wz < 4.0 && !this.lifts(0) && !this.lifts(1) && !this.lifts(2) && !this.lifts(3)) {
+            // Er ist noch in der Luft. Nicht in ihn hineinlaufen, erst kurz vor der Landung wieder los
+            this.releaseSprint();
+            return false;
          }
 
          if (mc.player.getFoodData().getFoodLevel() > 6 && !mc.player.isUsingItem()) {
@@ -1646,7 +1679,7 @@ public final class Crystal {
          int var2 = this.waitHurt.value ? Dmg.protectedFor(this.enemy) : 0;
          switch (this.step) {
             case 0:
-               return var1 + (this.sprints() && (this.dtap || this.start.is(1)) ? this.chargeTicks(0.95F) : 0);
+               return var1 + (this.sprints() ? this.chargeTicks(0.95F) : 0);
             case 1:
             case 2:
             case 5:
@@ -1697,6 +1730,14 @@ public final class Crystal {
                mc.player.setSprinting(false);
                this.aim();
             } else {
+               if (this.step == 0 && this.airborne < 30 && (!this.lifts(0) || Dmg.protectedFor(this.enemy) > 0)) {
+                  this.airborne++;
+                  this.life = Math.max(0, this.life - 1);
+                  this.charging = Math.max(0, this.charging - 1);
+                  this.aim();
+                  return;
+               }
+
                if (this.onEnemy() && (!this.rotate.value || Act.looksAt(this.enemy) || ++this.waited > 8)) {
                   if (this.step != 0 && this.dtap && !this.gate.combo(this.airNext())) {
                      return;
@@ -1869,7 +1910,7 @@ public final class Crystal {
                      Crystal.AutoTTap.Pick var13 = var9;
 
                      for (Crystal.AutoTTap.Pick p : var7) {
-                        if (p.score() >= var9.score() * (!var1 && p.pos().equals(this.wanted) ? 0.7F : 0.9F)) {
+                        if (p.score() >= var9.score() * (!var1 && p.pos().equals(this.wanted) ? 0.7F : var1 && !this.dtap ? 0.96F : 0.9F)) {
                            // Liegt das Fadenkreuz schon auf einem fast gleich guten Platz, dann gleich dort
                            if (p.hit() != null && Act.looksAt(p.hit())) {
                               var13 = p;
@@ -2081,9 +2122,9 @@ public final class Crystal {
                                  int wait = Math.max(2, prot - t);
                                  double d = this.hitDist(st, var46, wait, var47);
                                  // Nach dem Luftschlag braucht es noch Obsidian, Crystal und Sprengen, so lange muss er oben bleiben
-                                 Spots.State later = Spots.blast(var1, st.pos(), st.vel(), var46, 6.0F, wait + 6, var47);
+                                 Spots.State later = Spots.blast(var1, st.pos(), st.vel(), var46, 6.0F, wait + 9, var47);
                                  double up = later.pos().y - Spots.floor(var7.move(later.pos().subtract(Spots.now(var1))));
-                                 d += Math.max(0.0, 1.0 - up) * 1.5;
+                                 d += Math.max(0.0, 3.0 - up) * 1.0;
                                  if (d < near) {
                                     near = d;
                                     // Danach fliegt er dorthin, dort in der Nähe kommt die zweite Obsidian hin
@@ -2159,7 +2200,7 @@ public final class Crystal {
 
                            if (this.rotate.value && this.past(var38, var4 ? var8 : var7)) {
                               // An ihm vorbei zielen geht, ist aber wackliger als ein freier Platz daneben
-                              var53 *= 0.8F;
+                              var53 *= plan ? 0.93F : 0.8F;
                            }
 
                            var12.add(new Crystal.AutoTTap.Pick(var38.immutable(), var43, var24, var53 * (var39 ? 1.03F : 1.0F), kills));

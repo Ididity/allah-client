@@ -219,6 +219,7 @@ public final class Modules {
          new Render.Fullbright(),
          new Render.Zoom(),
          new Render.NoRender(),
+         new Render.HideMobs(),
          new Render.Crosshair(),
          new Visual.DesertSky(),
          new Visual.TimeChanger(),
@@ -347,6 +348,10 @@ public final class Modules {
    }
 
    public static void attack(Entity e) {
+      if (e instanceof net.minecraft.world.entity.LivingEntity) {
+         allahclient.util.Human.struck(e, allahclient.modules.Combat.critNow() && net.minecraft.client.Minecraft.getInstance().player.getAttackStrengthScale(0.5F) > 0.9F);
+      }
+
       each(m -> m.onAttack(e));
    }
 

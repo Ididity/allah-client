@@ -54,7 +54,7 @@ public final class Combat {
       return var0.is(ItemTags.SWORDS) || var0.is(ItemTags.AXES) || var0.is(Items.MACE) || var0.is(Items.TRIDENT) || var0.is(ItemTags.SPEARS);
    }
 
-   static boolean critNow() {
+   public static boolean critNow() {
       LocalPlayer var0 = Minecraft.getInstance().player;
       return var0 != null
          && var0.fallDistance > 0.0
@@ -641,7 +641,7 @@ public final class Combat {
             Entity var2 = var1.active()
                ? var1.target
                : (mc.options.keyAttack.isDown() && mc.hitResult instanceof EntityHitResult var3 ? var3.getEntity() : null);
-            if (var2 != null && this.targets.ok(var2) && Act.distance(var2) <= this.range.get() && this.gate.go(Human.FREE)) {
+            if (var2 != null && this.targets.ok(var2) && Act.distance(var2) <= this.range.get() && (Human.chain(var2) || this.gate.go(Human.FREE))) {
                mc.player.jumpFromGround();
             }
          }
@@ -894,7 +894,8 @@ public final class Combat {
                   && (!this.crit.is(2) || Combat.critNow())
                   && (!this.crit.is(1) || Combat.critNow() || mc.player.onGround() || !(mc.player.getDeltaMovement().y > -0.1) || mc.player.isInWater())) {
                   boolean var5 = false;
-                  int slack = Act.distance(var2) <= allahclient.util.Spear.range(this.range.get()) ? Human.slack(var2, allahclient.util.Spear.range(this.range.get()), Combat.critNow()) : Human.FREE;
+                  // In einer Crit-Kette sofort, sonst schwankt es
+                  int slack = Combat.critNow() && Human.chain(var2) ? 0 : Act.distance(var2) <= allahclient.util.Spear.range(this.range.get()) ? Human.slack(var2, allahclient.util.Spear.range(this.range.get()), Combat.critNow()) : Human.FREE;
                   if (this.multi.value) {
                      if (!this.gate.go(slack)) {
                         return;
@@ -1094,12 +1095,11 @@ public final class Combat {
       private final Setting.Bool onlyClick;
       private final Targets targets;
       private int onTarget;
-      private final Human.Gate gate = new Human.Gate();
 
       public TriggerBot() {
          super("Trigger Bot", Category.COMBAT, false, "Schlägt zu, sobald dein Fadenkreuz auf einem Gegner liegt.");
          this.cooldown = this.num("Angriffs-Ladung", 100.0, 0.0, 100.0, 1.0, "%").lv(95.0, 90.0);
-         this.delay = this.num("Reaktionszeit", 2.0, 0.0, 20.0, 1.0, "Ticks").<Setting>lv(1.0, 0.0).tip("So lange muss das Fadenkreuz schon draufliegen");
+         this.delay = this.num("Reaktionszeit", 1.0, 0.0, 1.0, 1.0, "Ticks").<Setting>lv(1.0, 0.0).tip("So lange muss das Fadenkreuz schon draufliegen. Bleibst du auf dem Gegner, kommt jeder weitere Schlag perfekt");
          this.onlyCrit = this.bool("Nur Crits", false);
          this.onlyWeapon = this.bool("Nur mit Waffe", true);
          this.onlyClick = this.bool("Nur bei gedrückter Maustaste", false);
@@ -1121,8 +1121,7 @@ public final class Combat {
             && (!this.pauseEat.value || !mc.player.isUsingItem())
             && (!this.onlyClick.value || mc.options.keyAttack.isDown())
             && (!this.onlyCrit.value || Combat.critNow())
-            && mc.player.getAttackStrengthScale(0.5F) >= this.cooldown.get() / 100.0
-            && this.gate.go(Math.min(Human.aimSlack(var1.getEntity(), allahclient.util.Spear.range(this.range.get())), Combat.critNow() ? Human.fallSlack() : Human.FREE))) {
+            && mc.player.getAttackStrengthScale(0.5F) >= this.cooldown.get() / 100.0) {
             Act.attack(var1.getEntity());
          }
       }

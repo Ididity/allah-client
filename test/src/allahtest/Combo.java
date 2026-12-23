@@ -84,23 +84,41 @@ class Combo {
          cmd("attribute @p minecraft:knockback_resistance base set " + (i < n / 2 ? "1.0" : "0.4"));
          Crystal.AutoTTap t = Modules.get(Crystal.AutoTTap.class);
          if (Integer.getInteger("probe.hit1") != null) c.runOnClient(mc -> { set(t, "Erster Schlag", Integer.getInteger("probe.hit1")); set(t, "Erster Schlag mit Sprint", Integer.getInteger("probe.sprint", 1)); });
+         // Der Gegner hüpft ständig, wie echte Spieler
+         int hop = Integer.getInteger("probe.hop", 0);
+         if (hop > 0) for (int j = 0; j < 14 + (i * 5) % 12; j++) { hop(); c.waitTick(); }
          c.runOnClient(mc -> t.trigger(dtap, true));
          int k = 0, seen = 0;
+         double[] top = new double[2];
+         int[] at = {-1, -1, -1};
          do {
             c.waitTick();
             k++;
+            if (hop > 0 && at[0] < 0) hop();
+            double[] now = c.computeOnClient(mc -> { LivingEntity l = husk(mc); return l == null ? null : new double[]{l.getY() - 101, l.hurtTime, (l.getMainHandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0) + (l.getOffhandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0)}; });
+            if (now != null) {
+               if (at[0] < 0 && now[1] > 0) { at[0] = k; top[0] = now[0]; System.out.println("[PROBE]   Runde " + i + String.format(java.util.Locale.ROOT, ": erster Treffer bei %d, Höhe da %.2f", k, now[0])); }
+               if (at[1] < 0 && now[2] < (dtap ? 1 : 2)) at[1] = k;
+               if (at[0] >= 0) top[at[1] < 0 ? 0 : 1] = Math.max(top[at[1] < 0 ? 0 : 1], now[0]);
+               if (at[1] >= 0 && at[2] < 0 && k > at[1] + 2 && now[0] < 0.02) at[2] = k;
+            }
          } while (k < 140 && c.computeOnClient(mc -> t.running()));
          c.waitTicks(3);
          ticks += k;
          boolean alive = c.computeOnClient(mc -> husk(mc) != null);
          int left = c.computeOnClient(mc -> { LivingEntity l = husk(mc); return l == null ? 0 : (l.getMainHandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0) + (l.getOffhandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0); });
          int used = c.computeOnClient(mc -> stock - mc.player.getInventory().getItem(2).getCount());
+         System.out.println("[PROBE]   Runde " + i + String.format(java.util.Locale.ROOT, ": Schlag hob ihn auf %.2f, Crystal auf %.2f, Pop bei +%d, wieder unten bei +%d, %s, Crystals %d", top[0], top[1], at[1] - at[0], at[2] < 0 ? 99 : at[2] - at[0], alive ? "lebt" : "tot", used));
          if (!alive) dead++;
          pops += (dtap ? 1 : 2) - left;
          if (used >= (dtap ? 2 : 3)) two++;
          each.append(i == n / 2 ? " | schlägt zurück: " : " ").append((dtap ? 1 : 2) - left).append(alive ? "" : "+").append("/").append(used);
       }
       System.out.println("[PROBE] " + what + " Rückstoß " + knock + " Timing " + (human ? "an " : "aus") + ": alle Crystals gezündet " + two + "/" + n + ", tot " + dead + "/" + n + ", Totems " + pops + ", Ticks im Schnitt " + ticks / n + ", Totems(+tot)/Crystals:" + each);
+   }
+
+   private static void hop() {
+      w.getServer().runOnServer(x -> { for (Entity e : x.overworld().getAllEntities()) if (e instanceof net.minecraft.world.entity.monster.zombie.Husk l && l.onGround()) { l.setDeltaMovement(l.getDeltaMovement().x, 0.42, l.getDeltaMovement().z); l.needsSync = true; } });
    }
 
    private static void hits(boolean human, int ticks) {

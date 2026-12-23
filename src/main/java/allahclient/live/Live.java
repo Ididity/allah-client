@@ -93,7 +93,9 @@ public final class Live {
       ServerData s = mc.getCurrentServer();
       if (mc.level != null && !ServerGate.singleplayer() && s != null) {
          String host = ServerAddress.parseString(s.ip).getHost();
-         if (ServerGate.mustWarn(host, s)) {
+         if (ServerGate.noJoin(host, s) && mc.getConnection() != null) {
+            mc.getConnection().getConnection().disconnect(net.minecraft.network.chat.Component.literal(Lang.t(ServerGate.OUT_TEXT)));
+         } else if (ServerGate.mustWarn(host, s)) {
             mc.gui.setScreen(new ConfirmScreen(null, Lang.t("Achtung!"), Lang.t(ServerGate.warning(host, s)), Lang.t("Zurück"), Lang.t("Trotzdem benutzen"),
                () -> {}, () -> ServerGate.confirm(host, s)));
          }

@@ -212,6 +212,7 @@ public class AllahClient {
       Seen.tick();
       Modules.get(Client.AutoReconnect.class).always();
       Spots.tick();
+      allahclient.util.Human.tick();
       long var0 = Perf.start();
       Modules.tick();
       allahclient.util.Eat.after();
