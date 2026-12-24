@@ -376,6 +376,11 @@ public final class Bench implements FabricClientGameTest {
                   n++;
                }
             }
+         } else if (Boolean.getBoolean("bench.ki")) {
+            for (String o : (only.isEmpty() ? "0,1,2,3" : only).split(",")) {
+               Chat.round(c, Integer.parseInt(o));
+               n++;
+            }
          } else if (Boolean.getBoolean("bench.bild")) {
             if (only.isEmpty()) {
                for (int i = from; i < Math.min(to, Look.size()); i += step) {

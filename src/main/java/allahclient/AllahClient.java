@@ -13,6 +13,7 @@ import allahclient.gui.JoinAnimation;
 import allahclient.modules.Client;
 import allahclient.modules.Crystal;
 import allahclient.modules.Hud;
+import allahclient.modules.Ki;
 import allahclient.modules.Pvp;
 import allahclient.modules.Visual;
 import allahclient.render.Draw;
@@ -146,6 +147,17 @@ public class AllahClient {
    }
 
    private static void notes(GuiGraphicsExtractor var0, float var1) {
+      Ki ki = Modules.get(Ki.class);
+      if (ki.visible() && !(mc.gui.screen() instanceof allahclient.gui.AiScreen)) {
+         Draw d = new Draw(var0, var1);
+
+         try {
+            ki.draw(d);
+         } finally {
+            d.end();
+         }
+      }
+
       Client.Notifications var2 = Modules.get(Client.Notifications.class);
       if (var2.enabled() && !Notify.LIST.isEmpty()) {
          long var3 = Perf.start();
