@@ -38,6 +38,26 @@ public class ClientPlayerEntityMixin {
    }
 
 //#if >=26.3
+   @ModifyExpressionValue(method = "sendPosition", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;getY()D"))
+   private double allah$lift(double v) {
+      return v + allahclient.modules.Pvp.MaceDamage.lift();
+   }
+
+   @ModifyExpressionValue(method = "sendPosition", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;position()Lnet/minecraft/world/phys/Vec3;"))
+   private net.minecraft.world.phys.Vec3 allah$lifted(net.minecraft.world.phys.Vec3 v) {
+      return v.add(0.0, allahclient.modules.Pvp.MaceDamage.lift(), 0.0);
+   }
+
+   @ModifyExpressionValue(method = "sendPosition", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;onGround()Z"))
+   private boolean allah$stands(boolean v) {
+      return v && !allahclient.modules.Pvp.MaceDamage.flying();
+   }
+
+   @Inject(method = "sendPosition", at = @At("TAIL"))
+   private void allah$sent(CallbackInfo ci) {
+      allahclient.modules.Pvp.MaceDamage.sent();
+   }
+
    @Inject(method = "displayItemActivation", at = @At("HEAD"), cancellable = true)
    private void allah$totem(net.minecraft.world.item.ItemStack s, CallbackInfo ci) {
       if (s.is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING) && allahclient.modules.Render.NoRender.on(n -> n.totem)) {

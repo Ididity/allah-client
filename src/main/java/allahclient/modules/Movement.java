@@ -44,12 +44,19 @@ public final class Movement {
    public static int freeze;
    public static int noForward;
    public static int tapBack;
+   /** Springt im nächsten Tick, auch ohne Leertaste. */
+   public static boolean hop;
    private static Vec3 step;
 
    private Movement() {
    }
 
    public static Input modify(Input i) {
+      if (hop) {
+         hop = false;
+         i = new Input(i.forward(), i.backward(), i.left(), i.right(), true, i.shift(), i.sprint());
+      }
+
       if (freeze > 0) {
          freeze--;
          return Input.EMPTY;
@@ -57,6 +64,10 @@ public final class Movement {
 
       if (Modules.active(Movement.Freecam.class)) {
          return Input.EMPTY;
+      }
+
+      if (allahclient.util.Sight.split()) {
+         return allahclient.util.Sight.keys(i);
       }
 
       Vec3 to = step;
@@ -88,7 +99,24 @@ public final class Movement {
       step = dir;
    }
 
+   /** Wohin der Spieler laufen will, vom Bild aus gesehen. */
+   static Vec3 wish() {
+      Minecraft mc = Minecraft.getInstance();
+      double f = (mc.options.keyUp.isDown() ? 1 : 0) - (mc.options.keyDown.isDown() ? 1 : 0);
+      double s = (mc.options.keyLeft.isDown() ? 1 : 0) - (mc.options.keyRight.isDown() ? 1 : 0);
+      if (f == 0.0 && s == 0.0 || Modules.active(Movement.Freecam.class)) {
+         return Vec3.ZERO;
+      }
+
+      double yaw = Math.toRadians(allahclient.util.Sight.yaw());
+      return new Vec3(-Math.sin(yaw) * f + Math.cos(yaw) * s, 0.0, Math.cos(yaw) * f + Math.sin(yaw) * s).normalize();
+   }
+
    static Vec3 dir() {
+      if (allahclient.util.Sight.split()) {
+         return wish();
+      }
+
       LocalPlayer p = Minecraft.getInstance().player;
       Input i = p.input.keyPresses;
       double f = (i.forward() ? 1 : 0) - (i.backward() ? 1 : 0);
@@ -108,6 +136,7 @@ public final class Movement {
       private int used;
       private int wait;
       private boolean was;
+      private boolean ground;
 
       public AirJump() {
          super("Air Jump", Category.MOVEMENT, false, "Springt auch in der Luft.");
@@ -121,7 +150,9 @@ public final class Movement {
 
          boolean j = mc.gui.screen() == null && mc.options.keyJump.isDown();
          if (!mc.player.onGround() && !mc.player.isInWater() && !mc.player.onClimbable()) {
+            // Mit diesem Drücken bin ich gerade erst vom Boden abgesprungen, das zählt nicht als Sprung in der Luft
             if (j
+               && !this.ground
                && (!this.was || this.hold.value)
                && this.wait == 0
                && (this.used < this.count.i() || this.count.get() >= 50.0)
@@ -136,9 +167,11 @@ public final class Movement {
             }
 
             this.was = j;
+            this.ground = false;
          } else {
             this.used = 0;
             this.was = j;
+            this.ground = true;
          }
       }
    }
@@ -644,7 +677,7 @@ public final class Movement {
    }
 
    public static class LongJump extends Module {
-      private final Setting.Num speed = this.num("Tempo beim Absprung", 12.0, 6.0, 40.0, 0.5, "Blöcke/s");
+      private final Setting.Num speed = this.num("Tempo beim Absprung", 16.0, 6.0, 40.0, 0.5, "Blöcke/s").<Setting>lv(22.0, 36.0).tip("Normal sind es etwa 7");
       private final Setting.Bool auto = this.bool("Beim Vorwärtslaufen von selbst springen", false);
       private boolean ground;
 

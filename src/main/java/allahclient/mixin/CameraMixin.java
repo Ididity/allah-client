@@ -27,11 +27,17 @@ public abstract class CameraMixin {
    @Shadow
    protected abstract void setRotation(float var1, float var2);
 
+   private static net.minecraft.client.player.LocalPlayer allah$player() {
+      return net.minecraft.client.Minecraft.getInstance().player;
+   }
+
    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V"))
    private void allah$look(Camera c, float yaw, float pitch, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> op) {
       Visual.FreeLook f = Modules.get(Visual.FreeLook.class);
       if (f != null && f.looking()) {
          op.call(c, f.yaw, f.pitch);
+      } else if (allahclient.util.Sight.split() && yaw == allah$player().getYRot() && pitch == allah$player().getXRot()) {
+         op.call(c, allahclient.util.Sight.yaw(), allahclient.util.Sight.pitch());
       } else {
          float[] o = allahclient.util.Rot.offset();
          op.call(c, yaw + o[0], pitch + o[1]);

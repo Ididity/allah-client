@@ -1003,7 +1003,7 @@ public final class Crystal {
             // Schon jetzt klar, dass es so nicht für alle reicht: neu ansetzen klappt viel öfter. Rennt er weg, ist der Spatz in der Hand besser
             double wx = him.x - mc.player.getX(), wz = him.z - mc.player.getZ();
             boolean flees = him.ix * wx + him.iz * wz > 0.05 * Math.hypot(wx, wz);
-            if (now - this.hitAt >= 3L && goal > 1 && this.top < (goal > 2 ? flees ? 1.1 : 2.0 : flees ? 0.6 : 1.1) && this.next > this.top + 0.3 && this.retry("So reicht es nicht für alle")) {
+            if (now - this.hitAt >= 3L && goal > 1 && this.top < (goal > 2 ? flees ? 1.1 : 2.0 : flees ? 0.6 : 1.1) && this.next > this.top + 0.3 && !(ok && b.heavy && b.plan[0].soft) && this.retry("So reicht es nicht für alle")) {
                return;
             }
          }
@@ -1020,7 +1020,7 @@ public final class Crystal {
          }
 
          // Er steht schon länger wieder: nur noch weitermachen, wenn gleich sicher noch einer poppt
-         if (!coming && this.land.value && this.flown && this.standing > Planner.GROUND && this.blown > 0 && (!ok || s.hit || s.soft || s.sure < 0.75 || s.at > 12)) {
+         if (!coming && this.land.value && this.flown && this.standing > Planner.GROUND && this.blown > 0 && (!ok || s.hit || (s.soft ? !b.heavy : s.sure < 0.75) || s.at > 12)) {
             if (!this.retry("Er ist wieder am Boden")) {
                this.abort("Er ist wieder am Boden");
             }
@@ -1042,7 +1042,7 @@ public final class Crystal {
             return;
          }
 
-         if (!ok || this.blown == 0 && (s.soft ? b.value < 0.8 : s.sure < 0.55)) {
+         if (!ok || this.blown == 0 && (s.soft ? b.value < 0.8 && !b.heavy : s.sure < 0.55)) {
             this.walkTo(b.goalX, b.goalY, b.goalZ, b.stop, true);
             if (coming) {
                Flight f = Spots.ahead(this.enemy, b.jumpAt);
@@ -1307,6 +1307,8 @@ public final class Crystal {
             return false;
          }
 
+         // Beim Zielen laufe ich weiter auf ihn zu, höchstens bis an die Kante. Wird es so nichts, dann im Stehen
+         b.walk = this.follow.value && (now - this.drawAt > 2L || this.drawing < 8);
          Planner.Toss q = this.leap(b, 1, false, 2), n = mc.player.getMainHandItem().is(Items.ENDER_PEARL) && !Inv.changed() ? this.leap(b, 0, true, 1) : null;
          if (TRACE && q == null && n == null) {
             log("Zu Fuß dauert es " + this.onFoot() + ", und kein Wurf bringt mich nah genug hin");
@@ -1330,6 +1332,12 @@ public final class Crystal {
 
          if (TRACE) {
             log("Perle zu ihm vorbereiten: " + q + String.format(Locale.ROOT, ". Blick %.1f %.1f, Hand %s, jetzt %s", mc.player.getYRot(), mc.player.getXRot(), mc.player.getMainHandItem().getItem(), n));
+         }
+
+         if (b.walk) {
+            this.walkTo(b.goalX, b.goalY, b.goalZ, b.stop, true);
+         } else {
+            this.stopWalk();
          }
 
          this.draw(q);
@@ -1419,6 +1427,7 @@ public final class Crystal {
       /** Alles, was für den Plan sonst noch zählt: Einstellungen, mein Leben, meine Waffe, was schon liegt. */
       private void feed(Planner b, long now, int lag) {
          b.first = this.blown == 0;
+         b.weaken = this.pops == 0 && this.hopes.isEmpty();
          b.gapObs[0] = b.gapObs[1] = b.gapCry[0] = b.gapCry[1] = (int)this.setGap.get();
          b.gapBlow[0] = b.gapBlow[1] = (int)this.blowGap.get();
          b.mine0 = this.safe.value ? Dmg.health(mc.player) : -1.0F;
@@ -1687,6 +1696,11 @@ public final class Crystal {
             }
          }
 
+         if (best != here && this.netted()) {
+            // Im Netz komme ich kaum vom Fleck
+            best = here;
+         }
+
          if (best == here) {
             // Noch nicht alles gerechnet: kurz stehen bleiben und weiterrechnen
             boolean all = next < 0;
@@ -1701,8 +1715,9 @@ public final class Crystal {
          this.side = best;
          this.circling++;
          int d = Math.floorMod(best - here, SIDES);
-         // Immer nur zwei Seiten weiter, sonst liefe ich durch ihn durch
-         int step = d > SIDES / 2 ? Math.max(d - SIDES, -2) : Math.min(d, 2);
+         d = d > SIDES / 2 ? d - SIDES : d;
+         // Immer nur zwei Seiten weiter, sonst liefe ich durch ihn durch. Klebt er an mir, laufe ich gleich ganz dorthin: er kommt hinterher und steht dann richtig
+         int step = far < 1.3 && run < 0.05 ? d : Math.max(-2, Math.min(2, d));
          double a = angle(here + step);
          this.stopWalk();
          this.walkTo(him.x + Math.cos(a) * 3.1, him.y, him.z + Math.sin(a) * 3.1, 0.3, false);
@@ -1712,6 +1727,16 @@ public final class Crystal {
          }
 
          return true;
+      }
+
+      /** Hänge ich in einem Spinnennetz? */
+      private boolean netted() {
+         return netted(mc.player.getX(), mc.player.getY(), mc.player.getZ());
+      }
+
+      private static boolean netted(double x, double y, double z) {
+         BlockPos p = BlockPos.containing(x, y + 0.01, z);
+         return Act.state(p).is(net.minecraft.world.level.block.Blocks.COBWEB) || Act.state(p.above()).is(net.minecraft.world.level.block.Blocks.COBWEB);
       }
 
       /** Rechnet nebenher aus, was ein neuer Schlag bringt, wenn er wieder steht: jeden Tick von einer anderen Seite. */
@@ -1875,7 +1900,7 @@ public final class Crystal {
             y = floor(x, him.y, z);
          }
 
-         if (Double.isNaN(y)) {
+         if (Double.isNaN(y) || netted(x, y, z) && !this.netted()) {
             return 0.0;
          }
 
@@ -2141,6 +2166,11 @@ public final class Crystal {
          this.lastBlast = Inv.now();
          this.placed.clear();
          if (s.soft) {
+            if (b.heavy) {
+               // Er hat jetzt klar weniger Leben: Das zählt nicht als Fehlversuch
+               this.tries = Math.max(0, this.tries - 1);
+            }
+
             this.hurt = s.dmg;
             this.hurtTick = Inv.now();
          } else if (s.sure > 0.4) {
@@ -3000,9 +3030,9 @@ public final class Crystal {
          this.header("Schaden");
          this.minDmg = this.num("Mindest-Schaden am Gegner", 6.0, 0.0, 36.0, 0.5, "");
          this.facePlace = this.num("Unter diesem Leben immer", 8.0, 0.0, 36.0, 0.5, "Leben").tip("Dann reicht auch wenig Schaden");
-         this.maxSelf = this.num("Höchst-Schaden an mir", 8.0, 0.0, 36.0, 0.5, "");
-         this.minRatio = this.num("Gegner- zu Eigenschaden", 1.0, 0.0, 5.0, 0.1, "x");
-         this.suicide = this.bool("Nie mich selbst töten", true);
+         this.maxSelf = this.num("Höchst-Schaden an mir", 12.0, 0.0, 36.0, 0.5, "");
+         this.minRatio = this.num("Gegner- zu Eigenschaden", 1.5, 0.0, 5.0, 0.1, "x");
+         this.suicide = this.bool("Nie mich selbst töten", true).tip("Ohne Totem in der Hand bleiben dir immer mindestens zwei Herzen");
          this.header("Drehen");
          this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
          this.speed = this.num("Dreh-Tempo", 360.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(900.0, 1800.0).when(() -> this.rotate.value);
@@ -3026,7 +3056,7 @@ public final class Crystal {
       }
 
       private boolean good(float var1, float var2) {
-         if ((!this.suicide.value || !(var2 >= Dmg.health(mc.player) - 0.5F) || Dmg.holdsTotem(mc.player)) && !(var2 > this.maxSelf.get())) {
+         if ((!this.suicide.value || !(var2 >= Dmg.health(mc.player) - 4.0F) || Dmg.holdsTotem(mc.player)) && !(var2 > this.maxSelf.get())) {
             if (var1 >= Dmg.health(this.target)) {
                return true;
             }
@@ -3036,6 +3066,11 @@ public final class Crystal {
          } else {
             return false;
          }
+      }
+
+      /** Wie gut eine Stelle ist: viel Schaden an ihm, wenig an mir. Poppt sie ihn sowieso, zählt nur noch mein Schaden. */
+      private float worth(float his, float mine) {
+         return (his >= Dmg.health(this.target) ? 100.0F : his) - 0.5F * mine;
       }
 
       private boolean aimed(Vec3 var1) {
@@ -3083,7 +3118,7 @@ public final class Crystal {
 
       private boolean tryBreak() {
          EndCrystal var1 = null;
-         float var2 = 0.0F;
+         float var2 = -1000.0F;
 
          for (Entity var4 : mc.level.entitiesForRendering()) {
             if (var4 instanceof EndCrystal var5
@@ -3091,8 +3126,9 @@ public final class Crystal {
                && !(Act.distance(var5) > this.breakRange.get())
                && (this.walls.value || mc.player.hasLineOfSight(var5))) {
                float var6 = Dmg.explosion(this.target, var5.position(), 6.0F);
-               if (var6 > var2 && this.good(var6, Dmg.explosion(mc.player, var5.position(), 6.0F))) {
-                  var2 = var6;
+               float mine = Dmg.explosion(mc.player, var5.position(), 6.0F);
+               if (this.worth(var6, mine) > var2 && this.good(var6, mine)) {
+                  var2 = this.worth(var6, mine);
                   var1 = var5;
                }
             }
@@ -3117,7 +3153,7 @@ public final class Crystal {
             int var4 = (int)Math.ceil(this.placeRange.get());
             BlockPos var5 = BlockPos.containing(mc.player.getEyePosition());
             BlockPos var6 = null;
-            float var7 = 0.0F;
+            float var7 = 0.0F, best = -1000.0F;
 
             for (BlockPos var9 : BlockPos.betweenClosed(var5.offset(-var4, -var4, -var4), var5.offset(var4, var4, var4))) {
                if (Act.crystalBase(var9) && !(var9.distToCenterSqr(this.target.position()) > 64.0)) {
@@ -3126,7 +3162,9 @@ public final class Crystal {
                      && Act.canPlaceCrystal(var9)
                      && (this.walls.value || !Act.blocked(var10.add(0.0, 0.05, 0.0)))) {
                      float var11 = Dmg.explosion(this.target, var10, 6.0F);
-                     if (var11 > var7 && this.good(var11, Dmg.explosion(mc.player, var10, 6.0F))) {
+                     float mine = Dmg.explosion(mc.player, var10, 6.0F);
+                     if (this.worth(var11, mine) > best && this.good(var11, mine)) {
+                        best = this.worth(var11, mine);
                         var7 = var11;
                         var6 = var9.immutable();
                      }
@@ -3169,9 +3207,11 @@ public final class Crystal {
                         if (Act.state(var7).canBeReplaced() && Act.state(var7.above()).isAir() && Act.free(var7) && !Spots.coming(var7) && Act.free(var7.above())) {
                            Vec3 var8 = Vec3.atCenterOf(var7).add(0.0, 0.5, 0.0);
                            if (!(var8.distanceTo(mc.player.getEyePosition()) > this.placeRange.get())) {
-                              float var9 = Dmg.explosion(this.target, var8, 6.0F);
-                              if (this.good(var9, Dmg.explosion(mc.player, var8, 6.0F))) {
-                                 var3.add(new Crystal.CrystalAura.Spot(var7.immutable(), var9));
+                              // Der Obsidian selbst hält einen Teil ab. Ohne das käme er hierhin und danach nie ein Crystal
+                              float var9 = Dmg.explosionAt(this.target, this.target.position(), var8, 6.0F, var7);
+                              float mine = Dmg.explosionAt(mc.player, mc.player.position(), var8, 6.0F, var7);
+                              if (this.good(var9, mine)) {
+                                 var3.add(new Crystal.CrystalAura.Spot(var7.immutable(), var9, this.worth(var9, mine)));
                               }
                            }
                         }
@@ -3180,7 +3220,7 @@ public final class Crystal {
                }
             }
 
-            var3.sort((var0, var1x) -> Float.compare(var1x.d(), var0.d()));
+            var3.sort((var0, var1x) -> Float.compare(var1x.worth(), var0.worth()));
 
             for (Crystal.CrystalAura.Spot var12 : var3) {
                Builder.Result var13 = Builder.place(var12.p(), var1, this.rotate.value, this.speed.get(), this.placeRange.get(), this.legitObs.value);
@@ -3230,7 +3270,7 @@ public final class Crystal {
          }
       }
 
-      private record Spot(BlockPos p, float d) {
+      private record Spot(BlockPos p, float d, float worth) {
       }
    }
 

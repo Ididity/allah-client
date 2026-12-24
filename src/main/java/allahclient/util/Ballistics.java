@@ -70,6 +70,11 @@ public final class Ballistics {
    }
 
    public static Ballistics.Flight fly(Vec3 p, Vec3 v, double gravity, double drag, Entity owner, int max) {
+      return fly(p, v, gravity, drag, owner, max, 0.0F);
+   }
+
+   /** slack: So viel dicker zählt jeder, weil kein Wurf ganz genau ist. */
+   private static Ballistics.Flight fly(Vec3 p, Vec3 v, double gravity, double drag, Entity owner, int max, float slack) {
       List<Vec3> pts = new ArrayList<>();
       pts.add(p);
 
@@ -82,12 +87,14 @@ public final class Ballistics {
          }
 
          EntityHitResult eh = ProjectileUtil.getEntityHitResult(
+            mc.level,
             owner == null ? mc.player : owner,
             p,
             n,
             new AABB(p, n).inflate(1.0),
             e -> e.isAlive() && e.isPickable() && !e.isSpectator() && e != owner,
-            1000000.0
+            // Je länger etwas fliegt, desto leichter trifft es, genau wie im Spiel
+            Math.max(0.0F, Math.min(0.3F, (t - 2) / 20.0F)) + slack
          );
          pts.add(eh != null ? eh.getLocation() : n);
          if (eh != null) {
@@ -108,54 +115,55 @@ public final class Ballistics {
       return new Ballistics.Flight(pts, null, false, max);
    }
 
+   /** Blick für einen Wurf dorthin: der flachste, der wirklich hinkommt. Ein hoher Bogen braucht viel länger und zählt nur, wenn flach etwas im Weg ist. */
    public static float[] aim(Vec3 target, double speed, double gravity, double drag, double tolerance) {
       Vec3 eye = new Vec3(mc.player.getX(), mc.player.getEyeY() - 0.1, mc.player.getZ());
       float yaw = (float)Math.toDegrees(Math.atan2(-(target.x - eye.x), target.z - eye.z));
       Ballistics.Shot sh = new Ballistics.Shot(speed, gravity, 0.0F);
-      float best = Float.NaN;
-      double bestErr = 1.0E9;
+      float[] best = null;
+      double bestErr = tolerance, before = 1.0E9, here = landError(eye, sh, yaw, 60.0F, target, drag);
 
       for (float pitch = 60.0F; pitch >= -85.0F; pitch -= 1.5F) {
-         double e = landError(eye, sh, yaw, pitch, target, drag);
-         if (e < bestErr - 0.05) {
-            bestErr = e;
-            best = pitch;
+         double after = landError(eye, sh, yaw, pitch - 1.5F, target, drag);
+         if (here < 1.0E8 && here <= before && here < after) {
+            // Hier landet er näher am Ziel als etwas flacher oder steiler: genau hinsehen
+            float p = pitch, w = yaw;
+            double err = here;
+
+            for (float q = pitch - 1.4F; q < pitch + 1.45F; q += 0.1F) {
+               double d = landError(eye, sh, yaw, q, target, drag);
+               if (d < err) {
+                  err = d;
+                  p = q;
+               }
+            }
+
+            for (float dy = -3.0F; dy <= 3.0F && err > 0.05; dy += 0.25F) {
+               double d = landError(eye, sh, yaw + dy, p, target, drag);
+               if (d < err) {
+                  err = d;
+                  w = yaw + dy;
+               }
+            }
+
+            if (err <= bestErr) {
+               bestErr = err;
+               best = new float[]{w, p};
+               if (err <= Math.min(0.35, tolerance)) {
+                  return best;
+               }
+            }
          }
 
-         if (bestErr < 0.3) {
-            break;
-         }
+         before = here;
+         here = after;
       }
 
-      if (Float.isNaN(best)) {
-         return null;
-      }
-
-      float centre = best;
-
-      for (float pitch = centre - 1.5F; pitch <= centre + 1.5F; pitch += 0.1F) {
-         double e = landError(eye, sh, yaw, pitch, target, drag);
-         if (e < bestErr) {
-            bestErr = e;
-            best = pitch;
-         }
-      }
-
-      float bestYaw = yaw;
-
-      for (float dy = -3.0F; dy <= 3.0F; dy += 0.25F) {
-         double e = landError(eye, sh, yaw + dy, best, target, drag);
-         if (e < bestErr) {
-            bestErr = e;
-            bestYaw = yaw + dy;
-         }
-      }
-
-      return bestErr <= tolerance ? new float[]{bestYaw, best} : null;
+      return best;
    }
 
    private static double landError(Vec3 eye, Ballistics.Shot sh, float yaw, float pitch, Vec3 target, double drag) {
-      Ballistics.Flight f = fly(eye, velocity(sh, yaw, pitch, true), sh.gravity, drag, mc.player, 160);
+      Ballistics.Flight f = fly(eye, velocity(sh, yaw, pitch, true), sh.gravity, drag, mc.player, 160, 0.25F);
       if (!f.landed()) {
          return 1.0E9;
       }

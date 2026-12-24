@@ -70,6 +70,9 @@ public final class Planner {
       public int sides;
       /** Hier steht schon ein Crystal: seine Nummer, sonst -1. */
       int live = -1;
+      /** Hier wächst Gras oder Ähnliches, und diese Stelle davon klickt man an. */
+      boolean tuft;
+      double tx, ty, tz;
 
       public BlockPos pos() {
          return new BlockPos(this.x, this.y, this.z);
@@ -250,6 +253,10 @@ public final class Planner {
    private int lives;
    /** Es ist noch kein Crystal geknallt. */
    public boolean first;
+   /** Noch kein Totem ist weg: Ein Crystal darf ihn auch nur schwächen. */
+   public boolean weaken;
+   /** So viel Leben, dass kein einzelner Crystal reicht. */
+   public boolean heavy;
    public boolean walk = true;
    public boolean land = true;
    /** Mein eigenes Leben, wie viele Totems mich noch retten, und wie lange ich selbst geschützt bin. Leben unter 0: egal. */
@@ -843,6 +850,7 @@ public final class Planner {
       this.protAt[0] = this.prot;
       this.lastRaw[0] = this.last;
       this.life[0] = this.health;
+      this.heavy = this.weaken && this.goal > 1 && this.health > this.his.reduce(this.his.raw(0.7, 1.0)) - 0.3F;
       this.popAt[0] = -1000;
       this.obs0[0] = Math.max(this.obsIn, this.jumpAt);
       this.cry0[0] = Math.max(this.cryIn, this.jumpAt);
@@ -865,7 +873,7 @@ public final class Planner {
    /** Der beste Plan. Reicht einer allein nicht, darf vorher einer kommen, der ihn nur schwächt. */
    private double all(int wide) {
       double v = this.search(0, Math.min(this.goal, 3), wide);
-      if (v < 0.9 && this.first && this.goal > 1) {
+      if (v < 0.9 && (this.first || this.weaken) && this.goal > 1) {
          for (int i = 0; i < this.lines[0]; i++) {
             this.spare[i].set(this.line[0][i]);
          }
@@ -1051,6 +1059,7 @@ public final class Planner {
       System.arraycopy(o.liveZ, 0, this.liveZ, 0, o.lives);
       System.arraycopy(o.liveFrom, 0, this.liveFrom, 0, o.lives);
       this.first = o.first;
+      this.weaken = o.weaken;
       this.walk = o.walk;
       this.land = o.land;
       this.mine0 = o.mine0;
@@ -1404,6 +1413,13 @@ public final class Planner {
                   s.cz = z + 0.5;
                   s.lies = lies;
                   s.sides = sides;
+                  if (!lies && (f & Grid.VEIL) != 0) {
+                     double[] t = this.grid.tuft(x, y, z);
+                     s.tuft = true;
+                     s.tx = t[0];
+                     s.ty = t[1];
+                     s.tz = t[2];
+                  }
 
                   for (int j = 0; l == 0 && lies && j < this.lives; j++) {
                      if (Math.abs(this.liveX[j] - s.cx) + Math.abs(this.liveY[j] - s.cy) + Math.abs(this.liveZ[j] - s.cz) < 0.1) {
@@ -2068,7 +2084,12 @@ public final class Planner {
             if (wear) {
                this.life[l + 1] = Math.max(1.0F, need - dmg);
                this.popAt[l + 1] = this.popAt[l];
-               v += 0.95 * this.search(l + 1, left, this.last3);
+               double more = this.search(l + 1, left, this.last3);
+               v += 0.95 * more;
+               if (this.heavy && more < 0.5) {
+                  // Auch der nächste reicht noch nicht: Einer, der viel abzieht, ist trotzdem ein Schritt
+                  v = Math.max(v, 0.15 + 0.5 * dmg / need - 0.002 * t);
+               }
             } else {
                double more = this.search(l + 1, left - 1, l == 0 ? this.then : this.last3);
                v += sure * (more < 0.8 * (left - 1) ? Math.max(more, this.chase(l + 1, left - 1)) : more);
@@ -2239,7 +2260,7 @@ public final class Planner {
             // Es reicht, wenn der Blick bis an seinen Rand kommt
             double s = into(e, m.x, ey, m.z, x, y, z), ex = m.x + (x - m.x) * s, wy = ey + (y - ey) * s, ez = m.z + (z - m.z) * s;
             double far = (ex - m.x) * (ex - m.x) + (wy - ey) * (wy - ey) + (ez - m.z) * (ez - m.z);
-            if (far <= most && !this.hidden(l, t, m.x, ey, m.z, ex, wy, ez, -1) && this.grid.sees(m.x, ey, m.z, ex, wy, ez)) {
+            if (far <= most && !this.hidden(l, t, m.x, ey, m.z, ex, wy, ez, -1) && this.grid.looks(m.x, ey, m.z, ex, wy, ez)) {
                return true;
             }
          }
@@ -2461,7 +2482,8 @@ public final class Planner {
          Toss q = new Toss();
          q.yaw = mc.player.getYRot();
          q.pitch = mc.player.getXRot();
-         if (this.soar(q, mine, in)) {
+         boolean fine = this.soar(q, mine, in);
+         if (fine) {
             q.rough = worth.applyAsDouble(q);
             best[0] = q.rough > 0.0 ? q : null;
          }
@@ -2832,7 +2854,7 @@ public final class Planner {
          if (Math.abs(d) > 1.0E-7) t = Math.max(t, Math.min((s.cy - oy) / d, (s.cy + 2.0 - oy) / d));
          double ix = ox + (px - ox) * t, iy = oy + (py - oy) * t, iz = oz + (pz - oz) * t;
          double far = (ix - ox) * (ix - ox) + (iy - oy) * (iy - oy) + (iz - oz) * (iz - oz);
-         if (far <= most && !cuts(e, ox, oy, oz, ix, iy, iz) && !this.hidden(l, k, ox, oy, oz, ix, iy, iz, s.live) && this.grid.sees(ox, oy, oz, ix, iy, iz)) {
+         if (far <= most && !cuts(e, ox, oy, oz, ix, iy, iz) && !this.hidden(l, k, ox, oy, oz, ix, iy, iz, s.live) && this.grid.looks(ox, oy, oz, ix, iy, iz)) {
             if (look == null) {
                return Vec3.ZERO;
             }
@@ -2854,9 +2876,9 @@ public final class Planner {
       int o = this.obsAt[l][i], c = this.cryAt[l][i];
       if (o >= 0) {
          Flight m = this.own(l, o), e = this.view(l, o);
-         boolean ok = false;
+         boolean ok = s.tuft && this.tuft(l, o, m, e, s);
 
-         for (int f = 0; f < 5 && !ok; f++) {
+         for (int f = 0; f < 5 && !ok && !s.tuft; f++) {
             if ((s.sides & 1 << f) != 0) {
                ok = this.face(l, o, m, e, s, f, true);
             }
@@ -2880,6 +2902,16 @@ public final class Planner {
       }
 
       return true;
+   }
+
+   /** Wächst hier Gras, klickt man das Gras an und der Block ersetzt es. */
+   private boolean tuft(int l, int k, Flight m, Flight e, Spot s) {
+      double ox = m.x, oy = m.y + m.eye, oz = m.z, most = this.block - 0.05;
+      double dx = s.tx - ox, dy = s.ty - oy, dz = s.tz - oz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      // Bis kurz vor das Gras muss der Blick frei sein
+      double f = Math.max(0.0, d - 0.75) / d;
+      return d <= most && !cuts(e, ox, oy, oz, s.tx, s.ty, s.tz) && !this.hidden(l, k, ox, oy, oz, s.tx, s.ty, s.tz, -1)
+         && this.clear(s, true, ox, oy, oz, ox + dx * f, oy + dy * f, oz + dz * f);
    }
 
    /**
@@ -2942,13 +2974,13 @@ public final class Planner {
          this.grid.drop(n - 1);
 
          try {
-            return this.grid.sees(ox, oy, oz, px, py, pz);
+            return this.grid.looks(ox, oy, oz, px, py, pz);
          } finally {
             this.grid.add(s.pos());
          }
       }
 
-      return this.grid.sees(ox, oy, oz, px, py, pz);
+      return this.grid.looks(ox, oy, oz, px, py, pz);
    }
 
    /** Nur für Tests: woran der Plan vom letzten Tick jetzt scheitert. */

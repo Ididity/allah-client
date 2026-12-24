@@ -49,6 +49,14 @@ public class InteractionManagerMixin {
                var3.cancel();
                return;
             }
+
+//#if >=26.3
+            if (allahclient.modules.Pvp.MaceDamage.later(var2)) {
+               Act.hold();
+               var3.cancel();
+               return;
+            }
+//#endif
          }
 
          if (var2 instanceof LivingEntity var4) {

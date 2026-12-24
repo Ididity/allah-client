@@ -9,4 +9,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface KeyBindingAccessor {
    @Accessor("key")
    Key allah$key();
+
+   @Accessor("clickCount")
+   int allah$clicks();
 }

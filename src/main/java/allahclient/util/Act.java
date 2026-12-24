@@ -31,6 +31,7 @@ public final class Act {
    private static final List<Act.Later> LATER = new ArrayList<>();
    public static boolean replaying;
    private static boolean deferred;
+   private static boolean held;
 
    private Act() {
    }
@@ -71,8 +72,24 @@ public final class Act {
       LATER.add(new Act.Later(Inv.now(), var0, allahclient.core.Modules.current));
    }
 
-   public static void defer(Entity var0) {
+   /** Dieser Schlag wird jetzt nicht ausgeführt, ein Modul holt ihn gleich selbst nach. */
+   public static void hold() {
       deferred = true;
+      held = true;
+   }
+
+   /** Der Spieler hat gerade selbst geklickt. */
+   public static void click() {
+      held = false;
+   }
+
+   /** Kommt der Schlag von diesem Klick erst später? */
+   public static boolean held() {
+      return held;
+   }
+
+   public static void defer(Entity var0) {
+      hold();
       later(() -> {
          if (var0.isAlive() && !var0.isRemoved() && var0.level() == mc.level) {
             replaying = true;
@@ -502,7 +519,7 @@ public final class Act {
    }
 
    /** Macht ein Rechtsklick auf diesen Block etwas anderes, als dort einen Block hinzusetzen? */
-   private static boolean opens(BlockPos p, BlockState s) {
+   public static boolean opens(BlockPos p, BlockState s) {
       net.minecraft.world.level.block.Block b = s.getBlock();
       return b instanceof net.minecraft.world.level.block.RespawnAnchorBlock
          || b instanceof net.minecraft.world.level.block.BedBlock

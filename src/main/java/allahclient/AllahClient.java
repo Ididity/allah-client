@@ -228,6 +228,7 @@ public class AllahClient {
       long var0 = Perf.start();
       Modules.tick();
       allahclient.util.Eat.after();
+      allahclient.util.Sight.tick();
       Perf.end(4, var0);
       Inv.tick();
       Config.tick();

@@ -248,6 +248,8 @@ public final class Config {
 
       swap(all, "Stun Slam", "Reichweite", 3.2, 3.0);
       swap(all, "TNT Cart", "Gegner-Reichweite", 5.0, 4.5);
+      swap(all, "Crystal Aura", "Höchst-Schaden an mir", 8.0, 12.0);
+      swap(all, "Crystal Aura", "Gegner- zu Eigenschaden", 1.0, 1.5);
    }
 
    private static JsonObject part(JsonObject all, String module) {

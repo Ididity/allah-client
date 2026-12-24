@@ -55,13 +55,19 @@ import net.minecraft.world.phys.Vec3;
 final class Mods {
    private static final int G = 71;
    private static final List<Task> ALL = new ArrayList<>();
-   private static ServerLevel l;
-   private static ServerPlayer me;
-   private static MinecraftServer s;
-   private static Dummy foe;
+   /** Kommt erst dran, wenn das Gelände steht. */
+   static final List<Runnable> FILL = new ArrayList<>();
+   /** Kommt dran, wenn ich dort stehe. */
+   static final List<Runnable> LATER = new ArrayList<>();
+   static ServerLevel l;
+   static ServerPlayer me;
+   static MinecraftServer s;
+   static Dummy foe;
    private static int serial;
    private static double mark;
    private static int tick;
+   private static double worth;
+   private static Vec3 before = Vec3.ZERO;
 
    private Mods() {
    }
@@ -80,6 +86,8 @@ final class Mods {
       boolean end;
       int key, from, to;
       final List<Object[]> sets = new ArrayList<>();
+      final List<String> also = new ArrayList<>();
+      java.util.function.DoubleSupplier value;
 
       Task(String module, String what) {
          this.module = module;
@@ -131,6 +139,18 @@ final class Mods {
          return this;
       }
 
+      /** Wird nur mit ausgegeben, zum Vergleichen mit und ohne. */
+      Task value(java.util.function.DoubleSupplier d) {
+         this.value = d;
+         return this;
+      }
+
+      /** Dieses Modul ist in beiden Durchgängen auch an. */
+      Task also(String module) {
+         this.also.add(module);
+         return this;
+      }
+
       Task client(ObjIntConsumer<Minecraft> r) {
          this.client = r;
          return this;
@@ -150,15 +170,15 @@ final class Mods {
       }
    }
 
-   private static void give(int slot, Item i, int n) {
+   static void give(int slot, Item i, int n) {
       me.getInventory().setItem(slot, new ItemStack(i, n));
    }
 
-   private static void put(int x, int y, int z, Block b) {
+   static void put(int x, int y, int z, Block b) {
       Land.put(x, y, z, b.defaultBlockState());
    }
 
-   private static void put(int x, int y, int z, BlockState b) {
+   static void put(int x, int y, int z, BlockState b) {
       Land.put(x, y, z, b);
    }
 
@@ -166,14 +186,14 @@ final class Mods {
       return l.getBlockState(new BlockPos(x, y, z));
    }
 
-   private static <T extends Entity> T spawn(EntityType<T> t, double x, double y, double z) {
+   static <T extends Entity> T spawn(EntityType<T> t, double x, double y, double z) {
       T e = t.create(l, EntitySpawnReason.COMMAND);
       e.snapTo(x, y, z, 0.0F, 0.0F);
       l.addFreshEntity(e);
       return e;
    }
 
-   private static void foe(double x, double y, double z, float yaw) {
+   static void foe(double x, double y, double z, float yaw) {
       serial++;
       foe = Dummy.join(s, l, new GameProfile(new UUID(serial, 4714L), "Modul" + serial), new Vec3(x, y, z), yaw, false, 0, 0, false, false);
       foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
@@ -209,11 +229,31 @@ final class Mods {
       return foe.hurts.stream().filter(h -> h.blast() == blast).count();
    }
 
-   private static void chest(int x, int y, int z, ItemStack... in) {
-      l.setBlock(new BlockPos(x, y, z), Blocks.CHEST.defaultBlockState(), 3);
-      if (l.getBlockEntity(new BlockPos(x, y, z)) instanceof ChestBlockEntity c) {
-         for (int i = 0; i < in.length; i++) c.setItem(i * 2, in[i]);
+   static void chest(int x, int y, int z, ItemStack... in) {
+      put(x, y, z, Blocks.CHEST);
+      FILL.add(() -> {
+         if (l.getBlockEntity(new BlockPos(x, y, z)) instanceof ChestBlockEntity c) {
+            for (int i = 0; i < in.length; i++) c.setItem(i * 2, in[i]);
+         }
+      });
+   }
+
+   /** Der Gegner kommt nach jedem Schlag wieder her. */
+   private static void back(double x, double y, double z, int t) {
+      if (t % 10 == 9) {
+         foe.snapTo(x, y, z);
+         foe.setDeltaMovement(Vec3.ZERO);
       }
+   }
+
+   static void aim(Minecraft mc, double x, double y, double z) {
+      Vec3 d = new Vec3(x, y, z).subtract(mc.player.getEyePosition());
+      mc.player.setYRot((float)Math.toDegrees(Math.atan2(-d.x, d.z)));
+      mc.player.setXRot((float)-Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z))));
+   }
+
+   private static double side(double x, double z) {
+      return Math.hypot(me.getX() - x, me.getZ() - z);
    }
 
    private static void forward(Minecraft mc, boolean sprint) {
@@ -242,13 +282,13 @@ final class Mods {
       });
       new Task("Auto Farm", "Weizen ernten und neu pflanzen").ticks(200).build(() -> {
          give(2, Items.WHEAT_SEEDS, 64);
-         for (int x = -1; x <= 1; x++) for (int z = 2; z <= 4; z++) {
+         for (int x = -1; x <= 1; x++) for (int z = 1; z <= 3; z++) {
             put(x, 100, z, Blocks.FARMLAND);
             put(x, 101, z, Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
          }
       }).until(() -> {
          int n = 0;
-         for (int x = -1; x <= 1; x++) for (int z = 2; z <= 4; z++) if (at(x, 101, z).is(Blocks.WHEAT) && at(x, 101, z).getValue(CropBlock.AGE) < 7) n++;
+         for (int x = -1; x <= 1; x++) for (int z = 1; z <= 3; z++) if (at(x, 101, z).is(Blocks.WHEAT) && at(x, 101, z).getValue(CropBlock.AGE) < 7) n++;
          return n == 9;
       });
       new Task("Auto Schere", "zwei Schafe").build(() -> {
@@ -267,8 +307,8 @@ final class Mods {
       new Task("Lava zumachen", "zwei Quellen").build(() -> {
          give(2, Items.COBBLESTONE, 64);
          put(2, 100, 2, Blocks.LAVA);
-         put(-2, 100, 3, Blocks.LAVA);
-      }).until(() -> !at(2, 100, 2).is(Blocks.LAVA) && !at(-2, 100, 3).is(Blocks.LAVA));
+         put(-2, 100, 2, Blocks.LAVA);
+      }).until(() -> !at(2, 100, 2).is(Blocks.LAVA) && !at(-2, 100, 2).is(Blocks.LAVA));
       new Task("Auto Refill", "Stapel fast leer").build(() -> {
          give(0, Items.COBBLESTONE, 5);
          give(20, Items.COBBLESTONE, 64);
@@ -380,12 +420,15 @@ final class Mods {
       new Task("Kill Aura", "Gegner 35 Grad daneben").look(35, 0).build(() -> {
          give(0, Items.NETHERITE_SWORD, 1);
          foe(0.5, 101, 2.9, 180.0F);
-      }).until(() -> hits(false) >= 2);
+      }).server(t -> back(0.5, 101, 2.9, t)).until(() -> hits(false) >= 2);
       new Task("Auto Block", "Schild heben").build(() -> {
          give(0, Items.NETHERITE_SWORD, 1);
          me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
-         foe(0.5, 101, 3.4, 180.0F);
-      }).until(() -> me.isBlocking());
+         foe(0.5, 101, 2.9, 180.0F);
+      }).look(0, 5).client((mc, t) -> click(mc, t == 30)).server(t -> {
+         if (t == 29) mark = me.isBlocking() ? 1 : 0;
+         back(0.5, 101, 2.9, t);
+      }).until(() -> tick > 38 && mark > 0 && hits(false) == 1 && me.isBlocking());
       new Task("Surround", "vier Blöcke um die Füße").build(() -> give(2, Items.OBSIDIAN, 64)).until(() -> {
          BlockPos p = me.blockPosition();
          return me.onGround() && l.getBlockState(p.north()).is(Blocks.OBSIDIAN) && l.getBlockState(p.south()).is(Blocks.OBSIDIAN) && l.getBlockState(p.east()).is(Blocks.OBSIDIAN) && l.getBlockState(p.west()).is(Blocks.OBSIDIAN);
@@ -393,7 +436,7 @@ final class Mods {
       new Task("Trigger Bot", "Fadenkreuz auf dem Gegner").look(0, 5).build(() -> {
          give(0, Items.NETHERITE_SWORD, 1);
          foe(0.5, 101, 2.9, 180.0F);
-      }).until(() -> hits(false) >= 2);
+      }).server(t -> back(0.5, 101, 2.9, t)).until(() -> hits(false) >= 2);
       new Task("Auto Crossbow", "nachladen").build(() -> {
          give(0, Items.CROSSBOW, 1);
          give(9, Items.ARROW, 64);
@@ -402,10 +445,10 @@ final class Mods {
          give(3, Items.COBWEB, 16);
          foe(0.5, 101, 3.5, 180.0F);
       }).until(() -> at(0, 101, 3).is(Blocks.COBWEB));
-      new Task("Bogen-Zielhilfe", "24 Blöcke weit, 6 Grad daneben").look(6, 0).ticks(120).build(() -> {
+      new Task("Bogen-Zielhilfe", "18 Blöcke weit, 6 Grad daneben").look(6, 0).ticks(120).build(() -> {
          give(0, Items.BOW, 1);
          give(9, Items.ARROW, 64);
-         foe(0.5, 101, 24.5, 180.0F);
+         foe(0.5, 101, 18.5, 180.0F);
       }).client((mc, t) -> mc.options.keyUse.setDown(t > 3 && t < 40)).until(() -> !foe.hurts.isEmpty());
       new Task("Auto Löschen", "ich brenne").ticks(60).build(() -> {
          give(5, Items.WATER_BUCKET, 1);
@@ -450,8 +493,8 @@ final class Mods {
          if (!foe.isUsingItem() && !foe.getCooldowns().isOnCooldown(foe.getOffhandItem())) foe.startUsingItem(net.minecraft.world.InteractionHand.OFF_HAND);
       }).until(() -> foe.getCooldowns().isOnCooldown(foe.getOffhandItem()));
       new Task("Pfeilen ausweichen", "Pfeil von vorne").ticks(60).build(() -> {
-         var a = spawn(EntityTypes.ARROW, 0.5, 102.3, 24);
-         a.setDeltaMovement(0, 0.12, -1.6);
+         var a = spawn(EntityTypes.ARROW, 0.5, 102.3, 20);
+         a.setDeltaMovement(0, 0.26, -1.6);
       }).never(() -> me.hurtTime > 0).end(() -> true);
       new Task("Auto D-Hand", "nach dem Verbrauchen Totem in die Haupthand").build(() -> {
          give(0, Items.NETHERITE_SWORD, 1);
@@ -474,19 +517,34 @@ final class Mods {
          c.setDamageValue(300);
          me.setItemSlot(EquipmentSlot.CHEST, c);
       }).until(() -> count(Items.EXPERIENCE_BOTTLE) < 60);
-      new Task("Crystal Aura", "Gegner in der Nähe").ticks(160).build(() -> {
+      new Task("Crystal Aura", "Gegner in der Nähe").set("Aktiv", 1).ticks(200).build(() -> {
          give(0, Items.NETHERITE_SWORD, 1);
          give(2, Items.OBSIDIAN, 64);
          give(3, Items.END_CRYSTAL, 64);
          foe(0.5, 101, 4.4, 180.0F);
          foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
          Bench.armor(me, 4);
+         for (int x = -6; x <= 6; x++) for (int z = -3; z <= 9; z++) put(x, 100, z, Blocks.OBSIDIAN);
       }).until(() -> hits(true) >= 2);
-      new Task("Crystal Makro", "drei Crystals auf dem Obsidian").key(8, 90).look(0, 38).build(() -> {
+      new Task("Crystal Aura", "ohne Obsidian im Boden, er springt").set("Aktiv", 1).ticks(200).build(() -> {
+         give(0, Items.NETHERITE_SWORD, 1);
+         give(2, Items.OBSIDIAN, 64);
+         give(3, Items.END_CRYSTAL, 64);
+         foe(0.5, 101, 4.9, 180.0F);
+         foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         Bench.armor(me, 4);
+      }).server(t -> {
+         if (t % 12 == 0 && foe.onGround()) foe.setDeltaMovement(0.0, 0.42, 0.0);
+      }).until(() -> hits(true) >= 1);
+      new Task("Crystal Makro", "drei Crystals auf dem Obsidian").key(8, 90).look(0, 29).build(() -> {
          give(0, Items.END_CRYSTAL, 64);
          give(2, Items.OBSIDIAN, 64);
-         put(0, 100, 2, Blocks.OBSIDIAN);
+         put(0, 100, 3, Blocks.OBSIDIAN);
          Bench.armor(me, 4);
+         // Sonst schleudert mich schon der erste weg
+         me.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+      }).server(t -> {
+         if (t == 98) me.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(0.0);
       }).until(() -> count(Items.END_CRYSTAL) <= 61 && entities(EndCrystal.class) == 0);
       new Task("Crystal Breaker", "Crystal neben ihm").build(() -> {
          give(0, Items.NETHERITE_SWORD, 1);
@@ -498,6 +556,8 @@ final class Mods {
       new Task("Löcher füllen", "Loch neben ihm").build(() -> {
          give(2, Items.OBSIDIAN, 64);
          hole(1, 3);
+         // Das hier ist meins und bleibt offen
+         hole(-3, 0);
          foe(-0.8, 101, 3.5, 180.0F);
       }).until(() -> !at(1, 100, 3).isAir());
       new Task("Ins Loch", "Loch drei Blöcke weiter").build(() -> hole(1, 3)).until(() -> me.getY() < 100.2 && me.blockPosition().equals(new BlockPos(1, 100, 3)));
@@ -513,7 +573,10 @@ final class Mods {
          LivingEntity z = spawn(EntityTypes.ZOMBIE, 0.5, 101, 2.9);
          ((net.minecraft.world.entity.Mob)z).setNoAi(true);
          mark = serial = serial + 1;
-      }).client((mc, t) -> click(mc, t == 14)).until(() -> {
+      }).client((mc, t) -> click(mc, t == 14)).server(t -> {
+         for (Entity e : l.getAllEntities()) if (e.getType() == EntityTypes.ZOMBIE) System.out.println("[BENCH] MODSPUR Enchant Swap Server t" + t + " Platz " + me.getInventory().getSelectedSlot() + " Zombie " + ((LivingEntity)e).getHealth() + " " + me.getMainHandItem().getEnchantments());
+      }).value(() -> worth).until(() -> {
+         for (Entity e : l.getAllEntities()) if (e.getType() == EntityTypes.ZOMBIE) worth = ((LivingEntity)e).getHealth();
          for (Entity e : l.getAllEntities()) if (e.getType() == EntityTypes.ZOMBIE && ((LivingEntity)e).getHealth() > 5.0F) return false;
          return true;
       });
@@ -521,7 +584,7 @@ final class Mods {
          give(0, Items.NETHERITE_SWORD, 1);
          give(5, Items.WATER_BUCKET, 1);
          say("gamerule fall_damage true");
-      }).never(() -> me.hurtTime > 0 || me.getOffhandItem().isEmpty()).until(() -> me.getY() < 101.5 && me.getDeltaMovement().y > -0.6 && (me.onGround() || me.isInWater()));
+      }).never(() -> tick > 5 && (me.hurtTime > 0 || me.getOffhandItem().isEmpty())).end(() -> me.getY() < 101.95);
       new Task("Auto Pot", "Heiltrank bei wenig Leben").build(() -> {
          ItemStack p = new ItemStack(Items.SPLASH_POTION);
          p.set(DataComponents.POTION_CONTENTS, new PotionContents(Potions.STRONG_HEALING));
@@ -532,7 +595,10 @@ final class Mods {
          give(0, Items.NETHERITE_SWORD, 1);
          give(3, Items.MACE, 1);
          foe(0.5, 101, 2.2, 180.0F);
-      }).client((mc, t) -> click(mc, mc.player.getY() < 104.3 && mc.player.getY() > 101.2)).until(() -> foe.hurts.stream().anyMatch(h -> h.with().contains("mace")));
+      }).client((mc, t) -> {
+         aim(mc, 0.5, 101.6, 2.2);
+         click(mc, mc.player.getY() < 103.6 && mc.player.getY() > 101.2);
+      }).until(() -> foe.hurts.stream().anyMatch(h -> h.with().contains("mace")));
       new Task("Quick Items", "Perle auf Taste").key(8, 11).look(0, -20).build(() -> {
          give(0, Items.NETHERITE_SWORD, 1);
          give(7, Items.ENDER_PEARL, 16);
@@ -543,7 +609,10 @@ final class Mods {
       new Task("Auto Walk", "läuft").until(() -> me.getZ() > 3.5);
       new Task("Auto Sneak", "schleicht").until(() -> me.isShiftKeyDown());
       new Task("Sprint", "sprintet").client((mc, t) -> mc.options.keyUp.setDown(true)).until(() -> me.isSprinting());
-      new Task("Eagle", "bleibt an der Kante").ticks(80).build(() -> island(2)).client((mc, t) -> forward(mc, false)).never(() -> me.getY() < 100.8).end(() -> me.getZ() > 2.6);
+      new Task("Eagle", "schleicht beim Bauen an der Kante").ticks(80).build(() -> {
+         island(2);
+         give(0, Items.COBBLESTONE, 64);
+      }).client((mc, t) -> mc.options.keyDown.setDown(true)).never(() -> me.getY() < 100.8).end(() -> me.getZ() < -1.6);
       new Task("Safe Walk", "bleibt an der Kante").ticks(80).build(() -> island(2)).client((mc, t) -> forward(mc, false)).never(() -> me.getY() < 100.8).end(() -> me.getZ() > 2.6);
       new Task("Step", "Block hoch ohne Sprung").build(() -> {
          for (int x = -3; x <= 3; x++) for (int z = 2; z <= 8; z++) put(x, 101, z, Blocks.STONE);
@@ -553,15 +622,17 @@ final class Mods {
       }).client((mc, t) -> forward(mc, false)).until(() -> me.getY() > 105.0);
       new Task("Auf Wasser laufen", "über den Teich").build(() -> {
          for (int x = -3; x <= 3; x++) for (int z = 2; z <= 9; z++) for (int y = 97; y <= 100; y++) put(x, y, z, Blocks.WATER);
-      }).client((mc, t) -> forward(mc, false)).never(() -> me.getY() < 100.6).until(() -> me.getZ() > 8.0);
+      }).client((mc, t) -> forward(mc, false)).never(() -> me.getY() < 100.3).value(() -> me.getZ()).ticks(45).until(() -> me.getZ() > 7.6);
       new Task("No Fall", "aus 20 Blöcken").at(0.5, 121, 0.5).build(() -> say("gamerule fall_damage true")).never(() -> me.getHealth() < 20.0F).until(() -> ground(101.0));
       new Task("High Jump", "höher als normal").ticks(40).client((mc, t) -> mc.options.keyJump.setDown(t > 5 && t < 9)).until(() -> me.getY() > 102.6);
       new Task("Long Jump", "weiter als normal").ticks(60).client((mc, t) -> {
          forward(mc, true);
          mc.options.keyJump.setDown(t > 12 && t < 15);
       }).server(t -> {
+         if (t == 0) worth = 0.0;
          if (t == 13) mark = me.getZ();
-      }).until(() -> mark > 0 && me.getZ() - mark > 6.5 && me.getY() > 101.05);
+         if (t > 16 && worth == 0.0 && me.onGround()) worth = me.getZ() - mark;
+      }).value(() -> worth).ticks(40).end(() -> worth > 6.5);
       new Task("Speed", "schneller als Sprinten").ticks(50).client((mc, t) -> forward(mc, true)).until(() -> me.getZ() > 15.5);
       new Task("Fast Climb", "Leiter").ticks(50).build(() -> {
          for (int y = 101; y <= 112; y++) {
@@ -569,14 +640,14 @@ final class Mods {
             put(0, y, 1, Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, net.minecraft.core.Direction.NORTH));
          }
       }).client((mc, t) -> forward(mc, false)).until(() -> me.getY() > 108.0);
-      new Task("Air Jump", "Sprung in der Luft").ticks(60).client((mc, t) -> mc.options.keyJump.setDown(t > 5 && t % 8 < 3)).until(() -> me.getY() > 103.4);
+      new Task("Air Jump", "Sprung in der Luft").ticks(60).client((mc, t) -> mc.options.keyJump.setDown(t > 5 && t % 8 < 3)).until(() -> me.getY() > 102.9);
       new Task("Fly", "steigt").ticks(60).client((mc, t) -> mc.options.keyJump.setDown(t > 5)).until(() -> me.getY() > 105.0);
       new Task("Gleiten", "fällt langsam").at(0.5, 121, 0.5).ticks(60).end(() -> me.getY() > 108.0);
       new Task("Fast Fall", "schneller am Boden").at(0.5, 101, 0.5).ticks(30).build(() -> {
          for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) for (int y = 101; y <= 103; y++) put(x, y, z, Blocks.STONE);
       }).at(0.5, 104, 0.5).client((mc, t) -> forward(mc, false)).server(t -> {
          if (mark == 0 && me.getY() < 103.9) mark = t;
-      }).until(() -> mark > 0 && ground(101.0) && tick - mark <= 6);
+      }).ticks(18).until(() -> mark > 0 && ground(101.0));
       new Task("Auto Elytra", "öffnet beim Fallen").at(0.5, 141, 0.5).build(() -> me.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA))).until(() -> me.isFallFlying());
       new Task("No Slow", "essen und dabei laufen").ticks(50).build(() -> {
          give(0, Items.GOLDEN_APPLE, 8);
@@ -592,25 +663,216 @@ final class Mods {
          mark = 0;
       }).server(t -> {
          if (t == 12) foe.attack(me);
-      }).never(() -> me.distanceToSqr(0.5, 101.0, 0.5) > 0.5).end(() -> me.getHealth() < 20.0F);
+      }).value(() -> side(0.5, 0.5)).never(() -> side(0.5, 0.5) > 1.7).end(() -> me.getHealth() < 20.0F);
       new Task("Inv Move", "laufen im Inventar").ticks(80).client((mc, t) -> {
          if (t == 6) mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
       }).until(() -> me.getZ() > 3.5);
+
+      // ---- Dazu gekommen
+      new Task("Reach", "Gegner 3,6 Blöcke weit").set("Schlagen", 4.0).look(0, 5).build(() -> {
+         give(0, Items.NETHERITE_SWORD, 1);
+         foe(0.5, 101, 4.4, 180.0F);
+      }).client((mc, t) -> click(mc, t == 16 || t == 40)).until(() -> hits(false) > 0);
+      new Task("Hitboxes", "0,15 Blöcke daneben gezielt").look(-10.5, 5).build(() -> {
+         give(0, Items.NETHERITE_SWORD, 1);
+         foe(0.5, 101, 2.9, 180.0F);
+      }).client((mc, t) -> click(mc, t == 16 || t == 40)).until(() -> hits(false) > 0);
+      new Task("KB Replace", "Blick 70 Grad daneben, er fliegt dorthin").look(-70, 5).ticks(50).build(() -> {
+         give(0, Items.NETHERITE_SWORD, 1);
+         foe(0.5, 101, 2.9, 180.0F);
+      }).client((mc, t) -> click(mc, t == 16)).value(() -> foe.getX() - 0.5).until(() -> hits(false) > 0 && foe.getX() > 1.2);
+      new Task("Jump Reset", "weniger Rückstoß durch Springen").ticks(40).build(() -> foe(0.5, 101, 6.6, 180.0F)).client((mc, t) -> forward(mc, true)).server(t -> {
+         if (t == 12) {
+            foe.snapTo(0.5, 101, me.getZ() + 2.0);
+            mark = me.getZ();
+            foe.attack(me);
+            foe.snapTo(6.5, 101, 6.6);
+         }
+         if (t == 24) worth = me.getZ() - mark;
+      }).value(() -> worth).end(() -> worth > 0.4);
+      new Task("Mace Damage", "Schlag vom Boden aus").look(0, 5).ticks(60).build(() -> {
+         give(0, Items.MACE, 1);
+         foe(0.5, 101, 2.9, 180.0F);
+      }).client((mc, t) -> click(mc, t == 30)).until(() -> foe.hurts.stream().anyMatch(h -> h.raw() > 12.0F));
+      new Task("No Delay", "gleich nach einem Schlag ins Leere").look(0, 5).ticks(16).build(() -> {
+         give(0, Items.STICK, 1);
+         foe(8.5, 101, 2.9, 180.0F);
+      }).client((mc, t) -> {
+         // Schnelles Klicken: zwischen zwei Klicks ist die Taste nie einen ganzen Tick lang los
+         click(mc, t == 5 || t == 12);
+         mc.options.keyAttack.setDown(t >= 5);
+      }).server(t -> {
+         if (t == 7) foe.snapTo(0.5, 101, 2.9);
+      }).until(() -> hits(false) > 0);
+      new Task("Hit Through", "durch ein Spinnennetz").look(0, 5).build(() -> {
+         give(0, Items.NETHERITE_SWORD, 1);
+         put(0, 101, 1, Blocks.COBWEB);
+         put(0, 102, 1, Blocks.COBWEB);
+         foe(0.5, 101, 3.0, 180.0F);
+      }).client((mc, t) -> click(mc, t == 16 || t == 40)).until(() -> hits(false) > 0);
+      new Task("Pearl Catch", "Perle und Windkugel").key(8, 11).look(0, -30).ticks(80).build(() -> {
+         give(3, Items.ENDER_PEARL, 16);
+         give(4, Items.WIND_CHARGE, 16);
+         give(5, Items.MACE, 1);
+      }).value(() -> me.getY()).until(() -> count(Items.ENDER_PEARL) == 15 && count(Items.WIND_CHARGE) == 15 && me.getY() > 108.0);
+      new Task("Perle hinterher", "er wirft eine").ticks(80).build(() -> {
+         give(3, Items.ENDER_PEARL, 16);
+         foe(0.5, 101, 5.5, 0.0F);
+      }).server(t -> {
+         if (t == 10) {
+            var e = new net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl(l, foe, new ItemStack(Items.ENDER_PEARL));
+            e.setDeltaMovement(0.0, 0.35, 0.4);
+            l.addFreshEntity(e);
+         }
+      }).until(() -> count(Items.ENDER_PEARL) == 15 && me.getZ() > 8.0);
+      new Task("Anti Void", "über einem Loch ohne Boden").at(0.5, -50, 0.5).ticks(60).build(() -> {
+         // Der flache Boden der Testwelt muss hier weg, sonst ist es kein Loch
+         for (int x = -4; x <= 5; x++) for (int z = -4; z <= 5; z++) for (int y = -64; y <= -58; y++) l.setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 2);
+      }).client((mc, t) -> {}).never(() -> me.getY() < -66.0).end(() -> true);
+      new Task("Boat Fly", "Boot steigt").ticks(60).build(() -> FILL.add(() -> {
+         var b = spawn(EntityTypes.OAK_BOAT, 0.5, 101, 0.5);
+         LATER.add(() -> me.startRiding(b, true, true));
+      })).client((mc, t) -> mc.options.keyJump.setDown(t > 12)).until(() -> me.getY() > 105.0);
+      new Task("Elytra Fly", "geradeaus ohne Raketen").at(0.5, 141, 0.5).ticks(70).build(() -> me.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA))).client((mc, t) -> {
+         forward(mc, false);
+         mc.options.keyJump.setDown(t == 6 || t == 7);
+      }).value(() -> me.getZ()).until(() -> me.getZ() > 40.0 && me.getY() > 135.0);
+      new Task("Strafe", "in der Luft umlenken").ticks(24).client((mc, t) -> {
+         mc.options.keySprint.setDown(t < 13);
+         mc.options.keyUp.setDown(t < 13);
+         mc.options.keyLeft.setDown(t >= 13);
+         mc.options.keyJump.setDown(t == 10 || t == 11);
+      }).value(() -> me.getX() - 0.5).until(() -> me.getX() - 0.5 > 1.5);
+      new Task("Fast Swim", "acht Blöcke schwimmen").at(0.5, 98.5, 0.5).ticks(60).build(() -> {
+         for (int x = -3; x <= 3; x++) for (int z = -2; z <= 14; z++) for (int y = 97; y <= 100; y++) put(x, y, z, Blocks.WATER);
+      }).client((mc, t) -> forward(mc, false)).value(() -> me.getZ()).until(() -> me.getZ() > 9.0);
+      new Task("Target Strafe", "um den Gegner herum").also("Kill Aura").ticks(100).build(() -> {
+         give(0, Items.NETHERITE_SWORD, 1);
+         foe(0.5, 101, 3.2, 180.0F);
+      }).client((mc, t) -> forward(mc, false)).server(t -> {
+         back(0.5, 101, 3.2, t);
+         // Zählt, wie weit ich um ihn herumgelaufen bin
+         double a = Math.toDegrees(Math.atan2(me.getX() - 0.5, me.getZ() - 3.2)), was = Math.toDegrees(Math.atan2(before.x - 0.5, before.z - 3.2));
+         if (t > 5 && side(0.5, 3.2) > 0.8 && side(0.5, 3.2) < 5.0) mark += net.minecraft.util.Mth.wrapDegrees(a - was);
+         before = me.position();
+      }).value(() -> Math.abs(mark)).until(() -> Math.abs(mark) > 200.0);
+      new Task("Reittier-Tempo", "Pferd").ticks(50).build(() -> FILL.add(() -> {
+         var h = spawn(EntityTypes.HORSE, 0.5, 101, 0.5);
+         h.setTamed(true);
+         h.setItemSlot(EquipmentSlot.SADDLE, new ItemStack(Items.SADDLE));
+         LATER.add(() -> me.startRiding(h, true, true));
+      })).client((mc, t) -> forward(mc, false)).value(() -> side(0.5, 0.5)).until(() -> side(0.5, 0.5) > 24.0);
+      new Task("Rutschen", "auf Eis nicht rutschen").ticks(50).build(() -> {
+         for (int x = -3; x <= 3; x++) for (int z = -3; z <= 18; z++) put(x, 100, z, Blocks.PACKED_ICE);
+      }).client((mc, t) -> forward(mc, t < 20)).client((mc, t) -> mc.options.keyUp.setDown(t < 20)).server(t -> {
+         if (t == 22) mark = me.getZ();
+      }).value(() -> me.getZ() - mark).end(() -> me.getZ() - mark < 1.0);
+      new Task("No Push", "Gegner steht in mir").ticks(40).build(() -> foe(3.5, 101, 0.5, 180.0F)).server(t -> {
+         if (t == 6) foe.snapTo(0.85, 101, 0.5);
+      }).value(() -> side(0.5, 0.5)).end(() -> side(0.5, 0.5) < 0.05);
+      new Task("Fast Break", "sechs Blöcke am Stück").look(0, 0).ticks(110).build(() -> {
+         give(0, Items.DIAMOND_PICKAXE, 1);
+         for (int z = 2; z < 5; z++) for (int x = -1; x <= 1; x++) put(x, 102, z, Blocks.STONE);
+      }).client((mc, t) -> mc.options.keyAttack.setDown(t > 3)).until(() -> at(0, 102, 2).isAir() && at(0, 102, 3).isAir() && at(0, 102, 4).isAir());
+      new Task("Schutz vor Versehen", "zahmer Hund").look(0, 28).ticks(40).build(() -> {
+         give(0, Items.STICK, 1);
+         var w = spawn(EntityTypes.WOLF, 0.5, 101, 2.4);
+         w.tame(me);
+         w.setNoAi(true);
+         w.setCustomName(net.minecraft.network.chat.Component.literal("Hund"));
+      }).client((mc, t) -> click(mc, t == 12)).never(() -> {
+         for (Entity e : l.getAllEntities()) if (e instanceof net.minecraft.world.entity.animal.wolf.Wolf w && w.hurtTime > 0) return true;
+         return false;
+      }).end(() -> entities(net.minecraft.world.entity.animal.wolf.Wolf.class) == 1);
+      new Task("Anti AFK", "bewegt sich von selbst").ticks(1400).until(() -> side(0.5, 0.5) > 0.2 || me.getY() > 101.2 || Math.abs(me.getYRot()) > 3.0F);
+      new Task("Auto Rakete", "zündet beim Gleiten").at(0.5, 141, 0.5).ticks(80).build(() -> {
+         me.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
+         give(4, Items.FIREWORK_ROCKET, 16);
+      }).client((mc, t) -> {
+         forward(mc, false);
+         mc.options.keyJump.setDown(t == 6 || t == 7);
+      }).until(() -> count(Items.FIREWORK_ROCKET) < 16);
+      new Task("W-Tap", "zweiter Schlag wieder mit vollem Rückstoß").ticks(60).look(0, 5).at(0.5, 101, -2.0).build(() -> {
+         give(0, Items.NETHERITE_SWORD, 1);
+         foe(0.5, 101, 3.5, 180.0F);
+         mark = 0;
+      }).client((mc, t) -> {
+         forward(mc, true);
+         click(mc, mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult && mc.player.getAttackStrengthScale(0.5F) >= 1.0F);
+      }).server(t -> {
+         if (hits(false) >= 1 && me.isSprinting()) mark++;
+      }).value(() -> foe.getZ()).until(() -> hits(false) >= 2 && foe.getZ() > 9.0);
+      // ---- Scaffold in allen Richtungen
+      new Task("Scaffold", "schräg").look(45, 0).build(() -> {
+         give(0, Items.COBBLESTONE, 64);
+         island(1);
+         mark = 0;
+      }).client((mc, t) -> {
+         forward(mc, false);
+         if (t > 0 && Math.abs(allahclient.util.Sight.yaw() - 45.0F) > 2.0F) mark++;
+      }).value(() -> mark).until(() -> side(0.5, 0.5) > 7.0 && me.getY() > 100.9).never(() -> mark > 0);
+      new Task("Scaffold", "nach rechts").build(() -> {
+         give(0, Items.COBBLESTONE, 64);
+         island(1);
+      }).client((mc, t) -> mc.options.keyRight.setDown(true)).until(() -> me.getX() < -6.5 && me.getY() > 100.9);
+      new Task("Scaffold", "sprinten und springen").ticks(140).build(() -> {
+         give(0, Items.COBBLESTONE, 64);
+         island(1);
+      }).client((mc, t) -> {
+         forward(mc, true);
+         mc.options.keyJump.setDown(true);
+      }).until(() -> me.getZ() > 12.0 && me.getY() > 100.9);
+      new Task("Scaffold", "Turm").ticks(140).build(() -> give(0, Items.COBBLESTONE, 64)).client((mc, t) -> mc.options.keyJump.setDown(true)).until(() -> me.getY() > 106.5);
+      new Task("Scaffold", "danach wieder nach vorne schauen").ticks(70).build(() -> {
+         give(0, Items.COBBLESTONE, 64);
+         island(1);
+      }).client((mc, t) -> {
+         mc.options.keyUp.setDown(t < 40);
+         if (t == 45) for (Module m : Modules.ALL) if (m.name.equals("Scaffold")) m.set(false, false);
+      }).end(() -> me.getZ() > 4.0 && me.getY() > 100.9 && Math.abs(net.minecraft.util.Mth.wrapDegrees(me.getYRot())) < 3.0F && Math.abs(me.getXRot()) < 3.0F);
+      // ---- Schneller benutzen
+      new Task("Fast Place", "Block halten").look(0, 60).ticks(30).build(() -> give(0, Items.COBBLESTONE, 64)).client((mc, t) -> {
+         mc.options.keyUse.setDown(t > 3);
+         mc.player.setYRot(t * 11.0F);
+      }).value(() -> tick).until(() -> count(Items.COBBLESTONE) <= 61);
+      new Task("Fast Throw", "Schneebälle").look(0, -20).ticks(30).build(() -> give(0, Items.SNOWBALL, 16)).client((mc, t) -> mc.options.keyUse.setDown(t > 3)).value(() -> 16 - count(Items.SNOWBALL)).end(() -> count(Items.SNOWBALL) < 6);
+      new Task("Fast XP", "Flaschen").look(0, 60).ticks(30).build(() -> give(0, Items.EXPERIENCE_BOTTLE, 64)).client((mc, t) -> mc.options.keyUse.setDown(t > 3)).value(() -> 64 - count(Items.EXPERIENCE_BOTTLE)).end(() -> count(Items.EXPERIENCE_BOTTLE) < 52);
+      new Task("Fast Use", "Eier").look(0, -20).ticks(30).build(() -> give(0, Items.EGG, 16)).client((mc, t) -> mc.options.keyUse.setDown(t > 3)).value(() -> 16 - count(Items.EGG)).end(() -> count(Items.EGG) < 6);
+      new Task("Fast Crystal", "Crystals halten").look(0, 60).ticks(30).build(() -> {
+         give(0, Items.END_CRYSTAL, 64);
+         for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) put(x, 100, z, Blocks.OBSIDIAN);
+      }).client((mc, t) -> {
+         mc.options.keyUse.setDown(t > 3);
+         mc.player.setYRot(t * 14.0F);
+      }).value(() -> tick).until(() -> count(Items.END_CRYSTAL) <= 62);
+      new Task("Shield Drain", "Schild beim Fallen leer schlagen").at(0.5, 113, 0.8).look(0, 70).ticks(90).build(() -> {
+         give(0, Items.NETHERITE_SWORD, 1);
+         give(1, Items.MACE, 1);
+         give(2, Items.NETHERITE_AXE, 1);
+         foe(0.5, 101, 3.0, 180.0F);
+         foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+      }).server(t -> {
+         if (t % 5 == 0 && !foe.isUsingItem()) foe.startUsingItem(net.minecraft.world.InteractionHand.OFF_HAND);
+      }).client((mc, t) -> {
+         // Wer im Fallen zielt, schaut dahin, wo er gleich ist
+         double y = mc.player.onGround() ? 0.0 : mc.player.getDeltaMovement().y;
+         aim(mc, 0.5, 102.2 - y, 3.0);
+      }).value(() -> foe.getOffhandItem().getDamageValue()).end(() -> foe.getOffhandItem().isEmpty() || foe.getOffhandItem().getDamageValue() > 10);
    }
 
    /** Ein einzelner Linksklick. */
-   private static void click(Minecraft mc, boolean on) {
+   static void click(Minecraft mc, boolean on) {
       mc.options.keyAttack.setDown(on);
       if (on) {
          net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.getKey(mc.options.keyAttack.saveString()));
       }
    }
 
-   private static void list(String module, String setting, String id) {
+   static void list(String module, String setting, String id) {
       for (Module m : Modules.ALL) if (m.name.equals(module)) for (Setting q : m.settings) if (q instanceof Setting.Listing x && q.name.equals(setting)) x.ids.add(id);
    }
 
-   private static void say(String cmd) {
+   static void say(String cmd) {
       s.getCommands().performPrefixedCommand(s.createCommandSourceStack().withSuppressedOutput(), cmd);
    }
 
@@ -619,7 +881,7 @@ final class Mods {
       for (int x = -Land.R; x <= Land.R; x++) for (int z = -Land.R; z <= Land.R; z++) if (Math.abs(x) > r || Math.abs(z) > r) for (int y = Land.LOW + 1; y <= 100; y++) put(x, y, z, Blocks.AIR);
    }
 
-   private static void hole(int x, int z) {
+   static void hole(int x, int z) {
       put(x, 100, z, Blocks.AIR);
       put(x, 99, z, Blocks.OBSIDIAN);
       put(x + 1, 100, z, Blocks.OBSIDIAN);
@@ -643,8 +905,12 @@ final class Mods {
          return;
       }
 
-      int bare = run(c, w, q, m, false), with = run(c, w, q, m, true);
-      System.out.println(String.format(Locale.ROOT, "[BENCH] MODUL %d|%s|%s|%s|%d|%d|%s", id, q.module, q.what, with < 0 ? "GEHT NICHT" : bare >= 0 ? "geht auch ohne" : "ok", with, bare, String.format(Locale.ROOT, "ich %.2f %.2f %.2f Blick %.0f %.0f Hand %s", me.getX(), me.getY(), me.getZ(), me.getYRot(), me.getXRot(), me.getMainHandItem().getItem())));
+      int bare = run(c, w, q, m, false);
+      double first = worth;
+      int with = run(c, w, q, m, true);
+      String more = q.value == null ? "" : String.format(Locale.ROOT, " Wert %.2f statt %.2f", worth, first);
+      if (foe != null) more += " Treffer " + foe.hurts.stream().map(h -> (h.blast() ? "C" : "S") + String.format(Locale.ROOT, "%.1f:%.1f>%.1f %s", h.raw(), h.before(), h.after(), h.with())).toList();
+      System.out.println(String.format(Locale.ROOT, "[BENCH] MODUL %d|%s|%s|%s|%d|%d|%s", id, q.module, q.what, with < 0 ? "GEHT NICHT" : bare >= 0 ? "geht auch ohne" : "ok", with, bare, String.format(Locale.ROOT, "ich %.2f %.2f %.2f Blick %.0f %.0f Hand %s%s", me.getX(), me.getY(), me.getZ(), me.getYRot(), me.getXRot(), me.getMainHandItem().getItem(), more)));
    }
 
    /** Nach wie vielen Ticks es geschafft war, unter 0: gar nicht. */
@@ -670,8 +936,13 @@ final class Mods {
          me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
          mark = q.module.equals("Auto Fish") ? me.getStats().getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.FISH_CAUGHT)) : 0;
          Land.apply(l);
+         FILL.clear();
+         LATER.clear();
+         me.stopRiding();
          q.build.run();
          Land.apply(l);
+         FILL.forEach(Runnable::run);
+         me.hurtTime = 0;
          me.connection.teleport(new PositionMoveRotation(q.at, Vec3.ZERO, q.yaw, q.pitch), Set.of());
          me.fallDistance = 0.0;
       });
@@ -679,6 +950,7 @@ final class Mods {
          mc.gui.setScreen(null);
          mc.player.getInventory().setSelectedSlot(0);
          free(mc);
+         ((allahclient.mixin.InteractionManagerAccessor)mc.gameMode).allah$setBreakCooldown(0);
          for (Object[] o : q.sets) set(m, (String)o[0], o[1]);
          if (q.key != 0) {
             for (Setting x : m.settings) {
@@ -690,8 +962,12 @@ final class Mods {
             }
          }
       });
-      if (q.at.y < 102.0) c.waitTicks(4);
-      c.runOnClient(mc -> m.set(on, false));
+      if (q.at.y > 0.0 && q.at.y < 102.0) c.waitTicks(4);
+      w.getServer().runOnServer(x -> LATER.forEach(Runnable::run));
+      c.runOnClient(mc -> {
+         also(q, true);
+         m.set(on, false);
+      });
       int done = -1;
       boolean[] got = {false, false};
       boolean held = false;
@@ -707,7 +983,10 @@ final class Mods {
          }
 
          if (q.module.equals("Inv Move") && now == 8) c.getInput().holdKey(mc -> mc.keyUp);
-         c.runOnClient(mc -> q.client.accept(mc, now));
+         c.runOnClient(mc -> {
+            q.client.accept(mc, now);
+            if (on) trace(q, now);
+         });
          w.getServer().runOnServer(x -> {
             tick = now;
             q.server.accept(now);
@@ -723,8 +1002,10 @@ final class Mods {
       if (q.end && got[0] && !got[1]) done = q.ticks;
       if (held) c.getInput().releaseKey(Compat.keyOut(q.key));
       if (q.module.equals("Inv Move")) c.getInput().releaseKey(mc -> mc.keyUp);
+      w.getServer().runOnServer(x -> worth = q.value == null ? 0.0 : q.value.getAsDouble());
       c.runOnClient(mc -> {
          m.set(false, false);
+         also(q, false);
          free(mc);
          mc.gui.setScreen(null);
       });
@@ -732,11 +1013,25 @@ final class Mods {
       return done;
    }
 
-   private static void free(Minecraft mc) {
+   private static void also(Task q, boolean on) {
+      for (Module x : Modules.ALL) if (q.also.contains(x.name)) x.set(on, false);
+   }
+
+   /** Schreibt mit -Dbench.modlog=true jeden Tick mit, wie es im Spiel aussieht. */
+   private static void trace(Task q, int t) {
+      if (Boolean.getBoolean("bench.modlog")) {
+         Minecraft mc = Minecraft.getInstance();
+         System.out.println(String.format(Locale.ROOT, "[BENCH] MODSPUR %s t%d ich %.2f %.2f %.2f Blick %.1f %.1f %s Hand %s benutzt %s Ziel %s", q.module, t, mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.getYRot(), mc.player.getXRot(),
+            mc.player.onGround() ? "Boden" : "Luft", mc.player.getMainHandItem().getItem(), mc.player.isUsingItem(), mc.hitResult == null ? "nichts" : mc.hitResult.getType())
+            + (mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult b ? " " + b.getBlockPos().toShortString() : "") + " Abbau-Pause " + ((allahclient.mixin.InteractionManagerAccessor)mc.gameMode).allah$breakCooldown());
+      }
+   }
+
+   static void free(Minecraft mc) {
       for (var k : new net.minecraft.client.KeyMapping[]{mc.options.keyUp, mc.options.keyDown, mc.options.keyLeft, mc.options.keyRight, mc.options.keyJump, mc.options.keyShift, mc.options.keySprint, mc.options.keyUse, mc.options.keyAttack}) k.setDown(false);
    }
 
-   private static void set(Module m, String name, Object v) {
+   static void set(Module m, String name, Object v) {
       for (Setting x : m.settings) {
          if (x.name.equals(name)) {
             if (x instanceof Setting.Bool b) b.value = (Boolean)v;

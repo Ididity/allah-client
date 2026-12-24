@@ -375,6 +375,13 @@ public final class Bench implements FabricClientGameTest {
                   n++;
                }
             }
+         } else if (Boolean.getBoolean("bench.bild")) {
+            for (int i = from; i < Math.min(to, Look.size()); i += step) {
+               if (only.isEmpty() || java.util.List.of(only.split(",")).contains(String.valueOf(i))) {
+                  Look.round(c, w, s, l, me, i);
+                  n++;
+               }
+            }
          } else if (Boolean.getBoolean("bench.weg")) {
             if (only.isEmpty()) {
                for (int i = from; i < to; i += step) {

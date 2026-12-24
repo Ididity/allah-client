@@ -2533,5 +2533,12 @@
   "Läuft er unter dir weg, drückt der Client im Fallen die Tasten zu ihm hin. Sobald du selbst eine Bewegungstaste drückst, lenkst nur du": "If they walk away below you, the client presses the keys towards them while you fall. As soon as you press a movement key yourself, only you steer",
   "Für den Deckel kurz springen": "Jump briefly for the lid",
   "Woran der Deckel hält, lässt sich oft nur aus dem Sprung setzen. Aus = nur, was im Stehen geht": "The block that holds the lid can often only be placed while jumping. Off = only what works while standing",
-  "Hier hält kein Deckel, neben dir ist nirgends Platz dafür": "No lid can be placed here, there is no room for it next to you"
+  "Hier hält kein Deckel, neben dir ist nirgends Platz dafür": "No lid can be placed here, there is no room for it next to you",
+  "Nur wenn er mich anschaut": "Only when they look at me",
+  "Ohne Totem in der Hand bleiben dir immer mindestens zwei Herzen": "Without a totem in hand you always keep at least two hearts",
+  "Normal sind es etwa 7": "Normally it is about 7",
+  "Hilft nur, während du nach vorne sprintest. Sonst springt es nicht": "Only helps while you sprint forward. Otherwise it does not jump",
+  "Beim Bauen schaust du nach hinten unten auf die Kante, wie beim Brückenbauen von Hand": "While building you look back down at the edge, like bridging by hand",
+  "Nur dein Kopf dreht sich. Du siehst weiter nach vorne und lenkst ganz normal": "Only your head turns. You still look ahead and steer as usual",
+  "Bild bleibt dabei vorne": "Keep the view facing forward"
 }

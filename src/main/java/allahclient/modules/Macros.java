@@ -17,6 +17,7 @@ import allahclient.util.Inv;
 import allahclient.util.Rot;
 import allahclient.util.Seq;
 import allahclient.util.Targets;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -41,7 +42,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.HitResult.Type;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -669,7 +669,8 @@ public final class Macros {
                      Act.useItem(InteractionHand.MAIN_HAND);
                      Inv.select(Inv.hotbar(Items.WIND_CHARGE));
                      this.look = () -> {
-                        this.meet = meet(this.from, this.vel, this.age, mc.player.getEyePosition());
+                        // Der Treffpunkt wandert, geworfen wird erst im nächsten Tick
+                        this.meet = meet(this.from, this.vel, this.age + 1, mc.player.getEyePosition());
                         return this.meet == null ? Rot.far(a[0], a[1]) : this.meet;
                      };
                   })
@@ -776,6 +777,8 @@ public final class Macros {
       private final Set<Integer> done = new HashSet<>();
       private final Seq seq = new Seq();
       private int old;
+      /** Gier und Neigung für den Wurf an die beste Stelle. */
+      private float[] aim;
 
       public PearlChase() {
          super(
@@ -819,6 +822,7 @@ public final class Macros {
                   }
 
                   Ballistics.Flight f = Ballistics.fly(p.position(), p.getDeltaMovement(), 0.03, 0.99, o, 200);
+                  this.aim = null;
                   if (f.landed() && !(f.end().distanceTo(mc.player.position()) < this.min.get())) {
                      Vec3 target = this.where.is(0) ? f.end() : this.beside(f.end(), o);
                      if (target == null) {
@@ -826,11 +830,15 @@ public final class Macros {
                         target = f.end();
                      }
 
+                     if (this.aim == null) {
+                        this.aim = Ballistics.aim(target, 1.5, 0.03, 0.99, 1.5);
+                     }
+
                      int s = Inv.hotbar(Items.ENDER_PEARL);
                      if (s < 0) {
                         Notify.bad(this.name, "Keine Enderperle in der Hotbar");
                      } else if (!mc.player.getCooldowns().isOnCooldown(Inv.get(s))) {
-                        float[] aim = Ballistics.aim(target, 1.5, 0.03, 0.99, 1.5);
+                        float[] aim = this.aim;
                         if (aim != null) {
                            float yaw = aim[0];
                            float pitch = aim[1];
@@ -854,9 +862,11 @@ public final class Macros {
          }
       }
 
+      /** Die Stelle neben seinem Landepunkt, an der ich am schnellsten bin. Steht jemand im Weg, müsste ich sonst hoch darüber werfen. */
       private Vec3 beside(Vec3 land, LivingEntity o) {
          Vec3 best = null;
          double bestD = Double.MAX_VALUE;
+         ArrayList<Vec3> spots = new ArrayList<>();
          double r = this.side.get();
 
          for (int i = 0; i < 16; i++) {
@@ -872,13 +882,30 @@ public final class Macros {
                   && Act.state(feet.above()).getCollisionShape(mc.level, feet.above()).isEmpty()) {
                   if (!Act.state(under).is(Blocks.LAVA) && !Act.state(feet).is(Blocks.LAVA)) {
                      Vec3 spot = new Vec3(feet.getX() + 0.5, under.getY() + sh.max(Axis.Y), feet.getZ() + 0.5);
-                     double d = spot.distanceTo(mc.player.position()) + Math.abs(spot.y - land.y) * 2.0;
-                     if (d < bestD) {
-                        bestD = d;
-                        best = spot;
-                     }
+                     spots.add(spot);
                   }
                   break;
+               }
+            }
+         }
+
+         for (Vec3 spot : spots) {
+            float[] a = Ballistics.aim(spot, 1.5, 0.03, 0.99, 0.8);
+            if (a != null) {
+               double d = Ballistics.fly(
+                     mc.player.getEyePosition().add(0.0, -0.1, 0.0),
+                     Ballistics.velocity(new Ballistics.Shot(1.5, 0.03, 0.0F), a[0], a[1], true),
+                     0.03,
+                     0.99,
+                     mc.player,
+                     200
+                  )
+                  .ticks()
+                  + Math.abs(spot.y - land.y) * 2.0;
+               if (d < bestD) {
+                  bestD = d;
+                  best = spot;
+                  this.aim = a;
                }
             }
          }
@@ -935,6 +962,15 @@ public final class Macros {
 
       @Override
       public void onAttack(Entity t) {
+         int s = this.swap(t);
+         if (s >= 0) {
+            Inv.select(s);
+         }
+      }
+
+      /** Zählt den Schlag auf den Schild mit. Zurück kommt der Platz, mit dem er sein soll, sonst -1. */
+      private int swap(Entity t) {
+         int s = -1;
          if (t instanceof LivingEntity l && (!this.players.value || t instanceof Player) && l.isBlocking()) {
             if (t != this.last || System.currentTimeMillis() - this.time > this.reset.get() * 1000.0) {
                this.done = 0;
@@ -943,7 +979,7 @@ public final class Macros {
             this.last = t;
             this.time = System.currentTimeMillis();
             boolean drain = this.done < this.hits.i() && mc.player.fallDistance >= this.fall.get();
-            int s = drain ? Pvp.bestMace(l, this.pick.value) : (this.axe.value && this.done >= this.hits.i() ? Inv.hotbar(i -> i.is(ItemTags.AXES)) : -1);
+            s = drain ? Pvp.bestMace(l, this.pick.value) : (this.axe.value && this.done >= this.hits.i() ? Inv.hotbar(i -> i.is(ItemTags.AXES)) : -1);
             if (s >= 0) {
                if (drain) {
                   this.done++;
@@ -955,7 +991,6 @@ public final class Macros {
                   this.old = Inv.selected();
                }
 
-               Inv.select(s);
                this.timer = 3;
                Pvp.busy = 2;
                ItemStack sh = l.getUseItem();
@@ -964,6 +999,22 @@ public final class Macros {
                }
             }
          }
+
+         return s;
+      }
+
+      /** Wen mein Blick genau jetzt trifft. Das Fadenkreuz vom Spiel ist noch vom Anfang des Ticks, beim Fallen wäre es damit schon zu spät. */
+      private static LivingEntity seen() {
+         LivingEntity best = null;
+
+         for (Entity e : mc.level.entitiesForRendering()) {
+            if (e instanceof LivingEntity l && e != mc.player && l.isAlive() && Act.distance(e) <= mc.player.entityInteractionRange()
+               && (best == null || Act.distance(e) < Act.distance(best)) && Act.looksAt(e)) {
+               best = l;
+            }
+         }
+
+         return best;
       }
 
       @Override
@@ -974,14 +1025,24 @@ public final class Macros {
             }
          } else if (this.auto.value
             && mc.gui.screen() == null
-            && mc.hitResult instanceof EntityHitResult h
-            && h.getEntity() instanceof LivingEntity l
-            && l.isBlocking()
-            && (!this.players.value || l instanceof Player)
+            && (mc.player.fallDistance >= this.fall.get() || this.done >= this.hits.i())
             && !(mc.player.getAttackStrengthScale(0.5F) < 0.9F)) {
-            if ((mc.player.fallDistance >= this.fall.get() || this.done >= this.hits.i())
-               && this.gate.aimed(l, Human.slack(l, mc.player.entityInteractionRange(), !mc.player.onGround()))) {
-               Act.attack(l);
+            LivingEntity l = seen();
+            if (l != null && l.isBlocking() && (!this.players.value || l instanceof Player)) {
+               int slack = Human.slack(l, mc.player.entityInteractionRange(), !mc.player.onGround());
+               if (this.gate.aimed(l, slack)) {
+                  if (slack > 0 || mc.player.onGround()) {
+                     Act.attack(l);
+                  } else {
+                     // Im nächsten Tick bin ich schon gelandet, dann zählt der Fall nicht mehr
+                     int s = this.swap(l);
+                     if (s >= 0) {
+                        Inv.selectNow(s);
+                     }
+
+                     Act.attackNow(l);
+                  }
+               }
             }
          }
       }

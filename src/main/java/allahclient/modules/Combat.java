@@ -970,47 +970,112 @@ public final class Combat {
       private final Setting.Num range = this.num("Reichweite", 4.0, 1.0, 10.0, 0.5, "Blöcke");
       private final Setting.Num holdTicks = this.num("Mindestens halten", 6.0, 1.0, 40.0, 1.0, "Ticks");
       private final Setting.Bool weapons = this.bool("Nur wenn Gegner eine Waffe hält", true);
+      private final Setting.Bool looks = this.bool("Nur wenn er mich anschaut", true);
       private final Targets targets = new Targets(this, false);
       private int timer;
+      private int rest;
+      private boolean held;
 
       public ShieldGuard() {
          super("Auto Block", Category.COMBAT, false, "Hebt den Schild, wenn ein Gegner nah ist und du gerade nicht schlägst.");
       }
 
+      private static ShieldGuard on() {
+         Combat.ShieldGuard g = Modules.get(Combat.ShieldGuard.class);
+         return g != null && g.held && mc.player != null && mc.gui.screen() == null ? g : null;
+      }
+
+      /** Ein Klick soll nicht im Schild untergehen: erst runter damit, dann schlägt das Spiel ganz normal zu. */
+      public static void clicks() {
+         Combat.ShieldGuard g = on();
+         if (g != null && (mc.options.keyAttack.isDown() || ((allahclient.mixin.KeyBindingAccessor)mc.options.keyAttack).allah$clicks() > 0)) {
+            g.drop();
+            g.rest = 1;
+         }
+      }
+
+      private void drop() {
+         this.timer = 0;
+         if (this.held) {
+            this.held = false;
+            Press.free(mc.options.keyUse);
+            if (mc.player != null && mc.player.isUsingItem() && mc.player.getUseItem().is(Items.SHIELD) && !mc.options.keyUse.isDown()) {
+               mc.gameMode.releaseUsingItem(mc.player);
+            }
+         }
+      }
+
       @Override
       public void onDisable() {
-         if (this.timer > 0) {
-            Press.hold(mc.options.keyUse, false);
-         }
-
-         this.timer = 0;
+         this.drop();
       }
 
       @Override
       public void onAttack(Entity var1) {
-         if (this.timer > 0) {
-            this.timer = 0;
-            Press.hold(mc.options.keyUse, false);
+         this.drop();
+      }
+
+      /** Geht das, ohne dass die Haupthand etwas anderes macht? */
+      private boolean ready() {
+         ItemStack h = mc.player.getMainHandItem(), o = mc.player.getOffhandItem();
+         return mc.gui.screen() == null
+            && this.rest == 0
+            && Pvp.busy <= 0
+            && o.is(Items.SHIELD)
+            && !mc.player.getCooldowns().isOnCooldown(o)
+            && (h.isEmpty() || h.is(ItemTags.SWORDS) || h.is(ItemTags.AXES) || h.is(Items.MACE) || h.is(Items.TOTEM_OF_UNDYING))
+            && (!mc.player.isUsingItem() || mc.player.getUseItem().is(Items.SHIELD))
+            && !allahclient.util.Eat.keepsHand()
+            && !mc.options.keyAttack.isDown();
+      }
+
+      private boolean threat() {
+         for (Entity e : mc.level.entitiesForRendering()) {
+            if (this.targets.ok(e)
+               && Act.distance(e) <= this.range.get()
+               && (!this.weapons.value || Combat.weapon(((LivingEntity)e).getMainHandItem()))) {
+               Vec3 to = mc.player.position().subtract(e.position()).multiply(1.0, 0.0, 1.0).normalize();
+               Vec3 his = Vec3.directionFromRotation(0.0F, e.getYHeadRot()), mine = Vec3.directionFromRotation(0.0F, mc.player.getYRot());
+               // Von hinten hilft kein Schild, und wer mit voller Kraft auf ihn zuläuft, will gleich schlagen
+               double front = -mine.dot(to);
+               boolean goes = mc.options.keyUp.isDown() && front > 0.5 && mc.player.getAttackStrengthScale(0.5F) >= 1.0F;
+               if (front > 0.0 && !goes && (!this.looks.value || his.dot(to) > 0.2)) {
+                  return true;
+               }
+            }
          }
+
+         return false;
       }
 
       @Override
       public void onTick() {
-         if (mc.gui.screen() == null && mc.player.getOffhandItem().is(Items.SHIELD)) {
-            if (mc.player.getAttackStrengthScale(0.5F) < 1.0F || this.timer > 0) {
-               for (Entity var2 : mc.level.entitiesForRendering()) {
-                  if (this.targets.ok(var2)
-                     && Act.distance(var2) <= this.range.get()
-                     && (!this.weapons.value || Combat.weapon(((LivingEntity)var2).getMainHandItem()))) {
-                     this.timer = this.holdTicks.i();
-                     break;
-                  }
-               }
-            }
+         if (this.rest > 0) {
+            this.rest--;
+         }
 
-            if (this.timer > 0) {
-               Press.hold(mc.options.keyUse, --this.timer > 0);
-            }
+         boolean ready = this.ready();
+         if (ready && this.threat()) {
+            this.timer = this.holdTicks.i();
+         } else if (this.timer > 0) {
+            this.timer--;
+         }
+
+         if (!ready || this.timer <= 0) {
+            this.drop();
+            return;
+         }
+
+         if (!mc.player.isUsingItem()) {
+            mc.gameMode.useItem(mc.player, InteractionHand.OFF_HAND);
+            Inv.used();
+         }
+
+         if (mc.player.isUsingItem()) {
+            this.held = true;
+            Press.hold(mc.options.keyUse, true);
+         } else {
+            this.drop();
          }
       }
    }

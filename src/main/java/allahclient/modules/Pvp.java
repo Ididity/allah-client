@@ -749,35 +749,32 @@ public final class Pvp {
    }
 
    public static class JumpReset extends Module {
-      private final Setting.Num delay;
       private final Setting.Num range;
       private final Setting.Bool near;
-      private final Setting.Bool moving;
       private final Targets targets;
-      private int timer = -1;
 
       public JumpReset() {
          super("Jump Reset", Category.MACRO, false, "Springt genau beim Treffer und nimmt dadurch weniger Rückstoß.");
-         this.delay = this.num("Pause", 0.0, 0.0, 8.0, 1.0, "Ticks");
-         this.near = this.bool("Nur mit Gegner in der Nähe", true);
+         this.near = this.bool("Nur mit Gegner in der Nähe", true).tip("Hilft nur, während du nach vorne sprintest. Sonst springt es nicht");
          this.range = this.num("Abstand", 5.0, 1.0, 12.0, 0.5, "Blöcke").when(() -> this.near.value);
-         this.moving = this.bool("Nur beim Vorwärtslaufen", false);
          this.targets = new Targets(this, false);
       }
 
-      @Override
-      public void onTick() {
-         if (mc.player.hurtTime > 0 && mc.player.hurtTime == mc.player.hurtDuration - 1 && this.timer < 0) {
-            this.timer = Human.around(this.delay.i());
-         }
-
-         if (this.timer >= 0
-            && this.timer-- <= 0
-            && mc.player.onGround()
+      /** Gerade kommt der Rückstoß an. Nur ein Absprung in genau diesem Tick hilft: der Sprint gibt dann Schwung dagegen. */
+      public static void knocked(Vec3 v) {
+         Pvp.JumpReset j = Modules.get(Pvp.JumpReset.class);
+         if (j != null
+            && j.active()
             && mc.gui.screen() == null
-            && (!this.moving.value || mc.options.keyUp.isDown())
-            && (!this.near.value || Pvp.nearest(this.targets, this.range.get(), 360.0, 1, true) != null)) {
-            mc.player.jumpFromGround();
+            && mc.player.onGround()
+            && mc.player.hurtTime > 0
+            && mc.player.hurtTime >= mc.player.hurtDuration - 1
+            && mc.options.keyUp.isDown()
+            && (mc.player.isSprinting() || mc.options.keySprint.isDown())
+            && v.dot(Rot.look()) < 0.0
+            && (!j.near.value || Pvp.nearest(j.targets, j.range.get(), 360.0, 1, true) != null)) {
+            ((LivingEntityAccessor)mc.player).allah$setJumpCooldown(0);
+            Movement.hop = true;
          }
       }
    }
@@ -1137,6 +1134,10 @@ public final class Pvp {
       private final Setting.Bool players;
       private final Setting.Bool free = this.bool("Platz über mir prüfen", true).tip("Senkt die Höhe, wenn über dir Blöcke sind");
       private final Setting.Bool real = this.bool("Nur wenn ich nicht selbst falle", true);
+      /** Wie weit über mir ich in den nächsten Ticks angeblich bin. */
+      private final java.util.ArrayDeque<Double> hops = new java.util.ArrayDeque<>();
+      private Entity prey;
+      private double up;
 
       public MaceDamage() {
          super("Mace Damage", Category.MACRO, false, "Streitkolben macht Schaden, als wärst du aus großer Höhe gefallen.");
@@ -1148,36 +1149,116 @@ public final class Pvp {
          return this.height.text();
       }
 
+      @Override
+      public void onDisable() {
+         this.hops.clear();
+         this.prey = null;
+      }
+
+      private boolean fits(Entity e) {
+         return e instanceof LivingEntity l
+            && (!this.players.value || e instanceof Player)
+            && Pvp.mace(Inv.get(Inv.selected()))
+            && !l.isBlocking()
+            && !(Pvp.charge() < this.cooldown.get())
+            && (!this.real.value || !(mc.player.fallDistance > 1.5))
+            && !mc.player.isFallFlying()
+            && !mc.player.isPassenger();
+      }
+
+      private double room() {
+         double h = this.height.get();
+
+         while (this.free.value && h > 1.6 && !mc.level.noCollision(mc.player, mc.player.getBoundingBox().expandTowards(0.0, h, 0.0))) {
+            h -= 0.5;
+         }
+
+         return h < 1.6 ? 0.0 : h;
+      }
+
+//#if >=26.3
+      private static Pvp.MaceDamage on() {
+         Pvp.MaceDamage m = Modules.get(Pvp.MaceDamage.class);
+         return m != null && !m.hops.isEmpty() ? m : null;
+      }
+
+      /** Der Server nimmt nur noch eine Position pro Tick und wirft einen sonst raus. Darum geht es hier Tick für Tick hoch und wieder runter. */
+      public static double lift() {
+         Pvp.MaceDamage m = on();
+         return m == null ? 0.0 : m.hops.peek();
+      }
+
+      public static boolean flying() {
+         return on() != null;
+      }
+
+      /** Die Position für diesen Tick ist raus. */
+      public static void sent() {
+         Pvp.MaceDamage m = on();
+         if (m != null) {
+            m.up = m.hops.poll();
+         }
+      }
+
+      /** true: Dieser Schlag kommt erst gleich, wenn ich für den Server gefallen bin. */
+      public static boolean later(Entity e) {
+         Pvp.MaceDamage m = Modules.get(Pvp.MaceDamage.class);
+         if (m == null || !m.active()) {
+            return false;
+         }
+
+         if (m.prey != null) {
+            return true;
+         }
+
+         double h = m.fits(e) ? m.room() : 0.0;
+         if (h <= 0.0) {
+            return false;
+         }
+
+         // Mehr als zehn Blöcke auf einmal nimmt er auch nicht
+         int n = (int)Math.ceil(h / 9.8);
+
+         for (int i = 1; i <= n; i++) {
+            m.hops.add(h * i / n);
+         }
+
+         for (int i = n - 1; i >= 0; i--) {
+            m.hops.add(h * i / n);
+         }
+
+         m.prey = e;
+         return true;
+      }
+
+      @Override
+      public void onTick() {
+         if (this.prey != null && this.hops.isEmpty()) {
+            Entity e = this.prey;
+            this.prey = null;
+            if (e.isAlive() && !e.isRemoved() && e.level() == mc.level && Act.distance(e) <= mc.player.entityInteractionRange() + 1.0) {
+               Act.attackNow(e);
+            }
+         }
+      }
+//#else
       private void send(double var1) {
          mc.getConnection().send(new Pos(mc.player.getX(), mc.player.getY() + var1, mc.player.getZ(), false, mc.player.horizontalCollision));
       }
 
       @Override
       public void onAttack(Entity var1) {
-         if (var1 instanceof LivingEntity var2
-            && (!this.players.value || var1 instanceof Player)
-            && Pvp.mace(Inv.get(Inv.selected()))
-            && !var2.isBlocking()
-            && !(Pvp.charge() < this.cooldown.get())
-            && (!this.real.value || !(mc.player.fallDistance > 1.5))
-            && !mc.player.isFallFlying()
-            && !mc.player.isPassenger()) {
-            double var3 = this.height.get();
-
-            while (this.free.value && var3 > 1.6 && !mc.level.noCollision(mc.player, mc.player.getBoundingBox().expandTowards(0.0, var3, 0.0))) {
-               var3 -= 0.5;
-            }
-
-            if (!(var3 < 1.6)) {
-               for (int var5 = 1; var5 < Math.ceil(var3 * var3 / 100.0); var5++) {
-                  this.send(0.0);
-               }
-
-               this.send(var3);
+         double h = this.fits(var1) ? this.room() : 0.0;
+         if (h > 0.0) {
+            for (int var5 = 1; var5 < Math.ceil(h * h / 100.0); var5++) {
                this.send(0.0);
             }
+
+            this.send(h);
+            this.send(0.0);
          }
       }
+//#endif
    }
 
    public static class MaceSwap extends Module {

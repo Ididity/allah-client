@@ -254,8 +254,8 @@ public final class Visual {
       public void frame() {
          boolean d = this.active() && this.look.down();
          if (d && !this.on) {
-            this.yaw = mc.player.getYRot();
-            this.pitch = mc.player.getXRot();
+            this.yaw = allahclient.util.Sight.yaw();
+            this.pitch = allahclient.util.Sight.pitch();
             this.before = mc.options.getCameraType();
             if (this.view.is(0)) {
                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);

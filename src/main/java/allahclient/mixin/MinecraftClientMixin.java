@@ -15,8 +15,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Minecraft.class)
 public class MinecraftClientMixin {
+   @Inject(method = "handleKeybinds", at = @At("HEAD"))
+   private void allah$clicks(CallbackInfo ci) {
+      allahclient.modules.Combat.ShieldGuard.clicks();
+   }
+
    @Inject(method = "startAttack", at = @At("HEAD"))
    private void allah$before(CallbackInfoReturnable<Boolean> cir) {
+      allahclient.util.Act.click();
       Pvp.HitThrough.beforeAttack();
       Pvp.KbReplace.before();
    }
@@ -26,6 +32,14 @@ public class MinecraftClientMixin {
       Pvp.KbReplace.after();
       Pvp.HitThrough.restore();
    }
+
+//#if >=26.3
+   /** Hat gerade erst die Waffe gewechselt, kommt der Schlag im nächsten Tick. Schwingen würde die Ladung schon vorher verbrauchen. */
+   @com.llamalad7.mixinextras.injector.v2.WrapWithCondition(method = "startAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;send(Lnet/minecraft/network/protocol/Packet;)V"))
+   private boolean allah$punch(net.minecraft.client.multiplayer.ClientPacketListener c, net.minecraft.network.protocol.Packet<?> p) {
+      return !allahclient.util.Act.held();
+   }
+//#endif
 
    @Inject(method = "startUseItem", at = @At("HEAD"))
    private void allah$beforeUse(CallbackInfo ci) {

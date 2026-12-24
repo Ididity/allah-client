@@ -32,6 +32,8 @@ public final class Grid {
    /** Bremst: Wasser und Spinnweben. */
    public static final int WATER = 16;
    public static final int WEB = 32;
+   /** Hält nichts auf, aber ein Klick bleibt daran hängen: Gras, Blumen, Fackeln, Spinnweben. */
+   public static final int VEIL = 64;
    /** Kam seit dem letzten Lesen überhaupt so etwas vor? Spart sonst das Nachsehen. */
    private boolean damp;
    private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
@@ -239,12 +241,18 @@ public final class Grid {
       }
 
       VoxelShape v = s.getCollisionShape(mc.level, at);
-      if (v.isEmpty()) {
-         return EMPTY;
+      boolean veil = v.isEmpty();
+      if (veil) {
+         v = s.getShape(mc.level, at);
+         if (v.isEmpty()) {
+            return EMPTY;
+         }
+
+         marks[i] |= VEIL;
       }
 
       java.util.List<AABB> l = v.toAabbs();
-      if (l.size() == 1) {
+      if (!veil && l.size() == 1) {
          AABB b = l.get(0);
          if (b.minX == 0.0 && b.minY == 0.0 && b.minZ == 0.0 && b.maxX == 1.0 && b.maxY == 1.0 && b.maxZ == 1.0) {
             return FULL;
@@ -264,7 +272,7 @@ public final class Grid {
       }
 
       shapes[i] = d;
-      return SHAPE;
+      return veil ? EMPTY : SHAPE;
    }
 
    /** Wie glatt der Block an dieser Stelle ist: 0.6 normal, Eis fast 1. */
@@ -448,6 +456,25 @@ public final class Grid {
       return true;
    }
 
+   /** Komme ich mit dem Fadenkreuz bis dorthin? Dabei stören auch Gras und Spinnweben. */
+   public boolean looks(double fx, double fy, double fz, double tx, double ty, double tz) {
+      this.veiled = true;
+
+      try {
+         return sees(fx, fy, fz, tx, ty, tz);
+      } finally {
+         this.veiled = false;
+      }
+   }
+
+   /** Die Mitte von dem, was man bei Gras und Ähnlichem anklickt. */
+   public double[] tuft(int x, int y, int z) {
+      double[] d = shapes[index(x, y, z)];
+      return new double[]{x + (d[0] + d[3]) / 2.0, y + (d[1] + d[4]) / 2.0, z + (d[2] + d[5]) / 2.0};
+   }
+
+   private boolean veiled;
+
    /** Liegt zwischen diesen zwei Punkten kein fester Block? */
    public boolean sees(double fx, double fy, double fz, double tx, double ty, double tz) {
       if (fx == tx && fy == ty && fz == tz) {
@@ -500,7 +527,7 @@ public final class Grid {
    private boolean blocks(int x, int y, int z, double fx, double fy, double fz, double tx, double ty, double tz) {
       int i = index(x, y, z);
       byte k = kind(x, y, z, i);
-      if (k == EMPTY) {
+      if (k == EMPTY && (!this.veiled || (marks[i] & VEIL) == 0 || (mark(x, y, z) & VEIL) == 0)) {
          return false;
       }
 

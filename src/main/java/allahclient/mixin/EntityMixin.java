@@ -25,6 +25,10 @@ public abstract class EntityMixin {
 
    @ModifyVariable(method = "lerpMotion", at = @At("HEAD"), argsOnly = true)
    private Vec3 allah$knockback(Vec3 v) {
+      if (this.allah$me()) {
+         allahclient.modules.Pvp.JumpReset.knocked(v);
+      }
+
       Movement.Velocity m = this.allah$me() ? Modules.get(Movement.Velocity.class) : null;
       return m != null && m.active() ? m.change(v) : v;
    }
@@ -39,6 +43,9 @@ public abstract class EntityMixin {
             ci.cancel();
          } else if (l.looking()) {
             l.turn(dx, dy);
+            ci.cancel();
+         } else if (allahclient.util.Sight.split()) {
+            allahclient.util.Sight.turn(dx, dy);
             ci.cancel();
          }
       }

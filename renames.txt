@@ -7,7 +7,7 @@
 >=26.3 | NativeImage\.read\(Format\.RGBA, | NativeImage.read(
 >=26.3 | \b(var1|k|input)\.key\(\) | allahclient.util.Compat.keyIn($1.key())
 >=26.3 | \b(\w+)\.button\(\) | allahclient.util.Compat.buttonIn($1.button())
->=26.3 | withinManhattan\((.+), (\w+), \2, \2\)\) | withinManhattan($1, $2))
+>=26.3 | \bwithinManhattan\( | withinBoxByManhattanDistance(
 >=26.4 | (public|protected) void (extract\w+)\(GuiGraphicsExtractor (\w+), int (\w+), int (\w+), float (\w+)\) \{ | $1 void $2(GuiGraphicsExtractor $3) { int $4 = $3.mouseX(); int $5 = $3.mouseY(); float $6 = $3.partialTicks();
 >=26.4 | super\.(extract\w+)\((\w+), \w+, \w+, \w+\) | super.$1($2)
 >=26.4 | net\.minecraft\.client\.renderer\.RenderPipelines\b | net.minecraft.client.gui.GuiPipeline

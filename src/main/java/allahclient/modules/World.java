@@ -1060,12 +1060,17 @@ public final class World {
       private final Setting.Num delay = this.num("Pause", 1.0, 0.0, 10.0, 1.0, "Ticks").lv(0.0, 0.0);
       private final Setting.Num speed;
       private final Setting.Bool rotate;
+      private final Setting.Bool view;
       private final Setting.Bool tower;
       private final Setting.Bool down;
       private final Setting.Bool safe;
       private final Setting.Bool falling;
       private final Setting.Listing never;
       private int timer;
+      private int level = Integer.MIN_VALUE;
+      private int stuck;
+      /** Wohin ich zuletzt gelaufen bin. Beim Bauen schaue ich genau andersherum. */
+      private Vec3 way = Vec3.ZERO;
 
       public Scaffold() {
          super("Scaffold", Category.WORLD, false, "Setzt beim Laufen Blöcke unter dich.");
@@ -1073,8 +1078,9 @@ public final class World {
          this.tower = this.bool("Turm beim Springen", true);
          this.down = this.bool("Runter bauen beim Schleichen", false);
          this.safe = this.bool("Nicht von Kanten fallen", true);
-         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
-         this.speed = this.num("Dreh-Tempo", 500.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1200.0, 1800.0).when(() -> this.rotate.value);
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0).tip("Beim Bauen schaust du nach hinten unten auf die Kante, wie beim Brückenbauen von Hand");
+         this.view = this.bool("Bild bleibt dabei vorne", true).<Setting>when(() -> this.rotate.value).tip("Nur dein Kopf dreht sich. Du siehst weiter nach vorne und lenkst ganz normal");
+         this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1200.0, 1800.0).when(() -> this.rotate.value);
          this.falling = this.bool("Auch Sand und Kies", false);
          this.never = this.list(
             "Diese Blöcke nie",
@@ -1091,6 +1097,14 @@ public final class World {
          return this.safe.value;
       }
 
+      @Override
+      public void onEnable() {
+         this.level = Integer.MIN_VALUE;
+         this.way = Vec3.ZERO;
+         this.timer = 0;
+         this.stuck = 0;
+      }
+
       private boolean ok(ItemStack s) {
          if (!(s.getItem() instanceof BlockItem b && !this.never.has(b.getBlock()))) {
             return false;
@@ -1103,51 +1117,219 @@ public final class World {
 
       @Override
       public void onTick() {
-         if (this.timer > 0) {
+         boolean rest = this.timer > 0;
+         if (rest) {
             this.timer--;
-         } else {
-            int slot = Inv.hotbar(this::ok);
-            if (slot >= 0) {
-               Vec3 d = Movement.dir().scale(this.ahead.get());
-               double y = mc.player.getY() - (this.down.value && mc.options.keyShift.isDown() ? 1.5 : 0.5);
-               BlockPos p = BlockPos.containing(mc.player.getX() + d.x, y, mc.player.getZ() + d.z);
-               if (this.tower.value && mc.options.keyJump.isDown() && Movement.dir() == Vec3.ZERO && !Act.state(p).canBeReplaced() && mc.player.onGround()) {
-                  mc.player.jumpFromGround();
+         }
+
+         int slot = Inv.hotbar(this::ok);
+         if (slot < 0 || mc.gui.screen() != null || allahclient.util.Press.held(mc.options.keyAttack)) {
+            return;
+         }
+
+         Vec3 d = Movement.wish();
+         if (d != Vec3.ZERO) {
+            this.way = d;
+         }
+
+         boolean drop = this.down.value && mc.options.keyShift.isDown();
+         int under = Mth.floor(mc.player.getY() - (drop ? 1.5 : 0.5));
+         // Beim Springen im Laufen geht die Brücke auf derselben Höhe weiter, nur beim Turm geht es hoch
+         this.level = mc.player.onGround() || d == Vec3.ZERO || drop || this.level == Integer.MIN_VALUE ? under : Math.min(this.level, under);
+         BlockPos p = this.cell(d.scale(this.ahead.get()));
+         if (this.tower.value && mc.options.keyJump.isDown() && d == Vec3.ZERO && !Act.state(p).canBeReplaced() && mc.player.onGround()) {
+            mc.player.jumpFromGround();
+         }
+
+         if (this.rotate.value) {
+            this.build(p, d, slot, rest);
+         } else if (!rest && Act.state(p).canBeReplaced()) {
+            BlockHitResult hit = this.any(p);
+            if (hit != null) {
+               Inv.select(slot);
+               this.click(hit);
+            }
+         }
+      }
+
+      private BlockPos cell(Vec3 off) {
+         return BlockPos.containing(mc.player.getX() + off.x, this.level + 0.5, mc.player.getZ() + off.z);
+      }
+
+      private void click(BlockHitResult hit) {
+         if (Act.use(hit, InteractionHand.MAIN_HAND)) {
+            this.timer = Human.around(this.delay.i());
+            this.stuck = 0;
+         }
+      }
+
+      /** Irgendeine Seite, an der hier oder direkt daneben ein Block hängen kann. */
+      private BlockHitResult any(BlockPos p) {
+         BlockHitResult hit = Act.placeHit(p);
+         if (hit == null) {
+            for (Direction dir : Plane.HORIZONTAL) {
+               BlockHitResult h = Act.placeHit(p.relative(dir));
+               if (h != null
+                  && (hit == null || h.getLocation().distanceToSqr(mc.player.getEyePosition()) < hit.getLocation().distanceToSqr(mc.player.getEyePosition()))) {
+                  hit = h;
+               }
+            }
+         }
+
+         return hit;
+      }
+
+      /** Baut wie von Hand: rückwärts laufen, auf die Kante schauen und klicken, sobald man die Seite sieht. */
+      private void build(BlockPos p, Vec3 d, int slot, boolean rest) {
+         BlockPos need = this.next(p, d);
+         if (need == null) {
+            this.stuck = 0;
+            return;
+         }
+
+         if (this.view.value) {
+            allahclient.util.Sight.hold();
+         }
+
+         Inv.select(slot);
+         Vec3 eye = mc.player.getEyePosition();
+         if (!rest && Act.free(need)) {
+            BlockHitResult hit = Act.aimed(need, false);
+            if (hit == null) {
+               BlockHitResult h = this.spot(need, eye);
+               if (h == null && Act.state(p).canBeReplaced() && (this.ahead.get() > 0.0 || ++this.stuck > 8)) {
+                  h = this.any(p);
+                  if (h != null && Rot.angleTo(h.getLocation()) > 12.0) {
+                     Vec3 v = h.getLocation();
+                     Rot.look(() -> v, this.speed.get(), 0.0, 20);
+                     return;
+                  }
                }
 
-               if (Act.state(p).canBeReplaced()) {
-                  BlockHitResult hit = Act.placeHit(p);
-                  if (hit == null) {
-                     for (Direction dir : Plane.HORIZONTAL) {
-                        BlockHitResult h = Act.placeHit(p.relative(dir));
-                        if (h != null
-                           && (
-                              hit == null
-                                 || h.getLocation().distanceToSqr(mc.player.getEyePosition()) < hit.getLocation().distanceToSqr(mc.player.getEyePosition())
-                           )) {
-                           hit = h;
-                        }
-                     }
-                  }
+               hit = h != null && Rot.angleTo(h.getLocation()) <= 12.0 ? h : null;
+            }
 
-                  if (hit != null) {
-                     if (this.rotate.value) {
-                        Vec3 v = hit.getLocation();
-                        Rot.look(() -> v, this.speed.get(), 0.0, 20);
-                        if (Rot.angleTo(v) > 12.0) {
-                           return;
-                        }
-                     }
+            if (hit != null) {
+               this.click(hit);
+               need = this.next(p, d);
+               if (need == null) {
+                  return;
+               }
+            }
+         }
 
-                     Inv.select(slot);
-                     if (Act.use(hit, InteractionHand.MAIN_HAND)) {
-                        this.timer = Human.around(this.delay.i());
-                     }
+         // Schon auf die nächste Kante schauen, so wie sie gleich von mir aus liegt
+         Vec3 at = eye.add(this.until(need, d));
+         BlockHitResult h = this.spot(need, at);
+         if (h != null) {
+            Vec3 v = h.getLocation().subtract(at);
+            float yaw = (float)Math.toDegrees(Math.atan2(-v.x, v.z)), pitch = (float)-Math.toDegrees(Math.atan2(v.y, Math.hypot(v.x, v.z)));
+            Rot.look(() -> Rot.far(yaw, pitch), this.speed.get(), 0.0, 20);
+         }
+      }
 
+      /** Das nächste Feld auf meinem Weg, das noch einen Block braucht. */
+      private BlockPos next(BlockPos p, Vec3 d) {
+         if (Act.state(p).canBeReplaced()) {
+            return this.held(p);
+         }
+
+         if (d != Vec3.ZERO) {
+            for (double s = 0.2; s < 2.8; s += 0.2) {
+               BlockPos c = this.cell(d.scale(s));
+               if (Act.state(c).canBeReplaced()) {
+                  return this.held(c);
+               }
+            }
+         }
+
+         return null;
+      }
+
+      /** Über Eck hängt der Block noch nirgends dran, dann kommt erst einer daneben. */
+      private BlockPos held(BlockPos p) {
+         if (this.solid(p.below())) {
+            return p;
+         }
+
+         BlockPos best = null;
+         double near = Double.MAX_VALUE;
+
+         for (Direction dir : Plane.HORIZONTAL) {
+            BlockPos n = p.relative(dir);
+            if (this.solid(n)) {
+               return p;
+            }
+
+            if (Act.state(n).canBeReplaced()) {
+               for (Direction e : Plane.HORIZONTAL) {
+                  double w = Vec3.atCenterOf(n).distanceToSqr(mc.player.getX(), this.level + 0.5, mc.player.getZ());
+                  if (w < near && this.solid(n.relative(e))) {
+                     near = w;
+                     best = n;
                   }
                }
             }
          }
+
+         return best;
+      }
+
+      private boolean solid(BlockPos b) {
+         net.minecraft.world.level.block.state.BlockState s = Act.state(b);
+         return !s.canBeReplaced() && !s.getShape(mc.level, b).isEmpty() && !Act.opens(b, s);
+      }
+
+      /** So weit laufe ich noch, bis ich die Seite sehe, an die der Block kommt. */
+      private Vec3 until(BlockPos need, Vec3 d) {
+         Vec3 v = mc.player.getDeltaMovement();
+         if (d != Vec3.ZERO) {
+            for (double s = 0.0; s < 3.0; s += 0.05) {
+               Vec3 at = d.scale(s);
+               if (this.spot(need, mc.player.getEyePosition().add(at)) != null) {
+                  return at.add(d.scale(0.1));
+               }
+            }
+         }
+
+         return new Vec3(v.x, 0.0, v.z);
+      }
+
+      /** Die Stelle, die ich für diesen Block anklicke: möglichst genau hinter mir, nie außerhalb der Sicht. */
+      private BlockHitResult spot(BlockPos c, Vec3 eye) {
+         BlockHitResult best = null;
+         double near = Double.MAX_VALUE;
+
+         for (Direction f : Direction.values()) {
+            BlockPos on = c.relative(f.getOpposite());
+            Vec3 n = Vec3.atLowerCornerOf(f.getUnitVec3i());
+            double h = eye.subtract(Vec3.atCenterOf(on).add(n.scale(0.5))).dot(n);
+            if (h <= 0.01 || !this.solid(on)) {
+               continue;
+            }
+
+            Vec3 core = Act.core(on), flat = eye.subtract(n.scale(h));
+            double k = this.way.dot(n);
+            if (f.getAxis() != Direction.Axis.Y && k > 0.15) {
+               flat = eye.subtract(this.way.scale(h / k));
+            }
+
+            Vec3 at = new Vec3(
+               f.getAxis() == Direction.Axis.X ? flat.x : allahclient.util.Compat.clamp(flat.x + (core.x - on.getX() - 0.5) * 0.3, on.getX() + 0.08, on.getX() + 0.92),
+               f.getAxis() == Direction.Axis.Y ? flat.y : core.y,
+               f.getAxis() == Direction.Axis.Z ? flat.z : allahclient.util.Compat.clamp(flat.z + (core.z - on.getZ() - 0.5) * 0.3, on.getZ() + 0.08, on.getZ() + 0.92)
+            );
+            double w = at.distanceTo(eye) + (k > 0.15 || f == Direction.UP ? 0.0 : 2.0);
+            if (w < near && at.distanceTo(eye) <= mc.player.blockInteractionRange()) {
+               BlockHitResult r = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, at.add(at.subtract(eye).normalize().scale(0.05)), net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, mc.player));
+               if (r.getType() == Type.BLOCK && r.getBlockPos().equals(on) && r.getDirection() == f) {
+                  near = w;
+                  best = r;
+               }
+            }
+         }
+
+         return best;
       }
    }
 
