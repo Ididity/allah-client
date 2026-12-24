@@ -2465,7 +2465,7 @@
   "Dein Schlag kam nicht an": "Your hit did not register",
   "Keine Crystals mehr in der Hotbar": "No crystals left in the hotbar",
   "Klappt es nicht, noch einmal zuschlagen": "If it fails, hit again",
-  "Reicht von der Stelle aus kein Crystal oder steht er zu früh wieder, läufst du ran und schlägst ihn neu hoch. Zu Fuß höchstens zweimal, mit Enderperlen bis zu viermal": "If no crystal would work from here, or they land too early, you walk up and hit them again. At most twice on foot, up to four times with ender pearls",
+  "Reicht von der Stelle aus kein Crystal oder steht er zu früh wieder, läufst du ran und schlägst ihn neu hoch. Zu Fuß höchstens zweimal, mit Enderperlen bis zu viermal. Kommt er unter einer niedrigen Decke gar nicht hoch, sprengt vorher ein Crystal Platz frei": "If no crystal would work from here, or they land too early, you walk up and hit them again. At most twice on foot, up to four times with ender pearls. If a low ceiling keeps them down, a crystal clears the space first",
   "Beste Seite zum Schlagen suchen": "Find the best side to hit from",
   "Rechnet vor dem Schlag aus, von welcher Seite der ganze Ablauf klappt, zum Beispiel weg von einem Loch, und läuft dafür kurz um ihn herum. Nur wenn der Client selbst schlägt": "Works out from which side the whole combo works, for example away from a hole, and walks around them for that. Only when the client does the hit itself",
   "Lernen": "Learning",
@@ -2528,5 +2528,7 @@
   "Ersten und letzten Crystal mit Totem sprengen": "Blow up the first and last crystal with a totem",
   "Dabei hältst du ein Totem aus der Hotbar in der Hand. Würde dich ein Crystal dazwischen umbringen, dann auch bei dem": "You hold a totem from your hotbar while doing it. If a crystal in between would kill you, also for that one",
   "Enderperle hinterherwerfen": "Throw an ender pearl after him",
-  "Fliegt er nach einem Crystal zu weit weg oder rennt er dir davon, wirfst du eine Enderperle aus der Hotbar hinterher und machst dort weiter: mit dem nächsten Crystal, sonst mit einem neuen Schlag. Nur wenn es sonst nicht für alle Totems reicht": "If a crystal sends him too far away or he runs off, you throw an ender pearl from your hotbar after him and carry on there: with the next crystal, or else with a new hit. Only if it would not be enough for all totems otherwise"
+  "Fliegt er nach einem Crystal zu weit weg oder rennt er dir davon, wirfst du eine Enderperle aus der Hotbar hinterher und machst dort weiter: mit dem nächsten Crystal, sonst mit einem neuen Schlag. Nur wenn es sonst nicht für alle Totems reicht": "If a crystal sends him too far away or he runs off, you throw an ender pearl from your hotbar after him and carry on there: with the next crystal, or else with a new hit. Only if it would not be enough for all totems otherwise",
+  "Im Fallen zu ihm lenken": "Steer to them while falling",
+  "Läuft er unter dir weg, drückt der Client im Fallen die Tasten zu ihm hin. Sobald du selbst eine Bewegungstaste drückst, lenkst nur du": "If they walk away below you, the client presses the keys towards them while you fall. As soon as you press a movement key yourself, only you steer"
 }

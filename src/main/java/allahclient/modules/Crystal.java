@@ -522,7 +522,7 @@ public final class Crystal {
             .tip("Rechnet vor dem Schlag aus, von welcher Seite der ganze Ablauf klappt, zum Beispiel weg von einem Loch, und läuft dafür kurz um ihn herum. Nur wenn der Client selbst schlägt");
          this.redo = this.bool("Klappt es nicht, noch einmal zuschlagen", true)
             .<Setting>more()
-            .tip("Reicht von der Stelle aus kein Crystal oder steht er zu früh wieder, läufst du ran und schlägst ihn neu hoch. Zu Fuß höchstens zweimal, mit Enderperlen bis zu viermal");
+            .tip("Reicht von der Stelle aus kein Crystal oder steht er zu früh wieder, läufst du ran und schlägst ihn neu hoch. Zu Fuß höchstens zweimal, mit Enderperlen bis zu viermal. Kommt er unter einer niedrigen Decke gar nicht hoch, sprengt vorher ein Crystal Platz frei");
          this.pearl = this.bool("Enderperle hinterherwerfen", true)
             .tip("Fliegt er nach einem Crystal zu weit weg oder rennt er dir davon, wirfst du eine Enderperle aus der Hotbar hinterher und machst dort weiter: mit dem nächsten Crystal, sonst mit einem neuen Schlag. Nur wenn es sonst nicht für alle Totems reicht");
          this.shield = this.bool("Ersten und letzten Crystal mit Totem sprengen", true)
@@ -727,6 +727,9 @@ public final class Crystal {
          this.noSwing = 0L;
          this.misses = 0;
          this.tries = 0;
+         this.vents = 0;
+         this.vent = null;
+         this.rooms = null;
          this.lost = 0;
          this.top = 0.0;
          this.next = 0.0;
@@ -814,6 +817,11 @@ public final class Crystal {
       private double gapAt;
       /** So oft hintereinander nichts getan, obwohl gleich etwas dran war. */
       private int stall;
+      /** So viele Ticks am Stück bereite ich schon einen Wurf vor, und wann zuletzt. */
+      private int drawing;
+      private long drawAt = -100L;
+      /** Ich halte gerade die Taste zum Schleichen, um nicht über eine Kante zu rutschen. */
+      private boolean ducked;
       /** So oft hintereinander gab es gar keinen Plan mehr. */
       private int blank;
       /** Schläge in der Luft seit dem letzten Crystal. */
@@ -854,6 +862,11 @@ public final class Crystal {
          int lag = Spots.lag();
          this.hopes.removeIf(t -> now - t > lag + 1);
          this.prove(now - lag - 4L);
+         if (this.vent != null) {
+            this.venting(now, lag);
+            return;
+         }
+
          int goal = 3 - this.pops - this.hopes.size();
          // Beim Dtap ist der dritte nur eine Zugabe, wenn er sicher noch einmal poppt
          boolean bonus = this.dtap && goal == 1;
@@ -893,7 +906,7 @@ public final class Crystal {
             return;
          }
 
-         if (++this.life > 130 || this.blown >= 5) {
+         if (++this.life > 130 || this.blown >= 8) {
             this.abort(this.blown > 1 ? "Der letzte Crystal würde nicht reichen, nach dem Dtap aufgehört" : "Er ist wieder am Boden");
             return;
          }
@@ -1153,7 +1166,7 @@ public final class Crystal {
 
          Planner.Toss q = b.toss(1, false, tip), n = there ? b.toss(0, true, null) : null;
          double ms = (System.nanoTime() - t0) / 1.0E6;
-         if (n != null && n.value > have + 0.25 && (q == null || n.value > q.value - 0.08)) {
+         if (n != null && n.value > have + 0.25 && (q == null || n.value > q.value - 0.08 - this.haste(now))) {
             this.fling(n, now);
             log(String.format(Locale.ROOT, "Enderperle hinterher, sonst nur noch %.2f. %s", have, n));
             this.stall = this.idle = 0;
@@ -1181,8 +1194,16 @@ public final class Crystal {
             Inv.select(Inv.hotbar(Items.ENDER_PEARL));
          }
 
+         long now = Inv.now();
+         this.drawing = now - this.drawAt <= 2L ? this.drawing + 1 : 0;
+         this.drawAt = now;
          float yaw = q.yaw, pitch = q.pitch;
          Rot.look(() -> Rot.far(yaw, pitch), Math.max(1400.0, this.speed.get()), 0.0, 26);
+      }
+
+      /** Je länger ich schon ziele, desto eher reicht auch ein fast so guter Wurf. Sonst sieht der nächste Tick immer etwas besser aus, und die Perle fliegt nie los. */
+      private double haste(long now) {
+         return now - this.drawAt <= 2L ? 0.03 * this.drawing : 0.0;
       }
 
       /** Wirft die Perle jetzt, und merkt sich, wann und wo ich lande. */
@@ -1204,7 +1225,7 @@ public final class Crystal {
       /** Käme ich mit einer Perle zu ihm? Nicht, wenn er weit weg ist oder tief unten liegt. */
       private boolean leapable() {
          double up = this.enemy.getY() - mc.player.getY();
-         return this.pearls() && !this.dtap && mc.player.distanceTo(this.enemy) < 32.0F && up > -6.0 && up < 9.0;
+         return this.pearls() && mc.player.distanceTo(this.enemy) < 32.0F && up > -6.0 && up < 9.0;
       }
 
       /** Der beste Wurf zu ihm hin. Von manchen Seiten geht es nach dem Schlag besser weiter: Das rechnet er für höchstens so viele Seiten neu aus. */
@@ -1226,7 +1247,7 @@ public final class Crystal {
             Flight him = new Flight().from(Spots.ahead(this.enemy, q.hit));
             int side = Math.floorMod((int)Math.round(Math.atan2(q.z - him.z, q.x - him.x) / angle(1)), SIDES);
             if (now - this.worthAt[side] > 12L && more-- > 0) {
-               this.worth[side] = this.dream(him, side, w);
+               this.worth[side] = this.dream(him, side, w, null);
                this.worthAt[side] = now;
             }
 
@@ -1275,7 +1296,7 @@ public final class Crystal {
             log("Zu Fuß dauert es " + this.onFoot() + ", und kein Wurf bringt mich nah genug hin");
          }
 
-         if (n != null && (q == null || n.value > q.value - 0.12)) {
+         if (n != null && (q == null || n.value > q.value - 0.12 - this.haste(now))) {
             this.fling(n, now);
             log("Mit der Perle zu ihm, dann neu schlagen. " + n);
             int w = this.weapon(this.first());
@@ -1292,7 +1313,7 @@ public final class Crystal {
          }
 
          if (TRACE) {
-            log("Perle zu ihm vorbereiten: " + q);
+            log("Perle zu ihm vorbereiten: " + q + String.format(Locale.ROOT, ". Blick %.1f %.1f, Hand %s, jetzt %s", mc.player.getYRot(), mc.player.getXRot(), mc.player.getMainHandItem().getItem(), n));
          }
 
          this.draw(q);
@@ -1338,7 +1359,7 @@ public final class Crystal {
 
       /** Von hier geht es nicht: noch einmal ran und richtig schlagen, höchstens zweimal. */
       private boolean retry(String why) {
-         if (!this.redo.value || this.dtap || count(Items.END_CRYSTAL) < 1) {
+         if (!this.redo.value || count(Items.END_CRYSTAL) < 1) {
             return false;
          }
 
@@ -1348,12 +1369,20 @@ public final class Crystal {
          }
 
          this.tries++;
+         log(why + ", ich laufe noch einmal ran und schlage neu");
+         this.restart();
+         return true;
+      }
+
+      /** Alles auf Anfang für einen neuen Schlag. */
+      private void restart() {
+         this.vent = null;
+         this.rooms = null;
          this.blank = 0;
          this.lost = 0;
          this.circling = 0;
          this.side = -1;
          java.util.Arrays.fill(this.worthAt, -100L);
-         log(why + ", ich laufe noch einmal ran und schlage neu");
          this.stopWalk();
          this.brain.reset();
          this.step = HIT;
@@ -1369,7 +1398,6 @@ public final class Crystal {
          this.swings = 0;
          this.stall = 0;
          this.misses = 0;
-         return true;
       }
 
       /** Alles, was für den Plan sonst noch zählt: Einstellungen, mein Leben, meine Waffe, was schon liegt. */
@@ -1428,17 +1456,16 @@ public final class Crystal {
             return -1;
          }
 
-         // Der nächste kommt vielleicht erst nach einer Perle oder einem neuen Schlag, dann steht er noch nicht im Plan
-         boolean last = 3 - this.pops - this.hopes.size() <= 1, more = b.value > 1.4;
+         boolean sure = this.blown == 0 || 3 - this.pops - this.hopes.size() <= 1, more = false;
 
-         for (int i = 1; i < b.shots && !last; i++) {
+         for (int i = 1; i < b.shots && !sure; i++) {
             more |= !b.plan[i].hit;
          }
 
-         // Beim ersten und beim letzten immer, sonst nur, wenn es für mich eng wird
-         boolean want = this.shield.value && (this.blown == 0 || last || !more);
-         if (!want && this.shield.value && spare() == 1 && mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
-            // Das letzte aus der Hotbar ist für den letzten Crystal, bis dahin reicht das in der Nebenhand
+         // Beim ersten und beim letzten immer, sonst nur, wenn es für mich eng wird. Steht danach keiner mehr im Plan, kann das schon der letzte sein
+         boolean want = this.shield.value && (sure || !more);
+         if (this.shield.value && !sure && spare() == 1 && mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING) && (more || b.value > 1.4 && s.mine > Dmg.health(mc.player) - 1.0F)) {
+            // Das letzte aus der Hotbar ist für den letzten Crystal, bis dahin reicht das in der Nebenhand. Der kommt vielleicht erst nach einer Perle
             return -1;
          }
 
@@ -1504,7 +1531,7 @@ public final class Crystal {
          b.reach = 3.0;
 
          try {
-            double v = b.imagine(him, new Vec3(x + Math.cos(a) * 2.7, y, z + Math.sin(a) * 2.7), 0.5);
+            double v = b.imagine(him, new Vec3(x + Math.cos(a) * 2.7, y, z + Math.sin(a) * 2.7), 0.5, null);
             if (TRACE) {
                log(String.format(Locale.ROOT, "Warm %d: %.1f ms, Wert %.2f", n, (System.nanoTime() - t0) / 1.0E6, v));
             }
@@ -1621,7 +1648,7 @@ public final class Crystal {
             }
 
             if (next >= 0) {
-               this.worth[next] = this.dream(him, next, weapon);
+               this.worth[next] = this.dream(him, next, weapon, null);
                this.worthAt[next] = now;
             }
          }
@@ -1672,7 +1699,7 @@ public final class Crystal {
 
       /** Rechnet nebenher aus, was ein neuer Schlag bringt, wenn er wieder steht: jeden Tick von einer anderen Seite. */
       private void outlook(long since, int goal) {
-         if (since >= 1L && since <= 3L && goal > 1 && !this.dtap && this.redo.value && this.tries < 2 && this.top < 2.0) {
+         if (since >= 1L && since <= 3L && goal > 1 && this.redo.value && this.tries < 2 && this.top < 2.0) {
             this.next = Math.max(this.next, this.anew(since == 1L ? 0 : since == 2L ? 1 : -1));
          }
       }
@@ -1688,7 +1715,7 @@ public final class Crystal {
          }
 
          int here = Math.floorMod((int)Math.round(Math.atan2(mc.player.getZ() - him.z, mc.player.getX() - him.x) / angle(1)), SIDES);
-         double v = this.dream(him, here + side, this.weapon(this.first()));
+         double v = this.dream(him, here + side, this.weapon(this.first()), null);
          if (TRACE) {
             log(String.format(Locale.ROOT, "Neuer Schlag brächte %.2f", v));
          }
@@ -1696,8 +1723,135 @@ public final class Crystal {
          return v;
       }
 
-      /** So viele Pops sind nach einem Schlag von dieser Seite zu erwarten. */
-      private double dream(Flight him, int from, int weapon) {
+      /** Der Rechner für alles, was nur ausprobiert wird, mit dem Stand von jetzt. */
+      private Planner scout() {
+         Planner b = this.scout;
+         b.width = 3;
+         b.then = 3;
+         b.last3 = 2;
+         b.enemy = this.enemy;
+         this.feed(b, Inv.now(), Spots.lag());
+         return b;
+      }
+
+      /** Hier macht ein Crystal gerade Platz: Unter einer Decke oder im Loch hebt ihn sonst kein Schlag hoch. */
+      private BlockPos vent;
+      private long ventAt;
+      /** Wie oft schon Platz gemacht wurde, und wie oft es gerade nicht weiterging. */
+      private int vents, stuck;
+      /** Welche Stellen dafür infrage kommen, wie weit ich damit bin, und die beste bisher. */
+      private List<Planner.Shot> rooms;
+      private int room;
+      private double roomTop;
+      private Planner.Shot roomBest;
+
+      /** Von keiner Seite geht etwas, auch nicht nach dem letzten Schlag. Macht ein Crystal genug Platz, dass es danach geht, kommt der zuerst. */
+      private boolean vent(long now, int weapon) {
+         if (this.tries < 1 || this.vents > 2 || this.top > 0.5 || !this.redo.value || !mc.player.onGround() || count(Items.END_CRYSTAL) < 2) {
+            return false;
+         }
+
+         Flight him = Spots.ahead(this.enemy, 0);
+         boolean none = him.ground && Dmg.protectedFor(this.enemy) < 9;
+
+         for (int i = 0; i < SIDES && none; i++) {
+            none = now - this.worthAt[i] <= 40L && this.worth[i] < 0.6;
+         }
+
+         if (!none) {
+            this.rooms = null;
+            return false;
+         }
+
+         if (this.rooms == null) {
+            Planner b = this.scout();
+            b.health = this.effHealth(this.enemy);
+            b.prot = this.waitHurt.value ? Dmg.protectedFor(this.enemy) : 0;
+            b.last = Dmg.shield(this.enemy);
+            b.obsIn = b.cryIn = 1;
+            b.goal = 1;
+            b.walk = false;
+            b.block = mc.player.blockInteractionRange();
+            b.reach = mc.player.entityInteractionRange();
+            this.rooms = b.clear(null, 5);
+            this.room = 0;
+            this.roomTop = 0.0;
+            this.roomBest = null;
+            this.stopWalk();
+            log("Nichts hebt ihn hoch. Platz machen könnten: " + this.rooms);
+         }
+
+         long t0 = System.nanoTime();
+         int here = Math.floorMod((int)Math.round(Math.atan2(mc.player.getZ() - him.z, mc.player.getX() - him.x) / angle(1)), SIDES);
+
+         while (this.room < this.rooms.size() * 3 && this.roomTop < 1.5) {
+            if (System.nanoTime() - t0 > 3000000L && !Planner.waits()) {
+               return true;
+            }
+
+            Planner.Shot s = this.rooms.get(this.room / 3);
+            int n = this.room++ % 3;
+            double v = this.dream(him, here + (n == 0 ? 0 : n == 1 ? SIDES / 4 : -SIDES / 4), weapon, new Vec3(s.spot.cx, s.spot.cy, s.spot.cz));
+            if (v > this.roomTop) {
+               this.roomTop = v;
+               this.roomBest = s;
+            }
+         }
+
+         this.rooms = null;
+         if (this.roomTop < 0.9) {
+            log(String.format(Locale.ROOT, "Platz machen bringt nichts: %.2f", this.roomTop));
+            this.vents = 9;
+            return false;
+         }
+
+         log(String.format(Locale.ROOT, "Erst Platz machen bei %s, danach %.2f", this.roomBest.spot, this.roomTop));
+         this.vents++;
+         this.vent = this.roomBest.spot.pos();
+         this.ventAt = now;
+         this.stuck = 0;
+         this.brain.reset();
+         this.stopWalk();
+         this.step = OBS;
+         this.smart();
+         return true;
+      }
+
+      /** Obsidian, Crystal und sprengen wie sonst auch, nur an dieser einen Stelle. Danach kommt der neue Schlag. */
+      private void venting(long now, int lag) {
+         Planner b = this.brain;
+         b.enemy = this.enemy;
+         b.goal = 1;
+         b.health = this.effHealth(this.enemy);
+         b.prot = this.waitHurt.value ? Dmg.protectedFor(this.enemy) : 0;
+         b.last = Dmg.shield(this.enemy);
+         b.obsIn = this.ready(Items.OBSIDIAN) ? 0 : 1;
+         b.cryIn = this.ready(Items.END_CRYSTAL) ? 0 : 1;
+         this.feed(b, now, lag);
+         b.walk = false;
+         b.block = mc.player.blockInteractionRange();
+         b.reach = mc.player.entityInteractionRange();
+         this.stopWalk();
+         int before = this.blown;
+         if (b.clear(this.vent, 1).isEmpty()) {
+            this.stuck++;
+         } else {
+            this.play(b, b.plan[0]);
+         }
+
+         if (this.step >= 0 && (this.blown > before || this.stuck > 4 || now - this.ventAt > 25L)) {
+            boolean did = this.blown > before;
+            log(did ? "Platz gemacht, jetzt neu schlagen" : "Platz machen klappt hier nicht");
+            this.blown = before;
+            this.tries = Math.min(this.tries, 1);
+            this.restart();
+            // Die Blöcke verschwinden erst, wenn der Server es sagt
+            this.timer = did ? lag + 2 : 0;
+         }
+      }
+
+      /** So viele Pops sind nach einem Schlag von dieser Seite zu erwarten. blast: Hier hat vorher ein Crystal Platz gemacht, sonst null. */
+      private double dream(Flight him, int from, int weapon, Vec3 blast) {
          double a = angle(from), x = him.x + Math.cos(a) * 2.7, z = him.z + Math.sin(a) * 2.7, y = floor(x, mc.player.getY(), z);
          if (Double.isNaN(y) && him.y < mc.player.getY() - 1.0) {
             // Er steht tiefer: dann von dort unten aus
@@ -1708,12 +1862,7 @@ public final class Crystal {
             return 0.0;
          }
 
-         Planner b = this.scout;
-         b.width = 3;
-         b.then = 3;
-         b.last3 = 2;
-         b.enemy = this.enemy;
-         this.feed(b, Inv.now(), Spots.lag());
+         Planner b = this.scout();
          float raw = weapon < 0 ? 1.0F : rawHit(weapon);
          b.health = this.effHealth(this.enemy) - Dmg.reduce(this.enemy, raw);
          b.prot = this.waitHurt.value ? 11 : 0;
@@ -1724,7 +1873,7 @@ public final class Crystal {
          b.goal = Math.min(this.dtap ? 2 : Math.max(1, 3 - this.pops), count(Items.END_CRYSTAL));
 
          try {
-            return b.goal <= 0 ? 0.0 : b.imagine(him, new Vec3(x, y, z), this.sprints() ? Math.max(0.5, Spots.extraKnock()) : Spots.extraKnock());
+            return b.goal <= 0 ? 0.0 : b.imagine(him, new Vec3(x, y, z), this.sprints() ? Math.max(0.5, Spots.extraKnock()) : Spots.extraKnock(), blast);
          } catch (RuntimeException e) {
             AllahClient.LOG.error("T-Tap rechnet falsch", e);
             return 0.0;
@@ -2099,6 +2248,25 @@ public final class Crystal {
       }
 
       public void run() {
+         this.move();
+         this.brake();
+      }
+
+      /** Rutsche ich beim Stehenbleiben über eine tiefe Kante, ducke ich mich kurz, wie es jeder Spieler macht. */
+      private void brake() {
+         boolean on = false;
+         if (this.step >= 0 && this.enemy != null && mc.player.onGround() && !mc.options.keyUp.isDown() && !mc.options.keyDown.isDown() && !mc.options.keyLeft.isDown() && !mc.options.keyRight.isDown()) {
+            Vec3 v = mc.player.getDeltaMovement();
+            on = v.x * v.x + v.z * v.z > 1.0E-5 && Planner.drops(mc.player.getX() + v.x * 2.3, mc.player.getY(), mc.player.getZ() + v.z * 2.3, this.enemy.getY());
+         }
+
+         if (on || this.ducked) {
+            this.ducked = on;
+            Press.set(mc.options.keyShift, on);
+         }
+      }
+
+      private void move() {
          if (this.step >= 1) {
             this.smart();
             this.beside();
@@ -2147,6 +2315,11 @@ public final class Crystal {
                   }
 
                   this.aim();
+               } else if (this.vent(Inv.now(), w)) {
+                  this.life = Math.max(0, this.life - 1);
+                  if (this.step == HIT) {
+                     this.aim();
+                  }
                } else {
                   this.hit(kind);
                   this.beside();
@@ -2166,13 +2339,13 @@ public final class Crystal {
 
       /** Womit der erste Schlag kommt: 0 Schwert, 1 Totem, 2 Axt, 5 das Schwert für den Dtap. */
       private int first() {
-         if (this.dtap) {
-            return this.dtSword ? 5 : 1;
-         }
-
          if ((this.tries > 0 || Inv.now() - this.tossed < 40L) && Inv.hotbar(Items.TOTEM_OF_UNDYING) >= 0) {
             // Mitten im Kampf zählt jeder Tick: Mit dem Totem ist der Schlag nach fünf Ticks aufgeladen, mit dem Schwert erst nach zwölf
             return 1;
+         }
+
+         if (this.dtap) {
+            return this.dtSword ? 5 : 1;
          }
 
          return this.hit1.value == 0 ? (Dmg.strongArmor(this.enemy) ? 1 : 0) : this.hit1.value - 1;

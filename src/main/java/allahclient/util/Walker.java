@@ -380,7 +380,7 @@ public final class Walker {
 
       float want = (float)Math.toDegrees(Math.atan2(-dx, dz));
       this.view(far, plumb ? want : this.gaze(far));
-      float turn = net.minecraft.util.Mth.wrapDegrees(want - Rot.soon());
+      float turn = net.minecraft.util.Mth.wrapDegrees(want - Rot.soon()), aim = turn;
       boolean up = s.floor - me.y > 0.6 && s.floor - me.y < 1.3, leap = s.how == Path.How.LEAP, fluid = mc.player.isInWater(), rung = mc.player.onClimbable(), ground = mc.player.onGround();
       boolean go = !plumb;
       if (leap && ground && Math.abs(turn) > 25.0F) {
@@ -395,7 +395,7 @@ public final class Walker {
       float a = this.keys(go ? turn : 0.0F, go);
       double left = this.straight(far);
       boolean run = this.sprint && go && Math.abs(turn) < 30.0F && mc.player.getFoodData().getFoodLevel() > 6 && !mc.player.isUsingItem() && (leap || left > (this.calm > 0 ? 9.0 : 2.5));
-      boolean jump = this.jumps(s, up, leap, fluid, rung, turn, far, left);
+      boolean jump = this.jumps(s, up, leap, fluid, rung, leap ? aim : turn, far, left);
       boolean shy = ground && !jump && !fluid && !rung && this.brink(s, go ? Rot.soon() + a : Float.NaN);
       if (shy) {
          // Der nächste Schritt ginge ins Leere: schleichen, bis es passt
@@ -601,8 +601,9 @@ public final class Walker {
          double fx = b != null ? b.x + 0.5 : Math.floor(mc.player.getX()) + 0.5, fz = b != null ? b.z + 0.5 : Math.floor(mc.player.getZ()) + 0.5;
          double dx = s.x + 0.5 - fx, dz = s.z + 0.5 - fz, l = Math.sqrt(dx * dx + dz * dz);
          double on = ((mc.player.getX() - fx) * dx + (mc.player.getZ() - fz) * dz) / l;
-         // So spät wie möglich, aber noch vor der Kante
-         return on + v > (l < 2.5 ? 0.25 : 0.62) && Math.abs(turn) < 25.0F;
+         Vec3 m = mc.player.getDeltaMovement();
+         // So spät wie möglich, aber noch vor der Kante. Mit Schwung zur Seite ginge es daneben
+         return on + v > (l < 2.5 ? 0.25 : 0.62) && Math.abs(turn) < 25.0F && Math.abs(m.x * dz - m.z * dx) / l < 0.1;
       }
 
       if (mc.player.horizontalCollision && this.still > 3) {

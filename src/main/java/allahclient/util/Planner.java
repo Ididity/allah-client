@@ -99,6 +99,8 @@ public final class Planner {
       public float mine;
       public double sure;
       int rank;
+      /** Nur bei clear(): so viel Platz macht er. */
+      public double won;
       /** Wo er und ich dann laut Rechnung sind. */
       public double ex, ey, ez, mx, my, mz;
       /** Wohin ich gleich danach laufe. */
@@ -357,8 +359,21 @@ public final class Planner {
    private final Flight dreamOwn;
    private boolean dream;
 
-   /** Was wäre, wenn ich ihn von dieser Stelle aus schlage? him: wie er dann ist. Alles andere muss wie für think() gesetzt sein. */
-   public double imagine(Flight him, Vec3 from, double extra) {
+   /** Was wäre, wenn ich ihn von dieser Stelle aus schlage? him: wie er dann ist. blast: Hier hat vorher ein Crystal einen Krater gemacht, sonst null. Alles andere muss wie für think() gesetzt sein. */
+   public double imagine(Flight him, Vec3 from, double extra, Vec3 blast) {
+      if (blast != null) {
+         this.grid.dig(this.grid.crater(blast.x, blast.y, blast.z));
+         double his = this.grid.floor(him.x - him.half, him.y + 0.02, him.z - him.half, him.x + him.half, him.y + 0.5, him.z + him.half, 4.5);
+         double mine = this.grid.floor(from.x - 0.3, from.y + 0.02, from.z - 0.3, from.x + 0.3, from.y + 0.5, from.z + 0.3, 4.5);
+         this.close();
+         if (his < him.y - 4.0 || mine < from.y - 4.0) {
+            return 0.0;
+         }
+
+         him = this.body().from(him).at(him.x, his, him.z);
+         from = new Vec3(from.x, mine, from.z);
+      }
+
       double dx = from.x - him.x, dz = from.z - him.z, l = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
       this.dreamHis.from(him).hit(dx, dz, extra, (float)Math.toDegrees(Math.atan2(dx, -dz)), Spots.kbRes(this.enemy), true);
       Flight m = this.dreamOwn.from(this.self()).at(from.x, from.y, from.z);
@@ -370,6 +385,9 @@ public final class Planner {
       this.reset();
       this.bound = false;
       this.dream = true;
+      if (blast != null) {
+         this.holes.add(new double[]{Inv.now() + 99.0, blast.x, blast.y, blast.z});
+      }
 
       try {
          return this.think() ? this.value : 0.0;
@@ -617,6 +635,136 @@ public final class Planner {
       this.holes.removeIf(k -> k[0] <= now);
       this.avoid.values().removeIf(t -> t <= now);
       this.time = now;
+   }
+
+   // ---- Er steht unter einer Decke oder im Loch: erst einmal Platz machen
+
+   /** So viel ist ihm hier beim Hochfliegen im Weg: die Decke gleich über ihm und die Wände dicht neben ihm. */
+   private double cramped(double x, double y, double z) {
+      int fx = Mth.floor(x), fy = Mth.floor(y + 0.01), fz = Mth.floor(z);
+      double v = 0.0;
+
+      for (int a = fx - 2; a <= fx + 2; a++) {
+         for (int c = fz - 2; c <= fz + 2; c++) {
+            double far = Math.hypot(a + 0.5 - x, c + 0.5 - z);
+
+            for (int h = 0; h < 4 && far < 2.6; h++) {
+               if ((this.grid.mark(a, fy + h, c) & Grid.AIR) == 0) {
+                  v += (far < 1.3 ? 1.5 : 1.0) * (h == 3 ? 0.5 : 1.0);
+               }
+            }
+         }
+      }
+
+      return v;
+   }
+
+   /**
+    * Kein Schlag hebt ihn hoch, weil eine Decke oder Wände im Weg sind: Welche Crystals sprengen davon am meisten weg?
+    * only: nur diese Stelle, und gleich als Plan. Sonst die besten, höchstens so viele. Alles muss wie für think() gesetzt sein.
+    */
+   public java.util.List<Shot> clear(BlockPos only, int most) {
+      long now = Inv.now();
+      this.bound = false;
+      this.dream = false;
+      this.read(now);
+      this.fresh();
+      this.base(now);
+      this.open();
+      java.util.Arrays.fill(this.ready[0], 0, this.spotN[0], -1);
+      java.util.List<Shot> out = new java.util.ArrayList<>();
+
+      try {
+         Flight h = this.foe[0][0];
+         double hit = this.reach - 0.07;
+
+         for (int i = 0; i < this.spotN[0]; i++) {
+            Spot s = this.spots[0][i];
+            double far = Math.hypot(s.cx - h.x, s.cz - h.z);
+            if (only != null ? !s.is(only) : far > 4.0 || Math.abs(s.cy - h.y) > 4.0) {
+               continue;
+            }
+
+            int t = this.ready(0, i);
+            if (t > 14) {
+               continue;
+            }
+
+            Flight m = this.own(0, t), e = this.foe(0, t);
+            int add = this.grid.added();
+            if (!s.lies) {
+               this.grid.add(s.pos());
+            }
+
+            try {
+               if (this.boxFar(m, s) > hit * hit || !this.sight(0, t, m, this.view(0, t), s) || !this.clicks(0, i, s)) {
+                  continue;
+               }
+
+               Shot q = new Shot();
+               float blow = this.me.raw(m.far(s.cx, s.cy, s.cz), m.seen(s.cx, s.cy, s.cz));
+               q.mine = this.me.reduce(t >= this.myProt ? blow : Math.max(0.0F, blow - this.myLast));
+               if (this.mine0 >= 0.0F && q.mine > this.mine0 - 2.0F && this.saves <= 0) {
+                  continue;
+               }
+
+               q.spot = s;
+               q.obs = this.obsAt[0][i];
+               q.cry = this.cryAt[0][i];
+               q.at = t;
+               q.raw = this.his.raw(e.far(s.cx, s.cy, s.cz), e.seen(s.cx, s.cy, s.cz));
+               q.dmg = this.his.reduce(t >= this.protAt[0] - 1 ? q.raw : Math.max(0.0F, q.raw - this.last));
+               q.need = this.need(0, t);
+               q.sure = this.chance(q.dmg, q.need, t);
+               q.soft = q.sure < 0.5;
+               q.at(e, m);
+               q.won = 3.0 - far - 0.1 * t - 0.15 * q.mine + (s.lies ? 0.5 : 0.0);
+               out.add(q);
+            } finally {
+               this.grid.drop(add);
+            }
+         }
+
+         if (only != null) {
+            if (!out.isEmpty()) {
+               this.plan[0].set(out.get(0));
+               this.shots = 1;
+               this.olds = 0;
+               this.patient = false;
+            }
+
+            return out;
+         }
+
+         out.sort((a, b) -> Double.compare(b.won, a.won));
+         double full = this.cramped(h.x, h.y, h.z);
+
+         for (int i = 0; i < out.size(); i++) {
+            Shot q = out.get(i);
+            Spot s = q.spot;
+            // Den Krater nur für die nächsten ausrechnen, das dauert
+            double free = 0.0;
+            if (i < 14) {
+               int add = this.grid.added(), dug = this.grid.dug();
+               if (!s.lies) {
+                  this.grid.add(s.pos());
+               }
+
+               this.grid.dig(this.grid.crater(s.cx, s.cy, s.cz));
+               free = full - this.cramped(h.x, h.y, h.z);
+               this.grid.fill(dug);
+               this.grid.drop(add);
+            }
+
+            q.won = free < 2.0 ? -1.0 : free - 0.3 * q.mine - 0.15 * q.at;
+         }
+
+         out.removeIf(q -> q.won < 0.0);
+         out.sort((a, b) -> Double.compare(b.won, a.won));
+         return out.size() > most ? new java.util.ArrayList<>(out.subList(0, most)) : out;
+      } finally {
+         this.close();
+      }
    }
 
    private static final boolean LATE = !Boolean.getBoolean("allahclient.frueh");
@@ -1139,6 +1287,11 @@ public final class Planner {
 
       double a = x + dx * 0.35, b = z + dz * 0.35;
       return g.floor(a - 0.25, y + 0.02, b - 0.25, a + 0.25, y + 0.5, b + 0.25, 1.2) < y - 1.1;
+   }
+
+   /** Läge ich an dieser Stelle mit den Füßen nirgends mehr auf, und ginge es dort tief hinunter? */
+   public static boolean drops(double x, double y, double z, double his) {
+      return cliff(x, y, z, his) && Grid.MAIN.floor(x - 0.28, y + 0.02, z - 0.28, x + 0.28, y + 0.5, z + 0.28, 1.2) < y - 1.1;
    }
 
    /** Steht hier über dieser Bodenhöhe eine Wand, auf die ich nicht springen kann? */

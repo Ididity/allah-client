@@ -14,6 +14,15 @@ final class Variant {
    };
    static final String[] BLOCK = {"stone", "obsidian", "end_stone", "netherrack", "dirt", "deepslate"};
 
+   /** Ab dieser Nummer kommt zu jeder Lage noch etwas Besonderes dazu. */
+   static final int WILD = 10000;
+   static final String[] EXTRA = {
+      "Goldapfel", "Zauberapfel", "er schnell", "er Sprungkraft", "er sanfter Fall", "Diamant", "Explosionsschutz", "er schleicht", "er schlägt zurück", "zweiter Gegner",
+      "hoher Ping", "Ping schwankt", "wenig Crystals", "nur Totem in der Nebenhand", "ich schnell", "ich verletzt",
+      "Gras", "Stufen", "Eis", "Spinnweben", "Wasser", "Bäume", "Zäune", "Schnee"
+   };
+   final java.util.Set<String> extra = new java.util.LinkedHashSet<>();
+
    final int id;
    final Random r;
    final int kind;
@@ -72,6 +81,17 @@ final class Variant {
       double a = q.nextDouble() * Math.PI * 2.0;
       this.way = new Vec3(Math.cos(a), 0.0, Math.sin(a));
       this.lead = Boolean.getBoolean("bench.kurz") || this.move == 0 ? 0 : 6 + new Random(id * 31337L + 5L).nextInt(12);
+      if (id >= WILD) {
+         Random e = new Random(id * 52361L + 11L);
+         e.nextLong();
+         int n = e.nextDouble() < 0.7 ? 1 : 2;
+
+         while (this.extra.size() < n) this.extra.add(EXTRA[e.nextInt(EXTRA.length)]);
+      }
+   }
+
+   boolean is(String what) {
+      return this.extra.contains(what);
    }
 
    /** So weit kommt er in n Ticks, wenn er aus dem Stand losläuft. */

@@ -3,7 +3,7 @@ import sys,re,collections
 rows=[]
 import glob
 for n in sys.argv[1:2]:
-    for f in glob.glob(f'@ABLAGE@/bench/{n}.log')+glob.glob(f'@ABLAGE@/run/bench-{n}-*/out.log'):
+    for f in glob.glob(f'/tmp/claude-0/s/299574093942/scratchpad/bench/{n}.log')+glob.glob(f'/tmp/claude-0/s/299574093942/scratchpad/run/bench-{n}-*/out.log'):
         for l in open(f,errors='replace'):
             m=re.search(r'\[BENCH\] SLAM (\d+\|.*)',l)
             if m: rows.append(m.group(1).split('|'))

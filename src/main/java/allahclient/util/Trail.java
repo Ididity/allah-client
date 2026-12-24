@@ -350,9 +350,9 @@ public final class Trail {
       boolean leapt = best.leapt;
       o.from(best);
       o.mark();
-      // Vom Boden weg und gleich wieder: er hält Springen gedrückt
+      // Vom Boden weg und gleich wieder: er hält Springen gedrückt. Direkt nach meinem Schlag kann es auch nur der Rückstoß sein
       if (leapt) {
-         o.hops = now - this.landed <= 3L;
+         o.hops = now - this.landed <= 3L && (o.hops || !busy);
       } else if (was && s.ground && now - this.landed > 4L) {
          o.hops = false;
       }

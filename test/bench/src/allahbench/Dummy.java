@@ -43,6 +43,8 @@ final class Dummy extends ServerPlayer {
    boolean jump;
    boolean run;
    boolean wall;
+   /** Er hält ein Schwert statt eines zweiten Totems. */
+   boolean armed;
    final List<Hurt> hurts = new ArrayList<>();
    private final Wire wire;
    private final Ghost ghost;
@@ -133,7 +135,7 @@ final class Dummy extends ServerPlayer {
    void before() {
       if (this.refill && this.isAlive()) {
          ItemStack t = new ItemStack(Items.TOTEM_OF_UNDYING);
-         if (!this.getMainHandItem().is(Items.TOTEM_OF_UNDYING)) this.setItemInHand(InteractionHand.MAIN_HAND, t.copy());
+         if (!this.armed && !this.getMainHandItem().is(Items.TOTEM_OF_UNDYING)) this.setItemInHand(InteractionHand.MAIN_HAND, t.copy());
          if (!this.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) this.setItemInHand(InteractionHand.OFF_HAND, t.copy());
       }
 
@@ -153,6 +155,22 @@ final class Dummy extends ServerPlayer {
       while (!this.outbox.isEmpty() && this.outbox.peek().at() + this.out <= Sync.cycle) {
          this.connection.handleMovePlayer((ServerboundMovePlayerPacket)this.outbox.poll().what());
          this.connection.handleClientTickEnd(ServerboundClientTickEndPacket.INSTANCE);
+      }
+   }
+
+   /** Eine Wirkung, die auch sein eigenes Spiel kennt. */
+   void effect(net.minecraft.world.effect.MobEffectInstance e) {
+      this.addEffect(e);
+      if (this.ghost != null) {
+         this.ghost.addEffect(new net.minecraft.world.effect.MobEffectInstance(e));
+      }
+   }
+
+   void sneak() {
+      this.setShiftKeyDown(true);
+      if (this.ghost != null) {
+         this.ghost.setShiftKeyDown(true);
+         this.ghost.setPose(net.minecraft.world.entity.Pose.CROUCHING);
       }
    }
 

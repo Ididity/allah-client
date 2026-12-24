@@ -440,11 +440,11 @@ public final class Dmg {
       return b == null || k <= 0 && !front(e) ? -99 : e.getTicksUsingItem() + Spots.lag() - 1 + k - b.blockDelayTicks();
    }
 
-   /** Stehe ich vor ihm? Von hinten hält ein Schild nichts ab. */
+   /** Stehe ich vor ihm? Von hinten hält ein Schild nichts ab. Was auf der Kippe ist, zählt als vorne: Bin ich fast genau über ihm, dreht er sich in einem Tick ganz herum. */
    public static boolean front(LivingEntity e) {
       Flight f = Spots.ahead(e, 0);
-      double r = e.getYHeadRot() * Math.PI / 180.0;
-      return (mc.player.getZ() - f.z) * Math.cos(r) - (mc.player.getX() - f.x) * Math.sin(r) >= 0.0;
+      double r = e.getYHeadRot() * Math.PI / 180.0, x = mc.player.getX() - f.x, z = mc.player.getZ() - f.z, far = Math.hypot(x, z);
+      return far < 0.8 || z * Math.cos(r) - x * Math.sin(r) >= -0.15 - 0.3 * far;
    }
 
    /** Der stärkste Treffer, der ihn gerade schützt, vor der Rüstung. */

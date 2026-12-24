@@ -16,6 +16,7 @@ import allahclient.util.Act;
 import allahclient.util.Dmg;
 import allahclient.util.Inv;
 import allahclient.util.Rot;
+import allahclient.util.Spots;
 import allahclient.util.Seq;
 import allahclient.util.Spear;
 import allahclient.util.Targets;
@@ -1517,7 +1518,11 @@ public final class Pvp {
       private final Setting.Bool players;
       private final Setting.Bool auto;
       private final Setting.Bool turn;
+      private final Setting.Bool steer;
+      private boolean steering;
       private static final int AHEAD = 14;
+      /** So viele Ticks Fallen rechnet das Hinlenken voraus. */
+      private static final int DEEP = 80;
       private static final int IDLE = 0;
       private static final int AXE = 1;
       private static final int SLAM = 2;
@@ -1542,6 +1547,8 @@ public final class Pvp {
          this.words = "Auto Smash Mace Streitkolben Axt Schild";
          this.auto = this.bool("Von selbst zuschlagen", true).tip("Beim Fallen schlägt es von selbst zu, du musst nicht klicken");
          this.turn = this.bool("Zum Gegner drehen", true).when(() -> this.auto.value);
+         this.steer = this.bool("Im Fallen zu ihm lenken", true).when(() -> this.auto.value)
+            .tip("Läuft er unter dir weg, drückt der Client im Fallen die Tasten zu ihm hin. Sobald du selbst eine Bewegungstaste drückst, lenkst nur du");
          this.falling = this.bool("Nur beim Fallen", true);
          this.fall = this.num("Ab Fallhöhe", 1.6, 0.0, 30.0, 0.1, "Blöcke").when(() -> this.falling.value);
          this.delay = this.num("Pause dazwischen", 1.0, 1.0, 10.0, 1.0, "Ticks")
@@ -1560,7 +1567,73 @@ public final class Pvp {
          this.toSpear = 0;
          if (mc.player != null) {
             this.end();
+            this.drift(0.0, 0.0);
          }
+      }
+
+      /** Lenkt im Fallen zu ihm hin, wenn ich sonst zu weit neben ihm herunterkäme. */
+      private void steer() {
+         double x = 0.0, z = 0.0;
+         boolean own = Press.held(mc.options.keyUp) || Press.held(mc.options.keyDown) || Press.held(mc.options.keyLeft) || Press.held(mc.options.keyRight);
+         if (this.auto.value && this.steer.value && !own && mc.gui.screen() == null && !mc.player.onGround() && !mc.player.isFallFlying() && mc.player.getDeltaMovement().y < 0.0) {
+            // Mein Weg ohne Tasten, bis ich irgendwo aufkomme
+            Vec3 v = mc.player.getDeltaMovement();
+            AABB box = mc.player.getBoundingBox();
+            Vec3[] way = new Vec3[DEEP];
+            int n = 0;
+
+            for (Vec3 p = mc.player.position(); n < DEEP; box = box.move(v), v = new Vec3(v.x * 0.91, (v.y - 0.08) * 0.98, v.z * 0.91)) {
+               way[n++] = p;
+               p = p.add(v);
+               if (!mc.level.noCollision(mc.player, box.expandTowards(v))) {
+                  break;
+               }
+            }
+
+            double best = Double.MAX_VALUE;
+
+            for (Entity o : mc.level.entitiesForRendering()) {
+               if (!(o instanceof LivingEntity e) || !this.ok(e) || e.getY() > mc.player.getY() || Math.hypot(e.getX() - way[n - 1].x, e.getZ() - way[n - 1].z) > 12.0) {
+                  continue;
+               }
+
+               int k = 0;
+
+               while (k < n - 1 && way[k].y > e.getY() + 2.0) k++;
+
+               if (way[k].y > e.getY() + 4.0 || mc.player.fallDistance + mc.player.getY() - way[k].y < this.fall.get() || this.weapon(e) < 0) {
+                  continue;
+               }
+
+               Vec3 at = Spots.now(e, k);
+               double a = at.x - way[k].x, b = at.z - way[k].z, off = Math.hypot(a, b), push = 0.0196 * (1.0 - Math.pow(0.91, k)) / 0.09;
+               // So weit kann ich bis dahin noch zur Seite kommen
+               double most = 0.218 * Math.max(0.0, k - 10.1 * (1.0 - Math.pow(0.91, k))) + this.range.get() - 0.5;
+               if (off < best && off <= most) {
+                  best = off;
+                  boolean on = off > Math.max(this.steering ? 0.25 : 0.6, push * 0.6);
+                  x = on ? a / off : 0.0;
+                  z = on ? b / off : 0.0;
+               }
+            }
+         }
+
+         this.drift(x, z);
+      }
+
+      /** Drückt die Bewegungstasten in diese Richtung. 0, 0 lässt sie los. */
+      private void drift(double x, double z) {
+         boolean on = x != 0.0 || z != 0.0;
+         if (!on && !this.steering) {
+            return;
+         }
+
+         this.steering = on;
+         float a = on ? 45.0F * Math.round(Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-x, z)) - Rot.soon()) / 45.0F) : 0.0F, b = Math.abs(a);
+         Press.set(mc.options.keyUp, on && b < 67.5F);
+         Press.set(mc.options.keyDown, on && b > 112.5F);
+         Press.set(mc.options.keyRight, on && a > 22.5F && a < 157.5F);
+         Press.set(mc.options.keyLeft, on && a < -22.5F && a > -157.5F);
       }
 
       /** Zählt nach dem Schlag mit dem Streitkolben herunter, dann kommt der Speer zurück. Wer selbst wechselt, behält sein Item. */
@@ -1819,6 +1892,7 @@ public final class Pvp {
       public void onTick() {
          boolean caught = this.caught();
          this.spearBack();
+         this.steer();
          if (this.state == AXE || this.state == BACK) {
             if (--this.timer <= 0) {
                this.end();

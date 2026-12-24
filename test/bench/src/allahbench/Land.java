@@ -129,6 +129,14 @@ final class Land {
       path(gap, hit, p, 0.32);
       for (int[] k : gap) for (int y = 102; y <= 104; y++) put(k[0], y, k[1], AIR);
 
+      if (!v.extra.isEmpty()) {
+         java.util.Set<Long> ours = new java.util.HashSet<>();
+         for (int[] k : keep) ours.add(BlockPos.asLong(k[0], 0, k[1]));
+         for (int[] k : gap) ours.add(BlockPos.asLong(k[0], 0, k[1]));
+         ours.add(BlockPos.asLong(px, 0, pz));
+         decor(v, ours);
+      }
+
       // Worauf steht er wirklich?
       int py = 102;
 
@@ -155,6 +163,63 @@ final class Land {
 
       float yaw = (float)Math.toDegrees(Math.atan2(-(p.x - start.x), p.z - start.z));
       return new Place(p, from, start, yaw, lead);
+   }
+
+   /** Was es auf Servern sonst noch so gibt. Was im Weg stünde, kommt nicht auf unseren Anlauf. */
+   private static void decor(Variant v, java.util.Set<Long> way) {
+      Random r = new Random(v.id * 90001L + 3L);
+      r.nextLong();
+      BlockState dirt = Blocks.GRASS_BLOCK.defaultBlockState();
+      BlockState[] plants = {Blocks.SHORT_GRASS.defaultBlockState(), Blocks.SHORT_GRASS.defaultBlockState(), Blocks.POPPY.defaultBlockState(), Blocks.DANDELION.defaultBlockState()};
+      BlockState[] steps = {Blocks.STONE_SLAB.defaultBlockState(), Blocks.OAK_SLAB.defaultBlockState(), Blocks.STONE_BRICK_STAIRS.defaultBlockState(), Blocks.OAK_STAIRS.defaultBlockState()};
+      BlockState[] ice = {Blocks.ICE.defaultBlockState(), Blocks.PACKED_ICE.defaultBlockState(), Blocks.BLUE_ICE.defaultBlockState()};
+      BlockState[] posts = {Blocks.OAK_FENCE.defaultBlockState(), Blocks.COBBLESTONE_WALL.defaultBlockState(), Blocks.GLASS_PANE.defaultBlockState(), Blocks.IRON_BARS.defaultBlockState()};
+
+      for (int x = -9; x <= 9; x++) {
+         for (int z = -9; z <= 9; z++) {
+            int y = 104;
+
+            while (y > LOW && get(x, y, z).isAir()) y--;
+
+            if (y <= LOW + 1 || y >= 103) continue;
+
+            boolean mine = way.contains(BlockPos.asLong(x, 0, z));
+            double q = r.nextDouble();
+            int k = r.nextInt(4);
+            if (v.is("Gras")) {
+               put(x, y, z, dirt);
+               if (q < 0.45) put(x, y + 1, z, plants[k]);
+            }
+
+            if (v.is("Eis") && q < 0.75) put(x, y, z, ice[k % 3]);
+            if (v.is("Wasser") && !mine && q < 0.16) put(x, y, z, Blocks.WATER.defaultBlockState());
+            if (v.is("Schnee") && q < 0.7) put(x, y + 1, z, Blocks.SNOW.defaultBlockState().setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS, 1 + r.nextInt(mine ? 2 : 6)));
+            if (mine) continue;
+
+            if (v.is("Stufen") && q < 0.2) {
+               BlockState s = steps[k];
+               if (s.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)) {
+                  s = s.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING, net.minecraft.core.Direction.from2DDataValue(r.nextInt(4)));
+               }
+
+               put(x, y + 1, z, s);
+            }
+
+            if (v.is("Spinnweben") && q < 0.1) put(x, y + 1, z, Blocks.COBWEB.defaultBlockState());
+            if (v.is("Zäune") && q < 0.1) put(x, y + 1, z, posts[k]);
+         }
+      }
+
+      for (int i = v.is("Bäume") ? 3 + r.nextInt(4) : 0; i > 0; i--) {
+         int x = r.nextInt(13) - 6, z = r.nextInt(13) - 6, y = 101;
+         if (way.contains(BlockPos.asLong(x, 0, z)) || get(x, 100, z).isAir()) continue;
+
+         for (int a = -2; a <= 2; a++) for (int b = -2; b <= 2; b++) for (int h = 3; h <= 5; h++) {
+            if (Math.abs(a) + Math.abs(b) < (h == 5 ? 3 : 4) && inside(x + a, z + b) && get(x + a, y + h, z + b).isAir()) put(x + a, y + h, z + b, Blocks.OAK_LEAVES.defaultBlockState());
+         }
+
+         for (int h = 0; h < 5; h++) put(x, y + h, z, Blocks.OAK_LOG.defaultBlockState());
+      }
    }
 
    private static void clear(Vec3 p, int y) {

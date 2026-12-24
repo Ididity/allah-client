@@ -101,6 +101,67 @@ public final class Bench implements FabricClientGameTest {
       e.setItemSlot(EquipmentSlot.FEET, item(Items.NETHERITE_BOOTS, Enchantments.PROTECTION, prot));
    }
 
+   private static final java.util.Random wobble = new java.util.Random(5L);
+   private static int since;
+
+   /** Was an dieser Lage besonders ist: seine Wirkungen, seine Rüstung, einer, der danebensteht. */
+   private static void wild(Variant v, Land.Place at) {
+      since = 0;
+      wobble.setSeed(v.id);
+      java.util.function.Consumer<MobEffectInstance> give = e -> {
+         if (dummy != null) dummy.effect(e);
+         else foe.addEffect(e);
+      };
+      if (v.is("Goldapfel")) {
+         give.accept(new MobEffectInstance(MobEffects.ABSORPTION, 2400, 0));
+         give.accept(new MobEffectInstance(MobEffects.REGENERATION, 100, 1));
+      }
+
+      if (v.is("Zauberapfel")) {
+         give.accept(new MobEffectInstance(MobEffects.ABSORPTION, 2400, 3));
+         give.accept(new MobEffectInstance(MobEffects.REGENERATION, 400, 1));
+         give.accept(new MobEffectInstance(MobEffects.RESISTANCE, 6000, 0));
+         give.accept(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 6000, 0));
+      }
+
+      if (v.is("er schnell")) give.accept(new MobEffectInstance(MobEffects.SPEED, 9999, 1));
+      if (v.is("er Sprungkraft")) give.accept(new MobEffectInstance(MobEffects.JUMP_BOOST, 9999, 1));
+      if (v.is("er sanfter Fall")) give.accept(new MobEffectInstance(MobEffects.SLOW_FALLING, 9999, 0));
+      if (v.is("Diamant")) {
+         foe.setItemSlot(EquipmentSlot.HEAD, item(Items.DIAMOND_HELMET, Enchantments.PROTECTION, 4));
+         foe.setItemSlot(EquipmentSlot.CHEST, item(Items.DIAMOND_CHESTPLATE, Enchantments.PROTECTION, 4));
+         foe.setItemSlot(EquipmentSlot.LEGS, item(Items.DIAMOND_LEGGINGS, Enchantments.PROTECTION, 4));
+         foe.setItemSlot(EquipmentSlot.FEET, item(Items.DIAMOND_BOOTS, Enchantments.PROTECTION, 4));
+      }
+
+      if (v.is("Explosionsschutz")) foe.setItemSlot(EquipmentSlot.LEGS, item(Items.NETHERITE_LEGGINGS, Enchantments.BLAST_PROTECTION, 4));
+      if (v.is("er schleicht")) {
+         if (dummy != null) dummy.sneak();
+         else foe.setShiftKeyDown(true);
+      }
+
+      if (v.is("er schlägt zurück") && dummy != null) {
+         dummy.armed = true;
+         foe.setItemSlot(EquipmentSlot.MAINHAND, item(Items.NETHERITE_SWORD, Enchantments.SHARPNESS, 5));
+      }
+
+      if (v.is("zweiter Gegner")) {
+         java.util.Random r = new java.util.Random(v.id * 77L + 1L);
+         r.nextLong();
+         double a = r.nextDouble() * Math.PI * 2.0, d = 1.5 + r.nextDouble() * 1.8;
+         Vec3 p = at.enemy().add(Math.cos(a) * d, 0.0, Math.sin(a) * d);
+         if (p.distanceTo(at.me()) > 1.5) {
+            Husk h = EntityTypes.HUSK.create(l, EntitySpawnReason.COMMAND);
+            h.setPersistenceRequired();
+            h.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0);
+            h.snapTo(p.x, p.y + 0.01, p.z, 0.0F, 0.0F);
+            armor(h, 4);
+            h.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            l.addFreshEntity(h);
+         }
+      }
+   }
+
    /** Wo er wirklich war, als der Server meine Pakete bekam, und was ich dafür vorhergesagt hatte. */
    private static final boolean TRACE = Boolean.getBoolean("bench.trace");
    private static final boolean DTAP = Boolean.getBoolean("bench.dtap");
@@ -365,6 +426,12 @@ public final class Bench implements FabricClientGameTest {
          }
       }
 
+      if (v.is("er schleicht")) {
+         dummy.forward *= 0.3F;
+         dummy.side *= 0.3F;
+         dummy.run = false;
+      }
+
       dummy.yaw(toMe);
    }
 
@@ -423,6 +490,18 @@ public final class Bench implements FabricClientGameTest {
             for (int i = 9; i < 12; i++) me.getInventory().setItem(i, new ItemStack(Items.TOTEM_OF_UNDYING));
          }
 
+         if (v.is("wenig Crystals")) {
+            me.getInventory().setItem(1, new ItemStack(Items.OBSIDIAN, 3));
+            me.getInventory().setItem(2, new ItemStack(Items.END_CRYSTAL, 4));
+         }
+
+         if (v.is("nur Totem in der Nebenhand")) {
+            for (int i : new int[]{4, 6, 9, 10, 11}) me.getInventory().setItem(i, ItemStack.EMPTY);
+         }
+
+         if (v.is("ich schnell")) me.addEffect(new MobEffectInstance(MobEffects.SPEED, 99999, 1, false, false));
+         if (v.is("ich verletzt")) me.setHealth(8.0F);
+
          saved = killed = 0;
          hands = "";
          me.setDeltaMovement(Vec3.ZERO);
@@ -456,6 +535,7 @@ public final class Bench implements FabricClientGameTest {
          foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
          foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
          foe.setHealth(v.life);
+         wild(v, at[0]);
          husk = 0;
          id[0] = foe.getId();
          if (TRACE) {
@@ -476,11 +556,12 @@ public final class Bench implements FabricClientGameTest {
          tick(w, v, at[0], -1);
       }
 
-      Sync.up = v.up;
-      Sync.down = v.down;
+      final int more = v.is("hoher Ping") ? 1 + v.id % 2 : 0;
+      Sync.up = v.up + more;
+      Sync.down = v.down + more;
       c.runOnClient(mc -> {
          try {
-            latency.invoke(mc.getConnection().getPlayerInfo(mc.player.getUUID()), (v.up + v.down) * 50);
+            latency.invoke(mc.getConnection().getPlayerInfo(mc.player.getUUID()), (v.up + v.down + 2 * more) * 50);
             PlayerInfo he = v.kind == 0 ? null : mc.getConnection().getPlayerInfo(new UUID(v.id + 1L, 4711L));
             if (he != null) latency.invoke(he, v.kind == 1 ? 0 : (v.in + v.out) * 50 + 3 + v.id % 23);
             charge.setInt(mc.player, 100);
@@ -580,11 +661,11 @@ public final class Bench implements FabricClientGameTest {
             }
          }
 
-         int used = 64 - me.getInventory().getItem(2).getCount(), obs = 64 - me.getInventory().getItem(1).getCount();
+         int used = (v.is("wenig Crystals") ? 4 : 64) - me.getInventory().getItem(2).getCount(), obs = (v.is("wenig Crystals") ? 3 : 64) - me.getInventory().getItem(1).getCount();
          System.out.println(
             String.format(
                Locale.ROOT, "[BENCH] ERGEBNIS %s|%s|%d|%.2f|%d|%d|%d|%d|%d|%s|%s|%s", v.text(), started ? "lief" : "kein Start", struck, far[0], pops, blasts, used, obs, ticks,
-               foe.isAlive() ? "lebt" : "tot", b.toString().trim(), note[0] + " Hand " + me.getMainHandItem().getItem() + " Ich " + saved + " Pops " + killed + " Tode gesprengt mit " + hands
+               foe.isAlive() ? "lebt" : "tot", b.toString().trim(), note[0] + " Hand " + me.getMainHandItem().getItem() + " Ich " + saved + " Pops " + killed + " Tode gesprengt mit " + hands + (v.extra.isEmpty() ? "" : " Extra " + String.join("+", v.extra))
             )
          );
       });
@@ -600,6 +681,17 @@ public final class Bench implements FabricClientGameTest {
             husk += (foe.getMainHandItem().isEmpty() ? 1 : 0) + (foe.getOffhandItem().isEmpty() ? 1 : 0);
             if (foe.getMainHandItem().isEmpty()) foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
             if (foe.getOffhandItem().isEmpty()) foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         }
+
+         if (v.is("Ping schwankt") && phase >= 1 && t % 5 == 0) {
+            // Mal kommt alles sofort an, mal erst zwei Ticks später
+            Sync.up = v.up + wobble.nextInt(2);
+            Sync.down = v.down + wobble.nextInt(2);
+         }
+
+         if (v.is("er schlägt zurück") && dummy != null && dummy.isAlive() && t >= 0 && ++since >= 13 && dummy.distanceTo(me) < 3.3F && dummy.hasLineOfSight(me)) {
+            since = 0;
+            dummy.attack(me);
          }
 
          if (!REAL) {
