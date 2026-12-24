@@ -403,6 +403,17 @@ public final class Crystal {
       }
 
       @Override
+      public void onDisable() {
+         Crystal.AutoTTap t = Modules.get(Crystal.AutoTTap.class);
+         if (t != null && !t.active()) {
+            // Mitten im Ablauf ausgeschaltet: sonst bleiben Tasten gedrückt
+            t.onDisable();
+         }
+
+         this.was = false;
+      }
+
+      @Override
       public void onTotemPop(LivingEntity e) {
          Crystal.AutoTTap t = Modules.get(Crystal.AutoTTap.class);
          if (t != null && !t.active()) {
@@ -622,6 +633,11 @@ public final class Crystal {
 
       private void finish() {
          this.stopWalk();
+         if (this.ducked) {
+            this.ducked = false;
+            Press.free(mc.options.keyShift);
+         }
+
          if (this.blown > 0 && this.enemy != null) {
             this.prove(Inv.now() - Spots.lag() - 1L);
             this.proofs.clear();
@@ -1420,6 +1436,7 @@ public final class Crystal {
          b.walk = this.follow.value;
          b.land = this.land.value;
          b.blocks = count(Items.OBSIDIAN);
+         b.gems = count(Items.END_CRYSTAL);
          b.tossIn = this.pearls() ? (int)Math.max(0L, this.tossed + 20L - now) : 999;
       }
 
@@ -1519,7 +1536,7 @@ public final class Crystal {
          b.last3 = Math.min(b.width, 3);
          b.enemy = mc.player;
          this.feed(b, Inv.now(), 2);
-         b.blocks = 64;
+         b.blocks = b.gems = 64;
          b.goal = n < 10 ? 1 : n < 30 ? 2 : 3;
          b.health = 14.0F;
          b.prot = 11;
@@ -3083,7 +3100,7 @@ public final class Crystal {
 
          if (var1 == null) {
             return false;
-         } else if (this.aimed(var1.getBoundingBox().getCenter()) && this.bt <= 0 && this.when.hurts(this.target) && this.gate.go(Human.reachSlack(var1, this.breakRange.get()))) {
+         } else if (this.aimed(Rot.body(var1)) && this.bt <= 0 && this.when.hurts(this.target) && this.gate.go(Human.reachSlack(var1, this.breakRange.get()))) {
             Act.attack(var1);
             this.bt = Human.pause(this.breakDelay.i());
             return false;
@@ -3125,7 +3142,7 @@ public final class Crystal {
                this.shown = var6;
                this.shownDmg = var7;
                this.shownAt = System.currentTimeMillis();
-               if (this.aimed(Vec3.atCenterOf(var6).add(0.0, 0.5, 0.0))) {
+               if (this.aimed(Act.top(var6).getLocation())) {
                   InteractionHand var13 = var2 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
                   if (!var2 && !var3) {
                      Inv.select(var1);

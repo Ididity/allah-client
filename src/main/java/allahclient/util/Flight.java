@@ -36,6 +36,8 @@ public final class Flight {
    public double eye = 1.62;
    public double up = 0.6;
    public double gravity = 0.08;
+   /** Fällt mit dem Effekt nur ganz langsam. */
+   public boolean floats;
 
    /** Ein Mensch: Der Server merkt sich einen eigenen Schwung (s), sein Spiel bekommt Wirkungen erst nach so vielen Ticks mit. */
    public boolean human;
@@ -101,6 +103,7 @@ public final class Flight {
       this.eye = o.eye;
       this.up = o.up;
       this.gravity = o.gravity;
+      this.floats = o.floats;
       this.human = o.human;
       this.delay = o.delay;
       this.first = o.first;
@@ -417,15 +420,19 @@ public final class Flight {
          this.rest--;
       }
 
-      if (this.hops && this.ground && this.rest == 0) {
+      int in = this.grid.touch(this.x - this.half, this.y, this.z - this.half, this.x + this.half, this.y + this.tall, this.z + this.half);
+      boolean wet = (in & Grid.WATER) != 0, web = (in & Grid.WEB) != 0;
+      if (this.hops && wet && (!this.ground || (this.grid.touch(this.x - this.half, this.y + 0.4, this.z - this.half, this.x + this.half, this.y + 0.41, this.z + this.half) & Grid.WATER) != 0)) {
+         this.vy += 0.04;
+      } else if (this.hops && this.ground && this.rest == 0) {
          this.leap();
       }
 
       boolean was = this.ground;
       double y0 = this.y;
       float slip = was ? this.grid.slip(this.x, this.y - 0.500001, this.z) : 1.0F;
-      double drag = slip * 0.91F;
-      double run = !was ? 0.2 : slip > 0.6F ? 0.21600002F / (slip * slip * slip) : 1.0;
+      double drag = wet ? 0.8 : slip * 0.91F;
+      double run = !was || wet ? 0.2 : slip > 0.6F ? 0.21600002F / (slip * slip * slip) : 1.0;
       this.vx += this.ix * run;
       this.vz += this.iz * run;
       this.vi += run;
@@ -434,11 +441,23 @@ public final class Flight {
       this.ph += this.vh;
       this.vi *= drag;
       this.vv *= drag;
-      this.vh *= 0.98F;
+      this.vh *= wet ? 0.8 : 0.98F;
+      if (web) {
+         // Im Netz kommt er in diesem Tick nur ein kleines Stück weit und verliert allen Schwung
+         this.vx *= 0.25;
+         this.vy *= 0.05F;
+         this.vz *= 0.25;
+      }
+
       this.move();
+      if (web) {
+         this.vx = this.vy = this.vz = 0.0;
+         this.vi = this.vv = this.vh = 0.0;
+      }
+
       this.vx *= drag;
       this.vz *= drag;
-      this.vy = (this.vy - this.gravity) * 0.98F;
+      this.vy = wet ? this.vy * 0.8F - this.gravity / 16.0 : (this.vy - this.pull(this.vy)) * 0.98F;
       if (this.human) {
          if (was && !this.ground && this.y > y0) {
             // Verlässt er den Boden nach oben, glaubt der Server, er sei gesprungen
@@ -449,6 +468,11 @@ public final class Flight {
 
          this.keep();
       }
+   }
+
+   /** So stark zieht es ihn in diesem Tick nach unten. */
+   private double pull(double v) {
+      return this.floats && v <= 0.0 ? Math.min(this.gravity, 0.01) : this.gravity;
    }
 
    /** So weit liegt der Schwung, den der Server gemeldet hat, neben der Rechnung. */
@@ -507,7 +531,7 @@ public final class Flight {
       double drag = this.ground ? this.grid.slip(this.x, this.y - 0.500001, this.z) * 0.91F : 0.91F;
       this.sx *= drag;
       this.sz *= drag;
-      this.sy = (this.sy - this.gravity) * 0.98F;
+      this.sy = (this.sy - this.pull(this.sy)) * 0.98F;
    }
 
    private void move() {

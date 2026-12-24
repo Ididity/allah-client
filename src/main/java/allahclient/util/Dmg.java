@@ -107,6 +107,63 @@ public final class Dmg {
       return var14 == 0 ? 0.0F : (float)var13 / var14;
    }
 
+   /** Die Farben der Effekt-Teilchen an ihm, je Lebewesen für einen Tick gemerkt. */
+   private static final java.util.Map<Integer, int[]> GLOW = new java.util.HashMap<>();
+   private static long glowAt;
+
+   private static int[] glow(LivingEntity e) {
+      if (glowAt != Inv.now()) {
+         glowAt = Inv.now();
+         GLOW.clear();
+      }
+
+      return GLOW.computeIfAbsent(e.getId(), k -> {
+         java.util.List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> all = e.getEntityData().getNonDefaultValues();
+         if (all != null) {
+            for (net.minecraft.network.syncher.SynchedEntityData.DataValue<?> v : all) {
+               if (v.value() instanceof java.util.List<?> l && !l.isEmpty() && l.get(0) instanceof net.minecraft.core.particles.ParticleOptions) {
+                  int[] c = new int[l.size()];
+
+                  for (int i = 0; i < c.length; i++) {
+                     c[i] = l.get(i) instanceof net.minecraft.core.particles.ColorParticleOption p
+                        ? Math.round(p.getRed() * 255.0F) << 16 | Math.round(p.getGreen() * 255.0F) << 8 | Math.round(p.getBlue() * 255.0F) : -1;
+                  }
+
+                  return c;
+               }
+            }
+         }
+
+         return new int[0];
+      });
+   }
+
+   /** Wie stark dieser Effekt bei ihm ist, 0: gar nicht. Bei anderen Spielern verrät ihn nur die Farbe der Teilchen, die Stärke ist dann geschätzt. */
+   public static int level(LivingEntity e, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> what) {
+      MobEffectInstance i = e.getEffect(what);
+      if (i != null || e == mc.player) {
+         return i == null ? 0 : i.getAmplifier() + 1;
+      }
+
+      for (int c : glow(e)) {
+         if (c == (what.value().getColor() & 0xFFFFFF)) {
+            return 1;
+         }
+      }
+
+      return 0;
+   }
+
+   /** Was Resistenz vom Schaden übrig lässt. Kommt sie mit Langsamkeit zusammen, ist es der Trank der Schildkrötenmeister, und der ist viel stärker. */
+   public static float resist(LivingEntity e) {
+      int n = level(e, MobEffects.RESISTANCE);
+      if (n == 1 && e != mc.player && e.getEffect(MobEffects.RESISTANCE) == null && level(e, MobEffects.SLOWNESS) > 0) {
+         n = e.getAttributeValue(Attributes.MOVEMENT_SPEED) < 0.02 ? 4 : 3;
+      }
+
+      return Math.max(0.0F, 1.0F - 0.2F * n);
+   }
+
    public static float reduce(LivingEntity var0, float var1) {
       if (var1 <= 0.0F) {
          return 0.0F;
@@ -114,10 +171,7 @@ public final class Dmg {
 
       DamageSource var2 = mc.level.damageSources().explosion(null);
       var1 = CombatRules.getDamageAfterAbsorb(var0, var1, var2, armor(var0), toughness(var0));
-      MobEffectInstance var3 = var0.getEffect(MobEffects.RESISTANCE);
-      if (var3 != null) {
-         var1 *= Math.max(0.0F, 1.0F - 0.2F * (var3.getAmplifier() + 1));
-      }
+      var1 *= resist(var0);
 
       int var4 = 0;
 
@@ -170,10 +224,7 @@ public final class Dmg {
 
          DamageSource var4 = mc.level.damageSources().playerAttack(var0);
          var3 = CombatRules.getDamageAfterAbsorb(var1, var3, var4, armor(var1), toughness(var1));
-         MobEffectInstance var5 = var1.getEffect(MobEffects.RESISTANCE);
-         if (var5 != null) {
-            var3 *= Math.max(0.0F, 1.0F - 0.2F * (var5.getAmplifier() + 1));
-         }
+         var3 *= resist(var1);
 
          int var6 = 0;
 
@@ -261,10 +312,7 @@ public final class Dmg {
          float var19 = Compat.clamp(var17 - var16 / (2.0F + var18 / 4.0F), var17 * 0.2F, 20.0F) / 25.0F;
          var19 = Compat.clamp(var19 - 0.15F * Inv.enchant(var2, Enchantments.BREACH), 0.0F, 1.0F);
          var16 *= 1.0F - var19;
-         MobEffectInstance var20 = var1.getEffect(MobEffects.RESISTANCE);
-         if (var20 != null) {
-            var16 *= Math.max(0.0F, 1.0F - 0.2F * (var20.getAmplifier() + 1));
-         }
+         var16 *= resist(var1);
 
          int var21 = 0;
 

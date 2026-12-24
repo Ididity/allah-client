@@ -363,6 +363,18 @@ public final class Bench implements FabricClientGameTest {
                   n++;
                }
             }
+         } else if (Boolean.getBoolean("bench.module")) {
+            if (only.isEmpty()) {
+               for (int i = from; i < Math.min(to, Mods.size()); i += step) {
+                  Mods.round(c, w, s, l, me, i);
+                  n++;
+               }
+            } else {
+               for (String o : only.split(",")) {
+                  Mods.round(c, w, s, l, me, Integer.parseInt(o));
+                  n++;
+               }
+            }
          } else if (Boolean.getBoolean("bench.weg")) {
             if (only.isEmpty()) {
                for (int i = from; i < to; i += step) {
@@ -433,6 +445,23 @@ public final class Bench implements FabricClientGameTest {
       }
 
       dummy.yaw(toMe);
+   }
+
+   /** Durch eine Wand kann niemand schlagen: Ist wenigstens eine Stelle von ihm frei zu sehen? */
+   private static boolean sees(net.minecraft.world.entity.player.Player p, Entity e) {
+      Vec3 eye = p.getEyePosition();
+      net.minecraft.world.phys.AABB b = e.getBoundingBox().inflate(-0.02);
+
+      for (double h : new double[]{0.85, 0.5, 0.15}) {
+         for (double q : new double[]{0.5, 0.0, 1.0}) {
+            Vec3 to = new Vec3(b.minX + b.getXsize() * q, b.minY + b.getYsize() * h, b.minZ + b.getZsize() * (q == 0.5 ? 0.5 : eye.x > b.getCenter().x == eye.z > b.getCenter().z ? 1.0 - q : q));
+            if (p.level().clip(new net.minecraft.world.level.ClipContext(eye, to, net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, p)).getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+               return true;
+            }
+         }
+      }
+
+      return false;
    }
 
    /** Das Gelände als Text, Schicht für Schicht: # Block, O Obsidian oder Bedrock, E Gegner, M ich. */
@@ -601,7 +630,7 @@ public final class Bench implements FabricClientGameTest {
             // Wie jeder Spieler schaue ich ihm dabei hinterher
             mc.player.setYRot((float)Math.toDegrees(Math.atan2(-(e.getX() - mc.player.getX()), e.getZ() - mc.player.getZ())));
             double d = Act.distance(e);
-            if (mc.player.isSprinting() && now >= 2 && (d <= v.want || now >= 6 && d <= 3.0)) {
+            if (mc.player.isSprinting() && now >= 2 && (d <= v.want || now >= 6 && d <= 3.0) && sees(mc.player, e)) {
                far[0] = d;
                if (DTAP) {
                   tap.trigger(true);

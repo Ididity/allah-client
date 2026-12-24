@@ -40,6 +40,16 @@ public final class Human {
       return base + roll(FREE);
    }
 
+   /** Um diese Pause herum: mal etwas kürzer, mal etwas länger, im Schnitt genau so lang. */
+   public static int around(int base) {
+      if (base <= 0 || cfg() == null) {
+         return base;
+      }
+
+      ThreadLocalRandom r = ThreadLocalRandom.current();
+      return (int)(base * (0.65 + 0.35 * (r.nextDouble() + r.nextDouble())) + r.nextDouble());
+   }
+
    /** Nur der Zufall, höchstens so viele Ticks wie noch sicher sind. */
    public static int extra(int slack) {
       return Math.min(roll(FREE), Math.max(0, slack));

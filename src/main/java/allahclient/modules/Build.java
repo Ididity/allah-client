@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Human;
 import allahclient.util.Press;
 import allahclient.util.Compat;
 import allahclient.core.Category;
@@ -576,7 +577,7 @@ public final class Build {
                      Inv.select(var6);
                      Act.interact(var4, InteractionHand.MAIN_HAND);
                      this.fed.put(var4.getId(), var1);
-                     this.timer = this.delay.i();
+                     this.timer = Human.around(this.delay.i());
                      return;
                   }
                }
@@ -691,7 +692,7 @@ public final class Build {
                   if (!var8.isAir()) {
                      boolean var9 = false;
                      if (this.ripe(var7, var8)) {
-                        if (!this.look(Vec3.atCenterOf(var7))) {
+                        if (!this.look(Act.near(var7, 0.0))) {
                            return;
                         }
 
@@ -699,11 +700,11 @@ public final class Build {
                         Compat.punch();
                         var9 = true;
                      } else if (this.berry.value && var8.getBlock() instanceof SweetBerryBushBlock && var8.getValue(SweetBerryBushBlock.AGE) >= 2) {
-                        if (!this.look(Vec3.atCenterOf(var7))) {
+                        if (!this.look(Act.near(var7, 0.0))) {
                            return;
                         }
 
-                        var9 = Act.use(new BlockHitResult(Vec3.atCenterOf(var7), Direction.UP, var7, false), InteractionHand.MAIN_HAND);
+                        var9 = Act.use(new BlockHitResult(Act.near(var7, 0.0), Direction.UP, var7, false), InteractionHand.MAIN_HAND);
                      } else if (this.replant.value && (var8.getBlock() instanceof FarmlandBlock || var8.is(Blocks.SOUL_SAND))) {
                         int var13 = this.seed(var7);
                         if (var13 >= 0) {
@@ -717,12 +718,12 @@ public final class Build {
                      } else if (this.meal.value && var8.getBlock() instanceof CropBlock var10 && !var10.isMaxAge(var8)) {
                         int var12 = Inv.hotbar(Items.BONE_MEAL);
                         if (var12 >= 0) {
-                           if (!this.look(Vec3.atCenterOf(var7))) {
+                           if (!this.look(Act.near(var7, 0.0))) {
                               return;
                            }
 
                            Inv.select(var12);
-                           var9 = Act.use(new BlockHitResult(Vec3.atCenterOf(var7), Direction.UP, var7, false), InteractionHand.MAIN_HAND);
+                           var9 = Act.use(new BlockHitResult(Act.near(var7, 0.0), Direction.UP, var7, false), InteractionHand.MAIN_HAND);
                         }
                      }
 
@@ -736,7 +737,7 @@ public final class Build {
             }
 
             if (var2 > 0) {
-               this.timer = this.delay.i();
+               this.timer = Human.around(this.delay.i());
             }
          }
       }
@@ -765,7 +766,7 @@ public final class Build {
 
                   Inv.select(var4);
                   Act.interact(var2, InteractionHand.MAIN_HAND);
-                  this.timer = this.delay.i();
+                  this.timer = Human.around(this.delay.i());
                   return;
                }
             }
@@ -799,7 +800,7 @@ public final class Build {
                if (var2 >= 0) {
                   Inv.select(var2);
                   Act.use(Act.top(var1.below()), InteractionHand.MAIN_HAND);
-                  this.timer = this.pause.i();
+                  this.timer = Human.around(this.pause.i());
                }
             }
          }
@@ -1093,7 +1094,7 @@ public final class Build {
                }
 
                if (var22 > 0) {
-                  this.timer = this.delay.i();
+                  this.timer = Human.around(this.delay.i());
                }
 
                return;

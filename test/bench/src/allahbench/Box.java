@@ -58,6 +58,20 @@ public final class Box {
       }
    }
 
+   /** So viele Felder über meinem Kopf sind noch offen. */
+   private static int lids(ServerLevel l, ServerPlayer me, double floor) {
+      AABB b = me.getBoundingBox();
+      int n = 0;
+
+      for (int x = (int)Math.floor(b.minX + 0.01); x <= (int)Math.floor(b.maxX - 0.01); x++) {
+         for (int z = (int)Math.floor(b.minZ + 0.01); z <= (int)Math.floor(b.maxZ - 0.01); z++) {
+            n += l.getBlockState(BlockPos.containing(x + 0.5, floor + 2.2, z + 0.5)).canBeReplaced() ? 1 : 0;
+         }
+      }
+
+      return n;
+   }
+
    /** So viele Blöcke fehlen noch, bis er rundum zu ist. */
    private static int open(ServerLevel l) {
       AABB b = foe.getBoundingBox();
@@ -98,9 +112,11 @@ public final class Box {
       Variant v = new Variant(rough ? id : 0);
       Vec3[] spot = {new Vec3(0.5 + ox, 101.0, 0.5 + oz), null};
       spot[1] = new Vec3(spot[0].x + Math.cos(a) * far, 101.0, spot[0].z + Math.sin(a) * far);
+      // 0: im Loch, 1: auf dem Boden mitten auf einem Block, 2: auf der Kante zwischen zwei oder vier Blöcken, 3: im Loch, neben dem schon etwas steht
+      int hole = self ? id % 4 : 0;
       if (self) {
          spot[0] = new Vec3(5.5 + ox, 101.0, 0.5 + oz);
-         spot[1] = new Vec3(0.5 + ox * 0.35, 100.0, 0.5 + oz * 0.35);
+         spot[1] = hole == 1 || hole == 2 ? new Vec3((hole == 1 ? 0.5 : 0.0) + ox * 0.35, 101.0, (hole == 1 || id % 8 < 4 ? 0.5 : 0.0) + oz * 0.35) : new Vec3(0.5 + ox * 0.35, 100.0, 0.5 + oz * 0.35);
       }
 
       w.getServer().runOnServer(x -> {
@@ -111,7 +127,7 @@ public final class Box {
             spot[0] = at.enemy();
             spot[1] = at.me();
          } else {
-            for (int p = -Land.R; p <= Land.R; p++) for (int q = -Land.R; q <= Land.R; q++) for (int h = Land.LOW + 1; h <= Land.HIGH; h++) Land.put(p, h, q, (h <= 100 && !(self && h == 100 && p == 0 && q == 0) ? Blocks.STONE : Blocks.AIR).defaultBlockState());
+            for (int p = -Land.R; p <= Land.R; p++) for (int q = -Land.R; q <= Land.R; q++) for (int h = Land.LOW + 1; h <= Land.HIGH; h++) Land.put(p, h, q, (h <= 100 && !(self && (hole == 0 || hole == 3) && h == 100 && p == 0 && q == 0) || hole == 3 && h <= 102 && p == 1 && q == 0 ? Blocks.STONE : Blocks.AIR).defaultBlockState());
          }
 
          Land.apply(l);
@@ -130,6 +146,8 @@ public final class Box {
       Module m = Modules.ALL.stream().filter(x -> x.name.equals(self ? "Selbst-Box" : "Auto Fullbox")).findFirst().orElseThrow();
       c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(0));
       for (int i = 0; i < 8; i++) step(w, 99, move);
+      // Sonst sehe ich noch den Deckel aus der Runde davor
+      if (self) c.waitTicks(5);
       Sync.up = mine / 2;
       Sync.down = mine - mine / 2;
       c.runOnClient(mc -> {
@@ -153,7 +171,7 @@ public final class Box {
       for (; t < 90 && (done < 0 || t < done + 3); t++) {
          step(w, t, move);
          c.waitTicks(1);
-         w.getServer().runOnServer(x -> left[0] = self ? l.getBlockState(BlockPos.containing(spot[1].x, 102.0, spot[1].z)).canBeReplaced() ? 1 : 0 : open(l));
+         w.getServer().runOnServer(x -> left[0] = self ? lids(l, me, spot[1].y) : open(l));
          if (left[0] == 0 && done < 0) done = t + 1;
       }
 
@@ -173,7 +191,7 @@ public final class Box {
 
       w.getServer().runOnServer(x -> {
          watch = false;
-         System.out.println(String.format(Locale.ROOT, "[BENCH] BOX %d|%.2f|%s|%d|%s|%s|%d|%d|%d|%.1f", id, from.distanceTo(him), self ? "ich im Loch" : rough ? Variant.LAND[v.land] : "flach", mine, new String[]{"steht", "läuft", "hüpft"}[move], d < 0 ? "offen" : "zu", d < 0 ? 90 : d, clicks, exact, worst));
+         System.out.println(String.format(Locale.ROOT, "[BENCH] BOX %d|%.2f|%s|%d|%s|%s|%d|%d|%d|%.1f", id, from.distanceTo(him), self ? new String[]{"ich im Loch", "ich auf dem Boden", "ich auf der Kante", "Loch mit Wand"}[hole] : rough ? Variant.LAND[v.land] : "flach", mine, new String[]{"steht", "läuft", "hüpft"}[move], d < 0 ? "offen" : "zu", d < 0 ? 90 : d, clicks, exact, worst));
       });
       c.waitTicks(1);
    }

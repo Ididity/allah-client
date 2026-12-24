@@ -319,7 +319,7 @@ public final class Macros {
                               return true;
                            }
 
-                           float[] a = Rot.angles(t.getBoundingBox().getCenter());
+                           float[] a = Rot.angles(Rot.body(t));
                            return this.look(a[0], a[1]);
                         }
                      );

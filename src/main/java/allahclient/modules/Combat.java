@@ -193,7 +193,7 @@ public final class Combat {
                         Inv.swap(var6, 5 + var1);
                      }
 
-                     this.timer = this.delay.i();
+                     this.timer = Human.around(this.delay.i());
                      return;
                   }
                }
@@ -434,7 +434,7 @@ public final class Combat {
             Inv.toHotbar(var1[0], var1[1]);
          }
 
-         this.cool = this.pause.i();
+         this.cool = Human.around(this.pause.i());
       }
 
       private void drop() {
@@ -927,7 +927,7 @@ public final class Combat {
                   }
 
                   if (var5) {
-                     this.wait = this.extraDelay.i();
+                     this.wait = Human.around(this.extraDelay.i());
                   }
                }
             }
@@ -1089,7 +1089,7 @@ public final class Combat {
                }
 
                if (var3 > 0) {
-                  this.timer = this.delay.i();
+                  this.timer = Human.around(this.delay.i());
                }
 
             }

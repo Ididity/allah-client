@@ -2530,5 +2530,8 @@
   "Enderperle hinterherwerfen": "Throw an ender pearl after him",
   "Fliegt er nach einem Crystal zu weit weg oder rennt er dir davon, wirfst du eine Enderperle aus der Hotbar hinterher und machst dort weiter: mit dem nächsten Crystal, sonst mit einem neuen Schlag. Nur wenn es sonst nicht für alle Totems reicht": "If a crystal sends him too far away or he runs off, you throw an ender pearl from your hotbar after him and carry on there: with the next crystal, or else with a new hit. Only if it would not be enough for all totems otherwise",
   "Im Fallen zu ihm lenken": "Steer to them while falling",
-  "Läuft er unter dir weg, drückt der Client im Fallen die Tasten zu ihm hin. Sobald du selbst eine Bewegungstaste drückst, lenkst nur du": "If they walk away below you, the client presses the keys towards them while you fall. As soon as you press a movement key yourself, only you steer"
+  "Läuft er unter dir weg, drückt der Client im Fallen die Tasten zu ihm hin. Sobald du selbst eine Bewegungstaste drückst, lenkst nur du": "If they walk away below you, the client presses the keys towards them while you fall. As soon as you press a movement key yourself, only you steer",
+  "Für den Deckel kurz springen": "Jump briefly for the lid",
+  "Woran der Deckel hält, lässt sich oft nur aus dem Sprung setzen. Aus = nur, was im Stehen geht": "The block that holds the lid can often only be placed while jumping. Off = only what works while standing",
+  "Hier hält kein Deckel, neben dir ist nirgends Platz dafür": "No lid can be placed here, there is no room for it next to you"
 }

@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Human;
 import allahclient.util.Press;
 import allahclient.util.Compat;
 import allahclient.core.Category;
@@ -272,13 +273,13 @@ public final class Movement {
             && !(mc.player.getDeltaMovement().length() * 20.0 > this.slow.get())) {
             if (mc.player.getOffhandItem().is(Items.FIREWORK_ROCKET)) {
                Act.useItem(InteractionHand.OFF_HAND);
-               this.wait = this.pause.i();
+               this.wait = Human.around(this.pause.i());
             } else {
                int s = Inv.hotbar(Items.FIREWORK_ROCKET);
                if (s >= 0) {
                   Inv.select(s);
                   Act.useItem(InteractionHand.MAIN_HAND);
-                  this.wait = this.pause.i();
+                  this.wait = Human.around(this.pause.i());
                } else {
                   if (this.inventory.value && Inv.ownInventory()) {
                      for (int i = 9; i < 36; i++) {

@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Human;
 import allahclient.util.Press;
 import allahclient.util.Compat;
 import allahclient.AllahClient;
@@ -229,11 +230,11 @@ public final class World {
                   this.recast = false;
                } else {
                   this.recast = true;
-                  this.timer = this.cast.i();
+                  this.timer = Human.around(this.cast.i());
                }
             } else {
                if (mc.player.fishing != null && ((FishingBobberAccessor)mc.player.fishing).allah$caught()) {
-                  this.timer = this.react.i();
+                  this.timer = Human.around(this.react.i());
                }
             }
          }
@@ -309,7 +310,7 @@ public final class World {
                   for (int j = 9; j < 36; j++) {
                      if (ItemStack.isSameItemSameComponents(s, Inv.get(j))) {
                         Inv.swap(j, 36 + i);
-                        this.timer = this.delay.i();
+                        this.timer = Human.around(this.delay.i());
                         return;
                      }
                   }
@@ -522,7 +523,7 @@ public final class World {
       @Override
       public void onTick() {
          if (mc.gui.screen() != null) {
-            this.timer = this.delay.i();
+            this.timer = Human.around(this.delay.i());
          } else if (this.timer > 0) {
             this.timer--;
          } else {
@@ -537,7 +538,7 @@ public final class World {
                   && !(Vec3.atCenterOf(p).distanceTo(mc.player.getEyePosition()) > this.range.get())) {
                   this.done.put(p, now);
                   Act.use(new BlockHitResult(Vec3.atCenterOf(p), Direction.UP, p, false), InteractionHand.MAIN_HAND);
-                  this.timer = this.delay.i();
+                  this.timer = Human.around(this.delay.i());
                   return;
                }
             }
@@ -594,7 +595,7 @@ public final class World {
                      if (ok) {
                         int before = s.getCount();
                         Inv.click(i, 0, ContainerInput.QUICK_MOVE);
-                        this.timer = this.delay.i();
+                        this.timer = Human.around(this.delay.i());
                         if (h.getSlot(i).getItem().getCount() == before) {
                            this.timer = 20;
                            if (this.close.value) {
@@ -671,7 +672,7 @@ public final class World {
                   Inv.click(found, 0, ContainerInput.QUICK_MOVE);
                }
 
-               this.timer = this.delay.i();
+               this.timer = Human.around(this.delay.i());
             }
          } else {
             this.id = -1;
@@ -769,7 +770,7 @@ public final class World {
             for (int i = this.hotbar.value ? 0 : 9; i < 36; i++) {
                if (!Inv.get(i).isEmpty() && this.items.has(Inv.get(i).getItem())) {
                   Inv.click(i < 9 ? i + 36 : i, 1, ContainerInput.THROW);
-                  this.timer = this.delay.i();
+                  this.timer = Human.around(this.delay.i());
                   return;
                }
             }
@@ -832,7 +833,7 @@ public final class World {
                   }
                }
 
-               this.timer = this.delay.i();
+               this.timer = Human.around(this.delay.i());
             }
          }
       }
@@ -1140,7 +1141,7 @@ public final class World {
 
                      Inv.select(slot);
                      if (Act.use(hit, InteractionHand.MAIN_HAND)) {
-                        this.timer = this.delay.i();
+                        this.timer = Human.around(this.delay.i());
                      }
 
                   }

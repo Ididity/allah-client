@@ -175,7 +175,10 @@ public final class Trail {
       g.gravity = e.getAttributeValue(Attributes.GRAVITY);
       g.up = e.getAttributeValue(Attributes.STEP_HEIGHT);
       g.jump = e.getAttributeValue(Attributes.JUMP_STRENGTH);
-      g.odd = e.isInWater() || e.isInLava() || e.onClimbable() || e.isFallFlying() || e.isPassenger() || e.isNoGravity() || e.hasEffect(MobEffects.LEVITATION) || e.hasEffect(MobEffects.SLOW_FALLING)
+      g.floats = Dmg.level(e, MobEffects.SLOW_FALLING) > 0;
+      // Im tiefen Wasser schwimmt er, wohin er will. Im flachen läuft er nur langsamer, das wird mitgerechnet
+      g.odd = e.isInWater() && !g.ground && g.grid.floor(g.x - g.half, g.y, g.z - g.half, g.x + g.half, g.y + g.tall, g.z + g.half, 1.6) < g.y - 1.5
+         || e.isInLava() || e.onClimbable() || e.isFallFlying() || e.isPassenger() || e.isNoGravity() || Dmg.level(e, MobEffects.LEVITATION) > 0
          || player && ((Player)e).getAbilities().flying;
       double speed = e.getAttributeValue(Attributes.MOVEMENT_SPEED);
       this.most = player ? Math.max(0.13, speed * (e.isSprinting() ? 1.0 : 1.3)) * 1.02 : Math.max(0.15, speed * 1.5);

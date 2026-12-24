@@ -4,7 +4,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -161,8 +160,7 @@ public final class Planner {
       void read(LivingEntity e) {
          this.armor = Dmg.armor(e);
          this.soft = 2.0F + Dmg.toughness(e) / 4.0F;
-         MobEffectInstance r = e.getEffect(MobEffects.RESISTANCE);
-         this.resist = r == null ? 1.0F : Math.max(0.0F, 1.0F - 0.2F * (r.getAmplifier() + 1));
+         this.resist = Dmg.resist(e);
          int p = 0;
 
          for (EquipmentSlot s : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
@@ -326,8 +324,10 @@ public final class Planner {
    private final int[][] obsAt = new int[DEEP][400], cryAt = new int[DEEP][400], ready = new int[DEEP][400];
    private final int[][] laid = new int[DEEP][3];
    /** So viel Obsidian ist dann noch da. */
-   private final int[] stock = new int[DEEP];
+   private final int[] stock = new int[DEEP], left = new int[DEEP];
    public int blocks = 64;
+   /** So viele Crystals habe ich noch. */
+   public int gems = 64;
    private final byte[][] used = new byte[DEEP][400];
    private final int[] near = new int[400];
    /** Welche ersten Plätze zuletzt wann ganz durchgerechnet wurden. Jeden Tick kommen andere dran. */
@@ -522,6 +522,7 @@ public final class Planner {
       m.eye = mc.player.getEyeHeight();
       m.up = mc.player.getAttributeValue(Attributes.STEP_HEIGHT);
       m.gravity = mc.player.getAttributeValue(Attributes.GRAVITY);
+      m.floats = Dmg.level(mc.player, MobEffects.SLOW_FALLING) > 0;
       m.jump = mc.player.getAttributeValue(Attributes.JUMP_STRENGTH);
       return m;
    }
@@ -857,6 +858,7 @@ public final class Planner {
       this.trail[0] = this.oldFrom < this.olds ? this.oldFrom : -1;
       this.laid[0][0] = this.laid[0][1] = this.laid[0][2] = -1;
       this.stock[0] = this.blocks;
+      this.left[0] = this.gems;
       this.scan(0);
    }
 
@@ -1065,6 +1067,7 @@ public final class Planner {
       this.avoid.clear();
       this.avoid.putAll(o.avoid);
       this.blocks = o.blocks;
+      this.gems = o.gems;
       this.block = o.block;
       this.reach = o.reach;
       this.stop = o.stop;
@@ -1482,6 +1485,10 @@ public final class Planner {
          return Math.max(this.liveFrom[s.live], l == 0 ? this.onto(s) : this.start[l] + this.swing(l, s));
       }
 
+      if (this.left[l] <= 0) {
+         return 999;
+      }
+
       double most = this.block - 0.12;
       int until = Math.min(N, this.end[l]);
       int which = l == 0 && this.first ? 0 : 1;
@@ -1643,16 +1650,31 @@ public final class Planner {
       return k >= this.wasFrom[l] + this.lag && k <= this.start[l] && through(this.wasX[l], this.wasY[l], this.wasZ[l], ox, oy, oz, px, py, pz);
    }
 
+   /** Flöge eine Perle hier durch einen stehenden Crystal? Sie sprengt ihn, und ich stehe dann mittendrin. */
+   private boolean pops(double ox, double oy, double oz, double px, double py, double pz) {
+      for (int i = 0; i < this.lives; i++) {
+         if (through(this.liveX[i], this.liveY[i], this.liveZ[i], 0.4, ox, oy, oz, px, py, pz)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
    private static boolean through(double cx, double cy, double cz, double ox, double oy, double oz, double px, double py, double pz) {
+      return through(cx, cy, cz, 0.0, ox, oy, oz, px, py, pz);
+   }
+
+   private static boolean through(double cx, double cy, double cz, double more, double ox, double oy, double oz, double px, double py, double pz) {
       double t0 = 0.0, t1 = 1.0;
 
       for (int a = 0; a < 3; a++) {
          double o = a == 0 ? ox : a == 1 ? oy : oz, d = (a == 0 ? px : a == 1 ? py : pz) - o;
-         double lo = a == 0 ? cx - 1.0 : a == 1 ? cy : cz - 1.0;
+         double lo = (a == 0 ? cx - 1.0 : a == 1 ? cy : cz - 1.0) - more, hi = lo + 2.0 + 2.0 * more;
          if (Math.abs(d) < 1.0E-7) {
-            if (o < lo || o > lo + 2.0) return false;
+            if (o < lo || o > hi) return false;
          } else {
-            double q = (lo - o) / d, w = (lo + 2.0 - o) / d;
+            double q = (lo - o) / d, w = (hi - o) / d;
             t0 = Math.max(t0, Math.min(q, w));
             t1 = Math.min(t1, Math.max(q, w));
          }
@@ -2170,6 +2192,7 @@ public final class Planner {
       this.laid[to][1] = this.laid[l][1];
       this.laid[to][2] = i;
       this.stock[to] = this.stock[l] - (this.obsAt[l][i] >= 0 ? 1 : 0);
+      this.left[to] = this.left[l] - (this.cryAt[l][i] >= 0 ? 1 : 0);
    }
 
    /** Ist mein Schlag auf diesen Crystal schon voll aufgeladen? Der Crystal kommt gleich nach dem Obsidian in die Hand. */
@@ -2277,6 +2300,7 @@ public final class Planner {
          this.spotN[to] = this.spotN[l];
          System.arraycopy(this.laid[l], 0, this.laid[to], 0, 3);
          this.stock[to] = this.stock[l];
+         this.left[to] = this.left[l];
          this.myLife[to] = this.myLife[l];
          this.mySaves[to] = this.mySaves[l];
          this.mySafe[to] = this.mySafe[l];
@@ -2620,6 +2644,10 @@ public final class Planner {
          vy = (vy - 0.03) * 0.99F;
          vz *= 0.99F;
          double nx = x + vx, ny = y + vy, nz = z + vz;
+         if (this.pops(x, y, z, nx, ny, nz)) {
+            return false;
+         }
+
          if (!this.grid.sees(x, y, z, nx, ny, nz) || cuts(this.foe[0][in + n], Math.max(0.0, Math.min(0.3, (n - 2) / 20.0)), x, y, z, nx, ny, nz)) {
             q.x = x;
             q.y = y;
@@ -2722,7 +2750,7 @@ public final class Planner {
          vy = (vy - 0.03) * 0.99F;
          vz *= 0.99F;
          double nx = x + vx, ny = y + vy, nz = z + vz;
-         if (!this.grid.sees(x, y, z, nx, ny, nz) || cuts(Spots.ahead(this.enemy, Math.min(N, n - this.lag)), Math.max(0.0, Math.min(0.3, (age + n - 2) / 20.0)), x, y, z, nx, ny, nz)) {
+         if (!this.grid.sees(x, y, z, nx, ny, nz) || this.pops(x, y, z, nx, ny, nz) || cuts(Spots.ahead(this.enemy, Math.min(N, n - this.lag)), Math.max(0.0, Math.min(0.3, (age + n - 2) / 20.0)), x, y, z, nx, ny, nz)) {
             return new double[]{n, x, y, z};
          }
 

@@ -29,6 +29,11 @@ public final class Grid {
    public static final int SOFT = 2;
    public static final int BASE = 4;
    public static final int CLICK = 8;
+   /** Bremst: Wasser und Spinnweben. */
+   public static final int WATER = 16;
+   public static final int WEB = 32;
+   /** Kam seit dem letzten Lesen überhaupt so etwas vor? Spart sonst das Nachsehen. */
+   private boolean damp;
    private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
    private int stamp = 1;
    private static final byte EMPTY = 0;
@@ -49,6 +54,7 @@ public final class Grid {
       pluses = 0;
       minuses = 0;
       dugs = 0;
+      damp = false;
    }
 
    public void add(BlockPos p) {
@@ -227,6 +233,10 @@ public final class Grid {
       marks[i] = (byte)((soft ? SOFT : 0) | (s.is(net.minecraft.world.level.block.Blocks.OBSIDIAN) || s.is(net.minecraft.world.level.block.Blocks.BEDROCK) ? BASE : 0)
          | (!soft && !s.getShape(mc.level, at).isEmpty() ? CLICK : 0));
       tough[i] = Math.max(s.getBlock().getExplosionResistance(), s.getFluidState().isEmpty() ? 0.0F : 100.0F);
+      if (s.is(net.minecraft.world.level.block.Blocks.COBWEB) || s.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) {
+         marks[i] |= s.is(net.minecraft.world.level.block.Blocks.COBWEB) ? WEB : WATER;
+         damp = true;
+      }
 
       VoxelShape v = s.getCollisionShape(mc.level, at);
       if (v.isEmpty()) {
@@ -267,6 +277,27 @@ public final class Grid {
 
    public boolean solid(int x, int y, int z) {
       return kind(x, y, z, index(x, y, z)) != EMPTY;
+   }
+
+   /** Steckt diese Kiste in Wasser oder in einem Netz? Beides als Bits. */
+   public int touch(double x0, double y0, double z0, double x1, double y1, double z1) {
+      if (!damp) {
+         return 0;
+      }
+
+      int got = 0;
+
+      for (int x = Mth.floor(x0 + 0.001); x <= Mth.floor(x1 - 0.001); x++) {
+         for (int y = Mth.floor(y0 + 0.001); y <= Mth.floor(y1 - 0.001); y++) {
+            for (int z = Mth.floor(z0 + 0.001); z <= Mth.floor(z1 - 0.001); z++) {
+               int m = mark(x, y, z);
+               // Wasser ist oben nicht ganz voll, außer es steht noch welches darüber
+               got |= m & WEB | ((m & WATER) != 0 && (y0 < y + 0.88 || (mark(x, y + 1, z) & WATER) != 0) ? WATER : 0);
+            }
+         }
+      }
+
+      return got;
    }
 
    /** Ein ganzer Block, an den man setzen und auf dem man stehen kann. */

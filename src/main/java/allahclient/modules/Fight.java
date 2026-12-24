@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -144,17 +145,17 @@ public final class Fight {
             } else if (CrossbowItem.isCharged(var1)) {
                if (this.loading) {
                   this.stop();
-                  this.wait = this.pause.i() + 2;
+                  this.wait = Human.around(this.pause.i() + 2);
                } else if (this.shoot.value && mc.hitResult instanceof EntityHitResult var2 && Targets.enemy(var2.getEntity())) {
                   Act.useItem(InteractionHand.MAIN_HAND);
-                  this.wait = this.pause.i();
+                  this.wait = Human.around(this.pause.i());
                }
             } else {
                if (this.next.value && !this.loading) {
                   int var4 = Inv.hotbar(var0 -> var0.getItem() instanceof CrossbowItem && CrossbowItem.isCharged(var0));
                   if (var4 >= 0) {
                      Inv.select(var4);
-                     this.wait = this.pause.i();
+                     this.wait = Human.around(this.pause.i());
                      return;
                   }
                }
@@ -219,7 +220,7 @@ public final class Fight {
 
                               Inv.select(var1);
                               if (Act.use(var10, InteractionHand.MAIN_HAND)) {
-                                 this.timer = this.delay.i();
+                                 this.timer = Human.around(this.delay.i());
                               }
 
                               return;
@@ -1070,7 +1071,7 @@ public final class Fight {
                int var2 = Inv.anywhere(var1);
                if (var2 >= 0) {
                   Inv.toOffhand(var2);
-                  this.timer = this.delay.i();
+                  this.timer = Human.around(this.delay.i());
                }
             }
          }
@@ -1118,7 +1119,13 @@ public final class Fight {
       private final Setting.Bool rotate;
       private final Setting.Bool off;
       private final Setting.Bool legit;
+      private final Setting.Bool hop;
       private final Setting.Listing blocks = this.list("Welche Blöcke benutzen", Setting.Kind.BLOCK, Fight.OBSIDIAN);
+      /** Der Boden, auf dem ich zuletzt stand, und wie hoch genau. Im Sprung bleibt beides gleich. */
+      private BlockPos ground;
+      private double floor;
+      private int hops, stuck, press;
+      private static final boolean TRACE = Boolean.getBoolean("allahclient.deckel");
 
       public SelfTrap() {
          super("Selbst-Box", Category.COMBAT, false, "Setzt einen Deckel über deinen Kopf, damit kein Crystal von oben kommt.");
@@ -1127,55 +1134,213 @@ public final class Fight {
          this.legit = this.bool("Nur Blöcke, die man auch normal setzen könnte", true).<Setting.Bool>van(1.0)
             .<Setting>lv(1.0, 0.0)
             .tip("Normale Reichweite, die angeklickte Seite zeigt zu dir und nichts ist im Weg. Die Kamera dreht sich dann immer mit.");
+         this.hop = this.bool("Für den Deckel kurz springen", true)
+            .<Setting>when(() -> this.legit.value)
+            .tip("Woran der Deckel hält, lässt sich oft nur aus dem Sprung setzen. Aus = nur, was im Stehen geht");
          this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).<Setting>lv(1.0, 0.0).when(() -> !this.legit.value);
          this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1300.0, 1800.0).when(() -> this.rotate.value || this.legit.value);
          this.off = this.bool("Danach ausschalten", true);
       }
 
       @Override
+      public void onDisable() {
+         this.ground = null;
+         this.hops = this.stuck = 0;
+         this.free();
+      }
+
+      private void free() {
+         if (this.press > 0) {
+            this.press = 0;
+            Press.free(mc.options.keyJump);
+         }
+      }
+
+      /** Die Felder über mir: Stehe ich auf einer Kante, sind es zwei oder vier. */
+      private List<BlockPos> roofs() {
+         AABB b = mc.player.getBoundingBox();
+         ArrayList<BlockPos> l = new ArrayList<>();
+
+         for (int x = (int)Math.floor(b.minX + 0.01); x <= (int)Math.floor(b.maxX - 0.01); x++) {
+            for (int z = (int)Math.floor(b.minZ + 0.01); z <= (int)Math.floor(b.maxZ - 0.01); z++) {
+               l.add(new BlockPos(x, this.ground.getY() + 2, z));
+            }
+         }
+
+         // Das Feld über meinen Augen zuletzt: An die anderen kann ich es von hier aus anklicken, umgekehrt nicht
+         Vec3 eye = mc.player.getEyePosition();
+         l.sort(java.util.Comparator.comparingDouble(p -> -Math.hypot(p.getX() + 0.5 - eye.x, p.getZ() + 0.5 - eye.z)));
+         return l;
+      }
+
+      /** Meine Augen oben im Sprung, oder null, wenn ich dafür nicht springen soll oder kann. */
+      private Vec3 top() {
+         double up = this.floor + 1.1 - mc.player.getY();
+         if (!this.legit.value || !this.hop.value || this.hops > 4 || up > 0.0 && !mc.level.noCollision(mc.player, mc.player.getBoundingBox().move(0.0, up, 0.0))) {
+            return null;
+         }
+
+         return mc.player.getEyePosition().add(0.0, up, 0.0);
+      }
+
+      /** Wo ich für diesen Block klicken müsste: von hier, oder oben im Sprung. null: gar nicht. */
+      private BlockHitResult click(BlockPos p, Vec3 top) {
+         BlockHitResult h = this.legit.value ? Act.legitHit(p) : Act.placeHit(p);
+         return h != null || top == null ? h : Act.legitHit(p, false, top);
+      }
+
+      /** Was für diesen Deckel der Reihe nach fehlt, der Deckel selbst zuletzt. null: Hier hält keiner. */
+      private List<BlockPos> plan(BlockPos roof, List<BlockPos> roofs, Vec3 top) {
+         if (this.click(roof, null) != null) {
+            return new ArrayList<>(List.of(roof));
+         }
+
+         ArrayList<BlockPos> best = null;
+         double least = Double.MAX_VALUE;
+
+         for (BlockPos side : Builder.around(roof)) {
+            if (roofs.contains(side)) {
+               continue;
+            }
+
+            // Von oben nach unten, bis etwas da ist, woran der unterste hält
+            ArrayList<BlockPos> need = new ArrayList<>();
+            boolean ok = !Act.state(side).canBeReplaced();
+
+            for (int k = 0; k < 4 && !ok; k++) {
+               BlockPos p = side.below(k);
+               if (!Act.state(p).canBeReplaced()) {
+                  break;
+               }
+
+               need.add(0, p);
+               if (!Act.free(p, mc.player)) {
+                  break;
+               }
+
+               ok = this.click(p, top) != null;
+            }
+
+            double cost = need.size() * 1000.0 + Rot.angleTo(Vec3.atCenterOf(need.isEmpty() ? side : need.get(0)));
+            if (ok && cost < least) {
+               least = cost;
+               best = need;
+               best.add(roof);
+            }
+         }
+
+         return best;
+      }
+
+      @Override
       public void onTick() {
-         int var1 = Fight.block(this.blocks);
-         int var3 = 0;
-         if (var1 >= 0 && mc.gui.screen() == null) {
-            BlockPos var4 = mc.player.blockPosition();
-            BlockPos var5 = var4.above(2);
-            ArrayList<BlockPos> var6 = new ArrayList<>();
-            if (this.head.value || Act.placeHit(var5) == null) {
-               for (BlockPos var10 : Builder.around(var4.above())) {
-                  var6.add(var10);
-                  if (!this.head.value) {
+         if (this.press > 0 && (!mc.player.onGround() || --this.press == 0)) {
+            this.free();
+         }
+
+         int slot = Fight.block(this.blocks);
+         if (slot < 0 || mc.gui.screen() != null) {
+            return;
+         }
+
+         if (mc.player.onGround()) {
+            this.floor = mc.player.getY();
+            this.ground = BlockPos.containing(mc.player.getX(), this.floor + 0.2, mc.player.getZ());
+         }
+
+         if (this.ground == null) {
+            return;
+         }
+
+         List<BlockPos> roofs = this.roofs();
+         Vec3 top = this.top();
+         LinkedHashSet<BlockPos> todo = new LinkedHashSet<>();
+         boolean open = false, never = false;
+
+         for (BlockPos r : roofs) {
+            if (Act.state(r).canBeReplaced()) {
+               open = true;
+               List<BlockPos> need = this.plan(r, roofs, top);
+               if (need == null) {
+                  never = true;
+               } else {
+                  todo.addAll(need);
+                  if (need.size() > 1) {
+                     // Die übrigen Felder halten gleich an diesem
                      break;
                   }
                }
             }
+         }
 
-            if (Act.placeHit(var5) == null) {
-               for (BlockPos var17 : Builder.around(var5)) {
-                  if (Act.placeHit(var17) != null) {
-                     var6.add(var17);
-                     break;
-                  }
-               }
-            }
-
-            var6.add(var5);
-
-            for (BlockPos var14 : var6) {
-               if (Act.state(var14).canBeReplaced()) {
-                  Builder.Result var16 = Builder.place(var14, var1, this.rotate.value, this.speed.get(), 5.0, this.legit.value);
-                  if (var16 == Builder.Result.WAIT) {
-                     break;
-                  }
-
-                  if (var16 == Builder.Result.PLACED) {
-                     if (++var3 >= this.perTick.i()) {
-                        break;
+         if (this.head.value) {
+            for (BlockPos r : roofs) {
+               for (BlockPos p : Builder.around(r.below())) {
+                  if (!roofs.contains(p.above()) && Act.state(p).canBeReplaced()) {
+                     if (this.click(p, null) == null && this.click(p.below(), null) != null) {
+                        todo.add(p.below());
                      }
+
+                     todo.add(p);
                   }
                }
             }
+         }
 
-            if (this.off.value && !Act.state(var5).canBeReplaced()) {
+         if (TRACE) {
+            System.out.println(String.format(java.util.Locale.ROOT, "[BENCH] DECKEL ich %.2f %.2f %.2f boden %b oben %s, Deckel %s, zu tun %s, nie %b, haengt %d", mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.onGround(), top == null ? "nein" : "ja", roofs, todo, never, this.stuck));
+         }
+
+         if (!open && todo.isEmpty()) {
+            if (this.off.value) {
+               this.set(false, true);
+            }
+
+            return;
+         }
+
+         int n = 0;
+         boolean busy = false;
+
+         for (BlockPos p : todo) {
+            if (!Act.state(p).canBeReplaced()) {
+               continue;
+            }
+
+            Builder.Result got = Builder.place(p, slot, this.rotate.value, this.speed.get(), 5.0, this.legit.value);
+            if (got == Builder.Result.PLACED) {
+               busy = true;
+               if (++n >= this.perTick.i()) {
+                  break;
+               }
+            } else if (got == Builder.Result.WAIT) {
+               busy = true;
+               break;
+            } else if (roofs.contains(p) && !mc.player.onGround()) {
+               // Im Sprung bin ich selbst noch im Weg: schon hinschauen, gesetzt wird nach der Landung
+               busy = Builder.aim(p, this.speed.get(), 5.0, this.legit.value);
+               break;
+            } else if (top != null && this.click(p, null) == null && this.click(p, top) != null) {
+               // Geht nur aus dem Sprung: schon hinschauen, Block in die Hand und los
+               Vec3 to = this.click(p, top).getLocation();
+               Rot.look(() -> to, this.speed.get(), 0.0, 20);
+               Inv.select(slot);
+               if (mc.player.onGround() && this.press == 0) {
+                  this.press = 3;
+                  this.hops++;
+                  Press.hold(mc.options.keyJump, true);
+               }
+
+               busy = true;
+               break;
+            }
+         }
+
+         this.stuck = busy || !mc.player.onGround() ? 0 : this.stuck + 1;
+         if (this.stuck == 30 || never && todo.isEmpty() && this.stuck == 5) {
+            Notify.warn(this.name, "Hier hält kein Deckel, neben dir ist nirgends Platz dafür");
+            this.stuck = 31;
+            if (this.off.value) {
                this.set(false, true);
             }
          }
@@ -1272,7 +1437,7 @@ public final class Fight {
                   this.wait = 0;
                   if (this.swing.value) {
                      Act.attack(var1);
-                     this.cool = this.pause.i();
+                     this.cool = Human.around(this.pause.i());
                   }
                }
             } else {

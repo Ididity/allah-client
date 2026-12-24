@@ -556,8 +556,14 @@ public final class Act {
          <= mc.player.entityInteractionRange() - 0.05;
    }
 
+   /** Klick auf die Oberseite, fast nie genau in die Mitte. */
    public static BlockHitResult top(BlockPos var0) {
-      return new BlockHitResult(Vec3.atCenterOf(var0).add(0.0, 0.5, 0.0), Direction.UP, var0, false);
+      return new BlockHitResult(near(var0, 0.5), Direction.UP, var0, false);
+   }
+
+   /** Fast die Mitte dieses Blocks, um so viel höher. Bei jedem Block etwas anders. */
+   public static Vec3 near(BlockPos b, double up) {
+      return Vec3.atCenterOf(b).add(off(b, 1, 0.0), up, off(b, 3, 0.0));
    }
 
    private record Later(long tick, Runnable run, allahclient.core.Module owner) {

@@ -226,7 +226,7 @@ public final class Pvp {
                         }
 
                         this.placed = var2.getBlockPos().above();
-                        this.timer = this.pickDelay.i();
+                        this.timer = Human.around(this.pickDelay.i());
                      }
                   }
                }
@@ -328,7 +328,7 @@ public final class Pvp {
                   this.to = () -> Rot.far(this.yaw, 88.0F);
                   this.seq.start(50, () -> {
                      this.to = null;
-                     this.wait = this.pause.i();
+                     this.wait = Human.around(this.pause.i());
                   }).then(0, () -> mc.player.getXRot() > 80.0F);
 
                   for (int var2 = 0; var2 < (var1 == MobEffects.INSTANT_HEALTH ? this.count.i() : 1); var2++) {
@@ -411,7 +411,7 @@ public final class Pvp {
       @Override
       public void onTotemPop(LivingEntity var1) {
          if (this.pop.value && var1 == mc.player) {
-            this.timer = this.delay.i();
+            this.timer = Human.around(this.delay.i());
          }
       }
 
@@ -455,7 +455,7 @@ public final class Pvp {
             }
 
             if (var2 && this.timer < 0 && !mc.player.getMainHandItem().is(Items.TOTEM_OF_UNDYING)) {
-               this.timer = this.delay.i();
+               this.timer = Human.around(this.delay.i());
             }
 
             if (var2 && this.old >= 0) {
@@ -768,7 +768,7 @@ public final class Pvp {
       @Override
       public void onTick() {
          if (mc.player.hurtTime > 0 && mc.player.hurtTime == mc.player.hurtDuration - 1 && this.timer < 0) {
-            this.timer = this.delay.i();
+            this.timer = Human.around(this.delay.i());
          }
 
          if (this.timer >= 0
@@ -1041,7 +1041,7 @@ public final class Pvp {
             } else {
                this.old = Inv.selected();
                boolean var2 = this.jump.value && mc.player.onGround();
-               this.wait = this.pause.i();
+               this.wait = Human.around(this.pause.i());
                this.seq
                   .start(40, () -> {
                      if (!this.after.is(3)) {
@@ -1571,7 +1571,10 @@ public final class Pvp {
          }
       }
 
-      /** Lenkt im Fallen zu ihm hin, wenn ich sonst zu weit neben ihm herunterkäme. */
+      /**
+       * Lenkt im Fallen so, dass ich dicht neben ihm herunterkomme. Nicht genau über ihm: Fliege ich über seinen Kopf hinweg, dreht er sich
+       * in einem Tick ganz herum. Dann trifft die Axt von hinten, der Schild bleibt oben und fängt den Streitkolben ab.
+       */
       private void steer() {
          double x = 0.0, z = 0.0;
          boolean own = Press.held(mc.options.keyUp) || Press.held(mc.options.keyDown) || Press.held(mc.options.keyLeft) || Press.held(mc.options.keyRight);
@@ -1606,14 +1609,22 @@ public final class Pvp {
                }
 
                Vec3 at = Spots.now(e, k);
-               double a = at.x - way[k].x, b = at.z - way[k].z, off = Math.hypot(a, b), push = 0.0196 * (1.0 - Math.pow(0.91, k)) / 0.09;
+               double a = at.x - way[k].x, b = at.z - way[k].z, off = Math.hypot(a, b);
                // So weit kann ich bis dahin noch zur Seite kommen
                double most = 0.218 * Math.max(0.0, k - 10.1 * (1.0 - Math.pow(0.91, k))) + this.range.get() - 0.5;
                if (off < best && off <= most) {
                   best = off;
-                  boolean on = off > Math.max(this.steering ? 0.25 : 0.6, push * 0.6);
-                  x = on ? a / off : 0.0;
-                  z = on ? b / off : 0.0;
+                  // Zu weit weg: hin. Zu nah an der Mitte: weiter nach außen, auf der Seite, auf der ich ohnehin ankomme
+                  int go = off > (this.steering ? 1.2 : 1.6) ? 1 : off < (this.steering ? 1.0 : 0.7) ? -1 : 0;
+                  if (off < 0.08) {
+                     // Genau in der Mitte: vor ihn
+                     a = Math.sin(Math.toRadians(e.getYHeadRot()));
+                     b = -Math.cos(Math.toRadians(e.getYHeadRot()));
+                     off = 1.0;
+                  }
+
+                  x = go * a / off;
+                  z = go * b / off;
                }
             }
          }
@@ -2312,7 +2323,7 @@ public final class Pvp {
                      BlockPos var5 = var4 ? var3.above() : var3;
                      boolean var6 = this.rotate.value || this.what.is(1) || this.what.is(3);
                      this.old = Inv.selected();
-                     this.look = var6 ? Vec3.atCenterOf(var3).add(0.0, this.what.is(0) ? (var4 ? 0.6 : -0.4) : -0.5, 0.0) : null;
+                     this.look = var6 ? Act.near(var3, this.what.is(0) ? (var4 ? 0.6 : -0.4) : -0.5) : null;
                      this.seq.start(this.pickDelay.i() + 40, () -> {
                         this.look = null;
                      }).then(0, () -> this.look == null || Rot.angleTo(this.look) < 6.0).then(this.delay.i(), () -> this.put(var5));
