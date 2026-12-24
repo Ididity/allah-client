@@ -426,7 +426,12 @@ public final class Walker {
       Vec3 me = mc.player.position(), to = t.mid();
       double dx = to.x - me.x, dz = to.z - me.z, l = Math.sqrt(dx * dx + dz * dz);
       boolean end = far == this.way.size() - 1;
-      if (l > 1.5 && far > this.i) {
+      if (s.how == Path.How.WALK && this.hangs(to)) {
+         // Ich stehe halb über einer Kante: erst zurück auf den Block, der mich trägt, sonst ginge es gleich hinunter
+         BlockPos on = feet();
+         dx = on.getX() + 0.5 - me.x;
+         dz = on.getZ() + 0.5 - me.z;
+      } else if (l > 1.5 && far > this.i) {
          // Niemand läuft genau auf der Linie
          dx += -dz / l * this.sway * 0.22;
          dz += dx / l * this.sway * 0.22;
@@ -509,15 +514,34 @@ public final class Walker {
    /** Verliere ich mit dem nächsten Schritt in diese Richtung den Boden, obwohl der Weg das nicht will? */
    private boolean brink(Path.Step s, float yaw) {
       Vec3 p = mc.player.position(), v = mc.player.getDeltaMovement();
-      double x = p.x + v.x, z = p.z + v.z;
+      double dx = v.x, dz = v.z;
       if (!Float.isNaN(yaw)) {
          double a = Math.toRadians(yaw + 90.0F);
-         x += Math.cos(a) * 0.13;
-         z += Math.sin(a) * 0.13;
+         dx += Math.cos(a) * 0.13;
+         dz += Math.sin(a) * 0.13;
       }
 
-      double deep = s.how == Path.How.LEAP ? 0.7 : Math.max(0.7, this.fall + 0.6), f = Grid.MAIN.floor(x - 0.3, p.y + 0.02, z - 0.3, x + 0.3, p.y + 0.5, z + 0.3, deep);
-      return (f < p.y + 0.021 - deep || f < p.y - 0.7 && hot(x, f, z)) && !wet(x, p.y, z);
+      // Einmal am Schleichen, geht es erst normal weiter, wenn mich der Boden wieder richtig trägt
+      double deep = s.how == Path.How.LEAP ? 0.7 : Math.max(0.7, this.fall + 0.6), r = this.poise > 0 && s.how != Path.How.LEAP ? 0.22 : 0.3;
+      for (int k = r < 0.3 ? 0 : 1; k <= 2; k++) {
+         // Auch auf halber Strecke: Oft komme ich nicht so weit wie gedacht
+         double x = p.x + dx * k * 0.5, z = p.z + dz * k * 0.5, f = Grid.MAIN.floor(x - r, p.y + 0.02, z - r, x + r, p.y + 0.5, z + r, deep);
+         if ((f < p.y + 0.021 - deep || f < p.y - 0.7 && hot(x, f, z)) && !wet(x, p.y, z)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   /** Trägt mich ein anderer Block als der, über dem ich stehe, und ginge es geradeaus ins Leere? */
+   private boolean hangs(Vec3 to) {
+      if (!mc.player.onGround() || mc.player.isInWater()) {
+         return false;
+      }
+
+      BlockPos on = feet();
+      return (on.getX() != net.minecraft.util.Mth.floor(mc.player.getX()) || on.getZ() != net.minecraft.util.Mth.floor(mc.player.getZ())) && !this.clear(to);
    }
 
    /** Liegt dort unten Wasser? Dann tut es nicht weh, und oft will der Weg genau da hinein. */
