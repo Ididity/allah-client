@@ -522,9 +522,8 @@ public final class Crystal {
             .tip("Rechnet vor dem Schlag aus, von welcher Seite der ganze Ablauf klappt, zum Beispiel weg von einem Loch, und läuft dafür kurz um ihn herum. Nur wenn der Client selbst schlägt");
          this.redo = this.bool("Klappt es nicht, noch einmal zuschlagen", true)
             .<Setting>more()
-            .tip("Reicht von der Stelle aus kein Crystal oder steht er zu früh wieder, läufst du ran und schlägst ihn neu hoch. Höchstens zweimal");
+            .tip("Reicht von der Stelle aus kein Crystal oder steht er zu früh wieder, läufst du ran und schlägst ihn neu hoch. Zu Fuß höchstens zweimal, mit Enderperlen bis zu viermal");
          this.pearl = this.bool("Enderperle hinterherwerfen", true)
-            .<Setting>more()
             .tip("Fliegt er nach einem Crystal zu weit weg oder rennt er dir davon, wirfst du eine Enderperle aus der Hotbar hinterher und machst dort weiter: mit dem nächsten Crystal, sonst mit einem neuen Schlag. Nur wenn es sonst nicht für alle Totems reicht");
          this.shield = this.bool("Ersten und letzten Crystal mit Totem sprengen", true)
             .<Setting>more()
@@ -645,6 +644,12 @@ public final class Crystal {
             Notify.warn(this.name, "Tipp: Gegen starke Rüstung zuerst mit dem Totem schlagen, dann zählt der erste Crystal fast ganz");
          }
 
+         // Nicht mit Obsidian, Crystal oder Perle in der Hand stehen bleiben
+         ItemStack hand = mc.player.getMainHandItem();
+         if (hand.is(Items.OBSIDIAN) || hand.is(Items.END_CRYSTAL) || hand.is(Items.ENDER_PEARL)) {
+            this.guard();
+         }
+
          this.finish();
       }
 
@@ -740,6 +745,10 @@ public final class Crystal {
          this.tossAt = -1L;
          this.tossed = -100L;
          this.landed = -100L;
+         this.down = -1L;
+         Flight f = Spots.ahead(var1, 0);
+         double dx = f.x - mc.player.getX(), dz = f.z - mc.player.getZ();
+         this.fled = f.ix * dx + f.iz * dz > 0.05 * Math.sqrt(dx * dx + dz * dz);
       }
 
       public boolean running() {
@@ -1078,7 +1087,9 @@ public final class Crystal {
       private long tossAt = -1L, tossed = -100L;
       /** Wann ich zuletzt mit einer Perle gelandet bin. */
       private long landed = -100L;
-      private Vec3 tossTo = Vec3.ZERO, stood = Vec3.ZERO;
+      private Vec3 tossTo = Vec3.ZERO, stood = Vec3.ZERO, seenTo = Vec3.ZERO;
+      /** Wann und wo die fliegende Perle zuletzt zu landen schien. */
+      private long seenAt = -1L;
 
       /** Ist eine Perle unterwegs, plant alles schon von der Landung aus. */
       private void flying(Planner b, long now) {
@@ -1098,6 +1109,20 @@ public final class Crystal {
                      double[] q = b.glide(t.position(), t.getDeltaMovement(), t.tickCount);
                      if (TRACE) {
                         log(String.format(Locale.ROOT, "Perle %d bei %.2f %.2f %.2f: %s, gerechnet in %d", t.tickCount, t.getX(), t.getY(), t.getZ(), q == null ? "weg" : String.format(Locale.ROOT, "noch %.0f, dann %.2f %.2f %.2f", q[0], q[1], q[2], q[3]), this.tossAt - now));
+                     }
+
+                     if (q != null) {
+                        long at = now + (long)q[0] + 1L;
+                        Vec3 to = new Vec3(q[1], q[2], q[3]);
+                        // Zweimal dasselbe gesehen, aber anders als gerechnet: Sie streut, oder sie fliegt an ihm vorbei. Dann lande ich dort
+                        if (at == this.seenAt && to.distanceTo(this.seenTo) < 0.3 && (at != this.tossAt || to.distanceTo(this.tossTo) > 0.5)) {
+                           log(String.format(Locale.ROOT, "Perle landet woanders: in %d bei %.2f %.2f %.2f statt in %d bei %.2f %.2f %.2f", at - now, to.x, to.y, to.z, this.tossAt - now, this.tossTo.x, this.tossTo.y, this.tossTo.z));
+                           this.tossAt = at;
+                           this.tossTo = to;
+                        }
+
+                        this.seenAt = at;
+                        this.seenTo = to;
                      }
                   }
                }
@@ -1166,6 +1191,7 @@ public final class Crystal {
          this.tossed = now;
          this.tossAt = now + q.at;
          this.tossTo = new Vec3(q.x, q.y, q.z);
+         this.seenAt = -1L;
          this.stood = mc.player.position();
       }
 
@@ -1183,7 +1209,8 @@ public final class Crystal {
 
       /** Der beste Wurf zu ihm hin. Von manchen Seiten geht es nach dem Schlag besser weiter: Das rechnet er für höchstens so viele Seiten neu aus. */
       private Planner.Toss leap(Planner b, int in, boolean aimed, int more) {
-         int w = this.weapon(this.first());
+         // Nach einem Wurf nehme ich das Totem, siehe first()
+         int w = this.weapon(Inv.hotbar(Items.TOTEM_OF_UNDYING) >= 0 ? 1 : this.first());
          // Beim Wechseln lädt er wieder von vorne auf
          double wait = 19.0 / Math.max(0.5, 4.0 + (w < 0 ? 0.0 : Inv.attribute(Inv.get(w), EquipmentSlot.MAINHAND, Attributes.ATTACK_SPEED)));
          b.enemy = this.enemy;
@@ -1244,6 +1271,10 @@ public final class Crystal {
          }
 
          Planner.Toss q = this.leap(b, 1, false, 2), n = mc.player.getMainHandItem().is(Items.ENDER_PEARL) && !Inv.changed() ? this.leap(b, 0, true, 1) : null;
+         if (TRACE && q == null && n == null) {
+            log("Zu Fuß dauert es " + this.onFoot() + ", und kein Wurf bringt mich nah genug hin");
+         }
+
          if (n != null && (q == null || n.value > q.value - 0.12)) {
             this.fling(n, now);
             log("Mit der Perle zu ihm, dann neu schlagen. " + n);
@@ -1397,7 +1428,8 @@ public final class Crystal {
             return -1;
          }
 
-         boolean last = 3 - this.pops - this.hopes.size() <= 1, more = false;
+         // Der nächste kommt vielleicht erst nach einer Perle oder einem neuen Schlag, dann steht er noch nicht im Plan
+         boolean last = 3 - this.pops - this.hopes.size() <= 1, more = b.value > 1.4;
 
          for (int i = 1; i < b.shots && !last; i++) {
             more |= !b.plan[i].hit;
@@ -1492,6 +1524,9 @@ public final class Crystal {
       private final double[] worth = new double[SIDES];
       private final long[] worthAt = new long[SIDES];
       private int circling;
+      /** Ist er beim ersten Schlag vor mir weggerannt, und seit wann steht er wieder am Boden? */
+      private boolean fled;
+      private long down = -1L;
       private int side;
       private static double angle(int i) {
          return i * Math.PI * 2.0 / SIDES;
@@ -1563,8 +1598,14 @@ public final class Crystal {
          // Läuft er weg, kostet jeder Umweg den Anschluss
          Flight soon = Spots.ahead(this.enemy, 0), then = Spots.ahead(this.enemy, 3);
          double run = ((then.x - soon.x) * -dx + (then.z - soon.z) * -dz) / far / 3.0;
-         // Auch quer zu mir: Bis ich fertig gerechnet habe, ist er sonst weg
-         boolean leaves = run > 0.1 || run > -0.1 && Math.hypot(then.x - soon.x, then.z - soon.z) > 0.6;
+         if (!soon.ground) {
+            this.down = -1L;
+         } else if (this.down < 0L) {
+            this.down = now;
+         }
+
+         // Auch quer zu mir: Bis ich fertig gerechnet habe, ist er sonst weg. Gerade erst gelandet rennt er wohl weiter wie vorher
+         boolean leaves = run > 0.1 || run > -0.1 && Math.hypot(then.x - soon.x, then.z - soon.z) > 0.6 || this.fled && now - this.down < 5L;
 
          long t0 = System.nanoTime();
 
@@ -2022,7 +2063,7 @@ public final class Crystal {
 
          Vec3 to = new Vec3(x - mc.player.getX(), 0.0, z - mc.player.getZ());
          // Nicht über eine tiefe Kante laufen, auch wenn er dahinter fliegt
-         boolean go = to.length() > stop && !(mc.player.onGround() && Planner.cliff(mc.player.getX() + to.x / to.length() * 0.6, mc.player.getY(), mc.player.getZ() + to.z / to.length() * 0.6, y));
+         boolean go = to.length() > stop && !(mc.player.onGround() && Planner.edge(mc.player.getX(), mc.player.getY(), mc.player.getZ(), to.x / to.length(), to.z / to.length(), y));
          // Die Tasten wirken erst im nächsten Tick, mit dem Blick von dann
          float turn = Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-to.x, to.z)) - Rot.soon());
          // Es gibt nur acht Richtungen: was eine zu weit links liegt, gleicht die nächste rechts wieder aus
@@ -2097,8 +2138,14 @@ public final class Crystal {
                      mc.player.getX(), mc.player.getY(), mc.player.getZ(), f.x, f.y, f.z, f.ground ? "Boden" : "Luft", mc.player.getMainHandItem().getItem()));
                }
 
-               if (this.circle(this.weapon(kind))) {
+               int w = this.weapon(kind);
+               if (this.circle(w)) {
                   this.life = Math.max(0, this.life - 1);
+                  if (w >= 0 && w != Inv.selected()) {
+                     // Lädt schon auf, während ich noch rechne oder herumlaufe
+                     Inv.select(w);
+                  }
+
                   this.aim();
                } else {
                   this.hit(kind);
@@ -2123,7 +2170,7 @@ public final class Crystal {
             return this.dtSword ? 5 : 1;
          }
 
-         if (this.tries > 0 && Inv.hotbar(Items.TOTEM_OF_UNDYING) >= 0) {
+         if ((this.tries > 0 || Inv.now() - this.tossed < 40L) && Inv.hotbar(Items.TOTEM_OF_UNDYING) >= 0) {
             // Mitten im Kampf zählt jeder Tick: Mit dem Totem ist der Schlag nach fünf Ticks aufgeladen, mit dem Schwert erst nach zwölf
             return 1;
          }
@@ -2332,7 +2379,7 @@ public final class Crystal {
             return true;
          }
 
-         if (far > 0.1 && mc.player.onGround() && Planner.cliff(mc.player.getX() + wx / far * 0.6, mc.player.getY(), mc.player.getZ() + wz / far * 0.6, this.enemy.getY())) {
+         if (far > 0.1 && mc.player.onGround() && Planner.edge(mc.player.getX(), mc.player.getY(), mc.player.getZ(), wx / far, wz / far, this.enemy.getY())) {
             this.stopWalk();
          } else if (!mc.player.isUsingItem()) {
             Press.hold(mc.options.keyUp, true);
@@ -2576,7 +2623,8 @@ public final class Crystal {
 
       /** Nach dem Schlag in der Luft muss der Blick schnell von oben auf den Boden, sonst landet er vorher. */
       private double turn() {
-         return this.step >= 1 ? Math.max(1400.0, this.speed.get()) : this.speed.get();
+         // Auch beim zweiten Anlauf und nach einer Perle: Dann ist er oft nur einen Tick lang zu treffen
+         return this.step >= 1 || this.tries > 0 || Inv.now() - this.landed < 25L ? Math.max(1400.0, this.speed.get()) : this.speed.get();
       }
 
       private void aim() {
@@ -2602,6 +2650,8 @@ public final class Crystal {
             Vec3 p = Act.closest(b);
             return p.distanceToSqr(mc.player.getEyePosition()) < 0.01 ? b.getCenter() : wide > 0.0 ? p.lerp(Rot.body(e, b), wide) : p;
          }, this.turn(), 0.0, 26, this.eta);
+         // Bis zum Schlag bin ich einen Schritt weiter: Von dort aus muss der Blick stimmen
+         Rot.lead(new Vec3(mc.player.getX() - mc.player.xo, mc.player.getY() - mc.player.yo, mc.player.getZ() - mc.player.zo));
       }
 
       /** Nicht immer die nächste Stelle treffen: So weit darf der Blick zu einer anderen Stelle wandern, dass der Schlag sicher noch sitzt. */

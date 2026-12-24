@@ -93,11 +93,16 @@ public final class Box {
       r.nextLong();
       int mine = Variant.pick(r, 40, 35, 25), move = Variant.pick(r, 70, 15, 15);
       double far = 1.9 + r.nextDouble() * 1.9, a = r.nextDouble() * Math.PI * 2.0, ox = r.nextDouble() - 0.5, oz = r.nextDouble() - 0.5, turn = (r.nextDouble() - 0.5) * 60.0;
-      // Ab 1000 auf den Geländen vom T-Tap, sonst flach
-      boolean rough = id >= 1000;
+      // Ab 1000 auf den Geländen vom T-Tap, sonst flach. Ab 2000 stehe ich in einem Loch und mache mit der Selbst-Box über mir zu
+      boolean self = id >= 2000, rough = id >= 1000 && !self;
       Variant v = new Variant(rough ? id : 0);
       Vec3[] spot = {new Vec3(0.5 + ox, 101.0, 0.5 + oz), null};
       spot[1] = new Vec3(spot[0].x + Math.cos(a) * far, 101.0, spot[0].z + Math.sin(a) * far);
+      if (self) {
+         spot[0] = new Vec3(5.5 + ox, 101.0, 0.5 + oz);
+         spot[1] = new Vec3(0.5 + ox * 0.35, 100.0, 0.5 + oz * 0.35);
+      }
+
       w.getServer().runOnServer(x -> {
          Land.sweep(l);
          if (foe != null) foe.leave();
@@ -106,7 +111,7 @@ public final class Box {
             spot[0] = at.enemy();
             spot[1] = at.me();
          } else {
-            for (int p = -Land.R; p <= Land.R; p++) for (int q = -Land.R; q <= Land.R; q++) for (int h = Land.LOW + 1; h <= Land.HIGH; h++) Land.put(p, h, q, (h <= 100 ? Blocks.STONE : Blocks.AIR).defaultBlockState());
+            for (int p = -Land.R; p <= Land.R; p++) for (int q = -Land.R; q <= Land.R; q++) for (int h = Land.LOW + 1; h <= Land.HIGH; h++) Land.put(p, h, q, (h <= 100 && !(self && h == 100 && p == 0 && q == 0) ? Blocks.STONE : Blocks.AIR).defaultBlockState());
          }
 
          Land.apply(l);
@@ -122,7 +127,7 @@ public final class Box {
          foe = Dummy.join(s, l, new GameProfile(new UUID(id + 1L, 4713L), "Box" + id), him, 0.0F, false, 0, 0, false, false);
          me.connection.teleport(new PositionMoveRotation(from, Vec3.ZERO, yaw, 15.0F), Set.of());
       });
-      Module m = Modules.ALL.stream().filter(x -> x.name.equals("Auto Fullbox")).findFirst().orElseThrow();
+      Module m = Modules.ALL.stream().filter(x -> x.name.equals(self ? "Selbst-Box" : "Auto Fullbox")).findFirst().orElseThrow();
       c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(0));
       for (int i = 0; i < 8; i++) step(w, 99, move);
       Sync.up = mine / 2;
@@ -148,7 +153,7 @@ public final class Box {
       for (; t < 90 && (done < 0 || t < done + 3); t++) {
          step(w, t, move);
          c.waitTicks(1);
-         w.getServer().runOnServer(x -> left[0] = open(l));
+         w.getServer().runOnServer(x -> left[0] = self ? l.getBlockState(BlockPos.containing(spot[1].x, 102.0, spot[1].z)).canBeReplaced() ? 1 : 0 : open(l));
          if (left[0] == 0 && done < 0) done = t + 1;
       }
 
@@ -168,7 +173,7 @@ public final class Box {
 
       w.getServer().runOnServer(x -> {
          watch = false;
-         System.out.println(String.format(Locale.ROOT, "[BENCH] BOX %d|%.2f|%s|%d|%s|%s|%d|%d|%d|%.1f", id, from.distanceTo(him), rough ? Variant.LAND[v.land] : "flach", mine, new String[]{"steht", "läuft", "hüpft"}[move], d < 0 ? "offen" : "zu", d < 0 ? 90 : d, clicks, exact, worst));
+         System.out.println(String.format(Locale.ROOT, "[BENCH] BOX %d|%.2f|%s|%d|%s|%s|%d|%d|%d|%.1f", id, from.distanceTo(him), self ? "ich im Loch" : rough ? Variant.LAND[v.land] : "flach", mine, new String[]{"steht", "läuft", "hüpft"}[move], d < 0 ? "offen" : "zu", d < 0 ? 90 : d, clicks, exact, worst));
       });
       c.waitTicks(1);
    }

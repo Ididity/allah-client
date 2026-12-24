@@ -1123,6 +1123,24 @@ public final class Planner {
       return true;
    }
 
+   /** Ginge es in dieser Richtung gleich tief hinunter? Hänge ich selbst schon halb über der Kante, zählt nur, ob meine Füße dort noch aufliegen. */
+   public static boolean edge(double x, double y, double z, double dx, double dz, double his) {
+      return edge(Grid.MAIN, x, y, z, dx, dz, his);
+   }
+
+   private static boolean edge(Grid g, double x, double y, double z, double dx, double dz, double his) {
+      if (!cliff(g, x + dx * 0.6, y, z + dz * 0.6, his)) {
+         return false;
+      }
+
+      if (!cliff(g, x, y, z, his)) {
+         return true;
+      }
+
+      double a = x + dx * 0.35, b = z + dz * 0.35;
+      return g.floor(a - 0.25, y + 0.02, b - 0.25, a + 0.25, y + 0.5, b + 0.25, 1.2) < y - 1.1;
+   }
+
    /** Steht hier über dieser Bodenhöhe eine Wand, auf die ich nicht springen kann? */
    private static boolean shut(Grid g, int x, int y, int z) {
       return g.solid(x, y + 2, z) || g.solid(x, y + 1, z) && g.solid(x, y + 3, z);
@@ -1131,7 +1149,7 @@ public final class Planner {
    /** Laufen wie nachher auch in echt: auf die Stelle zu, bis ich nah genug bin. */
    private void steer(Flight m, Flight g, double stop) {
       double dx = g.x - m.x, dz = g.z - m.z, l = Math.sqrt(dx * dx + dz * dz);
-      if (!this.walk || l <= stop || m.ground && cliff(this.grid, m.x + dx / l * 0.6, m.y, m.z + dz / l * 0.6, g.y)) {
+      if (!this.walk || l <= stop || m.ground && edge(this.grid, m.x, m.y, m.z, dx / l, dz / l, g.y)) {
          m.ix = m.iz = 0.0;
          m.run = false;
          return;
@@ -2155,7 +2173,7 @@ public final class Planner {
 
       @Override
       public String toString() {
-         return String.format(java.util.Locale.ROOT, "Wurf %.1f %.1f, da in %d bei %.2f %.2f %.2f, Wert %.2f:%s", this.yaw, this.pitch, this.at, this.x, this.y, this.z, this.value, this.then);
+         return String.format(java.util.Locale.ROOT, "Wurf %.1f %.1f, da in %d bei %.2f %.2f %.2f, Wert %.2f:%s%s", this.yaw, this.pitch, this.at, this.x, this.y, this.z, this.value, this.then, this.hit > 0 ? " Schlag in " + this.hit : "");
       }
    }
 
@@ -2370,7 +2388,7 @@ public final class Planner {
    /** Wie gut ich ihn nach dieser Landung schlagen kann, 0: gar nicht. Er muss dafür stehen, sonst hebt ihn der Schlag nicht. */
    private double strikes(Toss q, int loaded) {
       double y = this.grid.floor(q.x - 0.3, q.y, q.z - 0.3, q.x + 0.3, q.y + 1.8, q.z + 0.3, 5.0);
-      if (y < q.y - 3.9) {
+      if (y < q.y - 3.9 || hot(q, y)) {
          return 0.0;
       }
 
@@ -2466,10 +2484,15 @@ public final class Planner {
       return false;
    }
 
+   /** Lande ich dort in Lava, Feuer, Wasser oder einem Netz? floor: Höhe vom Boden darunter. */
+   private static boolean hot(Toss q, double floor) {
+      return Walker.hot(q.x - 0.3, floor, q.z - 0.3) || Walker.hot(q.x + 0.3, floor, q.z - 0.3) || Walker.hot(q.x - 0.3, floor, q.z + 0.3) || Walker.hot(q.x + 0.3, floor, q.z + 0.3);
+   }
+
    /** Grob: Komme ich von dort bald nah genug an ihn heran? 0: nein. */
    private double rough(Toss q, int from, int most) {
       double f = this.grid.floor(q.x - 0.3, q.y, q.z - 0.3, q.x + 0.3, q.y + 1.8, q.z + 0.3, 9.0);
-      if (q.y - f > 8.5) {
+      if (q.y - f > 8.5 || hot(q, f)) {
          return 0.0;
       }
 
@@ -2546,7 +2569,7 @@ public final class Planner {
          vy = (vy - 0.03) * 0.99F;
          vz *= 0.99F;
          double nx = x + vx, ny = y + vy, nz = z + vz;
-         if (!this.grid.sees(x, y, z, nx, ny, nz) || cuts(Spots.ahead(this.enemy, Math.max(0, Math.min(N, n - this.lag))), Math.max(0.0, Math.min(0.3, (age + n - 2) / 20.0)), x, y, z, nx, ny, nz)) {
+         if (!this.grid.sees(x, y, z, nx, ny, nz) || cuts(Spots.ahead(this.enemy, Math.min(N, n - this.lag)), Math.max(0.0, Math.min(0.3, (age + n - 2) / 20.0)), x, y, z, nx, ny, nz)) {
             return new double[]{n, x, y, z};
          }
 

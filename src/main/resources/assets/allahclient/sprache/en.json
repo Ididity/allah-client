@@ -2465,7 +2465,7 @@
   "Dein Schlag kam nicht an": "Your hit did not register",
   "Keine Crystals mehr in der Hotbar": "No crystals left in the hotbar",
   "Klappt es nicht, noch einmal zuschlagen": "If it fails, hit again",
-  "Reicht von der Stelle aus kein Crystal oder steht er zu früh wieder, läufst du ran und schlägst ihn neu hoch. Höchstens zweimal": "If no crystal would work from here, or they land too early, you walk up and hit them again. Twice at most",
+  "Reicht von der Stelle aus kein Crystal oder steht er zu früh wieder, läufst du ran und schlägst ihn neu hoch. Zu Fuß höchstens zweimal, mit Enderperlen bis zu viermal": "If no crystal would work from here, or they land too early, you walk up and hit them again. At most twice on foot, up to four times with ender pearls",
   "Beste Seite zum Schlagen suchen": "Find the best side to hit from",
   "Rechnet vor dem Schlag aus, von welcher Seite der ganze Ablauf klappt, zum Beispiel weg von einem Loch, und läuft dafür kurz um ihn herum. Nur wenn der Client selbst schlägt": "Works out from which side the whole combo works, for example away from a hole, and walks around them for that. Only when the client does the hit itself",
   "Lernen": "Learning",

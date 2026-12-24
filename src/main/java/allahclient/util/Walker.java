@@ -529,7 +529,8 @@ public final class Walker {
       return true;
    }
 
-   private static boolean hot(double x, double y, double z) {
+   /** Steht man hier in etwas, das weh tut oder bremst: Lava, Feuer, Wasser, Netze, Magma. y: Höhe vom Boden. */
+   static boolean hot(double x, double y, double z) {
       BlockPos p = BlockPos.containing(x, y + 0.1, z);
       BlockState a = Act.state(p), b = Act.state(p.below());
       return !a.getFluidState().isEmpty()

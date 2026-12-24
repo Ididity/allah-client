@@ -335,7 +335,7 @@ public final class Trail {
       }
 
       this.learn(best, s, shift, human, cost, hit, busy);
-      this.settle(best, s, cost, hit);
+      this.settle(best, s, cost, hit, long0);
       if (!best.pending()) {
          this.habit.sure |= o.pending() && human && cost < 0.08;
          this.slipped = 0;
@@ -455,7 +455,7 @@ public final class Trail {
       }
 
       g.hops = hops;
-      return this.cost(g, s);
+      return this.cost(g, s, n);
    }
 
    private static double gap(Flight g, Seen s) {
@@ -476,7 +476,14 @@ public final class Trail {
       }
    }
 
-   private double cost(Flight g, Seen s) {
+   /** Ist er in der Zeit nur so weit gekommen, wie man am Boden rennen kann? */
+   private boolean ran(Flight g, Seen s, int n) {
+      Flight o = this.f;
+      double dx = s.x - o.x, dz = s.z - o.z, far = this.most * 2.35 * n;
+      return o.ground && g.ground && s.ground && !g.odd && !g.pending() && dx * dx + dz * dz <= far * far;
+   }
+
+   private double cost(Flight g, Seen s, int n) {
       double rx = s.x - g.x, ry = s.y - g.y, rz = s.z - g.z;
       double c = Math.abs(ry) > 0.004 ? Math.abs(ry) * 5.0 : 0.0;
       if (g.ground != s.ground && s.moved) {
@@ -487,7 +494,7 @@ public final class Trail {
          if (g.pi > 0.01) {
             double nx = g.ix + rx / g.pi, nz = g.iz + rz / g.pi;
             double l = Math.sqrt(nx * nx + nz * nz);
-            c += l <= this.most ? 0.004 + 0.02 * Math.sqrt(rx * rx + rz * rz) / g.pi / this.most : 0.05 + (l - this.most) * g.pi * 5.0;
+            c += l <= this.most ? 0.004 + 0.02 * Math.sqrt(rx * rx + rz * rz) / g.pi / this.most : this.ran(g, s, n) ? 0.024 + 0.02 * (l / this.most - 1.0) : 0.05 + (l - this.most) * g.pi * 5.0;
          } else {
             c += 0.05 + Math.sqrt(rx * rx + rz * rz) * 5.0;
          }
@@ -536,7 +543,7 @@ public final class Trail {
    }
 
    /** Übernimmt die gemeldete Stelle und rechnet den kleinen Rest dem Lenken oder dem Schwung zu. */
-   private void settle(Flight g, Seen s, double cost, int hit) {
+   private void settle(Flight g, Seen s, double cost, int hit, int n) {
       double rx = s.x - g.x, ry = s.y - g.y, rz = s.z - g.z;
       double flat = Math.sqrt(rx * rx + rz * rz);
       this.miss += (Math.min(1.0, flat + Math.abs(ry)) - this.miss) * 0.25;
@@ -559,8 +566,17 @@ public final class Trail {
                   g.ix = g.iz = 0.0;
                }
             } else if (g.pv > 0.5) {
-               g.vx += g.vv * rx / g.pv;
-               g.vz += g.vv * rz / g.pv;
+               // Rennt er am Boden, lenkt er voll in die Richtung und war vorher schon schneller als gedacht. Sonst hat ihn etwas geschubst
+               double t = 0.0;
+               if (this.ran(g, s, n)) {
+                  double a = dx * dx + dz * dz, b = g.ix * dx + g.iz * dz, c = this.most * this.most - g.ix * g.ix - g.iz * g.iz;
+                  t = c <= 0.0 ? 0.0 : Math.min(1.0, (Math.sqrt(b * b + a * c) - b) / a);
+               }
+
+               g.ix += t * dx;
+               g.iz += t * dz;
+               g.vx += t * g.vi * dx + (1.0 - t) * g.vv * rx / g.pv;
+               g.vz += t * g.vi * dz + (1.0 - t) * g.vv * rz / g.pv;
             }
          }
 
