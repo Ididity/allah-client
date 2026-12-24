@@ -18,6 +18,12 @@ public class ClientPlayerEntityMixin {
       return v && (!n.active() || !n.items.value);
    }
 
+   /** Ohne Laufen nach vorne macht das Spiel den Sprint sofort wieder aus. */
+   @ModifyExpressionValue(method = "shouldStopRunSprinting", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;hasForwardImpulse()Z"))
+   private boolean allah$sprint(boolean v) {
+      return v || Movement.Sprint.any();
+   }
+
    @ModifyReturnValue(method = "isMovingSlowly", at = @At("RETURN"))
    private boolean allah$sneak(boolean v) {
       Movement.NoSlow n = Modules.get(Movement.NoSlow.class);

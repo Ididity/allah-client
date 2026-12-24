@@ -858,10 +858,21 @@ public final class Movement {
       public void onTick() {
          if (mc.gui.screen() == null && (!this.hunger.value || mc.player.getFoodData().getFoodLevel() > 6)) {
             Press.hold(mc.options.keySprint, true);
-            if (this.all.value && Movement.dir() != Vec3.ZERO && !mc.player.isShiftKeyDown() && !mc.player.isUsingItem()) {
+            if (any()) {
                mc.player.setSprinting(true);
             }
          }
+      }
+
+      /** Bleibt der Sprint gerade auch seitwärts und rückwärts an? */
+      public static boolean any() {
+         Sprint s = Modules.get(Sprint.class);
+         return s.active()
+            && s.all.value
+            && (!s.hunger.value || mc.player.getFoodData().getFoodLevel() > 6)
+            && Movement.dir() != Vec3.ZERO
+            && !mc.player.isShiftKeyDown()
+            && !mc.player.isUsingItem();
       }
    }
 

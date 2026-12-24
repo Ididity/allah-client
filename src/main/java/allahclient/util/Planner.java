@@ -25,6 +25,8 @@ public final class Planner {
    private static final int N = 46;
    private static final int DEEP = 8;
    private static final int MOST = 1500;
+   /** So viele Millisekunden darf die gründliche Suche dauern. */
+   private static final int LONG = Integer.getInteger("allahclient.tief", 14);
    /** So lange nach der Landung lohnt sich ein Crystal noch. */
    public static final int GROUND = Integer.getInteger("allahclient.ground", 16);
    /** Beim Laufen ziele ich dahin, wo er in so vielen Ticks ist. */
@@ -92,10 +94,11 @@ public final class Planner {
       public int obs, cry, at;
       public float dmg, need, raw;
       public double sure;
+      int rank;
       /** Wo er und ich dann laut Rechnung sind. */
       public double ex, ey, ez, mx, my, mz;
       /** Wohin ich gleich danach laufe. */
-      public double gx, gz;
+      public double gx, gy, gz;
       public boolean go;
 
       private void set(Shot o) {
@@ -109,6 +112,7 @@ public final class Planner {
          this.need = o.need;
          this.raw = o.raw;
          this.sure = o.sure;
+         this.rank = o.rank;
          this.ex = o.ex;
          this.ey = o.ey;
          this.ez = o.ez;
@@ -116,6 +120,7 @@ public final class Planner {
          this.my = o.my;
          this.mz = o.mz;
          this.gx = o.gx;
+         this.gy = o.gy;
          this.gz = o.gz;
          this.go = o.go;
       }
@@ -254,7 +259,7 @@ public final class Planner {
    public int shots;
    public double value;
    /** Wohin ich laufen soll und wie nah heran. */
-   public double goalX, goalZ, stop = 2.0;
+   public double goalX, goalY, goalZ, stop = Double.parseDouble(System.getProperty("allahclient.stop", "2.0"));
    public int tried;
 
    // ---- Innenleben
@@ -285,6 +290,8 @@ public final class Planner {
    private final boolean[] oldHit = new boolean[DEEP];
    private int olds, oldFrom;
    private final int[] trail = new int[DEEP];
+   /** Bis dahin darf die Suche dauern, 0: egal. */
+   private long until;
    private static final double KEEP = 0.06;
    private final Spot[][] spots = new Spot[DEEP][];
    private final int[] spotN = new int[DEEP];
@@ -459,20 +466,18 @@ public final class Planner {
 
    /** Rechnet auch, ob es mit Sprüngen hinterher besser geht, und nimmt das Bessere. */
    public boolean weigh() {
-      boolean ok = this.think();
-      if (!BOUND || !this.walk || this.far < this.stop + FAR || !this.own[0][0].ground || !mc.player.isSprinting() || this.value > this.goal - 0.15) {
-         return ok;
-      }
-
-      double v = this.value;
-      this.bound = !this.bound;
-      ok = this.think();
-      if (this.value < v + (this.bound ? 0.12 : 0.0)) {
+      boolean ok = this.think(false);
+      if (BOUND && this.walk && this.far >= this.stop + FAR && this.own[0][0].ground && mc.player.isSprinting() && this.value <= this.goal - 0.15) {
+         double v = this.value;
          this.bound = !this.bound;
-         ok = this.think();
+         ok = this.think(false);
+         if (this.value < v + (this.bound ? 0.12 : 0.0)) {
+            this.bound = !this.bound;
+            ok = this.think(false);
+         }
       }
 
-      return ok;
+      return this.value < this.goal - 0.6 ? this.think(true) : ok;
    }
 
    /** So weit bewege ich mich laut Rechnung bis zum nächsten Tick. */
@@ -502,6 +507,11 @@ public final class Planner {
    // ---- Suche
 
    public boolean think() {
+      return this.think(!this.dream);
+   }
+
+   /** more: Fehlt noch ein Totem im Plan, gleich noch einmal viel gründlicher suchen, aber nur ein paar Millisekunden lang. */
+   private boolean think(boolean more) {
       this.tried = 0;
       this.missed = 0;
       java.util.Arrays.fill(this.miss, 0);
@@ -573,6 +583,12 @@ public final class Planner {
          }
       }
 
+      if (MESS && !this.dream && v < Math.min(this.goal, 3) - 0.6) {
+         this.mess(v);
+      } else if (more && LONG > 0 && v < Math.min(this.goal, 3) - 0.6) {
+         v = this.deeper(v, LONG);
+      }
+
       Grid.fill(0);
       Grid.clear();
       this.value = v;
@@ -590,6 +606,72 @@ public final class Planner {
       }
 
       return this.shots > 0;
+   }
+
+   private static final boolean MESS = Boolean.getBoolean("allahclient.mess");
+   private String deep = "";
+
+   /** Nur zum Messen: Was fände die gründliche Suche, und an wievielter Stelle? */
+   private void mess(double v) {
+      Shot[] keep = new Shot[DEEP];
+      int n = this.lines[0];
+
+      for (int i = 0; i < n; i++) {
+         keep[i] = new Shot();
+         keep[i].set(this.line[0][i]);
+      }
+
+      java.util.HashMap<Long, Long> old = new java.util.HashMap<>(this.tries);
+      double w = this.deeper(v, 100000);
+      StringBuilder b = new StringBuilder(String.format(java.util.Locale.ROOT, "Tief %.2f statt %.2f:", w, v));
+
+      for (int i = 0; w > v && i < this.lines[0]; i++) {
+         Shot q = this.line[0][i];
+         b.append(" #").append(q.rank).append(' ').append(q).append(q.where());
+      }
+
+      this.deep = b.toString();
+      this.tries.clear();
+      this.tries.putAll(old);
+
+      for (int i = 0; i < n; i++) {
+         this.line[0][i].set(keep[i]);
+      }
+
+      this.lines[0] = n;
+   }
+
+   public String deep() {
+      String d = this.deep;
+      this.deep = "";
+      return d;
+   }
+
+   private double deeper(double v, int most) {
+      int n = this.lines[0], a = this.then, b = this.last3;
+
+      for (int i = 0; i < n; i++) {
+         this.spare[i].set(this.line[0][i]);
+      }
+
+      this.until = System.nanoTime() + most * 1000000L;
+      this.then = 14;
+      this.last3 = 9;
+      this.trail[0] = this.oldFrom < this.olds ? this.oldFrom : -1;
+      double w = this.search(0, Math.min(this.goal, 3), 30);
+      this.until = 0L;
+      this.then = a;
+      this.last3 = b;
+      if (w > v) {
+         return w;
+      }
+
+      for (int i = 0; i < n; i++) {
+         this.line[0][i].set(this.spare[i]);
+      }
+
+      this.lines[0] = n;
+      return v;
    }
 
    /** Seine und meine Bahn, wenn nichts weiter passiert. */
@@ -616,6 +698,7 @@ public final class Planner {
       this.end[0] = d > N ? N : Math.min(N, d + this.ground);
       Flight to = this.foe[0][Math.min(N, Math.min(d, LEAD))];
       this.goalX = to.x;
+      this.goalY = to.y;
       this.goalZ = to.z;
       this.own[0][0].from(this.dream ? this.dreamOwn : this.self());
       this.far = Math.hypot(to.x - this.own[0][0].x, to.z - this.own[0][0].z);
@@ -638,7 +721,7 @@ public final class Planner {
          }
 
          Flight g = this.foe[0][Math.min(N, Math.min(d, k + LEAD))];
-         this.steer(m, g.x, g.z, this.stop);
+         this.steer(m, g, this.stop);
          m.step();
       }
 
@@ -646,11 +729,14 @@ public final class Planner {
       this.ownUp[0] = N;
    }
 
-   /** Geht es dort mehr als drei Blöcke runter oder in ein enges Loch, aus dem ich nicht mehr rauskomme? Vom Boden aus laufe ich da nicht hinein. */
-   public static boolean cliff(double x, double y, double z) {
-      int bx = Mth.floor(x), by = Mth.floor(y + 0.01), bz = Mth.floor(z);
+   /**
+    * Geht es dort so weit runter, dass ich nicht mehr zu ihm hochkomme, oder in ein enges Loch? Vom Boden aus laufe ich da nicht hinein.
+    * his: so hoch ist er. Ist er selbst da unten, darf ich hinterher, höchstens drei Blöcke.
+    */
+   public static boolean cliff(double x, double y, double z, double his) {
+      int bx = Mth.floor(x), by = Mth.floor(y + 0.01), bz = Mth.floor(z), most = Math.max(1, Math.min(3, (int)Math.ceil(y - his - 0.2)));
 
-      for (int k = 0; k <= 4; k++) {
+      for (int k = 0; k <= most + 1; k++) {
          if (Grid.solid(bx, by - k, bz)) {
             return k > 2 && shut(bx + 1, by - k, bz) && shut(bx - 1, by - k, bz) && shut(bx, by - k, bz + 1) && shut(bx, by - k, bz - 1);
          }
@@ -665,9 +751,9 @@ public final class Planner {
    }
 
    /** Laufen wie nachher auch in echt: auf die Stelle zu, bis ich nah genug bin. */
-   private void steer(Flight m, double gx, double gz, double stop) {
-      double dx = gx - m.x, dz = gz - m.z, l = Math.sqrt(dx * dx + dz * dz);
-      if (!this.walk || l <= stop || m.ground && cliff(m.x + dx / l * 0.6, m.y, m.z + dz / l * 0.6)) {
+   private void steer(Flight m, Flight g, double stop) {
+      double dx = g.x - m.x, dz = g.z - m.z, l = Math.sqrt(dx * dx + dz * dz);
+      if (!this.walk || l <= stop || m.ground && cliff(m.x + dx / l * 0.6, m.y, m.z + dz / l * 0.6, g.y)) {
          m.ix = m.iz = 0.0;
          m.run = false;
          return;
@@ -1170,6 +1256,7 @@ public final class Planner {
          if (got > 0.0) {
             best = got;
             bar = got + (l == 0 ? KEEP : 0.02);
+            this.line[l][0].rank = 0;
          }
       }
 
@@ -1179,6 +1266,10 @@ public final class Planner {
       int done = 0, look = 0, each = l == 0 ? 3 : 2;
 
       while (done < wide && look < n) {
+         if (this.until != 0L && System.nanoTime() - this.until > 0L) {
+            break;
+         }
+
          int top = look;
 
          for (int i = look + 1; i < n; i++) {
@@ -1216,6 +1307,7 @@ public final class Planner {
          done++;
          if (got > bar) {
             best = bar = got;
+            this.line[l][0].rank = done;
          }
       }
 
@@ -1395,6 +1487,7 @@ public final class Planner {
             if (q.go) {
                Flight g = this.foe[l + 1][Math.min(this.end[l + 1], Math.min(this.down[l + 1], t + LEAD))];
                q.gx = g.x;
+               q.gy = g.y;
                q.gz = g.z;
             }
 
@@ -1454,7 +1547,7 @@ public final class Planner {
          }
 
          Flight g = f[Math.min(this.end[to], Math.min(this.down[to], j + LEAD))];
-         this.steer(m, g.x, g.z, this.stop);
+         this.steer(m, g, this.stop);
          m.step();
       }
 
@@ -1638,8 +1731,20 @@ public final class Planner {
 
    /** Kann ich den Crystal in diesem Tick treffen, ohne dass er oder ein Block davor ist? */
    private boolean sight(int l, int k, Flight m, Flight e, Spot s) {
+      return this.sight(l, k, m, e, s, null) != null;
+   }
+
+   /** Wo am Crystal ich beim Sprengen hinschauen muss. Bis dahin sind er und ich ja schon wieder woanders. */
+   public Vec3 peek(Shot s) {
+      int k = Math.max(0, Math.min(N, s.at));
+      return this.sight(0, k, this.own(0, k), this.view(0, k), s.spot, Rot.look());
+   }
+
+   /** Mit look: von allen freien Stellen die, zu der es am wenigsten zu drehen ist. */
+   private Vec3 sight(int l, int k, Flight m, Flight e, Spot s, Vec3 look) {
       double ox = m.x, oy = m.y + m.eye, oz = m.z;
-      double most = (this.reach - 0.05) * (this.reach - 0.05);
+      double most = (this.reach - 0.05) * (this.reach - 0.05), near = -2.0;
+      Vec3 best = null;
 
       for (int i = 0; i < 9; i++) {
          double px = s.cx + (i % 3 - 1) * 0.75 * (Math.abs(oz - s.cz) > Math.abs(ox - s.cx) ? 1.0 : 0.0);
@@ -1656,11 +1761,21 @@ public final class Planner {
          double ix = ox + (px - ox) * t, iy = oy + (py - oy) * t, iz = oz + (pz - oz) * t;
          double far = (ix - ox) * (ix - ox) + (iy - oy) * (iy - oy) + (iz - oz) * (iz - oz);
          if (far <= most && !cuts(e, ox, oy, oz, ix, iy, iz) && !this.hidden(l, k, ox, oy, oz, ix, iy, iz, s.live) && Grid.sees(ox, oy, oz, ix, iy, iz)) {
-            return true;
+            if (look == null) {
+               return Vec3.ZERO;
+            }
+
+            double dx = px - ox, dy = py - oy, dz = pz - oz;
+            // Ganz am Rand rutscht der Blick leicht ab
+            double c = (dx * look.x + dy * look.y + dz * look.z) / Math.sqrt(dx * dx + dy * dy + dz * dz) - (i % 3 == 1 ? 0.0 : 0.05) - (i / 3 == 1 ? 0.0 : 0.02);
+            if (c > near) {
+               near = c;
+               best = new Vec3(px, py, pz);
+            }
          }
       }
 
-      return false;
+      return best;
    }
 
    private boolean clicks(int l, int i, Spot s) {

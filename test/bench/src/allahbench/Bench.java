@@ -127,6 +127,45 @@ public final class Bench implements FabricClientGameTest {
       phase++;
    }
 
+   /** Bleibt der Sprint auch seitwärts und rückwärts an? Misst das Tempo auf ebenem Boden. */
+   private static void sprint(ClientGameTestContext ctx) {
+      for (boolean all : new boolean[]{false, true}) {
+         for (String way : new String[]{"vor", "zurück", "links", "rechts"}) {
+            net.minecraft.client.KeyMapping[] key = new net.minecraft.client.KeyMapping[1];
+            Vec3[] p = new Vec3[2];
+            int[] on = new int[1];
+            c.runOnClient(mc -> {
+               Module m = Modules.get(allahclient.modules.Movement.Sprint.class);
+               for (var x : m.settings) if (x.name.equals("In alle Richtungen")) ((allahclient.core.Setting.Bool)x).value = all;
+               if (!m.enabled()) m.toggle();
+               key[0] = switch (way) {
+                  case "vor" -> mc.options.keyUp;
+                  case "zurück" -> mc.options.keyDown;
+                  case "links" -> mc.options.keyLeft;
+                  default -> mc.options.keyRight;
+               };
+               mc.player.setYRot(90.0F);
+               key[0].setDown(true);
+            });
+            c.waitTicks(12);
+            c.runOnClient(mc -> p[0] = mc.player.position());
+
+            for (int i = 0; i < 20; i++) {
+               c.waitTicks(1);
+               c.runOnClient(mc -> on[0] += mc.player.isSprinting() ? 1 : 0);
+            }
+
+            c.runOnClient(mc -> {
+               p[1] = mc.player.position();
+               key[0].setDown(false);
+            });
+            System.out.println(String.format(Locale.ROOT, "[BENCH] SPRINT alle Richtungen %b, %s: %.4f je Tick, Sprint an in %d von 20 Ticks", all, way, p[1].subtract(p[0]).horizontalDistance() / 20.0, on[0]));
+            c.runOnClient(mc -> mc.player.setPos(0.5, mc.player.getY(), 0.5));
+            c.waitTicks(4);
+         }
+      }
+   }
+
    private static void summary() {
       for (var e : errors.entrySet()) {
          double[] h = e.getValue().stream().mapToDouble(x -> x[0]).sorted().toArray();
@@ -207,6 +246,8 @@ public final class Bench implements FabricClientGameTest {
          long t0 = System.nanoTime(), n = 0;
          if (Boolean.getBoolean("bench.config")) {
             ctx.runOnClient(mc -> Old.check());
+         } else if (Boolean.getBoolean("bench.sprint")) {
+            sprint(ctx);
          } else if (Boolean.getBoolean("bench.slam")) {
             if (only.isEmpty()) {
                for (int i = from; i < to; i += step) {

@@ -15,7 +15,8 @@ import net.minecraft.world.phys.Vec3;
 
 /** Baut das Gelände einer Variante. Der Boden liegt auf 100, der Gegner steht am Anfang in der Mitte. */
 final class Land {
-   static final int R = 20;
+   /** Halbe Breite der Fläche. Größer (-Dbench.r=34), damit Gegner, die weglaufen, nicht ins Leere fallen. */
+   static final int R = Integer.getInteger("bench.r", 20);
    static final int LOW = 80;
    static final int HIGH = 116;
    private static final int N = 2 * R + 1;
