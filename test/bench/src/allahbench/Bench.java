@@ -73,6 +73,7 @@ public final class Bench implements FabricClientGameTest {
 
    /** Wo er wirklich war, als der Server meine Pakete bekam, und was ich dafür vorhergesagt hatte. */
    private static final boolean TRACE = Boolean.getBoolean("bench.trace");
+   private static final boolean DTAP = Boolean.getBoolean("bench.dtap");
    private static final int[] AHEAD = {0, 1, 2, 4, 6, 8, 10, 14, 20};
    private static final java.util.Map<Long, Vec3> truth = new java.util.concurrent.ConcurrentHashMap<>();
    private static final java.util.List<Object[]> guesses = new java.util.ArrayList<>();
@@ -349,12 +350,18 @@ public final class Bench implements FabricClientGameTest {
          }
       });
       // Anlauf: ich laufe mit Sprint hin und schlage im gewünschten Abstand zu
-      int t = 0, hit = -1;
+      int lead = at[0].lead(), t = 0, hit = -1;
+
+      // Er ist schon in Bewegung, ich stehe noch
+      while (t < lead) {
+         tick(w, v, at[0], t++);
+      }
+
       double[] far = {0.0};
       String[] note = {""};
 
-      while (hit < 0 && t < 30) {
-         final int now = t;
+      while (hit < 0 && t < lead + 30) {
+         final int now = t - lead;
          boolean done = c.computeOnClient(mc -> {
             Entity e = mc.level.getEntity(id[0]);
             if (e == null) {
@@ -367,7 +374,14 @@ public final class Bench implements FabricClientGameTest {
             double d = Act.distance(e);
             if (mc.player.isSprinting() && now >= 2 && (d <= v.want || now >= 6 && d <= 3.0)) {
                far[0] = d;
-               Act.attack(e);
+               if (DTAP) {
+                  tap.trigger(true);
+               } else if (Boolean.getBoolean("bench.taste")) {
+                  tap.trigger(false);
+               } else {
+                  Act.attack(e);
+               }
+
                mc.options.keyUp.setDown(false);
                mc.options.keySprint.setDown(false);
                return true;
@@ -405,7 +419,7 @@ public final class Bench implements FabricClientGameTest {
       watch = -1;
       phase = 0;
       check(v);
-      final int struck = hit, ticks = k;
+      final int struck = hit < 0 ? hit : hit - lead, ticks = k;
       w.getServer().runOnServer(x -> {
          StringBuilder b = new StringBuilder();
          int pops = dummy == null ? husk + (foe.getMainHandItem().isEmpty() ? 1 : 0) + (foe.getOffhandItem().isEmpty() ? 1 : 0) + (foe.isAlive() ? 0 : 1) : 0, blasts = 0;
@@ -414,6 +428,7 @@ public final class Bench implements FabricClientGameTest {
                if (h.pop() || h.dead()) pops++;
                if (h.blast()) blasts++;
                b.append(String.format(Locale.ROOT, " %s%.1f:%.1f>%.1f%s", h.blast() ? "C" : "S", h.raw(), h.before(), h.after(), h.pop() ? "P" : h.dead() ? "T" : ""));
+               if (h.cool() > 10 || h.before() == h.after() && !h.pop()) b.append("~").append(h.cool()).append('@').append(h.tick());
             }
          }
 
@@ -421,7 +436,7 @@ public final class Bench implements FabricClientGameTest {
          System.out.println(
             String.format(
                Locale.ROOT, "[BENCH] ERGEBNIS %s|%s|%d|%.2f|%d|%d|%d|%d|%d|%s|%s|%s", v.text(), started ? "lief" : "kein Start", struck, far[0], pops, blasts, used, obs, ticks,
-               foe.isAlive() ? "lebt" : "tot", b.toString().trim(), note[0]
+               foe.isAlive() ? "lebt" : "tot", b.toString().trim(), note[0] + " Hand " + me.getMainHandItem().getItem()
             )
          );
       });

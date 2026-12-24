@@ -37,6 +37,8 @@ final class Variant {
    final int block;
    /** Seine Laufrichtung, wenn sie nichts mit mir zu tun hat. */
    final Vec3 way;
+   /** So viele Ticks ist er schon unterwegs, bevor ich loslaufe. */
+   final int lead;
 
    Variant(int id) {
       this.id = id;
@@ -69,6 +71,34 @@ final class Variant {
       this.move = (this.land == 1 || this.land == 6) && m != 5 ? 0 : m;
       double a = q.nextDouble() * Math.PI * 2.0;
       this.way = new Vec3(Math.cos(a), 0.0, Math.sin(a));
+      this.lead = Boolean.getBoolean("bench.kurz") || this.move == 0 ? 0 : 6 + new Random(id * 31337L + 5L).nextInt(12);
+   }
+
+   /** So weit kommt er in n Ticks, wenn er aus dem Stand losläuft. */
+   double way(int n) {
+      boolean fast = this.run && (this.move == 1 || this.move == 2 || this.move == 6), hop = this.move == 6, ground = true;
+      double x = 0.0, s = 0.0, y = 0.0, vy = 0.0;
+
+      for (int i = 0; i < n; i++) {
+         boolean was = ground;
+         if (hop && ground) {
+            vy = 0.42;
+            s += fast ? 0.2 : 0.0;
+         }
+
+         s += (ground ? 0.098 : 0.0196) * (fast ? 1.3 : 1.0) * (this.move == 7 && i / this.turn % 2 == 1 ? -1.0 : 1.0);
+         x += s;
+         if (hop) {
+            y += vy;
+            ground = y <= 0.0;
+            if (ground) y = vy = 0.0;
+            else vy = (vy - 0.08) * 0.98;
+         }
+
+         s *= was ? 0.546 : 0.91;
+      }
+
+      return x;
    }
 
    static int pick(Random r, int... share) {

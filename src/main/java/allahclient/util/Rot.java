@@ -46,7 +46,7 @@ public final class Rot {
    }
 
    public static Vec3 body(net.minecraft.world.entity.Entity e, net.minecraft.world.phys.AABB b) {
-      long now = mc.level == null ? 0L : mc.level.getGameTime();
+      long now = Inv.now();
       if (BODY.size() > 64) {
          BODY.clear();
       }
@@ -252,6 +252,32 @@ public final class Rot {
 
          turn(y[0], x[0]);
       }
+   }
+
+   /** Nur für Tests: wie weit der Blick noch weg ist und wie lange er noch braucht. */
+   public static String state() {
+      Vec3 t = ttl > 0 && target != null ? target.get() : null;
+      if (t == null || mc.player == null) {
+         return "ohne Ziel";
+      }
+
+      float[] a = angles(t.subtract(lead)), b = angles(t);
+      return String.format(java.util.Locale.ROOT, "Blick %.1f %.1f fehlt %.1f %.1f (ohne Schritt %.1f %.1f) in %.0f ms", mc.player.getYRot(), mc.player.getXRot(), Mth.wrapDegrees(a[0] - mc.player.getYRot()), a[1] - mc.player.getXRot(),
+         Mth.wrapDegrees(b[0] - mc.player.getYRot()), b[1] - mc.player.getXRot(), (due - clock.getAsLong()) / 1.0E6);
+   }
+
+   /** Wohin ich im nächsten Tick schaue, wenn die Drehung so weiterläuft. */
+   public static float soon() {
+      LocalPlayer p = mc.player;
+      Vec3 t = ttl > 0 && target != null ? target.get() : null;
+      if (t == null) {
+         return p.getYRot();
+      }
+
+      float[] a = angles(t.subtract(lead));
+      double dy = Mth.wrapDegrees(a[0] - p.getYRot()), dist = Math.hypot(dy, a[1] - p.getXRot());
+      double left = Math.max((due - clock.getAsLong()) / 1.0E9, Math.max(0.03, dist < 4.0 ? dist * 1.3 * (1.0 + smooth) / speed : 0.0));
+      return p.getYRot() + (float)step(dy, vy, ay, left, 0.05)[0];
    }
 
    /** Ein Stück der ruckärmsten Bahn, die nach left Sekunden genau d weiter und dort in Ruhe ist: {Weg, Tempo, Beschleunigung}. */

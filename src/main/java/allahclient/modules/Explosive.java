@@ -581,7 +581,7 @@ public final class Explosive {
       }
 
       private void count(LivingEntity e) {
-         long now = mc.level.getGameTime();
+         long now = Inv.now();
          if (now == this.last && e.getId() != this.id) {
             return;
          }

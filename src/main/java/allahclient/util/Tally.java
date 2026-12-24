@@ -47,7 +47,7 @@ public final class Tally {
       if (e instanceof Player) {
          Tally t = ALL.computeIfAbsent(e.getUUID(), k -> new Tally());
          t.pops++;
-         t.hurt = mc.level.getGameTime();
+         t.hurt = Inv.now();
       }
    }
 
@@ -56,7 +56,7 @@ public final class Tally {
       if (e instanceof Player) {
          Tally t = ALL.computeIfAbsent(e.getUUID(), k -> new Tally());
          t.damage += amount;
-         t.hurt = mc.level.getGameTime();
+         t.hurt = Inv.now();
       }
    }
 
@@ -71,7 +71,7 @@ public final class Tally {
          return;
       }
 
-      long now = mc.level.getGameTime();
+      long now = Inv.now();
 
       for (Player p : mc.level.players()) {
          Tally t = ALL.computeIfAbsent(p.getUUID(), k -> new Tally());

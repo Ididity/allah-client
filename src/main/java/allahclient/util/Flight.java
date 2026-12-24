@@ -49,6 +49,8 @@ public final class Flight {
    public boolean leapt;
    /** Ist er im letzten Tick seitlich angestoßen? */
    public boolean stuck;
+   /** Rennt er gerade? Nur für meine eigene Bahn. */
+   public boolean run;
 
    private int n;
    private final int[] due = new int[MOST];
@@ -100,6 +102,7 @@ public final class Flight {
       this.vh = o.vh;
       this.leapt = o.leapt;
       this.stuck = o.stuck;
+      this.run = o.run;
       this.n = o.n;
 
       for (int i = 0; i < o.n; i++) {

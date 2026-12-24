@@ -268,6 +268,7 @@ public final class Spots {
                }
 
                answers[answered++ % answers.length] = (int)(now - t) - 1;
+               Learn.answered((int)(now - t) - 1 - (int)Math.round((real + 10) / 50.0));
                answerTick = now;
                answerPing = real;
                drift = 0;
@@ -294,7 +295,7 @@ public final class Spots {
       if (pingTick != Inv.now()) {
          pingTick = Inv.now();
          int real = latency(mc.player);
-         int p = (int)Math.round((real + 10) / 50.0);
+         int p = (int)Math.round((real + 10) / 50.0) + Learn.late();
          if (drift != 0 && Math.abs(real - driftPing) > 35) {
             drift = 0;
          }

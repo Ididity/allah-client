@@ -323,11 +323,11 @@ public final class Dmg {
 
    public static void dealt(LivingEntity var0, float var1) {
       if (mc.level != null && !(var1 <= 0.0F)) {
-         long var2 = mc.level.getGameTime();
+         long var2 = Inv.now();
          Dmg.Frame var4 = frames.get(var0.getId());
          if (var4 == null || var2 - var4.start >= GAP && (var4.seen || var2 - var4.start >= 20L)) {
             // Ist er noch vom vorigen, bekannten Treffer rot, stört das nicht
-            if (var0.hurtTime > 0 && !(var4 != null && var4.seen && var0.hurtTime <= 12L - var2 + var4.start)) {
+            if (var0.hurtTime > 0 && !(var4 != null && var4.seen && var0.hurtTime <= 11L + Spots.lag() - var2 + var4.start)) {
                frames.put(var0.getId(), new Dmg.Frame(1000000.0F, var2 - (10 - var0.hurtTime), true));
             } else {
                frames.put(var0.getId(), new Dmg.Frame(var1, var2, false));
@@ -354,18 +354,21 @@ public final class Dmg {
    public static int protectedFor(LivingEntity var0) {
       Dmg.Frame var1 = frames.get(var0.getId());
       if (var1 != null && mc.level != null) {
-         long var2 = mc.level.getGameTime() - var1.start;
+         long var2 = Inv.now() - var1.start;
          if (!var1.seen && var0.hurtTime > 0) {
             var1.seen = true;
          }
 
-         int var4 = (int)Math.max(0L, GAP - var2);
-         if (!var1.seen && var2 < 20L) {
-            var4 = Math.max(var4, 2);
+         if (!var1.seen && var2 > Spots.lag() + 3) {
+            // Er wurde nicht rot: Der Server hat den Treffer nicht gezählt, also schützt er ihn auch nicht
+            frames.remove(var0.getId());
+            return var0.hurtTime;
          }
 
+         int var4 = (int)Math.max(0L, GAP - var2);
+
          // Das Rotwerden gehört zu genau diesem Treffer: dann ist die eigene Rechnung genauer
-         return var1.seen && var0.hurtTime <= 12L - var2 ? var4 : Math.max(var4, var0.hurtTime);
+         return var1.seen && var0.hurtTime <= 11L + Spots.lag() - var2 ? var4 : Math.max(var4, var0.hurtTime);
       } else {
          return var0.hurtTime;
       }
@@ -374,7 +377,7 @@ public final class Dmg {
    /** Letzte Explosion an ihm vor der Rüstung, 0 wenn keine frisch ist. */
    public static float lastBlast(LivingEntity e) {
       Blast b = blasts.get(e.getId());
-      return b != null && mc.level.getGameTime() - b.tick <= 4L ? b.raw : 0.0F;
+      return b != null && Inv.now() - b.tick <= 4L ? b.raw : 0.0F;
    }
 
    public static long blastTick(LivingEntity e) {
@@ -401,7 +404,7 @@ public final class Dmg {
 
    public static void exploded(Vec3 var0, float var1) {
       if (mc.level != null) {
-         blasts.values().removeIf(b -> mc.level.getGameTime() - b.tick > 10L);
+         blasts.values().removeIf(b -> Inv.now() - b.tick > 10L);
 
          for (Entity var3 : mc.level.entitiesForRendering()) {
             if (var3 instanceof LivingEntity var4 && var4.isAlive() && var4.distanceToSqr(var0) < var1 * var1 * 4.0F) {
@@ -415,7 +418,7 @@ public final class Dmg {
                   Spots.blast(var4, var0, seen, protectedFor(var4) <= 0);
                }
 
-               blasts.put(var4.getId(), new Blast(raw, mc.level.getGameTime()));
+               blasts.put(var4.getId(), new Blast(raw, Inv.now()));
                dealt(var4, raw);
             }
          }
@@ -428,13 +431,13 @@ public final class Dmg {
       }
 
       Dmg.Frame var2 = frames.get(var0.getId());
-      return var2 != null && mc.level.getGameTime() - var2.start < 20L ? Math.max(0.0F, var1 - var2.raw) : 0.0F;
+      return var2 != null && Inv.now() - var2.start < 20L ? Math.max(0.0F, var1 - var2.raw) : 0.0F;
    }
 
    /** Der stärkste Treffer, der ihn gerade schützt, vor der Rüstung. */
    public static float shield(LivingEntity e) {
       Dmg.Frame f = frames.get(e.getId());
-      return f != null && mc.level.getGameTime() - f.start < 20L ? f.raw : 1000.0F;
+      return f != null && Inv.now() - f.start < 20L ? f.raw : 1000.0F;
    }
 
    public static float health(LivingEntity var0) {

@@ -33,6 +33,8 @@ public final class Trail {
    /** Was über einen Spieler schon bekannt ist, auch wenn er kurz weg war. */
    private static final class Habit {
       Boolean human;
+      /** Vom letzten Mal, nur als erster Verdacht. */
+      Boolean guess;
       int delay;
    }
 
@@ -47,6 +49,7 @@ public final class Trail {
    private long at;
    private boolean ready;
    private Habit habit = new Habit();
+   private UUID id = new UUID(0L, 0L);
    private final List<Deed> deeds = new ArrayList<>();
    private final List<Seen> news = new ArrayList<>();
    private int used;
@@ -173,11 +176,22 @@ public final class Trail {
       }
 
       if (player && this.habit.human == null) {
-         Habit known = habits.computeIfAbsent(e.getUUID(), k -> new Habit());
+         this.id = e.getUUID();
+         Habit known = habits.computeIfAbsent(this.id, k -> {
+            Habit h = new Habit();
+            int[] w = Learn.who(k);
+            if (w != null) {
+               h.guess = w[0] > 0;
+               int d = 1 + (int)Math.round(Spots.latency(e) / 50.0);
+               h.delay = Math.abs(w[1] - d) <= 2 ? w[1] : d;
+            }
+
+            return h;
+         });
          this.habit = known;
          int ping = Spots.latency(e);
          if (known.human == null) {
-            g.human = ping > 0;
+            g.human = known.guess != null ? known.guess : ping > 0;
          } else {
             g.human = known.human;
          }
@@ -392,6 +406,7 @@ public final class Trail {
          double other = this.run(g == A ? B : A, 1, 0, !human, -1, Inv.now(), s);
          if (other > cost + 0.1) {
             this.habit.human = human;
+            Learn.who(this.id, human, this.habit.delay);
          }
 
          this.used = hit;
@@ -400,6 +415,9 @@ public final class Trail {
       if (shift != 0) {
          if (human) {
             this.habit.delay = Math.max(1, this.habit.delay + shift);
+            if (this.habit.human != null) {
+               Learn.who(this.id, true, this.habit.delay);
+            }
          } else if (hit > 0) {
             Spots.drift(shift);
          }

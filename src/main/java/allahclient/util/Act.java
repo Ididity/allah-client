@@ -263,9 +263,18 @@ public final class Act {
       return true;
    }
 
+   /** Ein kleines Stück hinter diesem Punkt auf derselben Sichtlinie. Sonst trifft ein flacher Blick den Block davor. */
+   private static Vec3 beyond(Vec3 eye, Vec3 p) {
+      return p.add(p.subtract(eye).normalize().scale(0.05));
+   }
+
    /** Eine Stelle an diesem Block, die man wirklich anklicken kann. Oben zuerst. */
    public static BlockHitResult face(BlockPos b) {
-      Vec3 eye = mc.player.getEyePosition();
+      return face(b, mc.player.getEyePosition(), true);
+   }
+
+   /** Dasselbe von einer anderen Stelle aus, zum Beispiel wo ich gleich bin. */
+   public static BlockHitResult face(BlockPos b, Vec3 eye, boolean entities) {
       BlockHitResult best = null;
       double near = Double.MAX_VALUE;
 
@@ -282,8 +291,8 @@ public final class Act {
                // Kleine Drehung ist gut, der Rand schlecht: dort rutscht der Blick beim Laufen leicht ab
                double w = Rot.angleTo(p) + 25.0 * Math.max(Math.abs(f[0]), Math.abs(f[1]));
                if (w < near && p.distanceTo(eye) <= mc.player.blockInteractionRange()) {
-                  BlockHitResult h = mc.level.clip(new ClipContext(eye, p.subtract(n.scale(0.05)), Block.OUTLINE, Fluid.NONE, mc.player));
-                  if (h.getType() == Type.BLOCK && h.getBlockPos().equals(b) && h.getDirection() == d && open(p, null)) {
+                  BlockHitResult h = mc.level.clip(new ClipContext(eye, beyond(eye, p), Block.OUTLINE, Fluid.NONE, mc.player));
+                  if (h.getType() == Type.BLOCK && h.getBlockPos().equals(b) && h.getDirection() == d && (!entities || open(p, null))) {
                      near = w;
                      best = new BlockHitResult(p, d, b, false);
                   }
@@ -368,11 +377,14 @@ public final class Act {
 
    /** Dasselbe, aber von einer anderen Augenhöhe aus gerechnet, zum Beispiel oben im Sprung. */
    public static BlockHitResult legitHit(BlockPos var0, boolean entities, Vec3 var1) {
+      return legitHit(var0, entities, var1, mc.player.blockInteractionRange());
+   }
+
+   public static BlockHitResult legitHit(BlockPos var0, boolean entities, Vec3 var1, double var2) {
       if (!state(var0).canBeReplaced()) {
          return null;
       }
 
-      double var2 = mc.player.blockInteractionRange();
       BlockHitResult var4 = null;
       double var5 = Double.MAX_VALUE;
       net.minecraft.world.phys.shapes.VoxelShape soft = state(var0).isAir() ? null : state(var0).getShape(mc.level, var0);
@@ -398,7 +410,7 @@ public final class Act {
                   };
                   if (!(var19.distanceTo(var1) > var2)) {
                      BlockHitResult var20 = mc.level
-                        .clip(new ClipContext(var1, var19.add(Vec3.atLowerCornerOf(var10.getUnitVec3i()).scale(0.05)), Block.OUTLINE, Fluid.NONE, mc.player));
+                        .clip(new ClipContext(var1, beyond(var1, var19), Block.OUTLINE, Fluid.NONE, mc.player));
                      if (var20.getType() == Type.BLOCK && var20.getBlockPos().equals(var11) && var20.getDirection() == var13 && (!entities || open(var19, null))) {
                         double var21 = var19.distanceToSqr(var1);
                         if (var21 < var5) {

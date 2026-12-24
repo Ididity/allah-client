@@ -551,7 +551,7 @@ public final class Fight {
 
       /** Schaut nach, ob der Server Blöcke zurückgenommen hat. Dann eine Weile mit mehr Pause weiter. */
       private void check() {
-         long now = mc.level.getGameTime();
+         long now = Inv.now();
          int lag = Spots.lag();
          int gone = 0;
 
@@ -810,7 +810,7 @@ public final class Fight {
                         break;
                      }
 
-                     this.laid.put(var32.immutable(), mc.level.getGameTime());
+                     this.laid.put(var32.immutable(), Inv.now());
                      if (++var25 >= (this.careful > 0 ? 1 : this.perTick.i())) {
                         break;
                      }

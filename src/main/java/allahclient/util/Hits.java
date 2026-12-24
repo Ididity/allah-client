@@ -92,7 +92,7 @@ public final class Hits {
                t.raw = raw;
                t.tick = n;
                show(l, real);
-            } else if (blast > 0.0F && boom != t.boom && mc.level.getGameTime() - boom >= 1L) {
+            } else if (blast > 0.0F && boom != t.boom && Inv.now() - boom >= 1L) {
                t.boom = boom;
                extra(l, t, blast, mc.level.damageSources().explosion(null), false, n);
             } else if (t.open && n - t.at > lag + 2) {

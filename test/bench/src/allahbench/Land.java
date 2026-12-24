@@ -28,7 +28,7 @@ final class Land {
    }
 
    /** Wo der Gegner beim Schlag stehen soll, wo er losläuft und wo ich starte. */
-   record Place(Vec3 enemy, Vec3 from, Vec3 me, float yaw) {
+   record Place(Vec3 enemy, Vec3 from, Vec3 me, float yaw, int lead) {
    }
 
    private static int index(int x, int y, int z) {
@@ -91,6 +91,15 @@ final class Land {
       };
       // So weit kommt er, bis ich zuschlage
       Vec3 from = p.subtract(way.scale(v.move == 0 || v.move == 5 || v.move == 7 ? 0.0 : v.run && v.move <= 2 || v.move == 6 ? 1.1 : 0.8));
+      int lead = v.lead;
+      if (lead > 0 && v.move != 5) {
+         // Er läuft schon eine Weile, aber nicht durch mich durch
+         Vec3 dir = v.move == 7 ? left : way;
+         from = p.subtract(dir.scale(v.way(lead + 5)));
+
+         while (lead > 0 && apart(start, from, p) < 0.95) from = p.subtract(dir.scale(v.way(--lead + 5)));
+      }
+
       List<int[]> keep = new ArrayList<>();
       path(keep, start, hit, 0.32);
       path(keep, from, p, 0.0);
@@ -125,8 +134,17 @@ final class Land {
       clear(start, 101);
       clear(from, py + 1);
       clear(p, hy + 1);
+      // Durch Wände kann niemand schlagen: Der Blick auf ihn muss beim Schlag frei sein
+      Vec3 eye = new Vec3(hit.x, 101.0 + 1.62, hit.z), aim = p.add(0.0, 1.3, 0.0);
+
+      for (int i = 0; i <= 80; i++) {
+         Vec3 q = eye.lerp(aim, i / 80.0);
+         int y = (int)Math.floor(q.y);
+         if (y > LOW + 1) put((int)Math.floor(q.x), y, (int)Math.floor(q.z), AIR);
+      }
+
       float yaw = (float)Math.toDegrees(Math.atan2(-(from.x - start.x), from.z - start.z));
-      return new Place(p, from, start, yaw);
+      return new Place(p, from, start, yaw, lead);
    }
 
    private static void clear(Vec3 p, int y) {
@@ -139,9 +157,18 @@ final class Land {
       }
    }
 
+   /** Kleinster Abstand von m zur Strecke zwischen a und b, von oben gesehen. */
+   private static double apart(Vec3 m, Vec3 a, Vec3 b) {
+      double dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz;
+      double f = l < 1.0E-6 ? 0.0 : Math.max(0.0, Math.min(1.0, ((m.x - a.x) * dx + (m.z - a.z) * dz) / l));
+      return Math.hypot(m.x - a.x - dx * f, m.z - a.z - dz * f);
+   }
+
    private static void path(List<int[]> l, Vec3 a, Vec3 b, double w) {
-      for (int i = 0; i <= 12; i++) {
-         Vec3 q = a.lerp(b, i / 12.0);
+      int n = Math.max(12, (int)Math.ceil(a.distanceTo(b) * 4.0));
+
+      for (int i = 0; i <= n; i++) {
+         Vec3 q = a.lerp(b, (double)i / n);
 
          for (double x : new double[]{-w, w}) {
             for (double z : new double[]{-w, w}) {

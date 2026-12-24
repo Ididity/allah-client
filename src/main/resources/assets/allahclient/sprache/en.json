@@ -2459,5 +2459,19 @@
   "Leben laut Server": "Health from server",
   "Die Zahlen beim Mitzählen sind ausgerechnet. Dieses hier wird nur abgelesen, manche Server schicken es falsch": "The counted numbers are calculated. This one is only read, some servers send it wrong",
   "Zählt über Spielern mit: ausgerechneter Schaden, Heilung durch Goldäpfel, Essen und Totems.": "Counts above players: calculated damage, healing from golden apples, food and totems.",
-  "Rechnet mit Fallhöhe, Verzauberungen und der Rüstung vom Gegner in der Nähe. Ohne Gegner: gegen volle Netherite-Rüstung mit Schutz 4": "Uses fall height, enchantments and the armor of a nearby enemy. Without an enemy: against full Protection 4 netherite"
+  "Rechnet mit Fallhöhe, Verzauberungen und der Rüstung vom Gegner in der Nähe. Ohne Gegner: gegen volle Netherite-Rüstung mit Schutz 4": "Uses fall height, enchantments and the armor of a nearby enemy. Without an enemy: against full Protection 4 netherite",
+  "Danach Totem in die Hand": "Totem in hand afterwards",
+  "Sobald der letzte Crystal gesprengt ist, nimmst du ein Totem aus der Hotbar in die Hand": "As soon as the last crystal is blown up you switch to a totem from your hotbar",
+  "Dein Schlag kam nicht an": "Your hit did not register",
+  "Keine Crystals mehr in der Hotbar": "No crystals left in the hotbar",
+  "Klappt es nicht, noch einmal zuschlagen": "If it fails, hit again",
+  "Reicht von der Stelle aus kein Crystal oder steht er zu früh wieder, läufst du ran und schlägst ihn neu hoch. Höchstens zweimal": "If no crystal would work from here, or they land too early, you walk up and hit them again. Twice at most",
+  "Beste Seite zum Schlagen suchen": "Find the best side to hit from",
+  "Rechnet vor dem Schlag aus, von welcher Seite der ganze Ablauf klappt, zum Beispiel weg von einem Loch, und läuft dafür kurz um ihn herum. Nur wenn der Client selbst schlägt": "Works out from which side the whole combo works, for example away from a hole, and walks around them for that. Only when the client does the hit itself",
+  "Lernen": "Learning",
+  "Beim Zocken dazulernen": "Learn while playing",
+  "Merkt sich je Server, ob die Crystals wie ausgerechnet gepoppt haben und wie lange der Server braucht, und je Spieler, wie er sich bewegt. Danach wird genauer gerechnet. Bleibt nur auf deinem PC": "Remembers per server whether crystals popped as calculated and how long the server takes, and per player how they move. The maths gets more accurate over time. Stays on your PC only",
+  "Gelerntes": "Learned data",
+  "Vergessen": "Forget",
+  "Alles Gelernte ist gelöscht": "All learned data deleted"
 }

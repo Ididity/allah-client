@@ -53,7 +53,7 @@ final class Dummy extends ServerPlayer {
    record Mail(long at, Object what) {
    }
 
-   record Hurt(long tick, boolean blast, float raw, float before, float after, boolean pop, boolean dead) {
+   record Hurt(long tick, boolean blast, float raw, float before, float after, boolean pop, boolean dead, int cool) {
    }
 
    private Dummy(MinecraftServer s, ServerLevel l, GameProfile p, Wire w, boolean human, int in, int out, boolean late, boolean refill) {
@@ -207,11 +207,16 @@ final class Dummy extends ServerPlayer {
 
    @Override
    public boolean hurtServer(ServerLevel l, DamageSource s, float raw) {
+      if (s.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)) {
+         // Manche Server stellen den Schaden von Crystals anders ein
+         raw *= Float.parseFloat(System.getProperty("bench.schaden", "1"));
+      }
+
       float before = this.getHealth() + this.getAbsorptionAmount();
-      int t = this.totems();
+      int t = this.totems(), cool = this.damageCooldownTime;
       boolean ok = super.hurtServer(l, s, raw);
       Bench.struck(s.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION));
-      this.hurts.add(new Hurt(Sync.cycle, s.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION), raw, before, this.getHealth() + this.getAbsorptionAmount(), this.totems() < t, !this.isAlive()));
+      this.hurts.add(new Hurt(Sync.cycle, s.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION), raw, before, this.getHealth() + this.getAbsorptionAmount(), this.totems() < t, !this.isAlive(), cool));
       return ok;
    }
 }
