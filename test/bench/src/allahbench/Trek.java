@@ -299,7 +299,7 @@ final class Trek {
          // Was steht noch, und sieht der Client es auch?
          java.util.List<BlockPos> still = new java.util.ArrayList<>();
          w.getServer().runOnServer(x -> {
-            for (BlockPos p : BlockPos.betweenClosed(zone[0], zone[1])) if (!l.getBlockState(p).isAir()) still.add(p.immutable());
+            for (BlockPos p : BlockPos.betweenClosed(zone[0], zone[1])) if (!l.getBlockState(p).isAir() && !damp(l, p)) still.add(p.immutable());
          });
          String z = c.computeOnClient(mc -> {
             StringBuilder b = new StringBuilder();
@@ -315,10 +315,17 @@ final class Trek {
       c.waitTicks(2);
    }
 
+   /** Neben Lava oder Wasser lässt der Area Miner Blöcke mit Absicht stehen. */
+   private static boolean damp(ServerLevel l, BlockPos p) {
+      for (Direction d : Direction.values()) if (!l.getFluidState(p.relative(d)).isEmpty()) return true;
+
+      return false;
+   }
+
    private static int rest(ServerLevel l, BlockPos[] z) {
       int n = 0;
 
-      for (BlockPos p : BlockPos.betweenClosed(z[0], z[1])) if (!l.getBlockState(p).isAir()) n++;
+      for (BlockPos p : BlockPos.betweenClosed(z[0], z[1])) if (!l.getBlockState(p).isAir() && !damp(l, p)) n++;
 
       return n;
    }

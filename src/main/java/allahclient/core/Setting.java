@@ -109,6 +109,11 @@ public abstract class Setting {
       return this.levels == null || Math.abs(this.number() - (i == 0 ? this.numberDefault() : this.levels[i == VANILLA ? 0 : i - 1])) < 1.0E-4;
    }
 
+   /** Hat diese Stufe hier einen anderen Wert als die davor? */
+   boolean differs(int i) {
+      return i <= 0 || i == VANILLA || this.levels != null && Math.abs(this.levels[i - 1] - (i == 1 ? this.numberDefault() : this.levels[i - 2])) >= 1.0E-4;
+   }
+
    protected void put(double v) {
    }
 

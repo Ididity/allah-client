@@ -263,6 +263,17 @@ public abstract class Module {
       return true;
    }
 
+   /** Ändert diese Stufe gegenüber der davor überhaupt etwas? Sonst braucht sie keinen eigenen Knopf. */
+   public boolean differs(int i) {
+      for (Setting s : this.settings) {
+         if (s.differs(i)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
    public void level(int var1) {
       for (Setting var3 : this.settings) {
          var3.level(var1);

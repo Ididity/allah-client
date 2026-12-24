@@ -152,6 +152,14 @@ public final class Learn {
       dirty();
    }
 
+   /** Beim Beenden: was noch nicht in der Datei steht, gleich speichern. */
+   public static void flush() {
+      if (wait >= 0) {
+         wait = -1;
+         save();
+      }
+   }
+
    private static void dirty() {
       if (wait < 0) {
          wait = 200;

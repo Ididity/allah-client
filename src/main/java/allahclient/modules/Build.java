@@ -140,6 +140,9 @@ public final class Build {
       /** Die oberste Schicht, in der noch etwas ist. */
       private int high;
       private int left;
+      /** So viele Blöcke bleiben wegen Wasser oder Lava daneben stehen. */
+      private int leave;
+      private int spared;
       private int total;
       private boolean ready;
       private int stuck;
@@ -258,6 +261,10 @@ public final class Build {
 
       /** Soll der Block weg? */
       private boolean ok(BlockPos p) {
+         return this.wanted(p) && !this.damp(p);
+      }
+
+      private boolean wanted(BlockPos p) {
          BlockState s = Act.state(p);
          if (s.isAir()
             || !s.getFluidState().isEmpty() && s.canBeReplaced()
@@ -267,15 +274,20 @@ public final class Build {
             return false;
          }
 
+         return true;
+      }
+
+      /** Liegt Wasser oder Lava daneben? Dann bleibt er stehen, sonst läuft alles voll. */
+      private boolean damp(BlockPos p) {
          if (this.fluids.value) {
             for (Direction d : Direction.values()) {
                if (!Act.state(p.relative(d)).getFluidState().isEmpty()) {
-                  return false;
+                  return true;
                }
             }
          }
 
-         return true;
+         return false;
       }
 
       private boolean under(BlockPos p) {
@@ -296,7 +308,10 @@ public final class Build {
          while (this.at < all) {
             int i = this.at++;
             p.set((int)box.minX + i % w, (int)box.maxY - 1 - i / (w * d), (int)box.minZ + i / w % d);
-            if (this.ok(p)) {
+            boolean any = this.wanted(p);
+            if (any && this.damp(p)) {
+               this.leave++;
+            } else if (any) {
                if (this.seen++ == 0) {
                   this.top = p.getY();
                }
@@ -318,7 +333,8 @@ public final class Build {
          this.left = this.seen;
          this.high = this.top;
          this.total = Math.max(this.total, this.seen);
-         this.at = this.seen = 0;
+         this.spared = this.leave;
+         this.at = this.seen = this.leave = 0;
          this.ready = true;
       }
 
@@ -355,7 +371,7 @@ public final class Build {
          if (this.left == 0) {
             this.walker.release();
             if (this.off.value && this.total > 0) {
-               Notify.good(this.name, "Der Bereich ist leer");
+               Notify.good(this.name, this.spared > 0 ? Lang.f("Fertig, %s Blöcke neben Wasser oder Lava stehen noch", this.spared) : "Der Bereich ist leer");
                this.set(false, false);
             }
 

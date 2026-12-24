@@ -123,6 +123,11 @@ final class Land {
          top(k[0], k[1], 0, mat);
       }
 
+      // Zwischen uns darf eine Stufe sein, aber keine Mauer: sonst stehe ich nach dem Schlag eingemauert da
+      List<int[]> gap = new ArrayList<>();
+      path(gap, hit, p, 0.32);
+      for (int[] k : gap) for (int y = 102; y <= 104; y++) put(k[0], y, k[1], AIR);
+
       // Worauf steht er wirklich?
       int py = 102;
 

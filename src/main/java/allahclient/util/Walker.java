@@ -267,6 +267,11 @@ public final class Walker {
             on = level(n) && flat(n) < Math.hypot(n.x - s.x, n.z - s.z) - 0.05;
          }
 
+         if (on && s.how == Path.How.JUMP && !mc.player.onGround() && !mc.player.isInWater() && !mc.player.onClimbable() && this.bends(j)) {
+            // Auf einer Wendeltreppe erst landen: sonst falle ich beim Abbiegen gleich wieder herunter
+            return;
+         }
+
          if (on) {
             this.i = j + 1;
             this.still = this.lost = this.slow = 0;
@@ -306,6 +311,16 @@ public final class Walker {
             this.start(feet(), this.goal);
          }
       }
+   }
+
+   /** Geht es nach diesem Schritt in eine andere Richtung weiter? */
+   private boolean bends(int j) {
+      if (j < 1 || j + 1 >= this.way.size()) {
+         return true;
+      }
+
+      Path.Step a = this.way.get(j - 1), b = this.way.get(j), c = this.way.get(j + 1);
+      return b.x - a.x != c.x - b.x || b.z - a.z != c.z - b.z;
    }
 
    private boolean shut(Path.Step s) {
@@ -429,7 +444,24 @@ public final class Walker {
       }
 
       double deep = s.how == Path.How.LEAP ? 0.7 : Math.max(0.7, this.fall + 0.6), f = Grid.floor(x - 0.3, p.y + 0.02, z - 0.3, x + 0.3, p.y + 0.5, z + 0.3, deep);
-      return f < p.y + 0.021 - deep || f < p.y - 0.7 && hot(x, f, z);
+      return (f < p.y + 0.021 - deep || f < p.y - 0.7 && hot(x, f, z)) && !wet(x, p.y, z);
+   }
+
+   /** Liegt dort unten Wasser? Dann tut es nicht weh, und oft will der Weg genau da hinein. */
+   private static boolean wet(double x, double y, double z) {
+      for (int k = 0; k < 24; k++) {
+         BlockPos p = BlockPos.containing(x, y - 0.5 - k, z);
+         BlockState b = Act.state(p);
+         if (b.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) {
+            return true;
+         }
+
+         if (!b.getCollisionShape(mc.level, p).isEmpty()) {
+            return false;
+         }
+      }
+
+      return false;
    }
 
    /** Das Ziel für die nächsten Ticks wandert ein bisschen, damit nichts schnurgerade ist. */

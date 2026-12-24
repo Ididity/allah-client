@@ -190,6 +190,7 @@ public final class Config {
    public static void save() {
       dirtyTicks = -1;
       save(FILE, true);
+      allahclient.util.Learn.flush();
    }
 
    /** Wie save(), wartet aber, bis wirklich geschrieben ist. Für den Moment beim Entfernen des Clients. */

@@ -2519,5 +2519,7 @@
   "Gedrückt halten": "Hold down",
   "Gedrückt halten, nur auf Blöcken": "Hold down, only on blocks",
   "Klickt von alleine oder hält die linke Maustaste gedrückt. Links und rechts getrennt einstellbar.": "Clicks on its own or holds the left mouse button down. Left and right are set separately.",
-  "Schlägt im Fallen mit dem Streitkolben zu. Hält der Gegner einen Schild hoch, kommt vorher die Axt.": "Hits with the mace while falling. If the enemy holds up a shield, the axe comes first."
+  "Schlägt im Fallen mit dem Streitkolben zu. Hält der Gegner einen Schild hoch, kommt vorher die Axt.": "Hits with the mace while falling. If the enemy holds up a shield, the axe comes first.",
+  "Fertig, %s Blöcke neben Wasser oder Lava stehen noch": "Done, %s blocks next to water or lava are still there",
+  "Eintragen": "Use it"
 }

@@ -150,6 +150,7 @@ public final class Path {
    private Node first;
    private Node end;
    private boolean over;
+   private boolean cut;
    private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
 
    public Path(BlockPos from, Path.Goal goal) {
@@ -196,7 +197,7 @@ public final class Path {
 
    /** Kommt der Weg bis ganz zum Ziel? */
    public boolean whole() {
-      return this.end != null;
+      return this.end != null && !this.cut;
    }
 
    public int seen() {
@@ -213,6 +214,21 @@ public final class Path {
       }
 
       java.util.Collections.reverse(l);
+      if (this.dig) {
+         // Führt der Weg später über einen Block, den er vorher abbaut, geht er nur bis dorthin. Von da aus wird neu gesucht
+         java.util.Set<BlockPos> gone = new java.util.HashSet<>();
+
+         for (int i = 0; i < l.size(); i++) {
+            Path.Step s = l.get(i);
+            if (i > 0 && gone.contains(new BlockPos(s.x, s.y - 1, s.z))) {
+               this.cut = true;
+               return new ArrayList<>(l.subList(0, i));
+            }
+
+            gone.addAll(s.dig);
+         }
+      }
+
       return l;
    }
 
@@ -233,7 +249,7 @@ public final class Path {
       }
 
       Node a = this.node(x, y, z);
-      if (a.closed) {
+      if (a.closed || this.dig && this.gone(from, x, y - 1, z)) {
          return;
       }
 
@@ -254,6 +270,20 @@ public final class Path {
             this.up(a.at);
          }
       }
+   }
+
+   /** Habe ich diesen Block auf den letzten Schritten bis hierher selbst abgebaut? Dann trägt er mich nicht mehr. */
+   private boolean gone(Node a, int x, int y, int z) {
+      for (int i = 0; i < 12 && a != null; i++, a = a.from) {
+         for (int k = 0; k < a.dig.size(); k++) {
+            BlockPos p = a.dig.get(k);
+            if (p.getY() == y && p.getX() == x && p.getZ() == z) {
+               return true;
+            }
+         }
+      }
+
+      return false;
    }
 
    private void push(Node a) {

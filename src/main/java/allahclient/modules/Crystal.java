@@ -1929,7 +1929,7 @@ public final class Crystal {
             return;
          }
 
-         if (!this.onEnemy() || this.rotate.value && !Act.looksAt(this.enemy)) {
+         if (!this.onEnemy()) {
             return;
          }
 
@@ -2122,7 +2122,7 @@ public final class Crystal {
 
          this.track();
          // Steht er in mir drin, zählt jede Richtung
-         return Act.distance(this.enemy) < 0.05 || Rot.angleTo(Act.closest(this.enemy.getBoundingBox())) < 12.0;
+         return Act.distance(this.enemy) < 0.05 || Act.looksAt(this.enemy);
       }
 
 

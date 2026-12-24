@@ -26,7 +26,7 @@ public final class Planner {
    private static final int DEEP = 8;
    private static final int MOST = 1500;
    /** So lange nach der Landung lohnt sich ein Crystal noch. */
-   public static final int GROUND = Integer.getInteger("allahclient.ground", 8);
+   public static final int GROUND = Integer.getInteger("allahclient.ground", 16);
    /** Beim Laufen ziele ich dahin, wo er in so vielen Ticks ist. */
    private static final int LEAD = 8;
    private static final boolean BOUND = !Boolean.getBoolean("allahclient.nobound");
@@ -646,17 +646,22 @@ public final class Planner {
       this.ownUp[0] = N;
    }
 
-   /** Geht es dort mehr als drei Blöcke runter? Vom Boden aus laufe ich nicht über so eine Kante. */
+   /** Geht es dort mehr als drei Blöcke runter oder in ein enges Loch, aus dem ich nicht mehr rauskomme? Vom Boden aus laufe ich da nicht hinein. */
    public static boolean cliff(double x, double y, double z) {
       int bx = Mth.floor(x), by = Mth.floor(y + 0.01), bz = Mth.floor(z);
 
       for (int k = 0; k <= 4; k++) {
          if (Grid.solid(bx, by - k, bz)) {
-            return false;
+            return k > 2 && shut(bx + 1, by - k, bz) && shut(bx - 1, by - k, bz) && shut(bx, by - k, bz + 1) && shut(bx, by - k, bz - 1);
          }
       }
 
       return true;
+   }
+
+   /** Steht hier über dieser Bodenhöhe eine Wand, auf die ich nicht springen kann? */
+   private static boolean shut(int x, int y, int z) {
+      return Grid.solid(x, y + 2, z) || Grid.solid(x, y + 1, z) && Grid.solid(x, y + 3, z);
    }
 
    /** Laufen wie nachher auch in echt: auf die Stelle zu, bis ich nah genug bin. */
@@ -1020,16 +1025,9 @@ public final class Planner {
       return this.popAt[l] < -500 ? this.life[l] + (this.enemy instanceof Player ? t / 25.0F : 0.0F) : this.life[l] + (this.enemy instanceof Player ? (t - this.popAt[l]) / 14.0F : 0.0F);
    }
 
-   private static final boolean EVEN = Boolean.getBoolean("allahclient.even");
-
    /** Wie sicher platzt sein Totem? Gemessen an vielen Runden: Je weiter weg der Knall noch ist, desto mehr Reserve braucht er. */
    private double chance(float dmg, float need, int t) {
       double m = dmg - need - this.reserve;
-      if (EVEN) {
-         double wide = this.human ? 1.0 + 0.05 * t : 0.6;
-         return Math.max(0.0, Math.min(1.0, 0.2 + m / wide));
-      }
-
       if (m < -0.1) {
          return 0.0;
       }
@@ -1285,7 +1283,7 @@ public final class Planner {
          boolean full = t >= this.protAt[l] - 1;
          float dmg = this.his.reduce(full ? raw : Math.max(0.0F, raw - this.lastRaw[l])), need = this.need(l, t);
          double sure = this.chance(dmg, need, t);
-         if (this.human && sure > 0.05 && !EVEN) {
+         if (this.human && sure > 0.05) {
             // Bei echten Spielern stimmt die Zeit nur auf einen Tick genau: Es soll auch kurz davor und danach noch reichen
             sure = 0.5 * sure + 0.25 * this.beside(l, t - 1, s, full, need) + 0.25 * this.beside(l, t + 1, s, full, need);
          }
@@ -1328,9 +1326,7 @@ public final class Planner {
          }
 
          // Jeder Handgriff bis dahin kann schiefgehen. Darum zählt mehr, was schon liegt
-         if (!EVEN) {
-            sure *= (this.obsAt[l][i] >= 0 ? 0.975 : 1.0) * (this.cryAt[l][i] >= 0 ? 0.98 : 1.0) * this.room(l, i, s);
-         }
+         sure *= (this.obsAt[l][i] >= 0 ? 0.975 : 1.0) * (this.cryAt[l][i] >= 0 ? 0.98 : 1.0) * this.room(l, i, s);
 
          if (t == this.protAt[l] - 1) {
             sure *= 0.94;

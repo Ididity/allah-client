@@ -402,6 +402,39 @@ class Combo {
       w.getServer().runOnServer(x -> { for (Entity e : x.overworld().getAllEntities()) if (e instanceof net.minecraft.world.entity.monster.zombie.Husk l && l.onGround()) { l.setDeltaMovement(l.getDeltaMovement().x, 0.42, l.getDeltaMovement().z); l.needsSync = true; } });
    }
 
+   /** Bilder von einigen Modulen im Menü, und der Vanilla-Knopf: alles auf normale Werte und wieder zurück. */
+   private static void menus() {
+      Module[] all = {Modules.get(Combat.KillAura.class), Modules.get(Crystal.AutoTTap.class), Modules.get(Crystal.AutoDtap.class), Modules.get(allahclient.modules.Macros.AutoClicker.class),
+         Modules.get(Pvp.StunSlam.class), Modules.get(allahclient.modules.Build.AreaMiner.class), Modules.get(allahclient.modules.Client.Menu.class), Modules.get(allahclient.modules.Baritone.GoTo.class)};
+      int i = 0;
+
+      for (Module m : all) {
+         c.runOnClient(mc -> { allahclient.gui.ClickGui.show(m); mc.gui.setScreen(new allahclient.gui.ClickGui()); });
+         c.waitTicks(15);
+         c.takeScreenshot("modul-" + i++);
+      }
+
+      java.util.Map<String, String> old = new java.util.LinkedHashMap<>();
+      c.runOnClient(mc -> {
+         for (Module m : Modules.ALL) for (allahclient.core.Setting s : m.settings) if (s instanceof allahclient.core.Setting.Num n && s.name.toLowerCase().contains("reichweite")) old.put(m.name + "/" + s.name, "" + n.value);
+         Modules.vanilla();
+         StringBuilder b = new StringBuilder();
+         for (Module m : Modules.ALL) for (allahclient.core.Setting s : m.settings) if (s instanceof allahclient.core.Setting.Num n && s.name.toLowerCase().contains("reichweite")) b.append(m.name + "/" + s.name + " " + old.get(m.name + "/" + s.name) + ">" + n.value + ", ");
+         System.out.println("[PROBE] Vanilla: " + b);
+      });
+      c.waitTicks(4);
+      c.runOnClient(mc -> { allahclient.gui.ClickGui.show(all[0]); mc.gui.setScreen(new allahclient.gui.ClickGui()); });
+      c.waitTicks(15);
+      c.takeScreenshot("modul-vanilla");
+      c.runOnClient(mc -> {
+         Modules.unvanilla();
+         int wrong = 0;
+         for (Module m : Modules.ALL) for (allahclient.core.Setting s : m.settings) if (s instanceof allahclient.core.Setting.Num n && old.containsKey(m.name + "/" + s.name) && !old.get(m.name + "/" + s.name).equals("" + n.value)) wrong++;
+         System.out.println("[PROBE] Vanilla zurück: " + (wrong == 0 ? "alles wie vorher" : wrong + " falsch"));
+         mc.gui.setScreen(null);
+      });
+   }
+
    private static void menushot() {
       c.runOnClient(mc -> mc.gui.setScreen(new allahclient.gui.ClickGui()));
       c.waitTicks(15);
@@ -1484,6 +1517,7 @@ class Combo {
          if (part.contains("r") && !on) baritone();
          if (part.contains("i") && !on) minigames();
          if (part.contains("G") && !on) menushot();
+         if (part.contains("N") && !on) menus();
          if (part.contains("L") && !on) lungeTo();
          if (part.contains("B") && !on) slamBack();
          if (part.contains("Q") && !on) quick();

@@ -646,6 +646,10 @@ public class ClickGui extends UiScreen {
 
          for (int var15 = var1.hasLevels() ? 0 : Setting.VANILLA; var15 < (var1.hasVanilla() ? 4 : 3); var15++) {
             int var16 = var15;
+            if (!var1.differs(var15)) {
+               continue;
+            }
+
             var22 += this.chip(var22, var4, 21.0F, Lang.t(var13[var15]), F, var1.atLevel(var15) ? 2 : 0, var14[var15], (var2x, var3x, var4x) -> {
                sound(1.0F);
                var1.level(var16);
