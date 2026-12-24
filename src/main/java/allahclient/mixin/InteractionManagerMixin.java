@@ -52,6 +52,7 @@ public class InteractionManagerMixin {
          }
 
          if (var2 instanceof LivingEntity var4) {
+            allahclient.util.Spots.hit(var4);
             Dmg.dealt(var4, Dmg.meleeRaw(var1, var4));
          } else if (var2 instanceof EndCrystal var5) {
             Dmg.mine(var5.position());

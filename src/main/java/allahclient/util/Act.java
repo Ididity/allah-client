@@ -132,9 +132,16 @@ public final class Act {
          later(() -> use(var0, var1));
          return true;
       } else {
+         boolean crystal = mc.player.getItemInHand(var1).is(net.minecraft.world.item.Items.END_CRYSTAL);
          InteractionResult var2 = mc.gameMode.useItemOn(mc.player, var1, var0);
          Inv.used();
          if (var2.consumesAction()) {
+            if (crystal) {
+               Spots.placed(var0.getBlockPos());
+            } else {
+               Grid.next();
+            }
+
             Compat.swingUse(var1);
             return true;
          } else {
@@ -296,6 +303,19 @@ public final class Act {
       return h.getType() == Type.BLOCK && h.getBlockPos().equals(b) && open(h.getLocation(), null) ? h : null;
    }
 
+   /** Worauf das Fadenkreuz gerade liegt, wenn ein Klick damit genau hierhin einen Block setzt. Sonst null. */
+   public static BlockHitResult aimed(BlockPos b) {
+      Vec3 eye = mc.player.getEyePosition();
+      BlockHitResult h = mc.level
+         .clip(new ClipContext(eye, eye.add(Rot.look().scale(mc.player.blockInteractionRange())), Block.OUTLINE, Fluid.NONE, mc.player));
+      if (h.getType() != Type.BLOCK || !state(b).canBeReplaced()) {
+         return null;
+      }
+
+      BlockPos to = state(h.getBlockPos()).canBeReplaced() ? h.getBlockPos() : h.getBlockPos().relative(h.getDirection());
+      return to.equals(b) && open(h.getLocation(), null) ? h : null;
+   }
+
    /** Zeigt das Fadenkreuz wirklich auf diese Seite dieses Blocks, ohne etwas dazwischen? */
    public static boolean looksAt(BlockHitResult want) {
       Vec3 eye = mc.player.getEyePosition();
@@ -355,6 +375,13 @@ public final class Act {
       double var2 = mc.player.blockInteractionRange();
       BlockHitResult var4 = null;
       double var5 = Double.MAX_VALUE;
+      net.minecraft.world.phys.shapes.VoxelShape soft = state(var0).isAir() ? null : state(var0).getShape(mc.level, var0);
+      if (soft != null && !soft.isEmpty()) {
+         // Gras und Ähnliches: draufklicken ersetzt es
+         Vec3 mid = soft.bounds().getCenter().add(var0.getX(), var0.getY(), var0.getZ());
+         BlockHitResult h = mc.level.clip(new ClipContext(var1, mid.add(mid.subtract(var1).normalize().scale(0.3)), Block.OUTLINE, Fluid.NONE, mc.player));
+         return h.getType() == Type.BLOCK && h.getBlockPos().equals(var0) && h.getLocation().distanceTo(var1) <= var2 && (!entities || open(h.getLocation(), null)) ? h : null;
+      }
 
       for (Direction var10 : Direction.values()) {
          BlockPos var11 = var0.relative(var10);

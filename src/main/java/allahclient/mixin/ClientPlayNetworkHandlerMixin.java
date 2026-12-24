@@ -28,6 +28,61 @@ public class ClientPlayNetworkHandlerMixin {
       }
    }
 
+   // Genau mitbekommen, wo ein Gegner auf dem Server ist: jede Meldung einzeln, nicht erst das geglättete Bild
+   @Inject(method = "handleMoveEntity", at = @At("TAIL"))
+   private void allah$moved(net.minecraft.network.protocol.game.ClientboundMoveEntityPacket p, CallbackInfo ci) {
+      Minecraft mc = Minecraft.getInstance();
+      if (p.hasPosition() && mc.level != null) {
+         int n = 0;
+//#if >=26.3
+         if (p.getPositionDelta() instanceof net.minecraft.network.protocol.game.VecDelta.Stepped d) {
+            for (net.minecraft.network.protocol.game.VecDelta.Stepped.DeltaStep x : d.steps()) {
+               n += x.ticks();
+            }
+         }
+//#endif
+
+         allahclient.util.Spots.moved(p.getEntity(mc.level), n, p.isOnGround());
+      }
+   }
+
+   @Inject(method = "handleEntityPositionSync", at = @At("TAIL"))
+   private void allah$synced(net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket p, CallbackInfo ci) {
+      Minecraft mc = Minecraft.getInstance();
+      if (mc.level != null) {
+         int n = 0;
+//#if >=26.3
+         if (p.position() instanceof net.minecraft.world.entity.PositionPath.Stepped d) {
+            for (net.minecraft.world.entity.PositionStep x : d.steps()) {
+               n += x.tickOffset();
+            }
+         }
+//#endif
+
+         allahclient.util.Spots.moved(mc.level.getEntity(p.id()), n, p.onGround());
+      }
+   }
+
+   @Inject(method = "handleSetEntityMotion", at = @At("TAIL"))
+   private void allah$pushed(net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket p, CallbackInfo ci) {
+      Minecraft mc = Minecraft.getInstance();
+      if (mc.level != null) {
+//#if >=26.0
+         allahclient.util.Spots.pushed(mc.level.getEntity(p.id()), p.movement());
+//#else
+         allahclient.util.Spots.pushed(mc.level.getEntity(p.getId()), p.getMovement());
+//#endif
+      }
+   }
+
+   @Inject(method = "handleTeleportEntity", at = @At("TAIL"))
+   private void allah$jumped(net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket p, CallbackInfo ci) {
+      Minecraft mc = Minecraft.getInstance();
+      if (mc.level != null) {
+         allahclient.util.Spots.jumped(mc.level.getEntity(p.id()));
+      }
+   }
+
    @Inject(method = "handleSetTime", at = @At("TAIL"))
    private void allah$time(ClientboundSetTimePacket p, CallbackInfo ci) {
       Hud.Info.timePacket();

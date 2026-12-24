@@ -24,8 +24,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 public final class Spots {
    private static final Minecraft mc = Minecraft.getInstance();
-   private static final Map<Integer, Spots.Track> tracks = new HashMap<>();
-   static Vec3 walk = Vec3.ZERO;
+   private static final Map<Integer, Trail> trails = new HashMap<>();
 
    private Spots() {
    }
@@ -95,69 +94,131 @@ public final class Spots {
       return var9;
    }
 
-   private static Vec3 target(LivingEntity var0) {
+   /** Die Stelle, die der Server zuletzt gemeldet hat. Das Bild hinkt etwas hinterher. */
+   static Vec3 target(LivingEntity var0) {
+      Vec3 base = var0.getPositionCodec().getBase();
+      if (base != null && base.distanceToSqr(var0.position()) < 64.0) {
+         return base;
+      }
+
       InterpolationHandler var1 = var0.getInterpolation();
       return var1 != null && var1.hasActiveInterpolation() ? Compat.target(var1) : var0.position();
    }
 
+   // ---- Verfolgen: jede Meldung vom Server landet hier
+
    public static void tick() {
       if (mc.level != null && mc.player != null) {
-         long var0 = mc.level.getGameTime();
+         Grid.next();
+         measure();
 
-         for (Entity var3 : mc.level.entitiesForRendering()) {
-            if (var3 instanceof LivingEntity var4 && var4 != mc.player && !(var4.distanceToSqr(mc.player) > 1024.0)) {
-               Spots.Track var5 = tracks.computeIfAbsent(var4.getId(), var0x -> new Spots.Track());
-               Vec3 var6 = target(var4);
-               Vec3 var7 = var4.getDeltaMovement();
-               if (var5.ground && !var4.onGround() && var5.last != null && var6.y > var5.last.y) {
-                  var5.jump = var0;
-               }
-
-               var5.ground = var4.onGround();
-               if (var5.last == null) {
-                  var5.last = var6;
-                  var5.tick = var0;
-                  var5.clientVel = var7;
-               } else {
-                  boolean var8 = var7.distanceToSqr(var5.clientVel) > 0.0025;
-                  var5.clientVel = var7;
-                  if (var6.distanceToSqr(var5.last) > 1.0E-8) {
-                     long var9 = Math.max(1L, var0 - var5.tick);
-                     var5.vel = var8 ? var7 : (var9 <= 6L ? var6.subtract(var5.last).scale(1.0 / var9) : Vec3.ZERO);
-                     var5.last = var6;
-                     var5.tick = var0;
-                  } else if (var8) {
-                     var5.vel = var7;
-                     var5.last = var6;
-                     var5.tick = var0;
+         for (Entity e : mc.level.entitiesForRendering()) {
+            if (e instanceof LivingEntity l && l != mc.player) {
+               Trail t = trails.get(l.getId());
+               if (l.distanceToSqr(mc.player) > 1024.0) {
+                  if (t != null) {
+                     trails.remove(l.getId());
                   }
+               } else {
+                  if (t == null) {
+                     trails.put(l.getId(), t = new Trail());
+                  }
+
+                  t.tick(l);
                }
             }
          }
 
-         if (tracks.size() > 256) {
-            tracks.keySet().removeIf(var0x -> mc.level.getEntity(var0x) == null);
+         if (trails.size() > 128) {
+            trails.keySet().removeIf(k -> mc.level.getEntity(k) == null);
          }
       } else {
-         tracks.clear();
+         trails.clear();
+         laid.clear();
       }
    }
 
-   public static Spots.State server(LivingEntity var0, int var1) {
-      Vec3 var2 = target(var0);
-      Spots.Track var3 = tracks.get(var0.getId());
-      if (frozen(var0)) {
-         return new Spots.State(var2, Vec3.ZERO);
-      } else if (var3 != null && var3.last != null && mc.level != null) {
-         long old = mc.level.getGameTime() - var3.tick;
-         // Alte Meldungen nicht zu weit fortschreiben. Wer weiter vorausschaut, will aber die ganze Flugbahn
-         int var4 = (int)(var1 <= 8 ? Math.min(8L, old + var1) : Math.min(8L, old) + var1);
-         return var4 > 0 && !(var3.vel.lengthSqr() < 1.0E-6)
-            ? fly(var0.getBoundingBox().move(var2.subtract(var0.position())), var2, var3.vel, var4)
-            : new Spots.State(var2, var3.vel);
-      } else {
-         return new Spots.State(var2, var0.getDeltaMovement());
+   /** Der Server hat seine Stelle gemeldet. ticks: so viele Server-Ticks seit der letzten Prüfung, 0 = unbekannt. */
+   public static void moved(Entity e, int ticks, boolean ground) {
+      Trail t = e == null ? null : trails.get(e.getId());
+      if (t != null) {
+         t.moved(e.getPositionCodec().getBase(), ticks, ground);
       }
+   }
+
+   /** Der Server hat seinen Schwung gemeldet. */
+   public static void pushed(Entity e, Vec3 vel) {
+      Trail t = e == null ? null : trails.get(e.getId());
+      if (t != null) {
+         t.pushed(e.getPositionCodec().getBase(), e.onGround(), vel);
+      }
+   }
+
+   /** Er wurde versetzt, die alte Bahn gilt nicht mehr. */
+   public static void jumped(Entity e) {
+      Trail t = e == null ? null : trails.get(e.getId());
+      if (t != null) {
+         t.reset();
+      }
+   }
+
+   /** Mein Schlag auf ihn geht gerade raus. Vor dem Eintragen des Schadens rufen. */
+   public static void hit(LivingEntity e) {
+      Trail t = trails.get(e.getId());
+      float raw = Dmg.counts(e, Dmg.meleeRaw(mc.player, e));
+      if (t != null && raw > 0.0F) {
+         boolean full = Dmg.protectedFor(e) <= 0;
+         double extra = Inv.enchant(mc.player.getMainHandItem(), Enchantments.KNOCKBACK) * 0.5 + (mc.player.isSprinting() && mc.player.getAttackStrengthScale(0.5F) > 0.9F ? 0.5 : 0.0);
+         if (full || extra > 0.0) {
+            t.hit(mc.player.position(), extra, mc.player.getYRot(), kbRes(e), full);
+         }
+      }
+   }
+
+   /** Eine Explosion, die ich gerade auslöse. */
+   public static void blast(LivingEntity e, Vec3 center, float seen, boolean full) {
+      Trail t = trails.get(e.getId());
+      if (t != null) {
+         t.blast(center, seen, Compat.clamp(e.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE), 0.0, 1.0), full);
+      }
+   }
+
+   private static final Flight NONE = new Flight();
+
+   /** Wie er auf dem Server ist, wenn dort etwas ankommt, das ich in k Ticks abschicke. Nur ablesen oder kopieren. */
+   public static Flight ahead(LivingEntity e, int k) {
+      Trail t = trails.get(e.getId());
+      if (t != null) {
+         return t.ahead(k);
+      }
+
+      Vec3 p = target(e), v = e.getDeltaMovement();
+      NONE.at(p.x, p.y, p.z);
+      NONE.vx = v.x;
+      NONE.vy = v.y;
+      NONE.vz = v.z;
+      NONE.ground = e.onGround();
+      NONE.half = e.getBbWidth() / 2.0;
+      NONE.tall = e.getBbHeight();
+      NONE.eye = e.getEyeHeight();
+      return NONE;
+   }
+
+   /** Ein Mensch, dessen eigenes Spiel ihn bewegt? */
+   public static boolean human(LivingEntity e) {
+      Trail t = trails.get(e.getId());
+      return t != null && t.human();
+   }
+
+   /** So weit lag die Vorhersage bei ihm zuletzt daneben, in Blöcken. */
+   public static double miss(LivingEntity e) {
+      Trail t = trails.get(e.getId());
+      return t == null ? 0.1 : t.miss();
+   }
+
+   public static Spots.State server(LivingEntity var0, int var1) {
+      Flight g = ahead(var0, var1 - lag());
+      return new Spots.State(g.pos(), g.vel());
    }
 
    public static Vec3 now(LivingEntity var0) {
@@ -172,10 +233,88 @@ public final class Spots {
       return var0.getBoundingBox().move(now(var0).subtract(var0.position()));
    }
 
+   // ---- Ping in Ticks
+
+   private static final Map<BlockPos, Long> laid = new HashMap<>();
+   private static final int[] answers = new int[5];
+   private static int answered;
+   private static long answerTick = -100000L;
+   private static int answerPing;
+   private static int drift;
+   private static int driftPing;
+   private static long pingTick = -1L;
+   private static int ping;
+
+   /** Ein Crystal von mir: bis er auftaucht, dauert es genau einmal hin und zurück. */
+   public static void placed(BlockPos base) {
+      laid.put(base.above().immutable(), Inv.now());
+   }
+
+   private static void measure() {
+      if (laid.isEmpty()) {
+         return;
+      }
+
+      long now = Inv.now();
+      laid.values().removeIf(t -> now - t > 15L);
+
+      for (Entity e : mc.level.entitiesForRendering()) {
+         if (e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal c && c.tickCount <= 1) {
+            Long t = laid.remove(c.blockPosition());
+            if (t != null && now - t >= 1L) {
+               int real = latency(mc.player);
+               if (Math.abs(real - answerPing) > 35 || now - answerTick > 1200L) {
+                  answered = 0;
+               }
+
+               answers[answered++ % answers.length] = (int)(now - t) - 1;
+               answerTick = now;
+               answerPing = real;
+               drift = 0;
+               pingTick = -1L;
+            }
+         }
+      }
+   }
+
+   static int latency(LivingEntity e) {
+      PlayerInfo i = e instanceof Player && mc.getConnection() != null ? mc.getConnection().getPlayerInfo(e.getUUID()) : null;
+      return i == null ? 0 : i.getLatency();
+   }
+
+   /** Mein Schlag kam später oder früher an als gedacht. */
+   static void drift(int by) {
+      drift = Math.max(-2, Math.min(3, drift + by));
+      driftPing = latency(mc.player);
+      pingTick = -1L;
+   }
+
+   /** So viele Ticks braucht etwas von mir zum Server und seine Antwort zurück. 0 = im nächsten Tick ist sie da. */
+   public static int ping() {
+      if (pingTick != Inv.now()) {
+         pingTick = Inv.now();
+         int real = latency(mc.player);
+         int p = (int)Math.round((real + 10) / 50.0);
+         if (drift != 0 && Math.abs(real - driftPing) > 35) {
+            drift = 0;
+         }
+
+         if (answered > 0 && Inv.now() - answerTick < 1200L && Math.abs(real - answerPing) <= 35) {
+            int n = Math.min(answered, answers.length);
+            int[] s = java.util.Arrays.copyOf(answers, n);
+            java.util.Arrays.sort(s);
+            p = s[n / 2];
+         }
+
+         ping = Math.max(0, Math.min(10, p + drift));
+      }
+
+      return ping;
+   }
+
    /** Ticks, bis der Server etwas von mir mitbekommt. */
    public static int lag() {
-      PlayerInfo i = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(mc.player.getUUID());
-      return i == null ? 1 : Math.min(6, 1 + (int)Math.ceil(i.getLatency() / 50.0));
+      return 1 + ping();
    }
 
    /** Steht oder fliegt gleich jemand in diesem Platz? Dann würde der Server den Block ablehnen und er verschwindet wieder. */
@@ -203,31 +342,41 @@ public final class Spots {
       return var0 instanceof Mob var1 && var1.isNoAi();
    }
 
+   // ---- Flugbahn nach einem Schlag oder einer Explosion
+
+   private static final Flight S = new Flight();
+
    public static Vec3 predict(LivingEntity var0, int var1, double var2, double var4) {
       return state(var0, var1, var2, var4).pos();
    }
 
-   static Vec3 input(LivingEntity var0) {
-      Vec3 var1 = server(var0, 0).vel();
-      double var2 = Math.sqrt(var1.x * var1.x + var1.z * var1.z);
-      return !frozen(var0) && !(var2 < 0.02) ? new Vec3(var1.x / var2 * 0.02, 0.0, var1.z / var2 * 0.02) : Vec3.ZERO;
+   private static void strike(Flight g, LivingEntity e, double kb, double extra) {
+      if (kb > 0.0) {
+         float yaw = Inv.now() - hitTick <= 5L ? hitYaw : mc.player.getYRot();
+         g.hit(mc.player.getX() - g.x, mc.player.getZ() - g.z, extra, yaw, kbRes(e), true);
+      }
    }
 
+   /** Seine Bahn für die nächsten n Ticks. Mit kb: als träfe ihn jetzt mein Schlag. */
    public static List<Spots.State> path(LivingEntity var0, int var1, double var2, double var4) {
-      ArrayList var6 = new ArrayList();
-      Spots.State var7 = state(var0, 0, var2, var4);
-      walk = input(var0);
-      AABB var8 = var0.getBoundingBox().move(var7.pos().subtract(var0.position()));
+      List<Spots.State> l = new ArrayList<>();
+      int lag = lag();
+      Flight g = S.from(ahead(var0, -lag));
 
-      for (int var9 = 0; var9 < var1; var9++) {
-         var7 = frozen(var0)
-            ? var7
-            : fly(var8.move(var7.pos().subtract(var8.getCenter().subtract(0.0, var8.getYsize() / 2.0, 0.0))), var7.pos(), var7.vel(), 1);
-         var6.add(var7);
+      for (int k = 1; k <= var1; k++) {
+         if (k <= lag) {
+            g = S.from(ahead(var0, k - lag));
+            if (k == lag) {
+               strike(g, var0, var2, var4);
+            }
+         } else {
+            g.step();
+         }
+
+         l.add(new Spots.State(g.pos(), g.vel()));
       }
 
-      walk = Vec3.ZERO;
-      return var6;
+      return l;
    }
 
    private static float hitYaw;
@@ -240,85 +389,42 @@ public final class Spots {
    }
 
    public static Spots.State state(LivingEntity var0, int var1, double var2, double var4) {
-      Spots.State var6 = server(var0, 0);
-      Vec3 var7 = var6.pos();
-      Vec3 var8 = var6.vel();
-      if (frozen(var0)) {
-         return new Spots.State(var7, Vec3.ZERO);
-      }
+      int lag = lag();
+      Flight g = S.from(ahead(var0, Math.min(var1, lag) - lag));
+      if (var1 >= lag) {
+         strike(g, var0, var2, var4);
 
-      AABB var9 = var0.getBoundingBox().move(var7.subtract(var0.position()));
-      double var10 = 1.0 - kbRes(var0);
-      boolean var12 = var0.onGround() || var0.getY() - floor(var9) < 0.05;
-      if (var2 > 0.0 && var10 > 0.0) {
-         if (!var12 && var0 instanceof Player) {
-            var8 = new Vec3(var8.x, leap(var0, 0), var8.z);
-         }
-
-         var8 = knockback(var8, var2 * var10, mc.player.getX() - var0.getX(), mc.player.getZ() - var0.getZ(), var12);
-         if (var4 > 0.0) {
-            float var13 = (Inv.now() - hitTick <= 5L ? hitYaw : mc.player.getYRot()) * (float) (Math.PI / 180.0);
-            var8 = knockback(var8, var4 * var10, Mth.sin(var13), -Mth.cos(var13), var12);
+         for (int k = lag; k < var1; k++) {
+            g.step();
          }
       }
 
-      walk = input(var0);
+      return new Spots.State(g.pos(), g.vel());
+   }
 
-      try {
-         return fly(var9, var7, var8, var1);
-      } finally {
-         walk = Vec3.ZERO;
-      }
+   private static Flight body(AABB b, Vec3 pos, Vec3 vel) {
+      Flight g = S.from(NONE);
+      g.half = b.getXsize() / 2.0;
+      g.tall = b.getYsize();
+      g.eye = g.tall * 0.9;
+      g.human = false;
+      g.ix = g.iz = 0.0;
+      g.at(pos.x, pos.y, pos.z);
+      g.vx = vel.x;
+      g.vy = vel.y;
+      g.vz = vel.z;
+      g.ground = Grid.slide(1, pos.x - g.half, pos.y, pos.z - g.half, pos.x + g.half, pos.y + g.tall, pos.z + g.half, -0.001) > -0.0009;
+      return g;
    }
 
    public static Spots.State fly(AABB var0, Vec3 var1, Vec3 var2, int var3) {
-      Vec3 var4 = var1;
+      Flight g = body(var0, var1, var2);
 
-      for (int var5 = 0; var5 < var3; var5++) {
-         double var6 = floor(var0.move(var4.subtract(var0.getCenter().subtract(0.0, var0.getYsize() / 2.0, 0.0))));
-         boolean var8 = var4.y <= var6 + 0.001;
-         if (Minecraft.getInstance().level != null) {
-            AABB var9 = var0.move(var4.subtract(var0.getCenter().subtract(0.0, var0.getYsize() / 2.0, 0.0))).deflate(0.001).move(0.0, 0.02, 0.0);
-            if (var2.x != 0.0 && !Minecraft.getInstance().level.noCollision(var9.move(var2.x, 0.0, 0.0))) {
-               var2 = new Vec3(0.0, var2.y, var2.z);
-            }
-
-            if (var2.z != 0.0 && !Minecraft.getInstance().level.noCollision(var9.move(var2.x, 0.0, var2.z))) {
-               var2 = new Vec3(var2.x, var2.y, 0.0);
-            }
-         }
-
-         var2 = var2.add(var8 ? walk.scale(5.0) : walk);
-         if (var2.y > 0.0 && Minecraft.getInstance().level != null) {
-            // Decke über ihm: nur bis dahin, dann fällt er
-            AABB me = var0.move(var4.subtract(var0.getCenter().subtract(0.0, var0.getYsize() / 2.0, 0.0))).deflate(0.001);
-            double up = var2.y;
-
-            for (int k = 0; k < 5 && !Minecraft.getInstance().level.noCollision(me.move(0.0, up, 0.0)); k++) {
-               up = k == 4 ? 0.0 : up / 2.0;
-            }
-
-            if (up < var2.y) {
-               var4 = var4.add(0.0, up, 0.0);
-               var2 = new Vec3(var2.x, 0.0, var2.z);
-            }
-         }
-
-         Vec3 var15 = var4.add(var2);
-         // Boden von der alten Höhe aus suchen: im schnellen Fall läge er sonst schon über den Füßen und er fiele hindurch
-         double var10 = floor(var0.move(new Vec3(var15.x, Math.max(var15.y, var4.y), var15.z).subtract(var0.getCenter().subtract(0.0, var0.getYsize() / 2.0, 0.0))));
-         double var12 = var8 ? 0.546 : 0.91;
-         if (var15.y <= var10 && var2.y <= 0.0) {
-            var15 = new Vec3(var15.x, var10, var15.z);
-            var2 = new Vec3(var2.x * var12, 0.0, var2.z * var12);
-         } else {
-            var2 = new Vec3(var2.x * var12, (var2.y - 0.08) * 0.98, var2.z * var12);
-         }
-
-         var4 = var15;
+      for (int k = 0; k < var3; k++) {
+         g.step();
       }
 
-      return new Spots.State(var4, var2);
+      return new Spots.State(g.pos(), g.vel());
    }
 
    public static Spots.State blast(LivingEntity var0, Vec3 var1, Vec3 var2, Vec3 var3, float var4, int var5) {
@@ -330,43 +436,31 @@ public final class Spots {
          return new Spots.State(var1, Vec3.ZERO);
       }
 
-      AABB var7 = var0.getBoundingBox().move(var1.subtract(var0.position()));
-      double var8 = var1.distanceTo(var3) / (var4 * 2.0F);
-      Vec3 var10 = new Vec3(var1.x - var3.x, var1.y + var0.getEyeHeight() - var3.y, var1.z - var3.z);
-      if (var8 < 1.0 && var10.lengthSqr() > 1.0E-6) {
-         double var11 = Dmg.exposure(var3, var7, var6);
-         double var13 = 1.0 - Compat.clamp(var0.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE), 0.0, 1.0);
-         var2 = var2.add(var10.normalize().scale((1.0 - var8) * var11 * var13));
+      double far = var1.distanceTo(var3) / (var4 * 2.0F);
+      Vec3 to = new Vec3(var1.x - var3.x, var1.y + var0.getEyeHeight() - var3.y, var1.z - var3.z);
+      if (far < 1.0 && to.lengthSqr() > 1.0E-6) {
+         double seen = Dmg.exposure(var3, var0.getBoundingBox().move(var1.subtract(var0.position())), var6);
+         double free = 1.0 - Compat.clamp(var0.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE), 0.0, 1.0);
+         var2 = var2.add(to.normalize().scale((1.0 - far) * seen * free));
       }
 
-      return fly(var7, var1, var2, var5);
+      return fly(var0.getBoundingBox(), var1, var2, var5);
    }
 
-   /**
-    * Mit wie viel Schwung nach oben fliegt er los, wenn ihn mein Schlag in n Ticks trifft?
-    * Der Server hebt nur an, wer am Boden steht. In der Luft bleibt der Schwung, den er schon hat.
-    */
+   /** Mit wie viel Schwung nach oben fliegt er los, wenn ihn mein Schlag in n Ticks trifft? */
    public static double lift(LivingEntity e, int n, double extra) {
-      Spots.State s = server(e, n);
-      AABB b = e.getBoundingBox().move(s.pos().subtract(e.position()));
-      double free = 1.0 - kbRes(e);
-      if (s.vel().y <= 0.0 && s.pos().y - floor(b) < 0.05) {
+      Flight g = S.from(ahead(e, n - lag()));
+      if (g.ground) {
          return hop(e, extra);
       }
 
-      return e instanceof Player ? leap(e, n) : s.vel().y;
+      return g.human ? g.sy : g.vy;
    }
 
    /** Der Schwung nach oben, wenn er beim Schlag am Boden steht. */
    public static double hop(LivingEntity e, double extra) {
       double free = 1.0 - kbRes(e), y = 0.4 * free;
       return extra > 0.0 ? Math.min(0.4, y / 2.0 + extra * free) : y;
-   }
-
-   /** Bei Spielern merkt sich der Server vom letzten Absprung den Schwung nach oben, er wird nur langsam kleiner. */
-   private static double leap(LivingEntity e, int n) {
-      Spots.Track t = tracks.get(e.getId());
-      return t == null || t.jump < 0L ? 0.0 : 0.42 * Math.pow(0.98, mc.level.getGameTime() - t.jump + n);
    }
 
    public static double kbRes(LivingEntity var0) {
@@ -399,14 +493,5 @@ public final class Spots {
    }
 
    public record State(Vec3 pos, Vec3 vel) {
-   }
-
-   private static final class Track {
-      Vec3 last;
-      long tick;
-      long jump = -1L;
-      boolean ground;
-      Vec3 vel = Vec3.ZERO;
-      Vec3 clientVel = Vec3.ZERO;
    }
 }

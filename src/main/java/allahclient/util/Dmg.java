@@ -41,57 +41,35 @@ public final class Dmg {
    }
 
    public static float explosionRaw(LivingEntity var0, Vec3 var1, float var2) {
-      if (var0 instanceof Player var3 && var3.isCreative()) {
+      double far = Math.sqrt(var0.distanceToSqr(var1));
+      return far > var2 * 2.0F ? 0.0F : raw(var0, far, ServerExplosion.getSeenPercent(var1, var0), var2);
+   }
+
+   /** Schaden einer Explosion vor der Rüstung. far: Abstand zu den Füßen, seen: Anteil, der bei ihm ankommt. */
+   public static float raw(LivingEntity e, double far, float seen, float power) {
+      if (far > power * 2.0F || e instanceof Player p && p.isCreative()) {
          return 0.0F;
-      } else {
-         double var4 = Math.sqrt(var0.distanceToSqr(var1)) / (var2 * 2.0F);
-         if (var4 > 1.0) {
-            return 0.0F;
-         }
-
-         double var6 = (1.0 - var4) * ServerExplosion.getSeenPercent(var1, var0);
-         float var8 = (float)((var6 * var6 + var6) / 2.0 * 7.0 * var2 * 2.0 + 1.0);
-         if (var0 instanceof Player) {
-            switch (mc.level.getDifficulty()) {
-               case PEACEFUL:
-                  return 0.0F;
-               case EASY:
-                  var8 = Math.min(var8 / 2.0F + 1.0F, var8);
-                  break;
-               case HARD:
-                  var8 *= 1.5F;
-            }
-         }
-
-         return var8;
       }
+
+      double i = (1.0 - far / (power * 2.0F)) * seen;
+      float d = (float)((i * i + i) / 2.0 * 7.0 * power * 2.0 + 1.0);
+      if (e instanceof Player) {
+         switch (mc.level.getDifficulty()) {
+            case PEACEFUL:
+               return 0.0F;
+            case EASY:
+               return Math.min(d / 2.0F + 1.0F, d);
+            case HARD:
+               return d * 1.5F;
+         }
+      }
+
+      return d;
    }
 
    public static float explosionRawAt(LivingEntity var0, Vec3 var1, Vec3 var2, float var3, BlockPos var4) {
-      if (var0 instanceof Player var5 && var5.isCreative()) {
-         return 0.0F;
-      } else {
-         double var6 = var1.distanceTo(var2) / (var3 * 2.0F);
-         if (var6 > 1.0) {
-            return 0.0F;
-         }
-
-         double var8 = (1.0 - var6) * exposure(var2, var0.getBoundingBox().move(var1.subtract(var0.position())), var4);
-         float var10 = (float)((var8 * var8 + var8) / 2.0 * 7.0 * var3 * 2.0 + 1.0);
-         if (var0 instanceof Player) {
-            switch (mc.level.getDifficulty()) {
-               case PEACEFUL:
-                  return 0.0F;
-               case EASY:
-                  var10 = Math.min(var10 / 2.0F + 1.0F, var10);
-                  break;
-               case HARD:
-                  var10 *= 1.5F;
-            }
-         }
-
-         return var10;
-      }
+      double far = var1.distanceTo(var2);
+      return far > var3 * 2.0F ? 0.0F : raw(var0, far, exposure(var2, var0.getBoundingBox().move(var1.subtract(var0.position())), var4), var3);
    }
 
    public static float explosionAt(LivingEntity var0, Vec3 var1, Vec3 var2, float var3, BlockPos var4) {
@@ -367,6 +345,12 @@ public final class Dmg {
    /** So viele Ticks nach einem Treffer zählt der nächste wieder voll. Der Server braucht 10, einer davon ist Reserve. */
    private static final long GAP = Long.getLong("allahclient.gap", 11L);
 
+   /** Hat der Server meinen letzten Treffer schon gezeigt (er wurde rot)? */
+   public static boolean landed(LivingEntity e) {
+      Dmg.Frame f = frames.get(e.getId());
+      return e.hurtTime > 0 || f != null && f.seen;
+   }
+
    public static int protectedFor(LivingEntity var0) {
       Dmg.Frame var1 = frames.get(var0.getId());
       if (var1 != null && mc.level != null) {
@@ -406,7 +390,8 @@ public final class Dmg {
 
       for (Entity e : mc.level.entitiesForRendering()) {
          if (e instanceof LivingEntity l && l != mc.player && l.isAlive() && l.distanceToSqr(at) < 144.0 && Targets.enemy(l)) {
-            float d = reduce(l, counts(l, explosionRawAt(l, Spots.now(l), at, 6.0F, null)));
+            Flight f = Spots.ahead(l, 0);
+            float d = reduce(l, counts(l, raw(l, f.far(at.x, at.y, at.z), f.seen(at.x, at.y, at.z), 6.0F)));
             if (d >= 1.0F) {
                allahclient.modules.Explosive.TapText.hit(l);
             }
@@ -420,7 +405,16 @@ public final class Dmg {
 
          for (Entity var3 : mc.level.entitiesForRendering()) {
             if (var3 instanceof LivingEntity var4 && var4.isAlive() && var4.distanceToSqr(var0) < var1 * var1 * 4.0F) {
-               float raw = var4 == mc.player ? explosionRaw(var4, var0, var1) : explosionRawAt(var4, Spots.now(var4), var0, var1, null);
+               float raw;
+               if (var4 == mc.player) {
+                  raw = explosionRaw(var4, var0, var1);
+               } else {
+                  Flight f = Spots.ahead(var4, 0);
+                  float seen = f.seen(var0.x, var0.y, var0.z);
+                  raw = raw(var4, f.far(var0.x, var0.y, var0.z), seen, var1);
+                  Spots.blast(var4, var0, seen, protectedFor(var4) <= 0);
+               }
+
                blasts.put(var4.getId(), new Blast(raw, mc.level.getGameTime()));
                dealt(var4, raw);
             }
@@ -435,6 +429,12 @@ public final class Dmg {
 
       Dmg.Frame var2 = frames.get(var0.getId());
       return var2 != null && mc.level.getGameTime() - var2.start < 20L ? Math.max(0.0F, var1 - var2.raw) : 0.0F;
+   }
+
+   /** Der stärkste Treffer, der ihn gerade schützt, vor der Rüstung. */
+   public static float shield(LivingEntity e) {
+      Dmg.Frame f = frames.get(e.getId());
+      return f != null && mc.level.getGameTime() - f.start < 20L ? f.raw : 1000.0F;
    }
 
    public static float health(LivingEntity var0) {

@@ -1,0 +1,1 @@
+{"required":true,"package":"allahbench.mixin","compatibilityLevel":"JAVA_25","client":["MinecraftMixin","TimerMixin","ConnectionMixin","ServerMixin"],"injectors":{"defaultRequire":1}}

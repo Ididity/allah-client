@@ -15,6 +15,8 @@ import allahclient.util.Act;
 import allahclient.util.Builder;
 import allahclient.util.Dmg;
 import allahclient.util.Inv;
+import allahclient.util.Flight;
+import allahclient.util.Planner;
 import allahclient.util.Rot;
 import allahclient.util.Spots;
 import allahclient.util.Targets;
@@ -1080,6 +1082,7 @@ public final class Crystal {
       private final Setting.Bool refill;
       private final Setting.Bool hopeless;
       private final Setting.Bool debug;
+      private final Setting.Bool after;
       private int sinceBlow;
       private boolean walking;
       private boolean sprintKey;
@@ -1179,6 +1182,7 @@ public final class Crystal {
          this.follow = this.bool("Hinterherlaufen", true)
             .<Setting>more()
             .tip("Fliegt er nach dem Schlag weg, läufst du kurz hinterher. So bleiben Obsidian, Crystals und der Schlag in der Luft in Reichweite");
+         this.after = this.bool("Danach Totem in die Hand", true).<Setting>more().tip("Sobald der letzte Crystal gesprengt ist, nimmst du ein Totem aus der Hotbar in die Hand");
          this.header("Drehen").more();
          this.rotate = this.bool("Kamera mitdrehen", true).more();
          this.speed = this.num("Drehtempo", 720.0, 90.0, 1800.0, 10.0, "°/s").<Setting>more().when(() -> this.rotate.value);
@@ -1199,6 +1203,10 @@ public final class Crystal {
       public void onTotemPop(LivingEntity var1) {
          if (this.step >= 0 && var1 == this.enemy) {
             this.pops++;
+            if (!this.hopes.isEmpty()) {
+               this.hopes.remove(0);
+            }
+
             // Das geplatzte Totem verschwindet bei mir erst etwas später aus seiner Hand
             this.extra = 0;
             log("Totem " + this.pops + " geplatzt");
@@ -1213,6 +1221,8 @@ public final class Crystal {
             this.hitExtra = mc.player.getAttackStrengthScale(0.5F) > 0.9F ? Spots.extraKnock() : 0.0;
             this.weak = var1 instanceof LivingEntity e && Spots.lift(e, 0, this.hitExtra) < this.liftNeeded(e);
             this.firstHit = var1 instanceof LivingEntity var2 ? Dmg.meleeRaw(mc.player, var2) : 0.0F;
+            this.hurt = var1 instanceof LivingEntity e && Dmg.protectedFor(e) <= 0 ? Dmg.melee(mc.player, e) : 0.0F;
+            this.hurtTick = Inv.now();
          }
       }
 
@@ -1424,6 +1434,16 @@ public final class Crystal {
          this.velAtHit = var1.getDeltaMovement();
          this.noHit = false;
          this.firstChecked = false;
+         this.brain.reset();
+         this.classic = false;
+         this.misses = 0;
+         this.hopes.clear();
+         this.blown = 0;
+         this.mine = null;
+         this.lastAttack = Inv.now();
+         this.idle = 0;
+         this.standing = 0;
+         this.flown = false;
       }
 
       private boolean onBox(EndCrystal var1) {
@@ -1508,8 +1528,431 @@ public final class Crystal {
          this.run();
       }
 
+      // ---- Neuer Ablauf: jeden Tick alles vorausrechnen, dann genau den nächsten Schritt machen
+
+      private static final boolean OLD = Boolean.getBoolean("allahclient.oldttap");
+      private final Planner brain = new Planner();
+      /** Gesprengte Crystals, bei denen ein Pop zu erwarten ist, der noch nicht angekommen ist. */
+      private final List<Long> hopes = new ArrayList<>();
+      private int blown;
+      private BlockPos mine;
+      private long mineTick;
+      private long lastAttack;
+      private float hurt;
+      private long hurtTick;
+      private int idle;
+      private int standing;
+      private boolean flown;
+      private boolean classic;
+      private float drift;
+      private int misses;
+
+      private void smart() {
+         Pvp.busy = Math.max(Pvp.busy, 2);
+         long now = Inv.now();
+         if (this.enemy == null || mc.gui.screen() != null) {
+            this.finish();
+            return;
+         }
+
+         if (!this.enemy.isAlive()) {
+            this.done();
+            return;
+         }
+
+         if (Crystal.AutoDtap.blast(this.enemy) > 0) {
+            this.abort("Gegner hat Explosionsschutz, T-Tap geht nicht");
+            return;
+         }
+
+         if (this.refill.value && this.pops > 0 && this.pops + this.held(this.enemy) > 2 && ++this.extra > 4) {
+            this.abort("Er hat Totems nachgelegt und würde überleben");
+            return;
+         }
+
+         int lag = Spots.lag();
+         this.hopes.removeIf(t -> now - t > lag + 1);
+         int goal = 3 - this.pops - this.hopes.size();
+         Flight him = Spots.ahead(this.enemy, 0);
+         if (!him.ground) {
+            this.flown = true;
+            this.standing = 0;
+         } else if (this.flown) {
+            this.standing++;
+         }
+
+         if (goal <= 0) {
+            this.stopWalk();
+            if (this.pops >= 3 || this.hopes.isEmpty()) {
+               this.done();
+            }
+
+            return;
+         }
+
+         if (this.blown == 0 && now - this.lastAttack == lag + 4L && !Dmg.landed(this.enemy)) {
+            // Der Server hat den Schlag nicht gezählt
+            if (++this.misses > 2) {
+               this.abort("Dein Schlag kam nicht an");
+            } else {
+               log("Schlag kam nicht an, noch einmal");
+               this.brain.reset();
+               this.step = HIT1;
+               this.timer = 0;
+            }
+
+            return;
+         }
+
+         if (++this.life > 110 || this.blown >= 5) {
+            this.abort(this.blown > 1 ? "Der letzte Crystal würde nicht reichen, nach dem Dtap aufgehört" : "Er ist wieder am Boden");
+            return;
+         }
+
+         if (this.land.value && this.flown && this.standing > 8 && this.blown > 0) {
+            this.abort("Er ist wieder am Boden");
+            return;
+         }
+
+         Planner b = this.brain;
+         b.enemy = this.enemy;
+         b.goal = goal;
+         float life = this.effHealth(this.enemy);
+         if (!this.hopes.isEmpty()) {
+            life = 10.0F;
+         } else if (now - this.hurtTick < lag) {
+            life -= this.hurt;
+         }
+
+         b.health = life;
+         b.prot = this.waitHurt.value ? Dmg.protectedFor(this.enemy) : 0;
+         b.last = Dmg.shield(this.enemy);
+         int wait = this.blown > 0 ? 0 : Math.max(0, (int)(this.afterHit.get() - (now - this.lastAttack)));
+         b.obsIn = Math.max(wait, this.ready(Items.OBSIDIAN) ? 0 : 1);
+         b.cryIn = Math.max(wait, this.ready(Items.END_CRYSTAL) ? 0 : 1);
+         b.first = this.blown == 0;
+         b.gapObs[0] = (int)this.obs1.get();
+         b.gapObs[1] = (int)this.obs2.get();
+         b.gapCry[0] = (int)this.place1.get();
+         b.gapCry[1] = (int)this.place2.get();
+         b.gapBlow[0] = (int)this.break1.get();
+         b.gapBlow[1] = (int)this.break2.get();
+         b.mine0 = this.safe.value ? Dmg.health(mc.player) : -1.0F;
+         b.saves = !Dmg.holdsTotem(mc.player) ? 0 : Modules.get(Combat.AutoTotem.class).enabled() ? 1 + Inv.count(Items.TOTEM_OF_UNDYING) : 1;
+         b.myProt = Dmg.protectedFor(mc.player);
+         float shield = Dmg.shield(mc.player);
+         b.myLast = shield >= 1000.0F ? 0.0F : shield;
+         int w = this.weapon(new int[]{3, 4, 0}[this.hit2.value]);
+         b.hitIn = w < 0 ? 99 : w == Inv.selected() && !Inv.changed() ? 0 : 1;
+         b.strike = w < 0 ? 0.0F : rawHit(w);
+         b.charge = w < 0 ? 5.0 : 20.0 / Math.max(0.5, 4.0 + Inv.attribute(Inv.get(w), EquipmentSlot.MAINHAND, Attributes.ATTACK_SPEED));
+         b.rested = (int)Math.min(99L, now - this.lastAttack);
+         if (this.mine != null && now - this.mineTick > lag + 3 && this.fresh(this.mine) == null) {
+            log("Crystal kam nicht an, neu setzen");
+            this.mine = null;
+         }
+
+         b.mine = this.mine;
+         b.shown = this.mine == null || this.fresh(this.mine) != null ? 0 : (int)Math.max(1L, this.mineTick + lag - now);
+         b.walk = this.follow.value;
+         b.land = this.land.value;
+         b.block = mc.player.blockInteractionRange();
+         b.reach = mc.player.entityInteractionRange();
+         long t0 = System.nanoTime();
+         boolean ok;
+
+         try {
+            ok = b.think();
+         } catch (RuntimeException e) {
+            // Darf den Ablauf nie abbrechen: dann eben im nächsten Tick neu
+            AllahClient.LOG.error("T-Tap rechnet falsch", e);
+            b.reset();
+            ok = false;
+         }
+
+         log(String.format(Locale.ROOT, "Ziel %d Leben %.1f Schutz %d/%.1f %.1f ms %s", goal, life, b.prot, b.last, (System.nanoTime() - t0) / 1.0E6, b.text()));
+         Planner.Shot s = b.plan[0];
+         if (!ok || this.blown == 0 && (s.soft ? b.value < 0.8 : s.sure < 0.55)) {
+            this.walkTo(b.goalX, b.goalZ, b.stop, true);
+            if (this.blown == 0 && ++this.idle > 12) {
+               if (this.noPop.value) {
+                  this.abort("Der erste Crystal würde ihn nicht poppen, darum gar nicht erst gesetzt");
+               } else {
+                  this.classic = true;
+                  this.step = OBS1;
+               }
+            } else if (this.rotate.value) {
+               this.track();
+            }
+
+            return;
+         }
+
+         this.idle = 0;
+         this.walkTo(b.goalX, b.goalZ, b.stop, !(s.hit && s.at < 4));
+         this.play(b, s);
+      }
+
+      private boolean ready(Item i) {
+         return !Inv.changed() && (mc.player.getMainHandItem().is(i) || mc.player.getOffhandItem().is(i));
+      }
+
+      /** Mein Crystal auf diesem Obsidian, aber nicht der, den ich gerade schon gesprengt habe. */
+      private EndCrystal fresh(BlockPos p) {
+         EndCrystal c = Act.crystalOn(p);
+         return c == null || c.getId() == this.brokenId ? null : c;
+      }
+
+      /** Den nächsten Schritt machen, oder wenn er noch nicht dran ist, schon hinschauen und das Richtige in die Hand nehmen. */
+      private void play(Planner b, Planner.Shot s) {
+         if (s.hit) {
+            this.step = HIT2;
+            this.swing(b, s.at);
+            return;
+         }
+
+         BlockPos p = s.spot.pos();
+         if (!Act.crystalBase(p)) {
+            this.step = this.blown == 0 ? OBS1 : OBS2;
+            this.lay(b, p, s.obs);
+         } else if (!p.equals(this.mine)) {
+            this.step = this.blown == 0 ? CRY1 : CRY2;
+            this.put(b, p, s.cry);
+         } else {
+            this.step = this.blown == 0 ? BRK1 : BRK2;
+            Planner.Shot n = b.shots > 1 ? b.plan[1] : null;
+            // Bis es knallt, ist noch Zeit: den nächsten Obsidian schon hinlegen
+            if (n != null && !n.hit && n.obs >= 0 && n.obs < s.at && !Act.crystalBase(n.spot.pos())) {
+               this.lay(b, n.spot.pos(), n.obs);
+            } else {
+               this.burst(b, s);
+            }
+         }
+      }
+
+      /** Schon auf die nächste Stelle schauen und das Richtige in die Hand nehmen. */
+      private void ahead(Planner b, int i) {
+         if (b.shots <= i) {
+            return;
+         }
+
+         Planner.Shot n = b.plan[i];
+         if (n.hit) {
+            int w = this.weapon(new int[]{3, 4, 0}[this.hit2.value]);
+            if (w >= 0 && w != Inv.selected()) {
+               Inv.select(w);
+            }
+
+            this.track();
+            return;
+         }
+
+         boolean there = Act.crystalBase(n.spot.pos());
+         this.preselect(there ? Items.END_CRYSTAL : Items.OBSIDIAN);
+         BlockHitResult h = there ? Act.face(n.spot.pos()) : Act.legitHit(n.spot.pos(), true);
+         this.look(h != null ? h.getLocation() : Act.top(n.spot.pos()).getLocation());
+      }
+
+      private void look(Vec3 to) {
+         if (this.rotate.value) {
+            Rot.look(() -> to, this.turn(), 0.0, 26);
+            Rot.lead(this.brain.stride());
+         }
+      }
+
+      private void lay(Planner b, BlockPos p, int in) {
+         InteractionHand hand = Crystal.hold(Items.OBSIDIAN);
+         if (hand == null) {
+            this.abort("Kein Obsidian in der Hotbar");
+            return;
+         }
+
+         BlockHitResult h = Act.legitHit(p, true);
+         if (h == null) {
+            if (in <= 0) {
+               log("Hier geht gerade kein Klick: " + p.toShortString());
+               b.avoid(p, 3);
+            }
+
+            this.look(Act.top(p).getLocation());
+            return;
+         }
+
+         this.look(h.getLocation());
+         BlockHitResult on = this.rotate.value ? Act.aimed(p) : h;
+         if (in <= 0 && !Inv.changed() && on != null) {
+            if (Act.use(on, hand)) {
+               log("Obsidian gesetzt bei " + p.toShortString());
+               this.base = p;
+               this.preselect(Items.END_CRYSTAL);
+            } else {
+               log("Obsidian abgelehnt bei " + p.toShortString());
+               b.avoid(p, 4);
+            }
+         } else if (in <= 0) {
+            log("Obsidian: " + (Inv.changed() ? "Hand" : "Blick") + " noch nicht da");
+         }
+      }
+
+      private void put(Planner b, BlockPos p, int in) {
+         InteractionHand hand = Crystal.hold(Items.END_CRYSTAL);
+         if (hand == null) {
+            this.abort("Keine Crystals in der Hotbar");
+            return;
+         }
+
+         BlockHitResult h = Act.face(p);
+         if (h == null) {
+            if (in <= 0) {
+               log("Oben geht gerade kein Klick: " + p.toShortString());
+               b.avoid(p, 3);
+            }
+
+            this.look(Act.top(p).getLocation());
+            return;
+         }
+
+         this.look(h.getLocation());
+         BlockHitResult on = this.rotate.value ? Act.under(p) : h;
+         if (in <= 0 && !Inv.changed() && on != null) {
+            if (Act.use(on, hand)) {
+               log("Crystal gesetzt bei " + p.toShortString());
+               this.base = p;
+               this.mine = p;
+               this.mineTick = Inv.now();
+               Planner.Shot n = b.shots > 1 ? b.plan[1] : null;
+               if (n != null && !n.hit && n.obs >= 0 && n.obs < b.plan[0].at) {
+                  this.ahead(b, 1);
+               } else {
+                  this.look(Act.top(p).getLocation().add(0.0, 0.8, 0.0));
+               }
+            } else {
+               log("Crystal abgelehnt bei " + p.toShortString());
+               b.avoid(p, 2);
+            }
+         } else if (in <= 0) {
+            log("Crystal: " + (Inv.changed() ? "Hand" : "Blick") + " noch nicht da");
+         }
+      }
+
+      private void burst(Planner b, Planner.Shot s) {
+         EndCrystal c = this.fresh(this.mine);
+         Vec3 to = c == null ? null : Act.point(c);
+         this.look(to != null ? to : Act.top(this.mine).getLocation().add(0.0, 0.8, 0.0));
+         if (c == null || s.at > 0) {
+            return;
+         }
+
+         if (this.rotate.value && !Act.looksAt(c)) {
+            log("Sprengen: Blick noch nicht da");
+            return;
+         }
+
+         Flight f = Spots.ahead(this.enemy, 0);
+         this.ours = true;
+
+         try {
+            Act.attack(c);
+         } finally {
+            this.ours = false;
+         }
+
+         log(String.format(Locale.ROOT, "Crystal gesprengt bei %s, Gegner %.2f %.2f %.2f, ich %.2f %.2f %.2f: %.1f von %.1f, roh %.1f", this.mine.toShortString(), f.x, f.y, f.z, mc.player.getX(), mc.player.getY(), mc.player.getZ(), s.dmg, s.need, s.raw));
+         this.brokenId = c.getId();
+         this.lastAttack = Inv.now();
+         b.blown(c.position());
+         b.next();
+         mc.level.removeEntity(c.getId(), net.minecraft.world.entity.Entity.RemovalReason.KILLED);
+         this.blown++;
+         this.mine = null;
+         if (s.soft) {
+            this.hurt = s.dmg;
+            this.hurtTick = Inv.now();
+         } else if (s.sure > 0.4) {
+            this.hopes.add(Inv.now());
+         }
+
+         if (b.shots > 1) {
+            this.ahead(b, 1);
+         } else if (3 - this.pops - this.hopes.size() <= 0) {
+            this.guard();
+         }
+      }
+
+      /** Alles gesprengt: sofort ein Totem in die Hand. */
+      private void guard() {
+         int t = Inv.hotbar(Items.TOTEM_OF_UNDYING);
+         if (this.after.value && t >= 0 && !mc.player.getMainHandItem().is(Items.TOTEM_OF_UNDYING)) {
+            Inv.select(t);
+         }
+      }
+
+      private void swing(Planner b, int in) {
+         int w = this.weapon(new int[]{3, 4, 0}[this.hit2.value]);
+         if (w >= 0 && w != Inv.selected()) {
+            Inv.select(w);
+         }
+
+         this.track();
+         Rot.lead(b.stride());
+         if (mc.player.isSprinting()) {
+            mc.player.setSprinting(false);
+         }
+
+         if (in > 0 || Inv.changed() || Act.distance(this.enemy) > mc.player.entityInteractionRange() || this.rotate.value && !Act.looksAt(this.enemy)) {
+            return;
+         }
+
+         this.hurt = Dmg.melee(mc.player, this.enemy);
+         this.hurtTick = Inv.now();
+         this.ours = true;
+
+         try {
+            Act.attack(this.enemy);
+         } finally {
+            this.ours = false;
+         }
+
+         this.lastAttack = Inv.now();
+         log("Schlag in der Luft mit " + mc.player.getMainHandItem().getItem());
+         b.next();
+         this.ahead(b, 1);
+      }
+
+      /** Läuft zu dieser Stelle, egal wohin ich gerade schaue. */
+      private void walkTo(double x, double z, double stop, boolean run) {
+         if (!this.follow.value) {
+            this.stopWalk();
+            return;
+         }
+
+         Vec3 to = new Vec3(x - mc.player.getX(), 0.0, z - mc.player.getZ());
+         boolean go = to.length() > stop;
+         float turn = Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-to.x, to.z)) - mc.player.getYRot());
+         // Es gibt nur acht Richtungen: was eine zu weit links liegt, gleicht die nächste rechts wieder aus
+         float a = 45.0F * Math.round(turn / 45.0F), other = a + (turn > a ? 45.0F : -45.0F), miss = go ? this.drift + turn : 0.0F;
+         if (Math.abs(miss - other) < Math.abs(miss - a)) {
+            a = other;
+         }
+
+         this.drift = go ? Compat.clamp(miss - a, -45.0F, 45.0F) : 0.0F;
+         a = Mth.wrapDegrees(a);
+         float b = Math.abs(a);
+         this.press(mc.options.keyUp, go && b < 67.5F);
+         this.press(mc.options.keyDown, go && b > 112.5F);
+         this.press(mc.options.keyRight, go && a > 22.5F && a < 157.5F);
+         this.press(mc.options.keyLeft, go && a < -22.5F && a > -157.5F);
+         this.press(mc.options.keyJump, go && mc.player.onGround() && mc.player.horizontalCollision);
+         this.chasing = true;
+         if (run && go && b < 45.0F && to.length() > stop + 1.0 && mc.player.getFoodData().getFoodLevel() > 6 && mc.player.input.hasForwardImpulse()) {
+            mc.player.setSprinting(true);
+         }
+      }
+
       public void run() {
-         if (this.step >= 0) {
+         if (this.step >= 1 && !this.dtap && !OLD && !this.classic) {
+            this.smart();
+         } else if (this.step >= 0) {
             Pvp.busy = Math.max(Pvp.busy, 2);
             if (this.enemy != null && mc.gui.screen() == null) {
                if (++this.life > this.timeout.i()) {
@@ -1974,6 +2417,8 @@ public final class Crystal {
 
                   this.hitExtra = Spots.extraKnock();
                   this.velAtHit = this.enemy.getDeltaMovement();
+                  this.hurt = Dmg.protectedFor(this.enemy) <= 0 ? Dmg.melee(mc.player, this.enemy) : 0.0F;
+                  this.hurtTick = this.lastAttack = Inv.now();
                   this.ours = true;
 
                   try {

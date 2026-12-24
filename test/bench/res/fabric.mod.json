@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"allahbench","version":"1","environment":"client","entrypoints":{"fabric-client-gametest":["allahbench.Bench"]},"mixins":["allahbench.mixins.json"],"depends":{"allahclient":"*"}}

@@ -1,0 +1,447 @@
+package allahbench;
+
+import allahclient.core.Module;
+import allahclient.core.Modules;
+import allahclient.modules.Crystal;
+import allahclient.util.Act;
+import com.mojang.authlib.GameProfile;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.Locale;
+import java.util.UUID;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.zombie.Husk;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.phys.Vec3;
+
+/** T-Tap in vielen Lagen: Position auf dem Block, Abstand, Winkel, Bewegung, Gelände, Gegner-Art und Ping. */
+public final class Bench implements FabricClientGameTest {
+   private static ClientGameTestContext c;
+   private static MinecraftServer s;
+   private static ServerLevel l;
+   private static ServerPlayer me;
+   private static Dummy dummy;
+   private static LivingEntity foe;
+   private static Field charge;
+   private static Method latency;
+   private static java.util.Random dice;
+   /** Beim Husk zählen nur die verbrauchten Totems. */
+   private static volatile int husk;
+
+   private static ItemStack item(Item i, Object... ench) {
+      ItemStack t = new ItemStack(i);
+
+      for (int k = 0; k < ench.length; k += 2) {
+         if ((Integer)ench[k + 1] > 0) {
+            @SuppressWarnings("unchecked")
+            ResourceKey<Enchantment> e = (ResourceKey<Enchantment>)ench[k];
+            t.enchant(l.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(e), (Integer)ench[k + 1]);
+         }
+      }
+
+      return t;
+   }
+
+   private static void armor(LivingEntity e, int prot) {
+      e.setItemSlot(EquipmentSlot.HEAD, item(Items.NETHERITE_HELMET, Enchantments.PROTECTION, prot));
+      e.setItemSlot(EquipmentSlot.CHEST, item(Items.NETHERITE_CHESTPLATE, Enchantments.PROTECTION, prot));
+      e.setItemSlot(EquipmentSlot.LEGS, item(Items.NETHERITE_LEGGINGS, Enchantments.PROTECTION, prot));
+      e.setItemSlot(EquipmentSlot.FEET, item(Items.NETHERITE_BOOTS, Enchantments.PROTECTION, prot));
+   }
+
+   /** Wo er wirklich war, als der Server meine Pakete bekam, und was ich dafür vorhergesagt hatte. */
+   private static final boolean TRACE = Boolean.getBoolean("bench.trace");
+   private static final int[] AHEAD = {0, 1, 2, 4, 6, 8, 10, 14, 20};
+   private static final java.util.Map<Long, Vec3> truth = new java.util.concurrent.ConcurrentHashMap<>();
+   private static final java.util.List<Object[]> guesses = new java.util.ArrayList<>();
+   private static final java.util.TreeMap<String, java.util.List<double[]>> errors = new java.util.TreeMap<>();
+   private static volatile int watch = -1;
+   private static volatile int phase;
+   private static volatile Variant current;
+
+   static void predict(Minecraft mc) {
+      if (watch < 0 || mc.level == null || !(mc.level.getEntity(watch) instanceof LivingEntity e)) return;
+
+      long at = Sync.cycle + 1L + Sync.up;
+
+      for (int k : AHEAD) {
+         guesses.add(new Object[]{at + k, k, phase, allahclient.util.Spots.ahead(e, k - 1).pos(), at});
+      }
+
+      if (TRACE) {
+         var f = allahclient.util.Spots.ahead(e, -1);
+         System.out.println(String.format(Locale.ROOT, "[BENCH] ich t%d erwartet %.3f %.3f %.3f v %.3f %.3f %.3f lenkt %.3f %.3f boden %b mensch %b ping %d", at, f.x, f.y, f.z, f.vx, f.vy, f.vz, f.ix, f.iz, f.ground, f.human, allahclient.util.Spots.ping()));
+      }
+   }
+
+   /** Vergleicht nach jeder Runde die Vorhersagen mit dem, was wirklich passiert ist. */
+   private static void check(Variant v) {
+      for (Object[] g : guesses) {
+         Vec3 real = truth.get((Long)g[0]);
+         if (real == null) continue;
+
+         // Zwischen Vorhersage und Eintreffen darf nichts Neues passiert sein
+         boolean clean = true;
+         for (long h : events) if (h >= (Long)g[4] && h <= (Long)g[0]) clean = false;
+         if (!clean) continue;
+
+         Vec3 p = (Vec3)g[3];
+         errors.computeIfAbsent(String.format(Locale.ROOT, "%s Phase %d Ticks %02d", Variant.KIND[v.kind], (Integer)g[2], (Integer)g[1]), x -> new java.util.ArrayList<>())
+            .add(new double[]{Math.hypot(p.x - real.x, p.z - real.z), p.y - real.y, v.id});
+      }
+
+      guesses.clear();
+      truth.clear();
+      events.clear();
+   }
+
+   static final java.util.List<Long> events = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+
+   /** Schlag oder Explosion hat ihn erreicht. */
+   static void struck(boolean blast) {
+      events.add(Sync.cycle);
+      if (TRACE) System.out.println("[BENCH] " + (blast ? "Explosion" : "Schlag") + " t" + Sync.cycle);
+      phase++;
+   }
+
+   private static void summary() {
+      for (var e : errors.entrySet()) {
+         double[] h = e.getValue().stream().mapToDouble(x -> x[0]).sorted().toArray();
+         double[] y = e.getValue().stream().mapToDouble(x -> Math.abs(x[1])).sorted().toArray();
+         double side = e.getValue().stream().mapToDouble(x -> x[1]).average().orElse(0.0);
+         int n = h.length;
+         System.out.println(String.format(Locale.ROOT, "[BENCH] VORHERSAGE %s n %d seitlich mitte %.2f 90%% %.2f hoehe mitte %.2f 90%% %.2f schnitt %+.2f", e.getKey(), n, h[n / 2], h[n * 9 / 10], y[n / 2], y[n * 9 / 10], side));
+      }
+   }
+
+   static void afterPackets() {
+      LivingEntity f = foe;
+      if (watch >= 0 && f != null) {
+         truth.put(Sync.cycle, f.position());
+         if (TRACE) {
+            Vec3 p = f.position(), m = f.getDeltaMovement();
+            String g = dummy == null ? "" : dummy.ghost();
+            System.out.println(String.format(Locale.ROOT, "[BENCH] server t%d %.3f %.3f %.3f v %.3f %.3f %.3f boden %b %s", Sync.cycle, p.x, p.y, p.z, m.x, m.y, m.z, f.onGround(), g));
+         }
+      }
+
+      if (dummy != null && dummy.human && dummy.late && dummy.isAlive()) {
+         dummy.report();
+      }
+   }
+
+   private static void say(String cmd) {
+      try {
+         s.getCommands().performPrefixedCommand(s.createCommandSourceStack().withSuppressedOutput(), cmd);
+      } catch (Throwable t) {
+         System.out.println("[BENCH] Befehl " + cmd + ": " + t);
+      }
+   }
+
+   @Override
+   public void runTest(ClientGameTestContext ctx) {
+      c = ctx;
+
+      try (TestSingleplayerContext w = ctx.worldBuilder().create()) {
+         ctx.waitTicks(20);
+         s = ctx.computeOnClient(Minecraft::getSingleplayerServer);
+         w.getServer().runOnServer(x -> {
+            l = s.overworld();
+            me = s.getPlayerList().getPlayers().get(0);
+
+            for (String g : new String[]{
+               "gamerule block_drops false", "gamerule keep_inventory true", "gamerule show_death_messages false", "gamerule spawn_mobs false", "gamerule random_tick_speed 0",
+               "gamerule advance_time false", "gamerule show_advancement_messages false", "gamemode survival @a", "tp @a 0.5 101 0.5", "save-off", "tick rate 10000"
+            }) say(g);
+         });
+         charge = LivingEntity.class.getDeclaredField("attackStrengthTicker");
+         charge.setAccessible(true);
+         latency = PlayerInfo.class.getDeclaredMethod("setLatency", int.class);
+         latency.setAccessible(true);
+
+         try {
+            Field f = Class.forName("java.lang.Math$RandomNumberGeneratorHolder").getDeclaredField("randomNumberGenerator");
+            f.setAccessible(true);
+            dice = (java.util.Random)f.get(null);
+         } catch (Throwable t) {
+            System.out.println("[BENCH] Zufall nicht festlegbar: " + t);
+         }
+
+         w.getServer().runOnServer(x -> {
+            Land.build(new Variant(0), 1.0);
+            Land.apply(l);
+         });
+         ctx.waitTicks(20);
+         StringBuilder on = new StringBuilder();
+         ctx.runOnClient(mc -> {
+            for (Module m : Modules.ALL) if (m.enabled()) on.append(m.name).append(", ");
+         });
+         System.out.println("[BENCH] An: " + on);
+         Sync.start();
+         ctx.waitTicks(3);
+         int from = Integer.getInteger("bench.from", 0), to = Integer.getInteger("bench.to", 20), step = Integer.getInteger("bench.step", 1);
+         String only = System.getProperty("bench.only", "");
+         long t0 = System.nanoTime(), n = 0;
+         if (only.isEmpty()) {
+            for (int i = from; i < to; i += step) {
+               round(w, new Variant(i));
+               n++;
+            }
+         } else {
+            for (String o : only.split(",")) {
+               round(w, new Variant(Integer.parseInt(o)));
+               n++;
+            }
+         }
+
+         summary();
+         System.out.println(String.format(Locale.ROOT, "[BENCH] ENDE %d Varianten, %.1f s, %d Ticks, %.2f ms pro Tick", n, (System.nanoTime() - t0) / 1.0E9, Sync.cycle, (System.nanoTime() - t0) / 1.0E6 / Sync.cycle));
+         System.out.flush();
+         Runtime.getRuntime().halt(0);
+      } catch (Throwable t) {
+         t.printStackTrace(System.out);
+         System.out.println("[BENCH] KAPUTT " + t);
+         System.out.flush();
+         Runtime.getRuntime().halt(2);
+      }
+   }
+
+   /** Tasten des Gegners für diesen Tick. */
+   private static void drive(Variant v, Land.Place at, int t) {
+      if (dummy == null || t < 0) return;
+
+      double dx = me.getX() - dummy.getX(), dz = me.getZ() - dummy.getZ();
+      float toMe = (float)Math.toDegrees(Math.atan2(-dx, dz));
+      dummy.forward = 0.0F;
+      dummy.side = 0.0F;
+      dummy.jump = v.move == 5 || v.move == 6;
+      dummy.run = v.run;
+      switch (v.move) {
+         case 1 -> dummy.forward = 1.0F;
+         case 2 -> {
+            toMe += 180.0F;
+            dummy.forward = 1.0F;
+         }
+         case 3 -> dummy.side = 1.0F;
+         case 4 -> dummy.side = -1.0F;
+         case 6 -> {
+            toMe = (float)Math.toDegrees(Math.atan2(-v.way.x, v.way.z));
+            dummy.forward = 1.0F;
+         }
+         case 7 -> dummy.side = t / v.turn % 2 == 0 ? 1.0F : -1.0F;
+         default -> {
+         }
+      }
+
+      dummy.yaw(toMe);
+   }
+
+   private static void round(TestSingleplayerContext w, Variant v) throws Exception {
+      current = v;
+      System.out.println("[BENCH] START " + v.text());
+      Land.Place[] at = new Land.Place[1];
+      Sync.up = 0;
+      Sync.down = 0;
+      w.getServer().runOnServer(x -> {
+         Land.sweep(l);
+         if (dummy != null) dummy.leave();
+         dummy = null;
+         s.setDifficulty(v.hard ? Difficulty.HARD : Difficulty.NORMAL, true);
+         at[0] = Land.build(v, 1.0);
+         Land.apply(l);
+         l.getRandom().setSeed(v.id * 31L + 7L);
+         me.removeAllEffects();
+         me.setAbsorptionAmount(0.0F);
+         me.setHealth(20.0F);
+         me.getFoodData().setFoodLevel(20);
+         me.clearFire();
+         if (v.strength > 0) me.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 99999, v.strength - 1, false, false));
+         me.getInventory().clearContent();
+         ItemStack[] bar = {
+            item(Items.NETHERITE_SWORD, Enchantments.SHARPNESS, 5), new ItemStack(Items.OBSIDIAN, 64), new ItemStack(Items.END_CRYSTAL, 64), item(Items.NETHERITE_AXE, Enchantments.SHARPNESS, 5),
+            new ItemStack(Items.TOTEM_OF_UNDYING), new ItemStack(Items.MACE), new ItemStack(Items.TOTEM_OF_UNDYING), new ItemStack(Items.ENDER_PEARL, 16), new ItemStack(Items.GOLDEN_APPLE, 64)
+         };
+         for (int i = 0; i < bar.length; i++) me.getInventory().setItem(i, bar[i]);
+         armor(me, 4);
+         me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         me.setDeltaMovement(Vec3.ZERO);
+         me.connection.teleport(at[0].me().x, at[0].me().y, at[0].me().z, at[0].yaw(), 5.0F);
+      });
+      c.waitTicks(2);
+      int[] id = new int[1];
+      w.getServer().runOnServer(x -> {
+         Land.sweep(l);
+         Vec3 p = at[0].from();
+         float back = at[0].yaw() + 180.0F;
+         if (v.kind == 0) {
+            Husk h = EntityTypes.HUSK.create(l, EntitySpawnReason.COMMAND);
+            h.setPersistenceRequired();
+            h.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0);
+            h.snapTo(p.x, p.y, p.z, back, 0.0F);
+            foe = h;
+            l.addFreshEntity(h);
+         } else {
+            GameProfile g = new GameProfile(new UUID(v.id + 1L, 4711L), "Gegner" + v.id);
+            dummy = Dummy.join(s, l, g, p, back, v.kind == 2, v.in, v.out, v.late, true);
+            foe = dummy;
+         }
+
+         armor(foe, v.prot);
+         foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         foe.setHealth(v.life);
+         husk = 0;
+         id[0] = foe.getId();
+      });
+      Crystal.AutoTTap tap = Modules.get(Crystal.AutoTTap.class);
+      c.runOnClient(mc -> {
+         mc.player.getInventory().setSelectedSlot(0);
+         tap.set(true, false);
+         Modules.get(allahclient.modules.Combat.AutoTotem.class).set(true, false);
+         mc.options.keyUp.setDown(false);
+         mc.options.keySprint.setDown(false);
+         if (dice != null) dice.setSeed(v.id * 131L + 3L);
+      });
+
+      for (int i = 0; i < 6; i++) {
+         tick(w, v, at[0], -1);
+      }
+
+      Sync.up = v.up;
+      Sync.down = v.down;
+      c.runOnClient(mc -> {
+         try {
+            latency.invoke(mc.getConnection().getPlayerInfo(mc.player.getUUID()), (v.up + v.down) * 50);
+            PlayerInfo he = v.kind == 0 ? null : mc.getConnection().getPlayerInfo(new UUID(v.id + 1L, 4711L));
+            if (he != null) latency.invoke(he, v.kind == 1 ? 0 : (v.in + v.out) * 50 + 3 + v.id % 23);
+            charge.setInt(mc.player, 100);
+         } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+         }
+      });
+      w.getServer().runOnServer(x -> {
+         try {
+            charge.setInt(me, 100);
+         } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+         }
+      });
+      // Anlauf: ich laufe mit Sprint hin und schlage im gewünschten Abstand zu
+      int t = 0, hit = -1;
+      double[] far = {0.0};
+      String[] note = {""};
+
+      while (hit < 0 && t < 30) {
+         final int now = t;
+         boolean done = c.computeOnClient(mc -> {
+            Entity e = mc.level.getEntity(id[0]);
+            if (e == null) {
+               note[0] = "Gegner nicht zu sehen";
+               return false;
+            }
+
+            mc.options.keyUp.setDown(true);
+            mc.options.keySprint.setDown(true);
+            double d = Act.distance(e);
+            if (mc.player.isSprinting() && now >= 2 && (d <= v.want || now >= 6 && d <= 3.0)) {
+               far[0] = d;
+               Act.attack(e);
+               mc.options.keyUp.setDown(false);
+               mc.options.keySprint.setDown(false);
+               return true;
+            }
+
+            return false;
+         });
+         if (done) hit = t;
+         tick(w, v, at[0], t++);
+      }
+
+      if (hit >= 0) {
+         phase = 1;
+         watch = id[0];
+      }
+
+      boolean started = c.computeOnClient(mc -> tap.running());
+      int k = 0;
+
+      while (k++ < 170 && c.computeOnClient(mc -> tap.running())) {
+         tick(w, v, at[0], t++);
+      }
+
+      for (int i = 0; i < 3 + Sync.up + Sync.down; i++) {
+         tick(w, v, at[0], t++);
+      }
+
+      c.runOnClient(mc -> {
+         mc.options.keyUp.setDown(false);
+         mc.options.keySprint.setDown(false);
+         tap.set(false, false);
+      });
+      Sync.up = 0;
+      Sync.down = 0;
+      watch = -1;
+      phase = 0;
+      check(v);
+      final int struck = hit, ticks = k;
+      w.getServer().runOnServer(x -> {
+         StringBuilder b = new StringBuilder();
+         int pops = dummy == null ? husk + (foe.getMainHandItem().isEmpty() ? 1 : 0) + (foe.getOffhandItem().isEmpty() ? 1 : 0) + (foe.isAlive() ? 0 : 1) : 0, blasts = 0;
+         if (dummy != null) {
+            for (Dummy.Hurt h : dummy.hurts) {
+               if (h.pop() || h.dead()) pops++;
+               if (h.blast()) blasts++;
+               b.append(String.format(Locale.ROOT, " %s%.1f:%.1f>%.1f%s", h.blast() ? "C" : "S", h.raw(), h.before(), h.after(), h.pop() ? "P" : h.dead() ? "T" : ""));
+            }
+         }
+
+         int used = 64 - me.getInventory().getItem(2).getCount(), obs = 64 - me.getInventory().getItem(1).getCount();
+         System.out.println(
+            String.format(
+               Locale.ROOT, "[BENCH] ERGEBNIS %s|%s|%d|%.2f|%d|%d|%d|%d|%d|%s|%s|%s", v.text(), started ? "lief" : "kein Start", struck, far[0], pops, blasts, used, obs, ticks,
+               foe.isAlive() ? "lebt" : "tot", b.toString().trim(), note[0]
+            )
+         );
+      });
+   }
+
+   /** Ein Tick: erst sein Spiel, dann meins und der Server. */
+   private static void tick(TestSingleplayerContext w, Variant v, Land.Place at, int t) {
+      w.getServer().runOnServer(x -> {
+         if (dummy != null) {
+            drive(v, at, t);
+            dummy.before();
+         } else if (foe != null && foe.isAlive()) {
+            husk += (foe.getMainHandItem().isEmpty() ? 1 : 0) + (foe.getOffhandItem().isEmpty() ? 1 : 0);
+            if (foe.getMainHandItem().isEmpty()) foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            if (foe.getOffhandItem().isEmpty()) foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         }
+
+         if (me.getOffhandItem().isEmpty()) me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         if (me.getInventory().getItem(4).isEmpty()) me.getInventory().setItem(4, new ItemStack(Items.TOTEM_OF_UNDYING));
+      });
+      c.waitTick();
+   }
+}

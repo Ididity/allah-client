@@ -10,7 +10,10 @@ import net.minecraft.world.phys.Vec3;
 
 public final class Rot {
    private static final Minecraft mc = Minecraft.getInstance();
+   /** Die Uhr für alle Drehungen. Nur die Testanlage tauscht sie aus, damit sie im Zeitraffer laufen kann. */
+   public static java.util.function.LongSupplier clock = System::nanoTime;
    private static Supplier<Vec3> target;
+   private static Vec3 lead = Vec3.ZERO;
    private static Module owner;
    private static double speed;
    private static double smooth;
@@ -93,10 +96,11 @@ public final class Rot {
     */
    public static void look(Supplier<Vec3> to, double speed, double smooth, int prio, double arriveTicks) {
       if (ttl <= 0 || Rot.prio <= prio) {
-         long now = System.nanoTime();
+         long now = clock.getAsLong();
          Vec3 t = to.get();
          boolean fresh = ttl <= 0;
          target = to;
+         lead = Vec3.ZERO;
          owner = Modules.current;
          Rot.speed = speed;
          Rot.smooth = Compat.clamp(smooth, 0.0, 1.0);
@@ -116,6 +120,11 @@ public final class Rot {
       }
    }
 
+   /** So weit bewege ich mich bis zum nächsten Tick: Der Blick soll von dort aus stimmen, nicht von hier. Gilt nur für das eben gesetzte Ziel. */
+   public static void lead(Vec3 step) {
+      lead = step;
+   }
+
    private static void begin(long now, double dist) {
       soonest = now + (long)(duration(dist) * 1.0E9);
       curve = dist > 8.0 ? (Math.random() - 0.5) * 0.16 : 0.0;
@@ -132,12 +141,12 @@ public final class Rot {
       float[] o = offset();
       glideYaw = Mth.wrapDegrees(yaw - mc.player.getYRot()) + o[0];
       glidePitch = pitch - mc.player.getXRot() + o[1];
-      glideFrom = System.nanoTime();
+      glideFrom = clock.getAsLong();
       glideTime = 0.05 + 0.0009 * Math.hypot(glideYaw, glidePitch);
    }
 
    public static float[] offset() {
-      double x = glideTime <= 0.0 ? 1.0 : (System.nanoTime() - glideFrom) / 1.0E9 / glideTime;
+      double x = glideTime <= 0.0 ? 1.0 : (clock.getAsLong() - glideFrom) / 1.0E9 / glideTime;
       if (x >= 1.0) {
          glideTime = 0.0;
          return new float[]{0.0F, 0.0F};
@@ -170,7 +179,7 @@ public final class Rot {
    }
 
    public static void frame() {
-      long now = System.nanoTime();
+      long now = clock.getAsLong();
       double dt = Math.min(0.05, (now - last) / 1.0E9);
       last = now;
       if (mc.player != null && mc.gui.screen() == null) {
@@ -210,7 +219,7 @@ public final class Rot {
       LocalPlayer p = mc.player;
       Vec3 t = target == null ? null : target.get();
       if (p != null && t != null && dt > 0.0) {
-         float[] a = angles(t);
+         float[] a = angles(t.subtract(lead));
          double dy = Mth.wrapDegrees(a[0] - p.getYRot());
          double dp = a[1] - p.getXRot();
          double dist = Math.hypot(dy, dp);
