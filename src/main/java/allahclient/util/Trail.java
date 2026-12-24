@@ -55,6 +55,9 @@ public final class Trail {
    private int used;
    private long landed = -100L;
    private long quiet;
+   /** Um so viele Ticks ist seine Reaktion auf einen Treffer schon nach hinten gerutscht, und wie schnell er davor reagiert hat. */
+   private int slipped;
+   private int before;
    private int late;
    /** Um so viel lag die Rechnung zuletzt daneben, in Blöcken pro Meldung. */
    private double miss = 0.02;
@@ -276,6 +279,15 @@ public final class Trail {
 
       this.learn(best, s, shift, human, cost, hit, busy);
       this.settle(best, s, cost, hit);
+      if (!best.pending()) {
+         this.slipped = 0;
+      } else if (this.slipped > 4) {
+         // Er hätte längst wegfliegen müssen: Der Treffer hat ihn nicht bewegt, also nicht ewig darauf warten
+         best.forget();
+         this.habit.delay = Math.max(1, this.before);
+         this.slipped = 0;
+      }
+
       boolean was = o.ground;
       boolean leapt = best.leapt;
       o.from(best);
@@ -414,6 +426,11 @@ public final class Trail {
 
       if (shift != 0) {
          if (human) {
+            if (this.slipped == 0) {
+               this.before = this.habit.delay;
+            }
+
+            this.slipped += shift;
             this.habit.delay = Math.max(1, this.habit.delay + shift);
             if (this.habit.human != null) {
                Learn.who(this.id, true, this.habit.delay);

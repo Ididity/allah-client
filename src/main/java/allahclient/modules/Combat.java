@@ -669,11 +669,11 @@ public final class Combat {
       public Hitboxes() {
          super("Hitboxes", Category.COMBAT, false, "Größere Hitboxen: du triffst Gegner auch, wenn du knapp daneben zielst.");
          this.words = "Große Hitbox Expand";
-         this.width = this.num("Breiter um", 0.2, 0.0, 1.0, 0.05, "Blöcke")
+         this.width = this.num("Breiter um", 0.2, 0.0, 1.0, 0.05, "Blöcke").<Setting.Num>van(0.0)
             .<Setting>lv(0.4, 1.0)
             .tip("Auf jeder Seite. Normal ist ein Spieler 0,6 Blöcke breit");
-         this.up = this.num("Höher um", 0.1, 0.0, 1.0, 0.05, "Blöcke").lv(0.3, 1.0);
-         this.down = this.num("Nach unten um", 0.0, 0.0, 1.0, 0.05, "Blöcke").lv(0.2, 1.0);
+         this.up = this.num("Höher um", 0.1, 0.0, 1.0, 0.05, "Blöcke").<Setting.Num>van(0.0).lv(0.3, 1.0);
+         this.down = this.num("Nach unten um", 0.0, 0.0, 1.0, 0.05, "Blöcke").<Setting.Num>van(0.0).lv(0.2, 1.0);
          this.mobs = this.num("Bei Mobs", 100.0, 0.0, 200.0, 5.0, "% davon");
          this.crystals = this.bool("Auch Crystals", false);
          this.crystal = this.num("Crystals größer um", 0.3, 0.0, 1.0, 0.05, "Blöcke").when(() -> this.crystals.value);
@@ -789,10 +789,10 @@ public final class Combat {
       public KillAura() {
          super("Kill Aura", Category.COMBAT, false, "Greift Gegner in Reichweite automatisch an.");
          this.header("Reichweite");
-         this.range = this.num("Schlag-Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").<Setting>lv(3.0, 6.0).tip("Vanilla sind 3 Blöcke");
+         this.range = this.num("Schlag-Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").<Setting.Num>van(3.0).<Setting>lv(3.0, 6.0).tip("Vanilla sind 3 Blöcke");
          this.aimRange = this.num("Ziel-Reichweite", 3.5, 1.0, 10.0, 0.1, "Blöcke").<Setting>lv(4.5, 7.0).tip("Ab hier dreht sich die Kamera schon mit");
          this.fov = this.num("Sichtfeld", 90.0, 10.0, 360.0, 5.0, "°").lv(180.0, 360.0);
-         this.walls = this.bool("Durch Wände", false).lv(0.0, 1.0);
+         this.walls = this.bool("Durch Wände", false).<Setting.Bool>van(0.0).lv(0.0, 1.0);
          this.header("Drehen");
          this.rotate = this.mode("Kamera", 0, "Dreht weich mit", "Dreht nicht");
          this.speed = this.num("Dreh-Tempo", 240.0, 30.0, 1800.0, 10.0, "°/s")
@@ -808,7 +808,7 @@ public final class Combat {
          this.cooldown = this.num("Angriffs-Ladung", 100.0, 0.0, 100.0, 1.0, "%").<Setting>lv(95.0, 90.0).tip("100 = immer voller Schaden");
          this.extraDelay = this.num("Zusatz-Pause", 1.0, 0.0, 20.0, 1.0, "Ticks").<Setting>lv(0.0, 0.0).tip("20 Ticks sind eine Sekunde");
          this.crit = this.mode("Crits", 0, "Egal", "Bevorzugen", "Nur Crits");
-         this.multi = this.bool("Alle Ziele gleichzeitig", false).lv(0.0, 1.0);
+         this.multi = this.bool("Alle Ziele gleichzeitig", false).<Setting.Bool>van(0.0).lv(0.0, 1.0);
          this.sprint = this.bool("Sprint stoppen für Crits", false).tip("Sprint-Schläge können nie kritisch sein");
          this.header("Auswahl");
          this.priority = this.mode("Zuerst", 0, "Nächster", "Wenigste Leben", "Kleinster Winkel");
@@ -1016,7 +1016,7 @@ public final class Combat {
       private final Setting.Bool floor = this.bool("Auch Boden", true);
       private final Setting.Bool ender = this.bool("Auch Endertruhen", true);
       private final Setting.Bool center = this.bool("In Blockmitte rücken", true);
-      private final Setting.Bool rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+      private final Setting.Bool rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
       private final Setting.Bool offJump;
       private int timer;
       private double startY;
@@ -1094,7 +1094,7 @@ public final class Combat {
    public static class TriggerBot extends Module {
       private final Setting.Num cooldown;
       private final Setting.Num delay;
-      private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke")
+      private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").<Setting.Num>van(3.0)
          .<Setting>lv(3.0, 6.0)
          .tip("Über 3 nur zusammen mit dem Modul Reach");
       private final Setting.Bool onlyWeapon;

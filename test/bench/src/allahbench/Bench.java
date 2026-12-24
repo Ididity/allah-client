@@ -50,7 +50,7 @@ public final class Bench implements FabricClientGameTest {
    /** Beim Husk zählen nur die verbrauchten Totems. */
    private static volatile int husk;
 
-   private static ItemStack item(Item i, Object... ench) {
+   static ItemStack item(Item i, Object... ench) {
       ItemStack t = new ItemStack(i);
 
       for (int k = 0; k < ench.length; k += 2) {
@@ -64,7 +64,7 @@ public final class Bench implements FabricClientGameTest {
       return t;
    }
 
-   private static void armor(LivingEntity e, int prot) {
+   static void armor(LivingEntity e, int prot) {
       e.setItemSlot(EquipmentSlot.HEAD, item(Items.NETHERITE_HELMET, Enchantments.PROTECTION, prot));
       e.setItemSlot(EquipmentSlot.CHEST, item(Items.NETHERITE_CHESTPLATE, Enchantments.PROTECTION, prot));
       e.setItemSlot(EquipmentSlot.LEGS, item(Items.NETHERITE_LEGGINGS, Enchantments.PROTECTION, prot));
@@ -205,7 +205,31 @@ public final class Bench implements FabricClientGameTest {
          int from = Integer.getInteger("bench.from", 0), to = Integer.getInteger("bench.to", 20), step = Integer.getInteger("bench.step", 1);
          String only = System.getProperty("bench.only", "");
          long t0 = System.nanoTime(), n = 0;
-         if (only.isEmpty()) {
+         if (Boolean.getBoolean("bench.slam")) {
+            if (only.isEmpty()) {
+               for (int i = from; i < to; i += step) {
+                  Slam.round(c, w, s, l, me, i, latency, charge);
+                  n++;
+               }
+            } else {
+               for (String o : only.split(",")) {
+                  Slam.round(c, w, s, l, me, Integer.parseInt(o), latency, charge);
+                  n++;
+               }
+            }
+         } else if (Boolean.getBoolean("bench.weg")) {
+            if (only.isEmpty()) {
+               for (int i = from; i < to; i += step) {
+                  Trek.round(c, w, l, me, i);
+                  n++;
+               }
+            } else {
+               for (String o : only.split(",")) {
+                  Trek.round(c, w, l, me, Integer.parseInt(o));
+                  n++;
+               }
+            }
+         } else if (only.isEmpty()) {
             for (int i = from; i < to; i += step) {
                round(w, new Variant(i));
                n++;
@@ -257,6 +281,29 @@ public final class Bench implements FabricClientGameTest {
       }
 
       dummy.yaw(toMe);
+   }
+
+   /** Das Gelände als Text, Schicht für Schicht: # Block, O Obsidian oder Bedrock, E Gegner, M ich. */
+   private static void map(Land.Place at) {
+      int cx = (int)Math.floor(at.enemy().x), cy = (int)Math.floor(at.enemy().y), cz = (int)Math.floor(at.enemy().z);
+
+      for (int y = cy + 3; y >= cy - 3; y--) {
+         System.out.println("[BENCH] KARTE y " + y + ", x " + (cx - 8) + " bis " + (cx + 8) + ", z von " + (cz - 8));
+
+         for (int z = cz - 8; z <= cz + 8; z++) {
+            StringBuilder b = new StringBuilder();
+
+            for (int x = cx - 8; x <= cx + 8; x++) {
+               var t = l.getBlockState(new net.minecraft.core.BlockPos(x, y, z));
+               char q = t.isAir() ? '.' : t.is(net.minecraft.world.level.block.Blocks.OBSIDIAN) || t.is(net.minecraft.world.level.block.Blocks.BEDROCK) ? 'O' : '#';
+               if (q == '.' && y == (int)Math.floor(at.me().y) && x == (int)Math.floor(at.me().x) && z == (int)Math.floor(at.me().z)) q = 'M';
+               if (q == '.' && y == cy && x == cx && z == cz) q = 'E';
+               b.append(q);
+            }
+
+            System.out.println("[BENCH] KARTE " + b);
+         }
+      }
    }
 
    private static void round(TestSingleplayerContext w, Variant v) throws Exception {
@@ -315,6 +362,9 @@ public final class Bench implements FabricClientGameTest {
          foe.setHealth(v.life);
          husk = 0;
          id[0] = foe.getId();
+         if (TRACE) {
+            map(at[0]);
+         }
       });
       Crystal.AutoTTap tap = Modules.get(Crystal.AutoTTap.class);
       c.runOnClient(mc -> {
@@ -371,6 +421,8 @@ public final class Bench implements FabricClientGameTest {
 
             mc.options.keyUp.setDown(true);
             mc.options.keySprint.setDown(true);
+            // Wie jeder Spieler schaue ich ihm dabei hinterher
+            mc.player.setYRot((float)Math.toDegrees(Math.atan2(-(e.getX() - mc.player.getX()), e.getZ() - mc.player.getZ())));
             double d = Act.distance(e);
             if (mc.player.isSprinting() && now >= 2 && (d <= v.want || now >= 6 && d <= 3.0)) {
                far[0] = d;

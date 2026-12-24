@@ -3,137 +3,134 @@ package allahclient.modules;
 import allahclient.core.Category;
 import allahclient.core.Lang;
 import allahclient.core.Module;
-import allahclient.core.Modules;
+import allahclient.core.Notify;
 import allahclient.core.Setting;
 import allahclient.render.Draw;
 import allahclient.util.Act;
-import allahclient.util.Compat;
-import allahclient.core.Notify;
+import allahclient.util.Inv;
+import allahclient.util.Path;
 import allahclient.util.Rot;
-import java.util.ArrayList;
+import allahclient.util.Scan;
+import allahclient.util.Walker;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.level.block.Block;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** Eigene, einfache Wegfindung (kein echtes Baritone): gehen, abbauen, suchen, folgen. */
+/** Eigene Wegfindung (kein echtes Baritone): gehen, abbauen, suchen, folgen. */
 public final class Baritone {
    static final Minecraft mc = Minecraft.getInstance();
 
    private Baritone() {
    }
 
-   /** Steuert den Spieler Tick für Tick zu einem Ziel. Kommt über 1 Block hohe Stufen, nicht über große Lücken. */
-   static final class Walker {
-      private boolean walking;
+   /** Was alle Module hier gemeinsam haben: den Weg, wie er gelaufen wird und wie er aussieht. */
+   public abstract static class Route extends Module {
+      final Walker walker = new Walker();
+      Setting.Bool dig;
+      Setting.Bool leaps;
+      Setting.Bool sprint;
+      Setting.Num fall;
+      Setting.Num turn;
+      Setting.Bool show;
+      Setting.Color color;
 
-      /** Einmal pro Tick: läuft Richtung Ziel. true, wenn angekommen (horizontal nah genug). */
-      boolean step(Vec3 target, double arrive, boolean sprint, boolean edgeGuard) {
-         double dx = target.x - mc.player.getX();
-         double dz = target.z - mc.player.getZ();
-         double flat = Math.sqrt(dx * dx + dz * dz);
-         if (flat <= arrive) {
-            this.stop();
-            return true;
-         }
-
-         float yaw = (float)Math.toDegrees(Math.atan2(-dx, dz));
-         mc.player.setYRot(yaw);
-         mc.options.keyUp.setDown(true);
-         this.walking = true;
-         if (sprint && flat > 2.0 && mc.player.getFoodData().getFoodLevel() > 6) {
-            mc.options.keySprint.setDown(true);
-            mc.player.setSprinting(true);
-         }
-
-         boolean needJump = mc.player.horizontalCollision && mc.player.onGround() || this.stepUp(yaw);
-         if (needJump && mc.player.onGround() && !overVoid(yaw, edgeGuard)) {
-            mc.options.keyJump.setDown(true);
-         } else {
-            mc.options.keyJump.setDown(false);
-         }
-
-         // Nicht in die Leere laufen, außer das Ziel liegt klar tiefer
-         if (edgeGuard && overVoid(yaw, true) && target.y > mc.player.getY() - 2.0) {
-            mc.options.keyUp.setDown(false);
-         }
-
-         return false;
+      Route(String name, String desc) {
+         super(name, Category.BARITONE, false, desc);
       }
 
-      /** Steht direkt vor mir eine 1-Block-Stufe mit Luft darüber? */
-      private boolean stepUp(float yaw) {
-         double rad = Math.toRadians(yaw);
-         double fx = -Math.sin(rad);
-         double fz = Math.cos(rad);
-         BlockPos front = BlockPos.containing(mc.player.getX() + fx * 0.6, mc.player.getY(), mc.player.getZ() + fz * 0.6);
-         return solid(front) && !solid(front.above()) && !solid(front.above(2));
+      /** Diese Einstellungen kommen bei jedem Modul ans Ende. */
+      void route(boolean digs) {
+         this.header("Weg");
+         this.dig = this.bool("Blöcke im Weg abbauen", digs).tip("Geht mitten durch Stein, wenn das schneller ist als außen herum. Neben Lava und Wasser wird nichts aufgemacht");
+         this.leaps = this.bool("Über Lücken springen", true);
+         this.sprint = this.bool("Sprinten", true);
+         this.fall = this.num("Höchstens so tief fallen", 3.0, 1.0, 20.0, 1.0, "Blöcke").<Setting.Num>more().tip("Ab 4 Blöcken tut es weh");
+         this.turn = this.num("Dreh-Tempo", 320.0, 60.0, 1800.0, 10.0, "°/s").<Setting>more().lv(500.0, 900.0);
+         this.show = this.bool("Weg anzeigen", true);
+         this.color = this.color("Farbe vom Weg", -8336377).when(() -> this.show.value);
       }
 
-      void stop() {
-         if (this.walking) {
-            this.walking = false;
-            mc.options.keyUp.setDown(false);
-            mc.options.keyJump.setDown(false);
-            mc.options.keySprint.setDown(false);
-         }
-      }
-   }
-
-   static boolean solid(BlockPos p) {
-      BlockState s = Act.state(p);
-      return !s.getCollisionShape(mc.level, p).isEmpty();
-   }
-
-   /** Ist direkt vor mir unten ein Loch (mind. 2 Blöcke tief)? */
-   static boolean overVoid(float yaw, boolean on) {
-      if (!on) {
-         return false;
+      public String wayForTest() {
+         return this.walker.text();
       }
 
-      double rad = Math.toRadians(yaw);
-      BlockPos front = BlockPos.containing(mc.player.getX() - Math.sin(rad), mc.player.getY() - 0.5, mc.player.getZ() + Math.cos(rad));
-      return !solid(front) && !solid(front.below());
-   }
-
-   static int block(Setting.Listing list, BlockState s) {
-      return list.ids.isEmpty() || s.getBlock().asItem() instanceof BlockItem bi && list.has(bi.getBlock()) ? 1 : 0;
-   }
-
-   // ---------------- Gehen zu ----------------
-   public static class GoTo extends Module {
-      private final Setting.Num x = this.num("X", 0.0, -30000000.0, 30000000.0, 1.0, "");
-      private final Setting.Num y = this.num("Y", 0.0, -64.0, 320.0, 1.0, "");
-      private final Setting.Num z = this.num("Z", 0.0, -30000000.0, 30000000.0, 1.0, "");
-      private final Setting.Bool useY = this.bool("Auf Y achten", false).tip("Aus: nur zur X/Z-Stelle laufen");
-      private final Setting.Bool crosshair = this.bool("Beim Einschalten das Fadenkreuz-Ziel nehmen", true);
-      private final Setting.Bool sprint = this.bool("Sprinten", true);
-      private final Setting.Bool off = this.bool("Am Ziel ausschalten", true);
-      private final Baritone.Walker walker = new Baritone.Walker();
-
-      public GoTo() {
-         super("Gehen zu", Category.BARITONE, false, "Läuft zu den eingestellten Koordinaten. Kommt über Stufen, aber nicht über große Lücken.");
-         this.words = "Goto Pathfind Weg Laufen zu";
-      }
-
-      @Override
-      public void onEnable() {
-         if (this.crosshair.value && mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult h && h.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
-            BlockPos p = h.getBlockPos();
-            this.x.value = p.getX() + 0.5;
-            this.y.value = p.getY();
-            this.z.value = p.getZ() + 0.5;
-         }
+      /** Einen Tick weiter zum Ziel. */
+      Walker.State go(Object key, Path.Goal goal) {
+         this.walker.dig = this.dig.value;
+         this.walker.leaps = this.leaps.value;
+         this.walker.sprint = this.sprint.value;
+         this.walker.fall = this.fall.i();
+         this.walker.turn = this.turn.get();
+         return this.walker.go(key, goal);
       }
 
       @Override
       public void onDisable() {
          this.walker.stop();
+      }
+
+      @Override
+      public void onWorldDraw(Draw d) {
+         if (this.show.value) {
+            Vec3 a = mc.player.position().add(0.0, 0.1, 0.0);
+
+            for (Path.Step s : this.walker.ahead()) {
+               Vec3 b = s.mid().add(0.0, 0.1, 0.0);
+               d.line3d(a, b, 1.6F, this.color.get());
+               a = b;
+
+               for (BlockPos p : s.dig) {
+                  if (!Act.state(p).isAir()) {
+                     d.box3d(new AABB(p), 1.0F, Draw.fade(this.color.get(), 0.6F), Draw.fade(this.color.get(), 0.08F));
+                  }
+               }
+            }
+         }
+      }
+   }
+
+   // ---------------- Gehen zu ----------------
+   public static class GoTo extends Route {
+      private final Setting.Num x = this.num("X", 0.0, -30000000.0, 30000000.0, 1.0, "");
+      private final Setting.Num y = this.num("Y", 0.0, -64.0, 320.0, 1.0, "");
+      private final Setting.Num z = this.num("Z", 0.0, -30000000.0, 30000000.0, 1.0, "");
+      private final Setting.Bool useY = this.bool("Auf Y achten", false).tip("Aus: nur zur X/Z-Stelle laufen");
+      private final Setting.Bool crosshair = this.bool("Beim Einschalten das Fadenkreuz-Ziel nehmen", true);
+      private final Setting.Bool off = this.bool("Am Ziel ausschalten", true);
+
+      public GoTo() {
+         super("Gehen zu", "Sucht einen Weg zu den eingestellten Koordinaten und läuft hin: über Stufen und Lücken, um Hindernisse herum, durch Türen und Wasser.");
+         this.words = "Goto Pathfind Weg Laufen zu";
+         this.action("Hier bin ich gerade", "Eintragen", () -> {
+            if (mc.player != null) {
+               this.set(mc.player.position());
+            }
+         });
+         this.route(false);
+      }
+
+      private void set(Vec3 p) {
+         this.x.value = Math.floor(p.x);
+         this.y.value = Math.floor(p.y);
+         this.z.value = Math.floor(p.z);
+      }
+
+      @Override
+      public void onEnable() {
+         if (this.crosshair.value && mc.hitResult instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK) {
+            BlockPos p = h.getBlockPos();
+            this.set(Vec3.atLowerCornerOf(Act.state(p).getCollisionShape(mc.level, p).isEmpty() ? p : p.above()));
+         }
       }
 
       @Override
@@ -144,67 +141,69 @@ public final class Baritone {
       @Override
       public void onTick() {
          if (mc.gui.screen() != null) {
-            this.walker.stop();
+            this.walker.release();
             return;
          }
 
-         Vec3 target = new Vec3(this.x.get(), this.useY.value ? this.y.get() : mc.player.getY(), this.z.get());
-         if (this.walker.step(target, 1.0, this.sprint.value, true)) {
-            Notify.good(this.name, Lang.t("Angekommen"));
-            if (this.off.value) {
+         Vec3 to = new Vec3(this.x.get() + 0.5, this.y.get(), this.z.get() + 0.5);
+         switch (this.go(to + " " + this.useY.value, Path.near(to.x, to.y, to.z, 0.8, this.useY.value))) {
+            case THERE -> {
+               Notify.good(this.name, Lang.t("Angekommen"));
+               if (this.off.value) {
+                  this.set(false, true);
+               }
+            }
+            case STUCK -> {
+               Notify.warn(this.name, "Da komme ich nicht hin");
                this.set(false, true);
+            }
+            default -> {
             }
          }
       }
    }
 
    // ---------------- Auto Mine ----------------
-   public static class AutoMine extends Module {
+   public static class AutoMine extends Route {
       private final Setting.Listing blocks = this.list("Welche Blöcke abbauen", Setting.Kind.BLOCK, "minecraft:ancient_debris");
-      private final Setting.Num range = this.num("Suchbereich", 24.0, 4.0, 64.0, 1.0, "Blöcke");
+      private final Setting.Num range = this.num("Suchbereich", 32.0, 4.0, 128.0, 1.0, "Blöcke");
       private final Setting.Bool more = this.bool("Wenn mehr", true).tip("Baut immer weiter, solange es noch welche gibt. Aus: nur den nächsten");
       private final Setting.Bool walk = this.bool("Hinlaufen", true).tip("Läuft zum Block, wenn er außer Reichweite ist");
-      private final Setting.Num speed = this.num("Dreh-Tempo", 500.0, 60.0, 1800.0, 10.0, "°/s");
+      private final Setting.Bool pick = this.bool("Drops einsammeln", true);
+      private final Setting.Bool full = this.bool("Aufhören, wenn das Inventar voll ist", true);
+      private final Setting.Num life = this.num("Aufhören unter", 8.0, 0.0, 20.0, 1.0, "Leben");
       private final Setting.Bool off = this.bool("Ausschalten, wenn keiner mehr da ist", true);
-      private final Baritone.Walker walker = new Baritone.Walker();
+      private final Scan scan = new Scan();
+      private final Map<BlockPos, Long> skip = new HashMap<>();
       private BlockPos target;
-      private BlockPos breaking;
       private boolean aimed;
+      private boolean mined;
       private int idle;
+      private int tries;
+      private int wait;
+      private int fetch;
 
       public AutoMine() {
-         super("Auto Mine", Category.BARITONE, false, "Sucht die nächsten Blöcke der gewählten Art, läuft hin und baut sie ab.");
+         super("Auto Mine", "Sucht die gewählten Blöcke, gräbt sich auf dem schnellsten Weg hin, baut sie ab und sammelt die Drops ein.");
          this.words = "Mine Abbauen Graben Baritone";
+         this.route(true);
+      }
+
+      @Override
+      public void onEnable() {
+         this.scan.clear();
+         this.skip.clear();
+         this.mined = false;
+         this.idle = 0;
+         this.fetch = 0;
       }
 
       @Override
       public void onDisable() {
-         this.walker.stop();
-         if (this.breaking != null) {
-            mc.gameMode.stopDestroyBlock();
-         }
-
+         super.onDisable();
+         mc.gameMode.stopDestroyBlock();
          this.target = null;
-         this.breaking = null;
-      }
-
-      private BlockPos nearest() {
-         BlockPos me = mc.player.blockPosition();
-         int r = (int)this.range.get();
-         BlockPos best = null;
-         double bd = Double.MAX_VALUE;
-
-         for (BlockPos p : BlockPos.betweenClosed(me.offset(-r, -r, -r), me.offset(r, r, r))) {
-            if (Baritone.block(this.blocks, Act.state(p)) == 1) {
-               double d = p.distSqr(me);
-               if (d < bd) {
-                  bd = d;
-                  best = p.immutable();
-               }
-            }
-         }
-
-         return best;
+         this.aimed = false;
       }
 
       @Override
@@ -212,7 +211,7 @@ public final class Baritone {
          return this.target == null ? "" : this.target.toShortString();
       }
 
-      public net.minecraft.core.BlockPos targetForTest() {
+      public BlockPos targetForTest() {
          return this.target;
       }
 
@@ -220,188 +219,335 @@ public final class Baritone {
          return this.aimed;
       }
 
+      private boolean wanted(BlockState s) {
+         return this.blocks.has(s.getBlock());
+      }
+
+      private void end(String why, boolean good) {
+         if (good) {
+            Notify.good(this.name, Lang.t(why));
+         } else {
+            Notify.warn(this.name, why);
+         }
+
+         this.set(false, true);
+      }
+
+      /** Alles, was gerade in Frage kommt, das Nächste zuerst. */
+      private List<BlockPos> open() {
+         return this.scan.found().stream().filter(p -> !this.skip.containsKey(p) && this.wanted(Act.state(p))).limit(48L).toList();
+      }
+
+      private static Path.Goal any(List<BlockPos> l) {
+         return new Path.Goal() {
+            @Override
+            public boolean done(int x, int y, int z) {
+               for (BlockPos p : l) {
+                  double dx = x - p.getX(), dy = y + 1.12 - p.getY(), dz = z - p.getZ();
+                  if (dx * dx + dy * dy + dz * dz <= 7.0) {
+                     return true;
+                  }
+               }
+
+               return false;
+            }
+
+            @Override
+            public double left(int x, int y, int z) {
+               double best = Double.MAX_VALUE;
+
+               for (BlockPos p : l) {
+                  double dx = Math.abs(x - p.getX()), dz = Math.abs(z - p.getZ()), dy = y + 1.12 - p.getY();
+                  double d = Math.max(0.0, Math.max(dx, dz) + 0.414 * Math.min(dx, dz) - 2.6) * 3.56 + Math.max(0.0, Math.abs(dy) - 2.6) * (dy > 0.0 ? 1.2 : 4.0);
+                  best = Math.min(best, d);
+               }
+
+               return best;
+            }
+         };
+      }
+
       @Override
       public void onTick() {
          if (mc.gui.screen() != null || this.blocks.ids.isEmpty()) {
-            this.walker.stop();
+            this.walker.release();
             return;
          }
 
-         if (this.target == null || Baritone.block(this.blocks, Act.state(this.target)) == 0) {
-            this.target = this.nearest();
+         this.walker.keep = s -> false;
+         long now = Inv.now();
+         this.skip.values().removeIf(t -> t < now);
+         if (mc.player.getHealth() < this.life.get()) {
+            this.end("Zu wenig Leben, ich höre auf", false);
+            return;
          }
 
-         if (this.target == null) {
-            this.walker.stop();
-            if (++this.idle > 10 && this.off.value) {
-               Notify.good(this.name, Lang.t("Keine Blöcke mehr gefunden"));
+         if (this.full.value && mc.player.getInventory().getFreeSlot() < 0) {
+            this.end("Dein Inventar ist voll", false);
+            return;
+         }
+
+         boolean done = this.scan.run(this::wanted, this.range.i(), 256, 700000L);
+         if (this.wait > 0) {
+            this.wait--;
+         }
+
+         if (this.target != null && !this.wanted(Act.state(this.target))) {
+            // Geschafft
+            this.target = null;
+            this.mined = true;
+            this.tries = 0;
+            this.wait = 3;
+            this.fetch = 60;
+            if (!this.more.value && !this.pick.value) {
                this.set(false, true);
+               return;
+            }
+         }
+
+         if (this.target != null && this.mine()) {
+            return;
+         }
+
+         List<BlockPos> l = this.open();
+         // Steht einer in Reichweite, dann gleich den
+         BlockPos near = null;
+         double best = 1.0E9;
+
+         for (BlockPos p : l) {
+            double d = Vec3.atCenterOf(p).distanceTo(mc.player.getEyePosition());
+            if (d < Math.min(best, mc.player.blockInteractionRange() - 0.2) && Act.face(p) != null) {
+               best = d;
+               near = p;
+            }
+         }
+
+         if (near != null && (this.more.value || !this.mined)) {
+            this.target = near;
+            this.tries = 0;
+            this.mine();
+            return;
+         }
+
+         if (this.pick.value && this.fetch > 0 && this.fetches()) {
+            return;
+         }
+
+         if (this.mined && !this.more.value) {
+            this.set(false, true);
+            return;
+         }
+
+         if (l.isEmpty()) {
+            this.walker.release();
+            if (done && ++this.idle > 1 && this.off.value) {
+               this.end("Keine Blöcke mehr gefunden", true);
             }
 
             return;
          }
 
          this.idle = 0;
+         if (!this.walk.value) {
+            this.walker.release();
+            return;
+         }
+
+         Walker.State s = this.go(l.get(0).asLong() + l.size() * 31L, any(l));
+         if (s == Walker.State.STUCK) {
+            // Dorthin geht es nicht: die nächsten Stellen eine Weile auslassen
+            for (int i = 0; i < Math.min(4, l.size()); i++) {
+               this.skip.put(l.get(i), now + 1200L);
+            }
+         } else if (s == Walker.State.THERE) {
+            // Nah genug, aber etwas ist davor: wegmachen
+            double d = 1.0E9;
+
+            for (BlockPos p : l) {
+               double q = Vec3.atCenterOf(p).distanceTo(mc.player.getEyePosition());
+               if (q < d) {
+                  d = q;
+                  this.target = p;
+               }
+            }
+
+            this.tries = 0;
+         }
+      }
+
+      /** Baut das Ziel ab. Falsch: Ich komme von hier nicht dran. */
+      private boolean mine() {
          Vec3 c = Vec3.atCenterOf(this.target);
-         double reach = mc.player.blockInteractionRange();
-         boolean inReach = Act.top(this.target).getLocation().distanceTo(mc.player.getEyePosition()) <= reach;
-         if (!inReach) {
-            if (this.walk.value) {
-               this.walker.step(c, Math.max(1.0, reach - 1.5), true, false);
+         if (c.distanceTo(mc.player.getEyePosition()) > mc.player.blockInteractionRange() + 0.3) {
+            this.target = null;
+            return false;
+         }
+
+         this.walker.release();
+         if (Walker.mine(this.target, this.turn.get(), 5)) {
+            this.aimed = true;
+            this.tries = 0;
+         } else if (++this.tries > 50) {
+            this.skip.put(this.target, Inv.now() + 600L);
+            this.target = null;
+            this.tries = 0;
+         }
+
+         return true;
+      }
+
+      /** Holt, was herumliegt. */
+      private boolean fetches() {
+         if (this.wait > 0) {
+            return true;
+         }
+
+         this.fetch--;
+         ItemEntity best = null;
+         double near = 7.0;
+
+         for (Entity e : mc.level.entitiesForRendering()) {
+            if (e instanceof ItemEntity i && i.isAlive()) {
+               double d = i.distanceTo(mc.player);
+               if (d < near) {
+                  near = d;
+                  best = i;
+               }
             }
-
-            return;
          }
 
-         this.walker.stop();
-         Rot.look(() -> c, this.speed.get(), 0.0, 5);
-         if (Rot.angleTo(c) > 18.0) {
-            return;
+         if (best == null) {
+            this.fetch = 0;
+            return false;
          }
 
-         Direction side = Direction.getApproximateNearest(mc.player.getEyePosition().subtract(c));
-         this.aimed = true;
-         if (mc.player.isCreative()) {
-            mc.gameMode.destroyBlock(this.target);
-         } else if (!this.target.equals(this.breaking)) {
-            // Survival: Abbau starten, dann Tick für Tick fortsetzen, bis er bricht
-            mc.gameMode.startDestroyBlock(this.target, side);
-            this.breaking = this.target;
-         } else {
-            mc.gameMode.continueDestroyBlock(this.target, side);
+         BlockPos p = best.blockPosition();
+         Walker.State s = this.go("Drop " + p.asLong(), Path.near(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, 0.9, true));
+         if (s == Walker.State.STUCK) {
+            this.fetch = 0;
          }
 
-         Compat.punch();
-         if (Act.state(this.target).isAir()) {
-            this.breaking = null;
-            this.target = this.more.value ? this.nearest() : null;
-            if (this.target == null && !this.more.value) {
-               this.set(false, true);
-            }
+         return s != Walker.State.STUCK;
+      }
+
+      @Override
+      public void onWorldDraw(Draw d) {
+         super.onWorldDraw(d);
+         if (this.show.value && this.target != null) {
+            d.box3d(new AABB(this.target), 1.6F, this.color.get(), Draw.fade(this.color.get(), 0.2F));
          }
       }
    }
 
    // ---------------- Suchen ----------------
-   public static class Find extends Module {
-      private final Setting.Listing blocks = this.list("Welche Blöcke suchen", Setting.Kind.BLOCK, "minecraft:diamond_ore");
-      private final Setting.Num range = this.num("Umkreis", 32.0, 4.0, 128.0, 1.0, "Blöcke");
+   public static class Find extends Route {
+      private final Setting.Listing blocks = this.list("Welche Blöcke suchen", Setting.Kind.BLOCK, "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore");
+      private final Setting.Num range = this.num("Umkreis", 48.0, 4.0, 160.0, 1.0, "Blöcke");
       private final Setting.Num want = this.num("Gesuchte Anzahl", 1.0, 1.0, 999.0, 1.0, "").tip("Meldet, sobald so viele gefunden sind");
       private final Setting.Bool more = this.bool("Wenn mehr", true).tip("Zählt laufend weiter. Aus: nur einmal suchen und melden");
+      private final Setting.Bool walk = this.bool("Zum nächsten hinlaufen", false);
       private final Setting.Bool esp = this.bool("Zeigen (Kästen)", true);
       private final Setting.Bool tracer = this.bool("Linie zum nächsten", true);
-      private final Setting.Color color = this.color("Farbe", -8336377);
       private final Setting.Num limit = this.num("Höchstens zeigen", 200.0, 10.0, 2000.0, 10.0, "");
-      private final List<BlockPos> found = new ArrayList<>();
-      private int timer;
+      private final Scan scan = new Scan();
       private boolean told;
+      private boolean once;
 
       public Find() {
-         super("Suchen", Category.BARITONE, false, "Sucht Blöcke der gewählten Art im Umkreis, zählt sie und zeigt sie an.");
+         super("Suchen", "Sucht Blöcke der gewählten Art im Umkreis, zählt sie, zeigt sie an und läuft auf Wunsch zum nächsten.");
          this.words = "Find Search Suche Ore Erz Baritone";
+         this.route(false);
       }
 
       @Override
       public void onEnable() {
          this.told = false;
-         this.timer = 0;
-         this.scan();
+         this.once = false;
+         this.scan.clear();
       }
 
       @Override
       public String info() {
-         return String.valueOf(this.found.size());
+         return String.valueOf(this.scan.found().size());
       }
 
       public int count() {
-         return this.found.size();
-      }
-
-      private void scan() {
-         this.found.clear();
-         if (mc.level == null || this.blocks.ids.isEmpty()) {
-            return;
-         }
-
-         BlockPos me = mc.player.blockPosition();
-         int r = (int)this.range.get();
-
-         for (BlockPos p : BlockPos.betweenClosed(me.offset(-r, -r, -r), me.offset(r, r, r))) {
-            if (Baritone.block(this.blocks, Act.state(p)) == 1) {
-               this.found.add(p.immutable());
-               if (this.found.size() >= this.limit.i()) {
-                  break;
-               }
-            }
-         }
-
-         this.found.sort((a, b) -> Double.compare(a.distSqr(me), b.distSqr(me)));
+         return this.scan.found().size();
       }
 
       @Override
       public void onTick() {
-         if (--this.timer <= 0) {
-            this.timer = 20;
-            this.scan();
-            if (!this.told && this.found.size() >= this.want.i()) {
-               Notify.good(this.name, Lang.f("%s gefunden", this.found.size()));
-               this.told = true;
-               if (!this.more.value) {
-                  return;
-               }
-            }
+         if (this.blocks.ids.isEmpty()) {
+            this.scan.clear();
+            this.walker.release();
+            return;
+         }
 
-            if (this.found.size() < this.want.i()) {
+         if ((!this.once || this.more.value) && this.scan.run(s -> this.blocks.has(s.getBlock()), this.range.i(), this.limit.i(), 700000L)) {
+            this.once = true;
+            int n = this.count();
+            if (n < this.want.i()) {
                this.told = false;
+            } else if (!this.told) {
+               Notify.good(this.name, Lang.f("%s gefunden", n));
+               this.told = true;
             }
+         }
+
+         if (this.walk.value && mc.gui.screen() == null && this.count() > 0) {
+            BlockPos p = this.scan.found().get(0);
+            Walker.State s = this.go(p, Path.reach(p, 2.8));
+            if (s != Walker.State.WALKS) {
+               if (s == Walker.State.THERE) {
+                  Notify.good(this.name, Lang.t("Angekommen"));
+               } else {
+                  Notify.warn(this.name, "Da komme ich nicht hin");
+               }
+
+               this.walk.value = false;
+            }
+         } else {
+            this.walker.release();
          }
       }
 
       @Override
-      public void onWorldDraw(Draw var1) {
-         if (!this.esp.value && !this.tracer.value) {
-            return;
-         }
+      public void onWorldDraw(Draw d) {
+         super.onWorldDraw(d);
+         int line = this.color.get(), fill = Draw.fade(line, 0.18F);
+         List<BlockPos> l = this.scan.found();
 
-         int line = this.color.get();
-         int fill = Draw.fade(line, 0.18F);
-
-         for (int i = 0; i < this.found.size(); i++) {
-            BlockPos p = this.found.get(i);
+         for (int i = 0; i < l.size(); i++) {
             if (this.esp.value) {
-               var1.box3d(new AABB(p), 1.2F, line, fill);
+               d.box3d(new AABB(l.get(i)), 1.2F, line, fill);
             }
 
             if (this.tracer.value && i == 0) {
-               var1.line3d(mc.player.getEyePosition(), Vec3.atCenterOf(p), 1.4F, line);
+               d.line3d(mc.player.getEyePosition().add(Rot.look()), Vec3.atCenterOf(l.get(i)), 1.4F, line);
             }
          }
       }
    }
 
    // ---------------- Folgen ----------------
-   public static class Follow extends Module {
+   public static class Follow extends Route {
       private final Setting.Str who = this.str("Name (leer = nächster Spieler)", "", 32);
       private final Setting.Num dist = this.num("Abstand halten", 2.5, 1.0, 8.0, 0.5, "Blöcke");
       private final Setting.Num range = this.num("Nur bis", 40.0, 4.0, 120.0, 1.0, "Blöcke");
-      private final Setting.Bool sprint = this.bool("Sprinten", true);
-      private final Baritone.Walker walker = new Baritone.Walker();
+      private Vec3 goal = Vec3.ZERO;
+      private int count;
 
       public Follow() {
-         super("Folgen", Category.BARITONE, false, "Läuft hinter einem Spieler her und hält Abstand.");
+         super("Folgen", "Läuft einem Spieler hinterher, auch um Hindernisse herum, und hält Abstand.");
          this.words = "Follow Folgen Baritone";
+         this.route(false);
       }
 
-      @Override
-      public void onDisable() {
-         this.walker.stop();
-      }
-
-      private net.minecraft.world.entity.player.Player target() {
-         net.minecraft.world.entity.player.Player best = null;
+      private Player target() {
+         Player best = null;
          double bd = this.range.get() * this.range.get();
 
-         for (net.minecraft.world.entity.player.Player p : mc.level.players()) {
+         for (Player p : mc.level.players()) {
             if (p != mc.player && p.isAlive()) {
                if (!this.who.value.isBlank()) {
                   if (p.getName().getString().equalsIgnoreCase(this.who.value.trim())) {
@@ -422,21 +568,23 @@ public final class Baritone {
 
       @Override
       public void onTick() {
-         if (mc.gui.screen() != null) {
-            this.walker.stop();
-            return;
-         }
-
-         net.minecraft.world.entity.player.Player t = this.target();
+         Player t = mc.gui.screen() != null ? null : this.target();
          if (t == null) {
-            this.walker.stop();
+            this.walker.release();
             return;
          }
 
-         if (mc.player.distanceTo(t) <= this.dist.get() + 0.3) {
-            this.walker.stop();
+         double keep = this.dist.get(), far = t.position().distanceTo(this.goal);
+         // Den Weg nur neu suchen, wenn er sich deutlich bewegt hat
+         if (far > Math.max(1.0, mc.player.distanceTo(t) * 0.18)) {
+            this.goal = t.position();
+            this.count++;
+         }
+
+         if (mc.player.distanceTo(t) <= keep + 0.2) {
+            this.walker.release();
          } else {
-            this.walker.step(t.position(), this.dist.get(), this.sprint.value, true);
+            this.go(this.count, Path.near(this.goal.x, this.goal.y, this.goal.z, keep, true));
          }
       }
    }

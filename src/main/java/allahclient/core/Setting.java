@@ -28,6 +28,9 @@ public abstract class Setting {
    private BooleanSupplier visible = () -> true;
    public int more;
    public double[] levels;
+   /** Der normale Wert in Minecraft, zum Beispiel 3 Blöcke Reichweite. NaN: damit hat es nichts zu tun. */
+   public double vanilla = Double.NaN;
+   public static final int VANILLA = 3;
 
    protected Setting(String name) {
       this.name = name;
@@ -76,8 +79,20 @@ public abstract class Setting {
       return (T)this;
    }
 
+   public <T extends Setting> T van(double v) {
+      this.vanilla = v;
+      return (T)this;
+   }
+
+   /** 0 ruhig, 1 schnell, 2 Maximum, 3 Vanilla: so weit wie im normalen Spiel, nur das Tempo ist schnell. */
    public void level(int i) {
-      if (this.levels != null) {
+      if (i == VANILLA) {
+         if (!Double.isNaN(this.vanilla)) {
+            this.put(this.vanilla);
+         } else if (this.levels != null) {
+            this.put(this.levels[0]);
+         }
+      } else if (this.levels != null) {
          if (i == 0) {
             this.reset();
          } else {
@@ -87,7 +102,11 @@ public abstract class Setting {
    }
 
    public boolean atLevel(int i) {
-      return this.levels == null || Math.abs(this.number() - (i == 0 ? this.numberDefault() : this.levels[i - 1])) < 1.0E-4;
+      if (i == VANILLA && !Double.isNaN(this.vanilla)) {
+         return Math.abs(this.number() - this.vanilla) < 1.0E-4;
+      }
+
+      return this.levels == null || Math.abs(this.number() - (i == 0 ? this.numberDefault() : this.levels[i == VANILLA ? 0 : i - 1])) < 1.0E-4;
    }
 
    protected void put(double v) {

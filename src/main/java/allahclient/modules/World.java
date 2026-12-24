@@ -437,7 +437,7 @@ public final class World {
          }
       }
 
-      static int best(BlockState st) {
+      public static int best(BlockState st) {
          World.AutoTool t = Modules.get(World.AutoTool.class);
          boolean wantSilk = t.silk.value && (st.is(Blocks.ENDER_CHEST) || st.getBlock() instanceof TransparentBlock || t.silkList.has(st.getBlock()));
          boolean luck = t.fortune.value && t.fortuneList.has(st.getBlock());
@@ -453,6 +453,34 @@ public final class World {
          }
 
          return best;
+      }
+
+      /** So viele Ticks dauert es mit dem besten Werkzeug aus der Hotbar, diesen Block abzubauen. */
+      public static double ticks(BlockState st, BlockPos p) {
+         float hard = st.getDestroySpeed(mc.level, p);
+         if (hard < 0.0F) {
+            return 1.0E9;
+         }
+
+         if (mc.player.isCreative() || hard == 0.0F) {
+            return 1.0;
+         }
+
+         int b = best(st);
+         ItemStack s = Inv.get(b < 0 ? Inv.selected() : b);
+         double v = s.getDestroySpeed(st);
+         int e = Inv.enchant(s, Enchantments.EFFICIENCY);
+         if (v > 1.0 && e > 0) {
+            v += e * e + 1;
+         }
+
+         var haste = mc.player.getEffect(net.minecraft.world.effect.MobEffects.HASTE);
+         if (haste != null) {
+            v *= 1.0 + 0.2 * (haste.getAmplifier() + 1);
+         }
+
+         boolean right = !st.requiresCorrectToolForDrops() || s.isCorrectToolForDrops(st);
+         return Math.max(1.0, Math.ceil(hard * (right ? 30.0 : 100.0) / v));
       }
 
       private double score(ItemStack s, BlockState st, boolean wantSilk, boolean luck) {
@@ -500,7 +528,7 @@ public final class World {
          this.blocks = this.list(
             "Welche Behälter", Setting.Kind.BLOCK, "minecraft:chest", "minecraft:trapped_chest", "minecraft:barrel", "minecraft:shulker_box"
          );
-         this.range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.1, "Blöcke");
+         this.range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5);
          this.delay = this.num("Pause", 10.0, 0.0, 100.0, 1.0, "Ticks").lv(5.0, 2.0);
          this.again = this.num("Dieselbe Kiste erst wieder nach", 300.0, 5.0, 3600.0, 5.0, "Sekunden");
       }
@@ -707,7 +735,7 @@ public final class World {
          "minecraft:hopper",
          "minecraft:crafting_table"
       );
-      private final Setting.Num range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke");
+      private final Setting.Num range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5);
       private boolean was;
 
       public GhostHand() {
@@ -941,7 +969,7 @@ public final class World {
    }
 
    public static class Nuker extends Module {
-      private final Setting.Num range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke");
+      private final Setting.Num range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5);
       private final Setting.Num perTick;
       private final Setting.Num speed;
       private final Setting.Mode mode = this.mode("Blöcke", 0, "Alle", "Nur aus der Liste", "Nur wie angeklickt");
@@ -957,7 +985,7 @@ public final class World {
          super("Nuker", Category.WORLD, false, "Baut Blöcke im Umkreis automatisch ab.");
          this.perTick = this.num("Sofort-Blöcke pro Tick", 3.0, 1.0, 20.0, 1.0, "").tip("Gilt für Blöcke, die ohne Wartezeit brechen");
          this.flat = this.bool("Boden unter mir stehen lassen", true);
-         this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
          this.speed = this.num("Dreh-Tempo", 900.0, 60.0, 1800.0, 10.0, "°/s").when(() -> this.rotate.value);
          this.draw = this.bool("Block anzeigen", true);
          this.color = this.color("Farbe", -892868).when(() -> this.draw.value);
@@ -1019,7 +1047,7 @@ public final class World {
                   return;
                }
 
-               Vec3 c = Vec3.atCenterOf(this.now);
+               Vec3 c = Act.core(this.now);
                if (this.rotate.value) {
                   Rot.look(() -> c, this.speed.get(), 0.0, 5);
                   if (Rot.angleTo(c) > 12.0) {
@@ -1063,7 +1091,7 @@ public final class World {
          this.tower = this.bool("Turm beim Springen", true);
          this.down = this.bool("Runter bauen beim Schleichen", false);
          this.safe = this.bool("Nicht von Kanten fallen", true);
-         this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
          this.speed = this.num("Dreh-Tempo", 500.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1200.0, 1800.0).when(() -> this.rotate.value);
          this.falling = this.bool("Auch Sand und Kies", false);
          this.never = this.list(
@@ -1287,10 +1315,10 @@ public final class World {
             "minecraft:ancient_debris"
          );
          this.max = this.num("Höchstens", 32.0, 2.0, 200.0, 1.0, "Blöcke");
-         this.range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke");
+         this.range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5);
          this.sneak = this.bool("Nur beim Schleichen", false);
          this.tool = this.bool("Bestes Werkzeug nehmen", true);
-         this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
          this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1300.0, 1800.0).when(() -> this.rotate.value);
       }
 
@@ -1347,7 +1375,7 @@ public final class World {
                   this.queue.clear();
                }
             } else {
-               Vec3 c = Vec3.atCenterOf(now);
+               Vec3 c = Act.core(now);
                if (this.tool.value) {
                   int t = World.AutoTool.best(Act.state(now));
                   if (t >= 0) {

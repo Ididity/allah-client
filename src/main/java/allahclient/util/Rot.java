@@ -22,6 +22,8 @@ public final class Rot {
    private static float aimYaw;
    private static float aimPitch;
    private static double curve;
+   /** Mal etwas schneller, mal etwas langsamer: jede Drehung hat ihr eigenes Tempo. */
+   private static double mood = 1.0;
    private static double ay;
    private static double ap;
    private static float glideYaw;
@@ -126,7 +128,9 @@ public final class Rot {
    }
 
    private static void begin(long now, double dist) {
-      soonest = now + (long)(duration(dist) * 1.0E9);
+      double r = Math.random() + Math.random() - 1.0;
+      mood = speed >= 1400.0 ? 1.0 + r * 0.05 : 1.08 + r * 0.24;
+      soonest = now + (long)(duration(dist) * mood * 1.0E9);
       curve = dist > 8.0 ? (Math.random() - 0.5) * 0.16 : 0.0;
    }
 

@@ -233,7 +233,13 @@ public final class Act {
          BlockPos var8 = var0.relative(var7);
          BlockState var9 = state(var8);
          if (!var9.canBeReplaced() && !var9.getShape(mc.level, var8).isEmpty()) {
-            Vec3 var10 = Vec3.atCenterOf(var0).add(var7.getStepX() * 0.5, var7.getStepY() * 0.5, var7.getStepZ() * 0.5);
+            double u = off(var0, var7.ordinal(), 0.0), v = off(var0, var7.ordinal() + 8, 0.0);
+            Vec3 var10 = Vec3.atCenterOf(var0)
+               .add(
+                  var7.getStepX() * 0.5 + (var7.getStepX() == 0 ? u : 0.0),
+                  var7.getStepY() * 0.5 + (var7.getStepY() == 0 ? var7.getStepX() == 0 ? v : u : 0.0),
+                  var7.getStepZ() * 0.5 + (var7.getStepZ() == 0 ? v : 0.0)
+               );
             double var11 = var10.distanceToSqr(mc.player.getEyePosition());
             if (var11 < var2) {
                var2 = var11;
@@ -268,6 +274,22 @@ public final class Act {
       return p.add(p.subtract(eye).normalize().scale(0.05));
    }
 
+   private static final long SEED = System.nanoTime() * 0x9E3779B97F4A7C15L;
+
+   /** Eine Hand klickt nie genau in die Mitte: für jeden Block ein anderer kleiner Versatz, der ein paar Sekunden gleich bleibt. */
+   private static double off(BlockPos b, int axis, double f) {
+      long h = (b.asLong() * 31L + axis + Inv.now() / 60L * 7919L ^ SEED) * 0xBF58476D1CE4E5B9L;
+      h = (h ^ h >>> 27) * 0x94D049BB133111EBL;
+      h ^= h >>> 31;
+      double r = ((h & 0xFFFFL) + (h >>> 16 & 0xFFFFL)) / 65535.0 - 1.0;
+      return Compat.clamp(f + r * 0.14, -0.43, 0.43);
+   }
+
+   /** Fast die Mitte dieses Blocks, zum Abbauen: bei jedem Block etwas anders. */
+   public static Vec3 core(BlockPos b) {
+      return Vec3.atCenterOf(b).add(off(b, 1, 0.0), off(b, 2, 0.0), off(b, 3, 0.0));
+   }
+
    /** Eine Stelle an diesem Block, die man wirklich anklicken kann. Oben zuerst. */
    public static BlockHitResult face(BlockPos b) {
       return face(b, mc.player.getEyePosition(), true);
@@ -282,7 +304,8 @@ public final class Act {
          Vec3 n = Vec3.atLowerCornerOf(d.getUnitVec3i());
          Vec3 mid = Vec3.atCenterOf(b).add(n.scale(0.5));
          if (eye.subtract(mid).dot(n) > 0.01) {
-            for (double[] f : FACE) {
+            for (double[] g : FACE) {
+               double[] f = {off(b, d.ordinal(), g[0]), off(b, d.ordinal() + 8, g[1])};
                Vec3 p = switch (d.getAxis()) {
                   case X -> mid.add(0.0, f[0], f[1]);
                   case Y -> mid.add(f[0], 0.0, f[1]);
@@ -350,11 +373,13 @@ public final class Act {
       AABB b = e.getBoundingBox();
       Vec3 best = null;
       double near = Double.MAX_VALUE;
+      BlockPos id = new BlockPos(e.getId(), 0, 0);
+      double ox = off(id, 0, 0.0) * 0.5, oy = off(id, 1, 0.0) * 0.5, oz = off(id, 2, 0.0) * 0.5;
 
       for (double x = 0.12; x < 1.0; x += 0.19) {
          for (double y = 0.12; y < 1.0; y += 0.19) {
             for (double z = 0.12; z < 1.0; z += 0.19) {
-               Vec3 p = new Vec3(b.minX + b.getXsize() * x, b.minY + b.getYsize() * y, b.minZ + b.getZsize() * z);
+               Vec3 p = new Vec3(b.minX + b.getXsize() * (x + ox), b.minY + b.getYsize() * (y + oy), b.minZ + b.getZsize() * (z + oz));
                // Lieber zur Mitte: am Rand rutscht der Blick beim Laufen leicht ab
                double w = Rot.angleTo(p) + 40.0 * Math.max(Math.abs(x - 0.5), Math.max(Math.abs(y - 0.5), Math.abs(z - 0.5)));
                if (w < near) {
@@ -402,7 +427,8 @@ public final class Act {
             Direction var13 = var10.getOpposite();
             Vec3 var14 = Vec3.atCenterOf(var0).add(var10.getStepX() * 0.5, var10.getStepY() * 0.5, var10.getStepZ() * 0.5);
             if (!(var1.subtract(var14).dot(Vec3.atLowerCornerOf(var13.getUnitVec3i())) <= 0.01)) {
-               for (double[] var18 : FACE) {
+               for (double[] g : FACE) {
+                  double[] var18 = {off(var0, var10.ordinal(), g[0]), off(var0, var10.ordinal() + 8, g[1])};
                   Vec3 var19 = switch (var10.getAxis()) {
                      case X -> var14.add(0.0, var18[0], var18[1]);
                      case Y -> var14.add(var18[0], 0.0, var18[1]);

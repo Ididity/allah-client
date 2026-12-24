@@ -380,13 +380,13 @@ public final class Pvp {
          super("Auto Smash", Category.MACRO, false, "Schlägt im Fallen automatisch mit dem Streitkolben zu.");
          this.fall = this.num("Ab Fallhöhe", 2.0, 1.5, 40.0, 0.5, "Blöcke");
          this.time = this.mode("Zeitpunkt", 0, "Sobald in Reichweite", "So spät wie möglich");
-         this.range = this.num("Schlag-Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").lv(3.0, 6.0);
+         this.range = this.num("Schlag-Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").<Setting.Num>van(3.0).lv(3.0, 6.0);
          this.look = this.num("Anvisieren ab", 6.0, 1.0, 20.0, 0.5, "Blöcke").lv(10.0, 20.0);
          this.fov = this.num("Sichtfeld", 120.0, 10.0, 360.0, 5.0, "°").lv(220.0, 360.0);
-         this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
          this.speed = this.num("Dreh-Tempo", 360.0, 30.0, 1800.0, 10.0, "°/s").<Setting>lv(900.0, 1800.0).when(() -> this.rotate.value);
          this.smooth = this.num("Weichheit", 0.5, 0.0, 1.0, 0.05, "").<Setting>lv(0.2, 0.0).when(() -> this.rotate.value);
-         this.walls = this.bool("Durch Wände", false).lv(0.0, 1.0);
+         this.walls = this.bool("Durch Wände", false).<Setting.Bool>van(0.0).lv(0.0, 1.0);
          this.header("Streitkolben");
          this.swap = this.bool("Automatisch wechseln", true);
          this.pick = this.mode("Welcher", 0, "Meister Schaden", "Breach zuerst", "Dichte zuerst", "Erster in der Hotbar").when(() -> this.swap.value);
@@ -705,7 +705,7 @@ public final class Pvp {
    }
 
    public static class HitThrough extends Module {
-      private final Setting.Mode what = this.mode("Durch welche Blöcke", 0, "Nur aus der Liste", "Alles ohne Kollision", "Alles, auch Wände").lv(1.0, 2.0);
+      private final Setting.Mode what = this.mode("Durch welche Blöcke", 0, "Nur aus der Liste", "Alles ohne Kollision", "Alles, auch Wände").<Setting.Mode>van(0.0).lv(1.0, 2.0);
       private final Setting.Listing blocks = this.list(
             "Blöcke",
             Setting.Kind.BLOCK,
@@ -721,8 +721,8 @@ public final class Pvp {
             "minecraft:snow"
          )
          .when(() -> this.what.is(0));
-      private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").lv(3.0, 6.0);
-      private final Setting.Num extra = this.num("Treffer-Toleranz", 0.0, 0.0, 0.6, 0.05, "Blöcke")
+      private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").<Setting.Num>van(3.0).lv(3.0, 6.0);
+      private final Setting.Num extra = this.num("Treffer-Toleranz", 0.0, 0.0, 0.6, 0.05, "Blöcke").<Setting.Num>van(0.0)
          .<Setting>lv(0.1, 0.4)
          .tip("So weit darf das Fadenkreuz daneben liegen");
       private final Setting.Bool crystals = this.bool("Auch Crystals treffen", true);
@@ -879,7 +879,7 @@ public final class Pvp {
 
    /** Du schaust dorthin, wohin er fliegen soll. Der Server kennt diese Richtung schon, erst im Schlag-Tick geht der Blick auf den Gegner. */
    public static class KbReplace extends Module {
-      private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").lv(3.0, 6.0);
+      private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").<Setting.Num>van(3.0).lv(3.0, 6.0);
       private final Setting.Num fov = this.num("Sichtfeld", 360.0, 10.0, 360.0, 5.0, "°").tip("Wie weit der Gegner neben deinem Blick sein darf");
       private final Setting.Mode priority = this.mode("Zuerst", 0, "Am Fadenkreuz", "Nächster", "Wenigste Leben");
       private final Setting.Bool sprint = this.bool("Sprint-Schlag erzwingen", true)
@@ -1583,8 +1583,8 @@ public final class Pvp {
       public Reach() {
          super("Reach", Category.COMBAT, false, "Vergrößert deine Reichweite beim Schlagen und Bauen.");
          this.words = "Range Reichweite";
-         this.entity = this.num("Schlagen", 3.0, 3.0, 6.0, 0.05, "Blöcke").<Setting>lv(3.5, 6.0).tip("Vanilla sind 3 Blöcke");
-         this.block = this.num("Bauen und abbauen", 4.5, 4.5, 6.0, 0.05, "Blöcke").<Setting>lv(5.0, 6.0).tip("Vanilla sind 4,5 Blöcke");
+         this.entity = this.num("Schlagen", 3.0, 3.0, 6.0, 0.05, "Blöcke").<Setting.Num>van(3.0).<Setting>lv(3.5, 6.0).tip("Vanilla sind 3 Blöcke");
+         this.block = this.num("Bauen und abbauen", 4.5, 4.5, 6.0, 0.05, "Blöcke").<Setting.Num>van(4.5).<Setting>lv(5.0, 6.0).tip("Vanilla sind 4,5 Blöcke");
       }
 
       @Override
@@ -1642,7 +1642,7 @@ public final class Pvp {
          this.delay = this.num("Pause dazwischen", 1.0, 1.0, 10.0, 1.0, "Ticks")
             .tip("Aus großer Höhe automatisch kürzer, wenn der zweite Schlag sonst zu spät käme");
          this.then = this.mode("Zweiter Schlag mit", 0, "Streitkolben", "Schwert", "Vorherige Waffe");
-         this.range = this.num("Reichweite", 3.2, 1.0, 6.0, 0.1, "Blöcke").lv(3.2, 6.0);
+         this.range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(3.0).lv(3.2, 6.0);
          this.spear = this.bool("Speer in der Hand: erst Speer, dann Streitkolben", true)
             .tip("Nur ohne Schild beim Gegner. Der Speer trifft schon ab 4,5 Blöcken, danach sofort der Streitkolben");
          this.back = this.bool("Danach zurück auf den Speer", false).tip("Nach dem Schlag mit dem Streitkolben kommt der Speer wieder in die Hand");
@@ -2062,7 +2062,7 @@ public final class Pvp {
       public TntCart() {
          super("TNT Cart", 66, "Schiene, TNT-Lore und Brandpfeil in einem Zug: die Lore explodiert sofort.");
          this.where = this.mode("Wohin", 0, "Block im Fadenkreuz", "Unter den Gegner").when(() -> !this.trigger.is(1));
-         this.range = this.num("Gegner-Reichweite", 5.0, 1.0, 8.0, 0.5, "Blöcke").when(() -> this.where.is(1));
+         this.range = this.num("Gegner-Reichweite", 4.5, 1.0, 8.0, 0.5, "Blöcke").<Setting.Num>van(4.5).when(() -> this.where.is(1));
          this.carts = this.num("Loren auf einmal", 1.0, 1.0, 5.0, 1.0, "").lv(2.0, 5.0);
          this.header("Zeiten");
          this.charge = this.num("Bogen spannen", 10.0, 3.0, 20.0, 1.0, "Ticks")
@@ -2286,7 +2286,7 @@ public final class Pvp {
    public static class TrapMacro extends Pvp.Macro {
       private final Setting.Mode what = this.mode("Womit", 0, "Spinnennetz", "Lavaeimer", "Feuerzeug", "Pulverschnee");
       private final Setting.Mode where = this.mode("Wohin", 0, "Füße", "Kopf", "Füße und Kopf").when(() -> this.what.is(0));
-      private final Setting.Num range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.1, "Blöcke");
+      private final Setting.Num range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5);
       private final Setting.Num predict = this.num("Bewegung vorausahnen", 2.0, 0.0, 10.0, 1.0, "Ticks");
       private final Setting.Num delay;
       private final Setting.Num speed;
@@ -2301,7 +2301,7 @@ public final class Pvp {
          super("Trap Makro", -1, "Setzt Spinnennetz, Lava oder Feuer direkt auf den Gegner.");
          this.header("Ablauf");
          this.delay = this.num("Pause vor dem Setzen", 1.0, 0.0, 10.0, 1.0, "Ticks").lv(0.0, 0.0);
-         this.rotate = this.bool("Kamera drehen", true).<Setting>lv(1.0, 0.0).tip("Eimer brauchen das immer");
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).<Setting>lv(1.0, 0.0).tip("Eimer brauchen das immer");
          this.speed = this.num("Dreh-Tempo", 500.0, 60.0, 1800.0, 10.0, "°/s").lv(1100.0, 1800.0);
          this.pick = this.bool("Lava wieder aufheben", true).when(() -> this.what.is(1));
          this.pickDelay = this.num("Aufheben nach", 12.0, 2.0, 60.0, 1.0, "Ticks").when(() -> this.what.is(1) && this.pick.value);

@@ -29,6 +29,12 @@ public final class Planner {
    public static final int GROUND = Integer.getInteger("allahclient.ground", 8);
    /** Beim Laufen ziele ich dahin, wo er in so vielen Ticks ist. */
    private static final int LEAD = 8;
+   private static final boolean BOUND = !Boolean.getBoolean("allahclient.nobound");
+   /** So viel weiter als der Abstand zum Stehenbleiben muss es noch sein, damit sich ein Sprung lohnt. */
+   private static final double FAR = 2.5;
+   /** Renne ich mit Sprüngen hinterher? Das ist ein Viertel schneller, aber in der Luft schleudert mich eine Explosion auch viel weiter weg. */
+   public boolean bound;
+   private double far;
    private int ground = GROUND;
    /** Reserve beim Schaden, die auf diesem Server nötig ist. */
    private double reserve;
@@ -327,6 +333,7 @@ public final class Planner {
       m.ground = true;
       m.run = false;
       this.reset();
+      this.bound = false;
       this.dream = true;
 
       try {
@@ -353,6 +360,7 @@ public final class Planner {
    }
 
    public void reset() {
+      this.bound = false;
       this.kicks.clear();
       this.holes.clear();
       this.shots = 0;
@@ -440,7 +448,31 @@ public final class Planner {
       m.eye = mc.player.getEyeHeight();
       m.up = mc.player.getAttributeValue(Attributes.STEP_HEIGHT);
       m.gravity = mc.player.getAttributeValue(Attributes.GRAVITY);
+      m.jump = mc.player.getAttributeValue(Attributes.JUMP_STRENGTH);
       return m;
+   }
+
+   /** Soll ich auf dem Weg zu einer Stelle, die noch so weit weg ist, springen? */
+   public boolean bounds(double left, double stop) {
+      return this.bound && left > stop + FAR;
+   }
+
+   /** Rechnet auch, ob es mit Sprüngen hinterher besser geht, und nimmt das Bessere. */
+   public boolean weigh() {
+      boolean ok = this.think();
+      if (!BOUND || !this.walk || this.far < this.stop + FAR || !this.own[0][0].ground || !mc.player.isSprinting() || this.value > this.goal - 0.15) {
+         return ok;
+      }
+
+      double v = this.value;
+      this.bound = !this.bound;
+      ok = this.think();
+      if (this.value < v + (this.bound ? 0.12 : 0.0)) {
+         this.bound = !this.bound;
+         ok = this.think();
+      }
+
+      return ok;
    }
 
    /** So weit bewege ich mich laut Rechnung bis zum nächsten Tick. */
@@ -586,6 +618,7 @@ public final class Planner {
       this.goalX = to.x;
       this.goalZ = to.z;
       this.own[0][0].from(this.dream ? this.dreamOwn : this.self());
+      this.far = Math.hypot(to.x - this.own[0][0].x, to.z - this.own[0][0].z);
       this.face = this.dream ? Math.atan2(this.foe[0][0].z - this.own[0][0].z, this.foe[0][0].x - this.own[0][0].x) : Math.toRadians(mc.player.getYRot() + 90.0F);
       if (this.oldFrom < this.olds && !this.oldHit[this.oldFrom]) {
          long q = this.oldPos[this.oldFrom];
@@ -642,7 +675,14 @@ public final class Planner {
       double v = this.pace * (m.run ? 1.3 : 1.0) * 0.98 * (1.0 - 0.3 * part * (1.0 - part));
       m.ix = dx / l * v;
       m.iz = dz / l * v;
-      if (m.stuck && m.ground && m.rest == 0) {
+      if (m.ground && m.rest == 0 && (m.stuck || this.bound && m.run && l > stop + FAR && Math.abs(turn) < 0.6)) {
+         if (m.run) {
+            m.jx = Math.cos(this.face) * 0.2;
+            m.jz = Math.sin(this.face) * 0.2;
+         } else {
+            m.jx = m.jz = 0.0;
+         }
+
          m.leap();
       }
    }
@@ -664,6 +704,17 @@ public final class Planner {
 
    private boolean free(Flight f, double x0, double y0, double z0, double x1, double y1, double z1) {
       return f.x + f.half <= x0 || f.x - f.half >= x1 || f.y + f.tall <= y0 || f.y >= y1 || f.z + f.half <= z0 || f.z - f.half >= z1;
+   }
+
+   /** So viel Luft ist zwischen ihm und dem Platz, den ein Crystal auf diesem Block braucht. Unter 0 steht er drin. */
+   private static double gap(Flight f, double x, double y, double z) {
+      double a = Math.max(x - f.x - f.half, f.x - f.half - x - 1.0), b = Math.max(z - f.z - f.half, f.z - f.half - z - 1.0), c = Math.max(y + 1.0 - f.y - f.tall, f.y - y - 3.0);
+      return Math.max(c, Math.max(a, b));
+   }
+
+   /** Dasselbe für jetzt, wenn mein Klick beim Server ankommt. */
+   public double gap(BlockPos p) {
+      return gap(this.foe(0, 0), p.getX(), p.getY(), p.getZ());
    }
 
    /** Alle Stellen in der Nähe, an denen ein Crystal stehen könnte. */
@@ -884,6 +935,26 @@ public final class Planner {
 
       double dx = s.cx - eye.x, dy = s.y + (s.lies ? 0.8 : 0.0) - eye.y, dz = s.cz - eye.z;
       return (dx * look.x + dy * look.y + dz * look.z) / Math.sqrt(dx * dx + dy * dy + dz * dz) > 0.25 ? 1 : 2;
+   }
+
+   /** Bei echten Spielern weiß ich nur auf einen Tick genau, wo sie sind. Steht er dann doch im Weg, lehnt der Server den Klick ab. */
+   private double room(int l, int i, Spot s) {
+      if (!this.human) {
+         return 1.0;
+      }
+
+      double g = 1.0;
+      if (this.cryAt[l][i] >= 0) {
+         g = gap(this.foe(l, this.cryAt[l][i] + 1), s.x, s.y, s.z);
+      }
+
+      if (this.obsAt[l][i] >= 0) {
+         Flight f = this.foe(l, this.obsAt[l][i] + 1);
+         double a = Math.max(s.x - f.x - f.half, f.x - f.half - s.x - 1.0), b = Math.max(s.z - f.z - f.half, f.z - f.half - s.z - 1.0), c = Math.max(s.y - f.y - f.tall, f.y - s.y - 1.0);
+         g = Math.min(g, Math.max(c, Math.max(a, b)));
+      }
+
+      return g < 0.0 ? 0.6 : g < 0.06 ? 0.85 : 1.0;
    }
 
    /** Steht in diesem Tick keiner im Weg, wenn hier der Block (oder der Crystal darauf) hinkommt? */
@@ -1258,7 +1329,7 @@ public final class Planner {
 
          // Jeder Handgriff bis dahin kann schiefgehen. Darum zählt mehr, was schon liegt
          if (!EVEN) {
-            sure *= (this.obsAt[l][i] >= 0 ? 0.975 : 1.0) * (this.cryAt[l][i] >= 0 ? 0.98 : 1.0);
+            sure *= (this.obsAt[l][i] >= 0 ? 0.975 : 1.0) * (this.cryAt[l][i] >= 0 ? 0.98 : 1.0) * this.room(l, i, s);
          }
 
          if (t == this.protAt[l] - 1) {

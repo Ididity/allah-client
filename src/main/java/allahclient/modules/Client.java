@@ -521,6 +521,9 @@ public final class Client {
          this.language = this.mode("Sprache", 0, "Wie in Minecraft", "Deutsch", "English", "Eigene Datei");
          this.action("Vorlage für eine eigene Sprache", "Erstellen", Lang::writeTemplate);
          this.action("HUD verschieben", "Öffnen", () -> mc.gui.setScreen(new HudEditor()));
+         this.action("Alle Module auf normale Minecraft-Werte", "Vanilla", Modules::vanilla)
+            .tip("Reichweite, Wände, Hitboxen und Rückstoß wie im normalen Spiel, nur das Tempo ist schneller. Einzeln geht das bei jedem Modul oben unter Stil");
+         this.action("Vanilla-Werte wieder zurücknehmen", "Zurück", Modules::unvanilla).when(Modules::changed);
          this.action("Injizieren rückgängig", "Entfernen", Live::remove)
             .<Setting>when(() -> Live.leave != null)
             .tip("Nimmt den Client sofort aus dem laufenden Spiel. In der App kannst du ihn wieder injizieren");

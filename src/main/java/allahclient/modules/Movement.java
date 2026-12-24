@@ -708,9 +708,9 @@ public final class Movement {
       public NoSlow() {
          super("No Slow", Category.MOVEMENT, false, "Nicht langsamer beim Essen, Blocken oder Schleichen.");
          this.header("Im Weg");
-         this.web = this.num("In Spinnweben", 0.0, 0.0, 100.0, 5.0, "% frei").<Setting>lv(50.0, 100.0).tip("100 = Spinnweben bremsen gar nicht");
-         this.berries = this.num("In Beerenbüschen", 0.0, 0.0, 100.0, 5.0, "% frei").lv(50.0, 100.0);
-         this.snow = this.num("In Pulverschnee", 0.0, 0.0, 100.0, 5.0, "% frei").lv(50.0, 100.0);
+         this.web = this.num("In Spinnweben", 0.0, 0.0, 100.0, 5.0, "% frei").<Setting.Num>van(0.0).<Setting>lv(50.0, 100.0).tip("100 = Spinnweben bremsen gar nicht");
+         this.berries = this.num("In Beerenbüschen", 0.0, 0.0, 100.0, 5.0, "% frei").<Setting.Num>van(0.0).lv(50.0, 100.0);
+         this.snow = this.num("In Pulverschnee", 0.0, 0.0, 100.0, 5.0, "% frei").<Setting.Num>van(0.0).lv(50.0, 100.0);
       }
 
       public Vec3 soften(BlockState s, Vec3 v) {
@@ -1025,12 +1025,12 @@ public final class Movement {
       public Velocity() {
          super("Anti Knockback", Category.MOVEMENT, false, "Weniger oder gar kein Rückstoß, wenn dich jemand trifft.");
          this.words = "Velocity Anti KB Rückschlag No Knockback";
-         this.horizontal = this.num("Rückstoß waagerecht", 60.0, 0.0, 100.0, 1.0, "%").<Setting>lv(30.0, 0.0).tip("100 = normal, 0 = gar keiner");
-         this.vertical = this.num("Rückstoß nach oben", 100.0, 0.0, 100.0, 1.0, "%").<Setting>lv(60.0, 0.0).tip("100 = normal, 0 = gar keiner");
+         this.horizontal = this.num("Rückstoß waagerecht", 60.0, 0.0, 100.0, 1.0, "%").<Setting.Num>van(100.0).<Setting>lv(30.0, 0.0).tip("100 = normal, 0 = gar keiner");
+         this.vertical = this.num("Rückstoß nach oben", 100.0, 0.0, 100.0, 1.0, "%").<Setting.Num>van(100.0).<Setting>lv(60.0, 0.0).tip("100 = normal, 0 = gar keiner");
          this.header("Wogegen");
          this.onlyPvp = this.bool("Nur nach einem Treffer", true).<Setting>lv(1.0, 0.0).tip("Schub durch Lunge, Windkugeln und Trampoline bleibt normal");
          this.explosions = this.bool("Auch bei Explosionen", true);
-         this.boom = this.num("Explosions-Rückstoß", 60.0, 0.0, 100.0, 1.0, "%").<Setting>lv(30.0, 0.0).when(() -> this.explosions.value);
+         this.boom = this.num("Explosions-Rückstoß", 60.0, 0.0, 100.0, 1.0, "%").<Setting.Num>van(100.0).<Setting>lv(30.0, 0.0).when(() -> this.explosions.value);
          this.rods = this.bool("Angelhaken ziehen mich nicht", true);
          this.header("Wann");
          this.ground = this.bool("Nur am Boden", false);

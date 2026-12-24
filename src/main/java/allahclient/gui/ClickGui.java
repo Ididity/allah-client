@@ -638,16 +638,15 @@ public class ClickGui extends UiScreen {
 
       var4 += 3.5F;
       float var22 = var2;
-      if (var1.hasLevels()) {
-         int var12 = var1.level();
-         String[] var13 = new String[]{"Ruhig", "Schnell", "Maximum"};
-         String[] var14 = new String[]{"Vorsichtige Werte, sieht normal aus", "Deutlich schneller", "Alles auf Anschlag, fällt sofort auf"};
+      if (var1.hasLevels() || var1.hasVanilla()) {
+         String[] var13 = new String[]{"Ruhig", "Schnell", "Maximum", "Vanilla"};
+         String[] var14 = new String[]{"Vorsichtige Werte, sieht normal aus", "Deutlich schneller", "Alles auf Anschlag, fällt sofort auf", "Reichweite und Co. wie im normalen Spiel, nur das Tempo ist schneller"};
          this.d.text(Lang.t("Stil"), var2, var4 + 10.5F, B, Theme.muted());
          var22 = var2 + (this.d.width(Lang.t("Stil"), B) + 8.0F);
 
-         for (int var15 = 0; var15 < 3; var15++) {
+         for (int var15 = var1.hasLevels() ? 0 : Setting.VANILLA; var15 < (var1.hasVanilla() ? 4 : 3); var15++) {
             int var16 = var15;
-            var22 += this.chip(var22, var4, 21.0F, Lang.t(var13[var15]), F, var12 == var15 ? 2 : 0, var14[var15], (var2x, var3x, var4x) -> {
+            var22 += this.chip(var22, var4, 21.0F, Lang.t(var13[var15]), F, var1.atLevel(var15) ? 2 : 0, var14[var15], (var2x, var3x, var4x) -> {
                sound(1.0F);
                var1.level(var16);
             }) + 6.0F;
@@ -658,7 +657,7 @@ public class ClickGui extends UiScreen {
          this.keys(var1.key, var2 + var3, var4, var3 - (var22 - var2) - 14.0F);
       }
 
-      var4 += !var1.switchable && !var1.hasLevels() ? 0.0F : 28.0F;
+      var4 += !var1.switchable && !var1.hasLevels() && !var1.hasVanilla() ? 0.0F : 28.0F;
       this.d.gradH(var2, var4, var3, 0.7F, Draw.fade(Theme.on(), 0.45F), Draw.fade(Theme.on(), 0.1F));
       var4++;
       if (var1.needsKey() && !var1.settings.isEmpty()) {

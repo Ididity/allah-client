@@ -175,13 +175,13 @@ public final class Fight {
    }
 
    public static class AutoWeb extends Module {
-      private final Setting.Num range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.1, "Blöcke");
+      private final Setting.Num range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5);
       private final Setting.Num delay = this.num("Pause", 10.0, 0.0, 100.0, 1.0, "Ticks").lv(5.0, 1.0);
       private final Setting.Num speed;
       private final Setting.Num predict = this.num("Bewegung vorausahnen", 2.0, 0.0, 10.0, 1.0, "Ticks");
       private final Setting.Bool head = this.bool("Auch auf Kopfhöhe", false);
       private final Setting.Bool ground = this.bool("Nur wenn er am Boden ist", true);
-      private final Setting.Bool rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+      private final Setting.Bool rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
       private final Targets targets;
       private int timer;
 
@@ -469,7 +469,7 @@ public final class Fight {
    }
 
    public static class FullBox extends Module {
-      private final Setting.Num range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").lv(4.5, 6.0);
+      private final Setting.Num range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5).lv(4.5, 6.0);
       private final Setting.Num perTick;
       private final Setting.Num delay;
       private final Setting.Num speed;
@@ -512,7 +512,7 @@ public final class Fight {
          this.perTick = this.num("Blöcke pro Tick", 1.0, 1.0, 8.0, 1.0, "").lv(2.0, 8.0);
          this.delay = this.num("Pause nach jedem Block", 0.0, 0.0, 10.0, 1.0, "Ticks").<Setting.Num>lv(0.0, 0.0)
             .tip("Ab und zu kommt von selbst ein Tick dazu. Nimmt der Server Blöcke wieder weg, wird kurz langsamer gebaut");
-         this.legit = this.bool("Nur Blöcke, die man auch normal setzen könnte", true)
+         this.legit = this.bool("Nur Blöcke, die man auch normal setzen könnte", true).<Setting.Bool>van(1.0)
             .<Setting>main()
             .<Setting>lv(1.0, 0.0)
             .tip(
@@ -521,7 +521,7 @@ public final class Fight {
          this.hop = this.bool("Für die Decke kurz springen", true)
             .<Setting>when(() -> this.legit.value)
             .tip("Auf gleicher Höhe sieht man die Fläche für die Decke nicht. Ein kurzer Sprung, dann geht sie ohne Airplace");
-         this.rotate = this.bool("Kamera drehen", true).<Setting>lv(1.0, 0.0).when(() -> !this.legit.value);
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).<Setting>lv(1.0, 0.0).when(() -> !this.legit.value);
          this.speed = this.num("Tempo beim Drehen", 1000.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1400.0, 1800.0).when(() -> this.rotate.value || this.legit.value);
          this.self = this.bool("Nicht, wenn ich selbst drin stehe", true);
          this.off = this.bool("Ausschalten, wenn die Box fertig ist", true);
@@ -978,10 +978,10 @@ public final class Fight {
 
    public static class Reflect extends Module {
       private final Human.Gate gate = new Human.Gate();
-      private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.1, "Blöcke").lv(3.0, 6.0);
+      private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(3.0).lv(3.0, 6.0);
       private final Setting.Bool fire = this.bool("Feuerbälle", true);
       private final Setting.Bool bullets = this.bool("Shulker-Geschosse", true);
-      private final Setting.Bool rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+      private final Setting.Bool rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
 
       public Reflect() {
          super("Geschosse abwehren", Category.COMBAT, false, "Schlägt Feuerbälle von Ghasts und Shulker-Geschosse zurück.");
@@ -1023,10 +1023,10 @@ public final class Fight {
          super("Selbst-Box", Category.COMBAT, false, "Setzt einen Deckel über deinen Kopf, damit kein Crystal von oben kommt.");
          this.head = this.bool("Auch neben dem Kopf zumachen", false);
          this.perTick = this.num("Blöcke pro Tick", 1.0, 1.0, 8.0, 1.0, "").lv(2.0, 8.0);
-         this.legit = this.bool("Nur Blöcke, die man auch normal setzen könnte", true)
+         this.legit = this.bool("Nur Blöcke, die man auch normal setzen könnte", true).<Setting.Bool>van(1.0)
             .<Setting>lv(1.0, 0.0)
             .tip("Normale Reichweite, die angeklickte Seite zeigt zu dir und nichts ist im Weg. Die Kamera dreht sich dann immer mit.");
-         this.rotate = this.bool("Kamera drehen", true).<Setting>lv(1.0, 0.0).when(() -> !this.legit.value);
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).<Setting>lv(1.0, 0.0).when(() -> !this.legit.value);
          this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1300.0, 1800.0).when(() -> this.rotate.value || this.legit.value);
          this.off = this.bool("Danach ausschalten", true);
       }
@@ -1099,10 +1099,10 @@ public final class Fight {
 
       public ShieldBreak() {
          super("Auto Shield Break", Category.COMBAT, false, "Nimmt die Axt und schlägt zu, sobald ein Gegner mit dem Schild blockt.");
-         this.range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").lv(3.0, 6.0);
+         this.range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").<Setting.Num>van(3.0).lv(3.0, 6.0);
          this.aimed = this.bool("Nur wenn mein Fadenkreuz auf ihm liegt", true).lv(1.0, 0.0);
          this.fov = this.num("Sichtfeld", 120.0, 10.0, 360.0, 5.0, "°").when(() -> !this.aimed.value);
-         this.rotate = this.bool("Kamera drehen", true).when(() -> !this.aimed.value);
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).when(() -> !this.aimed.value);
          this.speed = this.num("Dreh-Tempo", 600.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1200.0, 1800.0).when(() -> !this.aimed.value && this.rotate.value);
          this.delay = this.num("Reaktionszeit", 1.0, 0.0, 1.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.swing = this.bool("Von selbst zuschlagen", true).tip("Aus = nimmt nur die Axt in die Hand");

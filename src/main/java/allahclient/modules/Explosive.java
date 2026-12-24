@@ -181,10 +181,10 @@ public final class Explosive {
          this.when = new When(this);
          this.header("Ablauf");
          this.targetRange = this.num("Gegner-Reichweite", 8.0, 2.0, 16.0, 0.5, "Blöcke");
-         this.range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").lv(4.5, 6.0);
+         this.range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5).lv(4.5, 6.0);
          this.place = this.num("Pause nach dem Setzen", 3.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.boom = this.num("Pause vor dem Sprengen", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
-         this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
          this.speed = this.num("Dreh-Tempo", 500.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1100.0, 1800.0).when(() -> this.rotate.value);
          this.eat = this.bool("Pause beim Essen", true);
          this.header("Schaden");
@@ -641,7 +641,7 @@ public final class Explosive {
    }
 
    public static class HoleFill extends Module {
-      private final Setting.Num range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke");
+      private final Setting.Num range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5);
       private final Setting.Num near = this.num("Gegner näher am Loch als", 3.0, 0.0, 10.0, 0.5, "Blöcke").zero("Egal");
       private final Setting.Num perTick;
       private final Setting.Num speed;
@@ -656,7 +656,7 @@ public final class Explosive {
          super("Löcher füllen", Category.CRYSTAL, false, "Macht sichere Löcher in der Nähe vom Gegner zu, damit er nicht hineinkommt.");
          this.mine = this.bool("Mein nächstes Loch frei lassen", true);
          this.perTick = this.num("Blöcke pro Tick", 1.0, 1.0, 8.0, 1.0, "").lv(2.0, 6.0);
-         this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
          this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1300.0, 1800.0).when(() -> this.rotate.value);
          this.targets = new Targets(this, false);
       }

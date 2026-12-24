@@ -49,6 +49,41 @@ public final class Modules {
       return (T)MAP.get(c);
    }
 
+   /** Was vor dem Vanilla-Knopf eingestellt war, damit man es zurücknehmen kann. */
+   private static final Map<Setting, com.google.gson.JsonElement> before = new java.util.IdentityHashMap<>();
+
+   /** Alle Module: Reichweite und Co. wie im normalen Spiel, nur das Tempo ist schneller. */
+   public static void vanilla() {
+      int n = 0;
+
+      for (Module m : ALL) {
+         if (m.hasVanilla() && !m.atLevel(Setting.VANILLA)) {
+            for (Setting s : m.settings) {
+               com.google.gson.JsonElement old = s.save();
+               if (old != null) {
+                  before.putIfAbsent(s, old);
+               }
+            }
+
+            m.level(Setting.VANILLA);
+            n++;
+         }
+      }
+
+      Notify.good("Vanilla", n == 0 ? Lang.t("Alles ist schon normal eingestellt") : Lang.f("%s Module umgestellt", n));
+   }
+
+   public static void unvanilla() {
+      before.forEach(Setting::load);
+      before.clear();
+      Config.markDirty();
+      Notify.good("Vanilla", Lang.t("Deine alten Werte sind wieder da"));
+   }
+
+   public static boolean changed() {
+      return !before.isEmpty();
+   }
+
    public static boolean active(Class<? extends Module> c) {
       Module m = MAP.get(c);
       return m != null && m.active();

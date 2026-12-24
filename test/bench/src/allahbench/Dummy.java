@@ -53,7 +53,7 @@ final class Dummy extends ServerPlayer {
    record Mail(long at, Object what) {
    }
 
-   record Hurt(long tick, boolean blast, float raw, float before, float after, boolean pop, boolean dead, int cool) {
+   record Hurt(long tick, boolean blast, float raw, float before, float after, boolean pop, boolean dead, int cool, String with, double fallen) {
    }
 
    private Dummy(MinecraftServer s, ServerLevel l, GameProfile p, Wire w, boolean human, int in, int out, boolean late, boolean refill) {
@@ -214,9 +214,11 @@ final class Dummy extends ServerPlayer {
 
       float before = this.getHealth() + this.getAbsorptionAmount();
       int t = this.totems(), cool = this.damageCooldownTime;
+      String with = s.getWeaponItem() == null ? "-" : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getWeaponItem().getItem()).getPath();
+      double fallen = s.getEntity() == null ? 0.0 : s.getEntity().fallDistance;
       boolean ok = super.hurtServer(l, s, raw);
       Bench.struck(s.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION));
-      this.hurts.add(new Hurt(Sync.cycle, s.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION), raw, before, this.getHealth() + this.getAbsorptionAmount(), this.totems() < t, !this.isAlive(), cool));
+      this.hurts.add(new Hurt(Sync.cycle, s.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION), raw, before, this.getHealth() + this.getAbsorptionAmount(), this.totems() < t, !this.isAlive(), cool, with, fallen));
       return ok;
    }
 }

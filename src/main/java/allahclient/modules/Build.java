@@ -11,8 +11,10 @@ import allahclient.render.Theme;
 import allahclient.util.Act;
 import allahclient.util.Inv;
 import allahclient.util.LitematicaLink;
+import allahclient.util.Path;
 import allahclient.util.Placement;
 import allahclient.util.Rot;
+import allahclient.util.Walker;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -97,43 +99,51 @@ public final class Build {
    }
 
    public static class AreaMiner extends Module {
+      private static final int MOST = 4000000;
       private final Setting.Mode mode;
-      private final Setting.Mode order;
       private final Setting.Key k1;
       private final Setting.Key k2;
       private final Setting.Num width;
       private final Setting.Num depth;
       private final Setting.Num height;
       private final Setting.Num down;
-      private final Setting.Num range;
-      private final Setting.Num speed;
-      private final Setting.Num perTick;
-      private final Setting.Num stuck;
-      private final Setting.Bool rotate;
-      private final Setting.Bool tool;
+      private final Setting.Mode order;
       private final Setting.Bool walk;
       private final Setting.Bool floor;
       private final Setting.Bool fluids;
       private final Setting.Bool off;
-      private final Setting.Bool showArea;
-      private final Setting.Bool showNow;
-      private final Setting.Bool progress;
       private final Setting.Listing keep;
       private final Setting.Listing only;
+      private final Setting.Num range;
+      private final Setting.Num perTick;
+      private final Setting.Bool rotate;
+      private final Setting.Num speed;
+      private final Setting.Bool tool;
+      private final Setting.Bool showArea;
       private final Setting.Color cArea;
+      private final Setting.Bool showNow;
       private final Setting.Color cNow;
+      private final Setting.Bool progress;
+      private final Walker walker = new Walker();
+      private final Map<BlockPos, Long> skip = new HashMap<>();
+      private List<BlockPos> next = new ArrayList<>();
+      private List<BlockPos> open = List.of();
       private BlockPos a;
       private BlockPos b;
       private BlockPos now;
       private boolean w1;
       private boolean w2;
+      private int at;
+      private int seen;
+      private int top;
       private int left;
       private int total;
-      private int still;
-      private Vec3 lastPos = Vec3.ZERO;
+      private boolean ready;
+      private int stuck;
 
       public AreaMiner() {
          super("Area Miner", Category.WORLD, false, "Baut einen ganzen Bereich Block für Block ab.");
+         this.words = "Baritone Bereich Abbauen Graben";
          this.header("Bereich");
          this.mode = this.mode("Bereich festlegen", 0, "Zwei Ecken markieren", "Rund um mich beim Einschalten");
          this.k1 = this.bind("Taste für Ecke 1", -1).when(() -> this.mode.is(0));
@@ -146,13 +156,10 @@ public final class Build {
          this.down = this.num("Nach unten", 0.0, 0.0, 64.0, 1.0, "Blöcke").when(() -> this.mode.is(1));
          this.header("Abbauen");
          this.order = this.mode("Reihenfolge", 0, "Von oben nach unten", "Nächster zuerst");
-         this.range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke");
-         this.perTick = this.num("Sofort-Blöcke pro Tick", 2.0, 1.0, 20.0, 1.0, "").lv(4.0, 12.0);
-         this.rotate = this.bool("Kamera drehen", true).lv(1.0, 0.0);
-         this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1300.0, 1800.0).when(() -> this.rotate.value);
-         this.tool = this.bool("Bestes Werkzeug nehmen", true);
-         this.floor = this.bool("Boden unter mir stehen lassen", true);
+         this.walk = this.bool("Von alleine zum nächsten Block laufen", true);
+         this.floor = this.bool("Boden unter mir stehen lassen", true).tip("Baut den Block, auf dem du stehst, erst ab, wenn du daneben stehst");
          this.fluids = this.bool("Blöcke neben Lava und Wasser auslassen", true);
+         this.off = this.bool("Ausschalten, wenn alles fertig ist", true);
          this.keep = this.list(
             "Diese Blöcke stehen lassen",
             Setting.Kind.BLOCK,
@@ -163,10 +170,12 @@ public final class Build {
             "minecraft:ender_chest"
          );
          this.only = this.list("Nur diese Blöcke (leer = alle)", Setting.Kind.BLOCK);
-         this.header("Laufen");
-         this.walk = this.bool("Von alleine zum nächsten Block laufen", false);
-         this.stuck = this.num("Aufgeben, wenn ich feststecke nach", 10.0, 2.0, 60.0, 1.0, "Sekunden").when(() -> this.walk.value);
-         this.off = this.bool("Ausschalten, wenn alles fertig ist", true);
+         this.header("Genauer");
+         this.range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5).more();
+         this.perTick = this.num("Sofort-Blöcke pro Tick", 2.0, 1.0, 20.0, 1.0, "").<Setting.Num>lv(4.0, 12.0).more();
+         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).<Setting.Bool>lv(1.0, 0.0).more();
+         this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").<Setting.Num>lv(1300.0, 1800.0).<Setting.Num>more().when(() -> this.rotate.value);
+         this.tool = this.bool("Bestes Werkzeug nehmen", true).more();
          this.header("Anzeige");
          this.showArea = this.bool("Bereich zeigen", true);
          this.cArea = this.color("Farbe Bereich", -1855413).when(() -> this.showArea.value);
@@ -175,38 +184,53 @@ public final class Build {
          this.progress = this.bool("Fortschritt anzeigen", true);
       }
 
-      private void corner(boolean var1) {
-         if (mc.player != null && mc.hitResult instanceof BlockHitResult var2 && var2.getType() == Type.BLOCK) {
-            if (var1) {
-               this.a = var2.getBlockPos();
+      private void corner(boolean first) {
+         if (mc.player != null && mc.hitResult instanceof BlockHitResult h && h.getType() == Type.BLOCK) {
+            if (first) {
+               this.a = h.getBlockPos();
             } else {
-               this.b = var2.getBlockPos();
+               this.b = h.getBlockPos();
             }
 
-            Notify.good(this.name, Lang.f(var1 ? "Ecke 1: %s" : "Ecke 2: %s", var2.getBlockPos().toShortString()));
+            this.fresh();
+            Notify.good(this.name, Lang.f(first ? "Ecke 1: %s" : "Ecke 2: %s", h.getBlockPos().toShortString()));
          } else {
             Notify.warn(this.name, "Schau zuerst einen Block an");
          }
       }
 
+      /** Für Tests: der Bereich ohne Anschauen. */
+      public void area(BlockPos a, BlockPos b) {
+         this.a = a;
+         this.b = b;
+         this.fresh();
+      }
+
+      private void fresh() {
+         this.next = new ArrayList<>();
+         this.open = List.of();
+         this.skip.clear();
+         this.at = this.seen = this.left = this.total = this.stuck = 0;
+         this.ready = false;
+         this.now = null;
+      }
+
       @Override
       public void onEnable() {
-         this.now = null;
-         this.still = 0;
-         this.total = 0;
          if (this.mode.is(1)) {
-            BlockPos var1 = mc.player.blockPosition();
-            int var2 = this.width.i() / 2;
-            int var3 = this.depth.i() / 2;
-            this.a = var1.offset(-var2, -this.down.i(), -var3);
-            this.b = var1.offset(this.width.i() - 1 - var2, this.height.i(), this.depth.i() - 1 - var3);
+            BlockPos p = mc.player.blockPosition();
+            int w = this.width.i() / 2, d = this.depth.i() / 2;
+            this.a = p.offset(-w, -this.down.i(), -d);
+            this.b = p.offset(this.width.i() - 1 - w, this.height.i(), this.depth.i() - 1 - d);
          }
+
+         this.fresh();
       }
 
       @Override
       public void onDisable() {
          this.now = null;
-         mc.options.keyUp.setDown(false);
+         this.walker.stop();
          mc.gameMode.stopDestroyBlock();
       }
 
@@ -228,196 +252,258 @@ public final class Build {
             : null;
       }
 
-      private boolean ok(BlockPos var1) {
-         BlockState var2 = Act.state(var1);
-         if (!var2.isAir()
-            && (var2.getFluidState().isEmpty() || !var2.canBeReplaced())
-            && (!(var2.getDestroySpeed(mc.level, var1) < 0.0F) || mc.player.isCreative())
-            && !this.keep.has(var2.getBlock())
-            && (this.only.ids.isEmpty() || this.only.has(var2.getBlock()))) {
-            if (this.floor.value && var1.equals(mc.player.blockPosition().below())) {
-               return false;
-            }
+      /** Soll der Block weg? */
+      private boolean ok(BlockPos p) {
+         BlockState s = Act.state(p);
+         if (s.isAir()
+            || !s.getFluidState().isEmpty() && s.canBeReplaced()
+            || s.getDestroySpeed(mc.level, p) < 0.0F && !mc.player.isCreative()
+            || this.keep.has(s.getBlock())
+            || !this.only.ids.isEmpty() && !this.only.has(s.getBlock())) {
+            return false;
+         }
 
-            if (this.fluids.value) {
-               for (Direction var6 : Direction.values()) {
-                  if (!Act.state(var1.relative(var6)).getFluidState().isEmpty()) {
-                     return false;
-                  }
+         if (this.fluids.value) {
+            for (Direction d : Direction.values()) {
+               if (!Act.state(p.relative(d)).getFluidState().isEmpty()) {
+                  return false;
+               }
+            }
+         }
+
+         return true;
+      }
+
+      private boolean under(BlockPos p) {
+         return this.floor.value && p.equals(Walker.feet().below());
+      }
+
+      private static int count(AABB b) {
+         double n = b.getXsize() * b.getYsize() * b.getZsize();
+         return n > MOST ? MOST + 1 : (int)n;
+      }
+
+      /** Zählt über mehrere Ticks verteilt, was noch da ist, und merkt sich die nächsten Blöcke der obersten Schicht. */
+      private void sweep(AABB box, long nanos) {
+         int w = (int)box.getXsize(), d = (int)box.getZsize(), all = count(box);
+         long end = System.nanoTime() + nanos;
+         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+
+         while (this.at < all) {
+            int i = this.at++;
+            p.set((int)box.minX + i % w, (int)box.maxY - 1 - i / (w * d), (int)box.minZ + i / w % d);
+            if (this.ok(p)) {
+               if (this.seen++ == 0) {
+                  this.top = p.getY();
+               }
+
+               if (this.next.size() < 4096 && (this.order.is(1) || p.getY() > this.top - 3)) {
+                  this.next.add(p.immutable());
                }
             }
 
-            return true;
-         } else {
-            return false;
+            if ((i & 63) == 0 && System.nanoTime() > end) {
+               return;
+            }
          }
-      }
 
-      private static int count(AABB var0) {
-         return (int)(var0.getXsize() * var0.getYsize() * var0.getZsize());
+         Vec3 e = mc.player.getEyePosition();
+         this.next.sort(Comparator.comparingDouble(q -> Vec3.atCenterOf(q).distanceToSqr(e)));
+         this.open = this.next;
+         this.next = new ArrayList<>();
+         this.left = this.seen;
+         this.total = Math.max(this.total, this.seen);
+         this.at = this.seen = 0;
+         this.ready = true;
       }
 
       @Override
       public void onTick() {
-         boolean var1 = this.k1.down();
-         boolean var2 = this.k2.down();
-         if (var1 && !this.w1) {
+         boolean d1 = this.k1.down(), d2 = this.k2.down();
+         if (d1 && !this.w1) {
             this.corner(true);
          }
 
-         if (var2 && !this.w2) {
+         if (d2 && !this.w2) {
             this.corner(false);
          }
 
-         this.w1 = var1;
-         this.w2 = var2;
-         AABB var3 = this.box();
-         if (var3 != null && mc.gui.screen() == null && count(var3) <= 300000) {
-            BlockPos var4 = null;
-            double var5 = 1.0E18;
-            double var7 = 1.0E18;
-            int var9 = 0;
-            BlockPos var10 = null;
-            Vec3 var11 = mc.player.getEyePosition();
+         this.w1 = d1;
+         this.w2 = d2;
+         AABB box = this.box();
+         if (box == null || mc.gui.screen() != null) {
+            this.walker.release();
+            return;
+         }
 
-            for (BlockPos var13 : BlockPos.betweenClosed(
-               (int)var3.minX, (int)var3.minY, (int)var3.minZ, (int)var3.maxX - 1, (int)var3.maxY - 1, (int)var3.maxZ - 1
-            )) {
-               if (this.ok(var13)) {
-                  var9++;
-                  double var14 = Vec3.atCenterOf(var13).distanceToSqr(var11);
-                  double var16 = var14 + (this.order.is(0) ? (var3.maxY - var13.getY()) * 1000.0 : 0.0);
-                  if (var14 <= this.range.get() * this.range.get()) {
-                     if (var16 < var5) {
-                        var5 = var16;
-                        var10 = var13.immutable();
-                     }
-                  } else if (var16 < var7) {
-                     var7 = var16;
-                     var4 = var13.immutable();
-                  }
+         if (count(box) > MOST) {
+            Notify.warn(this.name, "Der Bereich ist zu groß");
+            this.set(false, true);
+            return;
+         }
+
+         this.sweep(box, 1000000L);
+         if (!this.ready) {
+            return;
+         }
+
+         if (this.left == 0) {
+            this.walker.release();
+            if (this.off.value && this.total > 0) {
+               Notify.good(this.name, "Der Bereich ist leer");
+               this.set(false, false);
+            }
+
+            return;
+         }
+
+         Vec3 eye = mc.player.getEyePosition();
+         BlockPos near = this.nearest(box, eye);
+         if (near == null) {
+            this.now = null;
+            if (this.walk.value) {
+               this.go(box);
+            }
+
+            return;
+         }
+
+         this.walker.release();
+         this.stuck = 0;
+
+         for (int n = 0; n < this.perTick.i(); n++) {
+            if (this.now == null || !this.ok(this.now) || this.under(this.now) || Vec3.atCenterOf(this.now).distanceTo(eye) > this.range.get()) {
+               this.now = n == 0 ? near : this.nearest(box, eye);
+            }
+
+            if (this.now == null) {
+               return;
+            }
+
+            if (this.tool.value) {
+               pick(Act.state(this.now));
+            }
+
+            Vec3 c = Act.core(this.now);
+            if (this.rotate.value) {
+               Rot.look(() -> c, this.speed.get(), 0.0, 6);
+               if (Rot.angleTo(c) > 12.0) {
+                  return;
                }
             }
 
-            this.left = var9;
-            this.total = Math.max(this.total, var9);
-            if (var9 == 0) {
-               if (this.off.value && this.total > 0) {
-                  Notify.good(this.name, "Der Bereich ist leer");
-                  this.set(false, false);
-               }
-            } else if (var10 == null) {
-               this.now = null;
-               if (this.walk.value) {
-                  this.go(var4);
-               }
-            } else {
-               if (this.walk.value) {
-                  mc.options.keyUp.setDown(false);
-               }
-
-               this.still = 0;
-
-               for (int var18 = 0; var18 < this.perTick.i(); var18++) {
-                  if (this.now == null || !this.ok(this.now) || Vec3.atCenterOf(this.now).distanceTo(var11) > this.range.get()) {
-                     this.now = var18 == 0 ? var10 : this.nearest(var3, var11);
-                  }
-
-                  if (this.now == null) {
-                     return;
-                  }
-
-                  if (this.tool.value) {
-                     pick(Act.state(this.now));
-                  }
-
-                  Vec3 var19 = Vec3.atCenterOf(this.now);
-                  if (this.rotate.value) {
-                     Rot.look(() -> var19, this.speed.get(), 0.0, 6);
-                     if (Rot.angleTo(var19) > 12.0) {
-                        return;
-                     }
-                  }
-
-                  mc.gameMode.continueDestroyBlock(this.now, Direction.getApproximateNearest(var11.subtract(var19)));
-                  Compat.punch();
-                  if (!Act.state(this.now).isAir()) {
-                     return;
-                  }
-               }
+            mc.gameMode.continueDestroyBlock(this.now, Direction.getApproximateNearest(eye.subtract(c)));
+            Compat.punch();
+            if (!Act.state(this.now).isAir()) {
+               return;
             }
          }
       }
 
-      private static void pick(BlockState var0) {
-         int var1 = World.AutoTool.best(var0);
-         if (var1 >= 0) {
-            Inv.select(var1);
+      private static void pick(BlockState s) {
+         int t = World.AutoTool.best(s);
+         if (t >= 0) {
+            Inv.select(t);
          }
       }
 
-      private BlockPos nearest(AABB var1, Vec3 var2) {
-         int var3 = (int)Math.ceil(this.range.get());
-         BlockPos var4 = BlockPos.containing(var2);
-         BlockPos var5 = null;
-         double var6 = 1.0E18;
+      /** Der beste Block, an den ich von hier aus drankomme. */
+      private BlockPos nearest(AABB box, Vec3 eye) {
+         int r = (int)Math.ceil(this.range.get());
+         BlockPos m = BlockPos.containing(eye), best = null;
+         double low = 1.0E18;
 
-         for (BlockPos var9 : BlockPos.betweenClosed(var4.offset(-var3, -var3, -var3), var4.offset(var3, var3, var3))) {
-            if (var1.contains(Vec3.atCenterOf(var9)) && this.ok(var9)) {
-               double var10 = Vec3.atCenterOf(var9).distanceToSqr(var2);
-               double var12 = var10 + (this.order.is(0) ? (var1.maxY - var9.getY()) * 1000.0 : 0.0);
-               if (var10 <= this.range.get() * this.range.get() && var12 < var6) {
-                  var6 = var12;
-                  var5 = var9.immutable();
+         for (BlockPos p : BlockPos.betweenClosed(m.offset(-r, -r, -r), m.offset(r, r, r))) {
+            // Von oben nach unten: höchstens drei Schichten auf einmal
+            if (box.contains(Vec3.atCenterOf(p)) && (this.order.is(1) || !this.walk.value || p.getY() > this.top - 3)) {
+               double d = Vec3.atCenterOf(p).distanceToSqr(eye), w = d + (this.order.is(0) ? (box.maxY - p.getY()) * 1000.0 : 0.0);
+               if (d <= this.range.get() * this.range.get() && w < low && this.ok(p) && !this.under(p)) {
+                  low = w;
+                  best = p.immutable();
                }
             }
          }
 
-         return var5;
+         return best;
       }
 
-      private void go(BlockPos var1) {
-         if (var1 != null) {
-            Vec3 var2 = Vec3.atCenterOf(var1);
-            Vec3 var3 = mc.player.position();
-            Rot.look(() -> new Vec3(var2.x, mc.player.getEyeY(), var2.z), Math.min(600.0, this.speed.get()), 0.4, 6);
-            mc.options.keyUp.setDown(Rot.angleTo(new Vec3(var2.x, mc.player.getEyeY(), var2.z)) < 30.0);
-            if (mc.player.horizontalCollision && mc.player.onGround()) {
-               mc.player.jumpFromGround();
+      /** Läuft dorthin, wo es weitergeht. */
+      private void go(AABB box) {
+         long now = Inv.now();
+         this.skip.values().removeIf(t -> t < now);
+         List<BlockPos> l = this.open.stream().filter(p -> !this.skip.containsKey(p) && this.ok(p)).limit(48L).toList();
+         if (l.isEmpty()) {
+            this.walker.release();
+            if (!this.skip.isEmpty() && ++this.stuck > 60) {
+               Notify.warn(this.name, "Ich komme nicht weiter");
+               this.set(false, false);
             }
 
-            if (var3.distanceTo(this.lastPos) < 0.05) {
-               if (++this.still > this.stuck.get() * 20.0) {
-                  Notify.warn(this.name, "Ich komme nicht weiter");
-                  this.set(false, false);
-               }
-            } else {
-               this.still = 0;
-            }
-
-            this.lastPos = var3;
+            return;
          }
+
+         this.walker.dig = true;
+         this.walker.turn = Math.min(500.0, this.speed.get());
+         this.walker.prio = 6;
+         this.walker.keep = s -> this.keep.has(s.getBlock());
+         this.walker.only = p -> box.contains(Vec3.atCenterOf(p)) && this.ok(p);
+         double r = this.range.get() - 0.4;
+         boolean floor = this.floor.value;
+         Walker.State s = this.walker.go(l.get(0).asLong() + l.size() * 31L, new Path.Goal() {
+            @Override
+            public boolean done(int x, int y, int z) {
+               for (BlockPos p : l) {
+                  double dx = x - p.getX(), dy = y + 1.12 - p.getY(), dz = z - p.getZ();
+                  if (dx * dx + dy * dy + dz * dz <= r * r && !(floor && dx == 0.0 && dz == 0.0 && y == p.getY() + 1)) {
+                     return true;
+                  }
+               }
+
+               return false;
+            }
+
+            @Override
+            public double left(int x, int y, int z) {
+               double best = Double.MAX_VALUE;
+
+               for (BlockPos p : l) {
+                  double dx = Math.abs(x - p.getX()), dz = Math.abs(z - p.getZ()), dy = Math.abs(y + 1.12 - p.getY());
+                  best = Math.min(best, Math.max(0.0, Math.max(dx, dz) + 0.414 * Math.min(dx, dz) - r) * 3.56 + Math.max(0.0, dy - r) * 1.2);
+               }
+
+               return best;
+            }
+         });
+         if (s == Walker.State.STUCK) {
+            for (int i = 0; i < l.size(); i++) {
+               this.skip.put(l.get(i), now + 600L);
+            }
+         }
+      }
+
+      public String wayForTest() {
+         return this.walker.text() + " offen " + this.left + " jetzt " + this.now;
       }
 
       @Override
-      public void onWorldDraw(Draw var1) {
-         AABB var2 = this.box();
+      public void onWorldDraw(Draw d) {
+         AABB box = this.box();
          if (this.showArea.value) {
-            if (var2 != null) {
-               var1.box3d(var2.inflate(0.01), 1.6F, this.cArea.get(), Draw.fade(this.cArea.get(), 0.05F));
+            if (box != null) {
+               d.box3d(box.inflate(0.01), 1.6F, this.cArea.get(), Draw.fade(this.cArea.get(), 0.05F));
             } else if (this.a != null || this.b != null) {
-               var1.box3d(new AABB(this.a == null ? this.b : this.a).inflate(0.01), 1.6F, this.cArea.get(), Draw.fade(this.cArea.get(), 0.2F));
+               d.box3d(new AABB(this.a == null ? this.b : this.a).inflate(0.01), 1.6F, this.cArea.get(), Draw.fade(this.cArea.get(), 0.2F));
             }
          }
 
          if (this.showNow.value && this.now != null) {
-            var1.box3d(new AABB(this.now).inflate(0.005), 1.5F, this.cNow.get(), Draw.fade(this.cNow.get(), 0.2F));
+            d.box3d(new AABB(this.now).inflate(0.005), 1.5F, this.cNow.get(), Draw.fade(this.cNow.get(), 0.2F));
          }
 
-         if (this.progress.value && var2 != null && this.total > 0) {
-            float[] var3 = var1.project(var2.getCenter());
-            if (var3 != null) {
-               var1.shadow(Lang.f("%s Blöcke übrig", this.left), var3[0], var3[1], Draw.Font.NAME, Theme.head(), 0.5F);
+         if (this.progress.value && box != null && this.total > 0) {
+            float[] at = d.project(box.getCenter());
+            if (at != null) {
+               d.shadow(Lang.f("%s Blöcke übrig", this.left), at[0], at[1], Draw.Font.NAME, Theme.head(), 0.5F);
             }
          }
       }
@@ -432,7 +518,7 @@ public final class Build {
 
       public AutoBreed() {
          super("Auto Zucht", Category.WORLD, false, "Füttert Tiere in der Nähe, damit sie sich vermehren.");
-         this.range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.5, "Blöcke");
+         this.range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.5, "Blöcke").<Setting.Num>van(3.0);
          this.delay = this.num("Pause", 4.0, 0.0, 40.0, 1.0, "Ticks");
          this.only = this.list("Nur diese Tiere (leer = alle)", Setting.Kind.ENTITY);
       }
@@ -466,7 +552,7 @@ public final class Build {
    }
 
    public static class AutoFarm extends Module {
-      private final Setting.Num range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.5, "Blöcke");
+      private final Setting.Num range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.5, "Blöcke").<Setting.Num>van(4.5);
       private final Setting.Num perTick;
       private final Setting.Num delay;
       private final Setting.Num speed;
@@ -623,7 +709,7 @@ public final class Build {
    }
 
    public static class AutoShear extends Module {
-      private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.5, "Blöcke");
+      private final Setting.Num range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.5, "Blöcke").<Setting.Num>van(3.0);
       private final Setting.Num delay = this.num("Pause", 4.0, 0.0, 40.0, 1.0, "Ticks");
       private int timer;
 
@@ -704,7 +790,7 @@ public final class Build {
 
       public LiquidFill() {
          super("Lava zumachen", Category.WORLD, false, "Füllt Lava und Wasser in der Nähe mit Blöcken auf.");
-         this.range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.5, "Blöcke");
+         this.range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.5, "Blöcke").<Setting.Num>van(4.5);
          this.perTick = this.num("Blöcke pro Tick", 1.0, 1.0, 8.0, 1.0, "");
       }
 
@@ -771,7 +857,7 @@ public final class Build {
             false,
             "Baut die geladene Schematic nach, mit richtig gedrehten Kolben, Treppen und Stufen. Braucht die Mod Litematica."
          );
-         this.range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").lv(4.5, 6.0);
+         this.range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5).lv(4.5, 6.0);
          this.perTick = this.num("Blöcke pro Tick", 1.0, 1.0, 10.0, 1.0, "").lv(2.0, 8.0);
          this.delay = this.num("Pause", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.order = this.mode("Reihenfolge", 0, "Von unten nach oben", "Nächster zuerst", "Von oben nach unten");

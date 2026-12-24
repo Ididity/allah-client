@@ -2473,5 +2473,14 @@
   "Merkt sich je Server, ob die Crystals wie ausgerechnet gepoppt haben und wie lange der Server braucht, und je Spieler, wie er sich bewegt. Danach wird genauer gerechnet. Bleibt nur auf deinem PC": "Remembers per server whether crystals popped as calculated and how long the server takes, and per player how they move. The maths gets more accurate over time. Stays on your PC only",
   "Gelerntes": "Learned data",
   "Vergessen": "Forget",
-  "Alles Gelernte ist gelöscht": "All learned data deleted"
+  "Alles Gelernte ist gelöscht": "All learned data deleted",
+  "Er ist dir weggelaufen": "He ran away from you",
+  "Vanilla": "Vanilla",
+  "Reichweite und Co. wie im normalen Spiel, nur das Tempo ist schneller": "Reach and the like as in the normal game, only the speed is faster",
+  "Alle Module auf normale Minecraft-Werte": "Set all modules to normal Minecraft values",
+  "Reichweite, Wände, Hitboxen und Rückstoß wie im normalen Spiel, nur das Tempo ist schneller. Einzeln geht das bei jedem Modul oben unter Stil": "Reach, walls, hitboxes and knockback as in the normal game, only the speed is faster. For a single module use Style at the top of its page",
+  "Vanilla-Werte wieder zurücknehmen": "Undo the vanilla values",
+  "Alles ist schon normal eingestellt": "Everything is already set to normal",
+  "%s Module umgestellt": "%s modules changed",
+  "Deine alten Werte sind wieder da": "Your old values are back"
 }

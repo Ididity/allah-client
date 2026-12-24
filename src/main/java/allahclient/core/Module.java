@@ -235,20 +235,25 @@ public abstract class Module {
       return false;
    }
 
-   public int level() {
-      for (int var1 = 0; var1 < 3; var1++) {
-         boolean var2 = true;
-
-         for (Setting var4 : this.settings) {
-            var2 &= var4.atLevel(var1);
-         }
-
-         if (var2) {
-            return var1;
+   /** Gibt es hier etwas, das im normalen Spiel anders wäre? */
+   public boolean hasVanilla() {
+      for (Setting s : this.settings) {
+         if (!Double.isNaN(s.vanilla)) {
+            return true;
          }
       }
 
-      return -1;
+      return false;
+   }
+
+   public boolean atLevel(int i) {
+      for (Setting s : this.settings) {
+         if (!s.atLevel(i)) {
+            return false;
+         }
+      }
+
+      return true;
    }
 
    public void level(int var1) {

@@ -35,13 +35,17 @@ final class Land {
       return ((y - LOW) * N + x + R) * N + z + R;
    }
 
-   private static void put(int x, int y, int z, BlockState s) {
+   static void put(int x, int y, int z, BlockState s) {
       if (Math.abs(x) <= R && Math.abs(z) <= R && y >= LOW && y <= HIGH) {
          plan[index(x, y, z)] = s;
       }
    }
 
-   private static BlockState get(int x, int y, int z) {
+   static boolean inside(int x, int z) {
+      return Math.abs(x) <= R && Math.abs(z) <= R;
+   }
+
+   static BlockState get(int x, int y, int z) {
       return plan[index(x, y, z)];
    }
 
@@ -143,7 +147,7 @@ final class Land {
          if (y > LOW + 1) put((int)Math.floor(q.x), y, (int)Math.floor(q.z), AIR);
       }
 
-      float yaw = (float)Math.toDegrees(Math.atan2(-(from.x - start.x), from.z - start.z));
+      float yaw = (float)Math.toDegrees(Math.atan2(-(p.x - start.x), p.z - start.z));
       return new Place(p, from, start, yaw, lead);
    }
 
