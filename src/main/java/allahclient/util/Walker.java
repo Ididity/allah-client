@@ -69,7 +69,7 @@ public final class Walker {
          return State.STUCK;
       }
 
-      Grid.next();
+      Grid.MAIN.next();
       BlockPos feet = feet();
       if (!key.equals(this.key)) {
          this.key = key;
@@ -198,7 +198,7 @@ public final class Walker {
    }
 
    private static boolean carries(BlockPos p) {
-      return Grid.solid(p.getX(), p.getY() - 1, p.getZ()) || Grid.solid(p.getX(), p.getY(), p.getZ());
+      return Grid.MAIN.solid(p.getX(), p.getY() - 1, p.getZ()) || Grid.MAIN.solid(p.getX(), p.getY(), p.getZ());
    }
 
    private void start(BlockPos feet, Path.Goal goal) {
@@ -443,7 +443,7 @@ public final class Walker {
          z += Math.sin(a) * 0.13;
       }
 
-      double deep = s.how == Path.How.LEAP ? 0.7 : Math.max(0.7, this.fall + 0.6), f = Grid.floor(x - 0.3, p.y + 0.02, z - 0.3, x + 0.3, p.y + 0.5, z + 0.3, deep);
+      double deep = s.how == Path.How.LEAP ? 0.7 : Math.max(0.7, this.fall + 0.6), f = Grid.MAIN.floor(x - 0.3, p.y + 0.02, z - 0.3, x + 0.3, p.y + 0.5, z + 0.3, deep);
       return (f < p.y + 0.021 - deep || f < p.y - 0.7 && hot(x, f, z)) && !wet(x, p.y, z);
    }
 
@@ -510,7 +510,7 @@ public final class Walker {
       for (double d = 0.3; d < l; d += 0.35) {
          double x = me.x + dx / l * d, z = me.z + dz / l * d;
          double up = 0.0;
-         while (up <= 0.6 && !Grid.free(x - 0.34, y + up + 0.01, z - 0.34, x + 0.34, y + up + 1.8, z + 0.34)) {
+         while (up <= 0.6 && !Grid.MAIN.free(x - 0.34, y + up + 0.01, z - 0.34, x + 0.34, y + up + 1.8, z + 0.34)) {
             up += 0.125;
          }
 
@@ -518,7 +518,7 @@ public final class Walker {
             return false;
          }
 
-         double f = Grid.floor(x - 0.12, y + up + 0.02, z - 0.12, x + 0.12, y + up + 0.5, z + 0.12, 0.75);
+         double f = Grid.MAIN.floor(x - 0.12, y + up + 0.02, z - 0.12, x + 0.12, y + up + 0.5, z + 0.12, 0.75);
          if (f < y + up - 0.7 || hot(x, f, z)) {
             return false;
          }
@@ -624,7 +624,7 @@ public final class Walker {
    private boolean high() {
       Vec3 p = mc.player.position(), v = mc.player.getDeltaMovement().multiply(1.0, 0.0, 1.0);
       Vec3 q = p.add(v.scale(6.0));
-      return Grid.free(p.x - 0.3, p.y + 0.1, p.z - 0.3, p.x + 0.3, p.y + 3.1, p.z + 0.3) && Grid.free(q.x - 0.3, p.y + 0.6, q.z - 0.3, q.x + 0.3, p.y + 3.1, q.z + 0.3);
+      return Grid.MAIN.free(p.x - 0.3, p.y + 0.1, p.z - 0.3, p.x + 0.3, p.y + 3.1, p.z + 0.3) && Grid.MAIN.free(q.x - 0.3, p.y + 0.6, q.z - 0.3, q.x + 0.3, p.y + 3.1, q.z + 0.3);
    }
 
    private void stuck(boolean go) {

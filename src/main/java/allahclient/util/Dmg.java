@@ -434,6 +434,19 @@ public final class Dmg {
       return var2 != null && Inv.now() - var2.start < 20L ? Math.max(0.0F, var1 - var2.raw) : 0.0F;
    }
 
+   /** So viele Ticks schützt ihn sein Schild schon, wenn mein Schlag ankommt, der in k Ticks rausgeht. Unter 0: noch nicht oder gar nicht. */
+   public static int raised(LivingEntity e, int k) {
+      net.minecraft.world.item.component.BlocksAttacks b = e.isUsingItem() ? e.getUseItem().get(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS) : null;
+      return b == null || k <= 0 && !front(e) ? -99 : e.getTicksUsingItem() + Spots.lag() - 1 + k - b.blockDelayTicks();
+   }
+
+   /** Stehe ich vor ihm? Von hinten hält ein Schild nichts ab. */
+   public static boolean front(LivingEntity e) {
+      Flight f = Spots.ahead(e, 0);
+      double r = e.getYHeadRot() * Math.PI / 180.0;
+      return (mc.player.getZ() - f.z) * Math.cos(r) - (mc.player.getX() - f.x) * Math.sin(r) >= 0.0;
+   }
+
    /** Der stärkste Treffer, der ihn gerade schützt, vor der Rüstung. */
    public static float shield(LivingEntity e) {
       Dmg.Frame f = frames.get(e.getId());

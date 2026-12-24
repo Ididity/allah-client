@@ -109,7 +109,7 @@ public final class Spots {
 
    public static void tick() {
       if (mc.level != null && mc.player != null) {
-         Grid.next();
+         Grid.MAIN.next();
          measure();
 
          for (Entity e : mc.level.entitiesForRendering()) {
@@ -313,6 +313,18 @@ public final class Spots {
       return ping;
    }
 
+   /** So viele Ticks länger als sonst hat zuletzt eine Antwort vom Server gebraucht. */
+   public static int shaky() {
+      int most = ping();
+      if (answered > 0 && Inv.now() - answerTick < 1200L) {
+         for (int i = Math.min(answered, answers.length) - 1; i >= 0; i--) {
+            most = Math.max(most, answers[i]);
+         }
+      }
+
+      return Math.min(3, most - ping());
+   }
+
    /** Ticks, bis der Server etwas von mir mitbekommt. */
    public static int lag() {
       return 1 + ping();
@@ -414,7 +426,7 @@ public final class Spots {
       g.vx = vel.x;
       g.vy = vel.y;
       g.vz = vel.z;
-      g.ground = Grid.slide(1, pos.x - g.half, pos.y, pos.z - g.half, pos.x + g.half, pos.y + g.tall, pos.z + g.half, -0.001) > -0.0009;
+      g.ground = Grid.MAIN.slide(1, pos.x - g.half, pos.y, pos.z - g.half, pos.x + g.half, pos.y + g.tall, pos.z + g.half, -0.001) > -0.0009;
       return g;
    }
 

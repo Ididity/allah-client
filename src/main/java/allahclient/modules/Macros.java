@@ -156,6 +156,7 @@ public final class Macros {
       private final Seq seq = new Seq();
       private boolean was;
       private boolean sneaking;
+      private int sprint;
       private int old;
 
       Custom(int n) {
@@ -196,6 +197,10 @@ public final class Macros {
       public void onDisable() {
          this.seq.cancel();
          this.end();
+         if (this.sprint > 0) {
+            this.sprint = 0;
+            Press.free(mc.options.keySprint);
+         }
       }
 
       private void end() {
@@ -276,7 +281,12 @@ public final class Macros {
                   });
                   break;
                case 9:
-                  this.seq.run(d, () -> mc.player.setSprinting(true));
+                  // Ohne gedrückte Taste nimmt der Server den Sprint im nächsten Tick wieder weg
+                  this.seq.run(d, () -> {
+                     this.sprint = 4;
+                     Press.hold(mc.options.keySprint, true);
+                     mc.player.setSprinting(true);
+                  });
                   break;
                case 10:
                case 11:
@@ -345,6 +355,10 @@ public final class Macros {
          }
 
          this.was = d;
+         if (this.sprint > 0 && --this.sprint == 0) {
+            Press.free(mc.options.keySprint);
+         }
+
          if (this.seq.running()) {
             Pvp.busy = Math.max(Pvp.busy, 2);
             this.seq.tick();

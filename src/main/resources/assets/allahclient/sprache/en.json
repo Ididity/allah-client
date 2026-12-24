@@ -2522,5 +2522,11 @@
   "Schlägt im Fallen mit dem Streitkolben zu. Hält der Gegner einen Schild hoch, kommt vorher die Axt.": "Hits with the mace while falling. If the enemy holds up a shield, the axe comes first.",
   "Fertig, %s Blöcke neben Wasser oder Lava stehen noch": "Done, %s blocks next to water or lava are still there",
   "Eintragen": "Use it",
-  "Zu ihm führt kein Weg": "There is no way to reach them"
+  "Zu ihm führt kein Weg": "There is no way to reach them",
+  "Selbst einen Schritt gehen, wenn nötig": "Take a step on its own when needed",
+  "Geht kurz zurück, wenn du einem Block im Weg stehst, und ein Stück ran, wenn die Blöcke hinter dem Gegner zu weit weg sind. Hältst du selbst eine Lauftaste, passiert das nicht": "Steps back briefly when you stand where a block has to go, and a bit closer when the blocks behind the enemy are out of reach. Does nothing while you hold a movement key yourself",
+  "Ersten und letzten Crystal mit Totem sprengen": "Blow up the first and last crystal with a totem",
+  "Dabei hältst du ein Totem aus der Hotbar in der Hand. Würde dich ein Crystal dazwischen umbringen, dann auch bei dem": "You hold a totem from your hotbar while doing it. If a crystal in between would kill you, also for that one",
+  "Enderperle hinterherwerfen": "Throw an ender pearl after him",
+  "Fliegt er nach einem Crystal zu weit weg oder rennt er dir davon, wirfst du eine Enderperle aus der Hotbar hinterher und machst dort weiter: mit dem nächsten Crystal, sonst mit einem neuen Schlag. Nur wenn es sonst nicht für alle Totems reicht": "If a crystal sends him too far away or he runs off, you throw an ender pearl from your hotbar after him and carry on there: with the next crystal, or else with a new hit. Only if it would not be enough for all totems otherwise"
 }

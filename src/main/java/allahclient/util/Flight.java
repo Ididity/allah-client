@@ -12,6 +12,8 @@ public final class Flight {
    public static final double REST = -0.08 * 0.98F;
    private static final int MOST = 6;
 
+   /** Die Welt, an der er anstößt. */
+   Grid grid = Grid.MAIN;
    public double x, y, z;
    /** Schwung, mit dem der nächste Tick anfängt. */
    public double vx, vy, vz;
@@ -38,6 +40,8 @@ public final class Flight {
    /** Ein Mensch: Der Server merkt sich einen eigenen Schwung (s), sein Spiel bekommt Wirkungen erst nach so vielen Ticks mit. */
    public boolean human;
    public int delay;
+   /** Kommt seine Bewegung beim Server vor meinen Paketen vom selben Tick an? */
+   public boolean first;
    public double sx, sy = REST, sz;
 
    /** Der gemerkte Schwung vom Menschen, so wie ihn der Server in diesem Tick verschickt. */
@@ -58,9 +62,20 @@ public final class Flight {
    private final double[] ex = new double[MOST];
    private final double[] ey = new double[MOST];
    private final double[] ez = new double[MOST];
+   /** Dasselbe noch einmal für den Fall, dass seine Pakete in der anderen Reihenfolge ankommen (nur bei Schlägen). */
+   private final boolean[] two = new boolean[MOST];
+   private final double[] ax = new double[MOST];
+   private final double[] ay = new double[MOST];
+   private final double[] az = new double[MOST];
+   /** Den anderen Fall nehmen. */
+   boolean swap;
+   /** Ist gerade etwas angekommen, bei dem die Reihenfolge einen Unterschied macht? */
+   boolean told;
 
    public Flight copy() {
-      return new Flight().from(this);
+      Flight f = new Flight().from(this);
+      f.grid = this.grid;
+      return f;
    }
 
    public Flight from(Flight o) {
@@ -88,6 +103,7 @@ public final class Flight {
       this.gravity = o.gravity;
       this.human = o.human;
       this.delay = o.delay;
+      this.first = o.first;
       this.sx = o.sx;
       this.sy = o.sy;
       this.sz = o.sz;
@@ -111,8 +127,13 @@ public final class Flight {
          this.ex[i] = o.ex[i];
          this.ey[i] = o.ey[i];
          this.ez[i] = o.ez[i];
+         this.two[i] = o.two[i];
+         this.ax[i] = o.ax[i];
+         this.ay[i] = o.ay[i];
+         this.az[i] = o.az[i];
       }
 
+      this.swap = this.told = false;
       return this;
    }
 
@@ -159,7 +180,7 @@ public final class Flight {
 
    /** Alles, was noch unterwegs ist, kommt so viele Ticks später an. */
    public void shift(int by) {
-      this.delay = Math.max(1, this.delay + by);
+      this.delay = Math.max(this.first ? 0 : 1, this.delay + by);
 
       for (int i = 0; i < this.n; i++) {
          this.due[i] = Math.max(0, this.due[i] + by);
@@ -188,6 +209,10 @@ public final class Flight {
          System.arraycopy(this.ex, 1, this.ex, 0, MOST - 1);
          System.arraycopy(this.ey, 1, this.ey, 0, MOST - 1);
          System.arraycopy(this.ez, 1, this.ez, 0, MOST - 1);
+         System.arraycopy(this.two, 1, this.two, 0, MOST - 1);
+         System.arraycopy(this.ax, 1, this.ax, 0, MOST - 1);
+         System.arraycopy(this.ay, 1, this.ay, 0, MOST - 1);
+         System.arraycopy(this.az, 1, this.az, 0, MOST - 1);
          this.n--;
       }
 
@@ -196,7 +221,19 @@ public final class Flight {
       this.ex[this.n] = x;
       this.ey[this.n] = y;
       this.ez[this.n] = z;
+      this.two[this.n] = false;
       this.n++;
+   }
+
+   /** Der letzte Schlag, so wie er wirkt, wenn seine Pakete in der anderen Reihenfolge ankommen. */
+   void also(Flight o) {
+      if (this.n > 0 && o.n > 0 && this.set[this.n - 1] && o.set[o.n - 1]) {
+         int i = this.n - 1, j = o.n - 1;
+         this.two[i] = true;
+         this.ax[i] = o.ex[j];
+         this.ay[i] = o.ey[j];
+         this.az[i] = o.ez[j];
+      }
    }
 
    private void arrive() {
@@ -209,11 +246,17 @@ public final class Flight {
             this.ex[keep] = this.ex[i];
             this.ey[keep] = this.ey[i];
             this.ez[keep] = this.ez[i];
+            this.two[keep] = this.two[i];
+            this.ax[keep] = this.ax[i];
+            this.ay[keep] = this.ay[i];
+            this.az[keep] = this.az[i];
             keep++;
          } else if (this.set[i]) {
-            this.vx = this.ex[i];
-            this.vy = this.ey[i];
-            this.vz = this.ez[i];
+            boolean b = this.swap && this.two[i];
+            this.told |= this.two[i];
+            this.vx = b ? this.ax[i] : this.ex[i];
+            this.vy = b ? this.ay[i] : this.ey[i];
+            this.vz = b ? this.az[i] : this.ez[i];
             this.vi = 0.0;
             this.restart();
          } else {
@@ -234,6 +277,10 @@ public final class Flight {
    public void hit(double dx, double dz, double extra, float yaw, double resist, boolean base) {
       if (this.frozen) {
          return;
+      }
+
+      if (this.first) {
+         this.recall();
       }
 
       double free = 1.0 - resist;
@@ -263,6 +310,9 @@ public final class Flight {
       if (this.human) {
          // Der Server schickt ihm den Schwung und merkt sich selbst wieder den alten
          this.send(true, a, b, c);
+         if (this.first) {
+            this.remember();
+         }
       } else {
          this.vi /= (base ? 2.0 : 1.0) * (extra > 0.0 ? 2.0 : 1.0);
          this.restart();
@@ -279,6 +329,10 @@ public final class Flight {
       }
 
       if (this.human) {
+         if (this.first) {
+            this.recall();
+         }
+
          this.sx += kx;
          this.sy += ky;
          this.sz += kz;
@@ -286,6 +340,10 @@ public final class Flight {
             this.send(true, this.sx, this.sy, this.sz);
          } else {
             this.send(false, kx, ky, kz);
+         }
+
+         if (this.first) {
+            this.keep();
          }
       } else {
          this.vx += kx;
@@ -365,7 +423,7 @@ public final class Flight {
 
       boolean was = this.ground;
       double y0 = this.y;
-      float slip = was ? Grid.slip(this.x, this.y - 0.500001, this.z) : 1.0F;
+      float slip = was ? this.grid.slip(this.x, this.y - 0.500001, this.z) : 1.0F;
       double drag = slip * 0.91F;
       double run = !was ? 0.2 : slip > 0.6F ? 0.21600002F / (slip * slip * slip) : 1.0;
       this.vx += this.ix * run;
@@ -389,11 +447,27 @@ public final class Flight {
             this.sz += this.jz;
          }
 
-         this.qx = this.sx;
-         this.qy = this.sy;
-         this.qz = this.sz;
-         this.remember();
+         this.keep();
       }
+   }
+
+   /** So weit liegt der Schwung, den der Server gemeldet hat, neben der Rechnung. */
+   double stray(Vec3 v) {
+      return this.human ? Math.abs(v.x - this.qx) + Math.abs(v.y - this.qy) + Math.abs(v.z - this.qz) : Math.abs(v.x - this.vx) + Math.abs(v.y - this.vy) + Math.abs(v.z - this.vz);
+   }
+
+   private void keep() {
+      this.qx = this.sx;
+      this.qy = this.sy;
+      this.qz = this.sz;
+      this.remember();
+   }
+
+   /** Trifft ihn etwas nach seiner Bewegung, hat der Server diesen Tick mit dem gemerkten Schwung noch nicht gerechnet. */
+   private void recall() {
+      this.sx = this.qx;
+      this.sy = this.qy;
+      this.sz = this.qz;
    }
 
    /** Der Schwung, den sich der Server vom Menschen merkt, läuft dort für sich weiter und stößt auch an. */
@@ -408,17 +482,17 @@ public final class Flight {
       }
 
       double x0 = this.x - this.half, x1 = this.x + this.half, y0 = this.y, y1 = this.y + this.tall, z0 = this.z - this.half, z1 = this.z + this.half;
-      double dy = Grid.slide(1, x0, y0, z0, x1, y1, z1, this.sy);
+      double dy = this.grid.slide(1, x0, y0, z0, x1, y1, z1, this.sy);
       if (dy != this.sy) {
          this.sy = 0.0;
       }
 
       if (this.sx != 0.0 || this.sz != 0.0) {
          boolean zFirst = Math.abs(this.sx) < Math.abs(this.sz);
-         double dz = zFirst ? Grid.slide(2, x0, y0 + dy, z0, x1, y1 + dy, z1, this.sz) : 0.0;
-         double dx = Grid.slide(0, x0, y0 + dy, z0 + dz, x1, y1 + dy, z1 + dz, this.sx);
+         double dz = zFirst ? this.grid.slide(2, x0, y0 + dy, z0, x1, y1 + dy, z1, this.sz) : 0.0;
+         double dx = this.grid.slide(0, x0, y0 + dy, z0 + dz, x1, y1 + dy, z1 + dz, this.sx);
          if (!zFirst) {
-            dz = Grid.slide(2, x0 + dx, y0 + dy, z0, x1 + dx, y1 + dy, z1, this.sz);
+            dz = this.grid.slide(2, x0 + dx, y0 + dy, z0, x1 + dx, y1 + dy, z1, this.sz);
          }
 
          if (dx != this.sx) {
@@ -430,7 +504,7 @@ public final class Flight {
          }
       }
 
-      double drag = this.ground ? Grid.slip(this.x, this.y - 0.500001, this.z) * 0.91F : 0.91F;
+      double drag = this.ground ? this.grid.slip(this.x, this.y - 0.500001, this.z) * 0.91F : 0.91F;
       this.sx *= drag;
       this.sz *= drag;
       this.sy = (this.sy - this.gravity) * 0.98F;
@@ -440,15 +514,15 @@ public final class Flight {
       double x0 = this.x - this.half, x1 = this.x + this.half;
       double z0 = this.z - this.half, z1 = this.z + this.half;
       double y0 = this.y, y1 = this.y + this.tall;
-      double my = Grid.slide(1, x0, y0, z0, x1, y1, z1, this.vy);
+      double my = this.grid.slide(1, x0, y0, z0, x1, y1, z1, this.vy);
       double mx = this.vx, mz = this.vz;
       boolean zFirst = Math.abs(mx) < Math.abs(mz);
       if (zFirst) {
-         mz = Grid.slide(2, x0, y0 + my, z0, x1, y1 + my, z1, mz);
-         mx = Grid.slide(0, x0, y0 + my, z0 + mz, x1, y1 + my, z1 + mz, mx);
+         mz = this.grid.slide(2, x0, y0 + my, z0, x1, y1 + my, z1, mz);
+         mx = this.grid.slide(0, x0, y0 + my, z0 + mz, x1, y1 + my, z1 + mz, mx);
       } else {
-         mx = Grid.slide(0, x0, y0 + my, z0, x1, y1 + my, z1, mx);
-         mz = Grid.slide(2, x0 + mx, y0 + my, z0, x1 + mx, y1 + my, z1, mz);
+         mx = this.grid.slide(0, x0, y0 + my, z0, x1, y1 + my, z1, mx);
+         mz = this.grid.slide(2, x0 + mx, y0 + my, z0, x1 + mx, y1 + my, z1, mz);
       }
 
       boolean below = my != this.vy && this.vy < 0.0;
@@ -456,18 +530,18 @@ public final class Flight {
       if ((hx || hz) && this.up > 0.0 && (below || this.ground)) {
          // Kleine Stufen läuft er hoch
          double base = below ? my : 0.0;
-         double rise = Grid.slide(1, Math.min(x0, x0 + this.vx), y0 + base, Math.min(z0, z0 + this.vz), Math.max(x1, x1 + this.vx), y1 + base, Math.max(z1, z1 + this.vz), this.up);
+         double rise = this.grid.slide(1, Math.min(x0, x0 + this.vx), y0 + base, Math.min(z0, z0 + this.vz), Math.max(x1, x1 + this.vx), y1 + base, Math.max(z1, z1 + this.vz), this.up);
          double sx = this.vx, sz = this.vz, b0 = y0 + base + rise, b1 = y1 + base + rise;
          if (zFirst) {
-            sz = Grid.slide(2, x0, b0, z0, x1, b1, z1, sz);
-            sx = Grid.slide(0, x0, b0, z0 + sz, x1, b1, z1 + sz, sx);
+            sz = this.grid.slide(2, x0, b0, z0, x1, b1, z1, sz);
+            sx = this.grid.slide(0, x0, b0, z0 + sz, x1, b1, z1 + sz, sx);
          } else {
-            sx = Grid.slide(0, x0, b0, z0, x1, b1, z1, sx);
-            sz = Grid.slide(2, x0 + sx, b0, z0, x1 + sx, b1, z1, sz);
+            sx = this.grid.slide(0, x0, b0, z0, x1, b1, z1, sx);
+            sz = this.grid.slide(2, x0 + sx, b0, z0, x1 + sx, b1, z1, sz);
          }
 
          if (sx * sx + sz * sz > mx * mx + mz * mz + 1.0E-9) {
-            double down = Grid.slide(1, x0 + sx, b0, z0 + sz, x1 + sx, b1, z1 + sz, -rise);
+            double down = this.grid.slide(1, x0 + sx, b0, z0 + sz, x1 + sx, b1, z1 + sz, -rise);
             if (rise + down > 1.0E-6) {
                mx = sx;
                mz = sz;
@@ -502,7 +576,7 @@ public final class Flight {
    }
 
    public float seen(double cx, double cy, double cz) {
-      return Grid.exposure(cx, cy, cz, this.x - this.half, this.y, this.z - this.half, this.x + this.half, this.y + this.tall, this.z + this.half);
+      return this.grid.exposure(cx, cy, cz, this.x - this.half, this.y, this.z - this.half, this.x + this.half, this.y + this.tall, this.z + this.half);
    }
 
    public double far(double cx, double cy, double cz) {

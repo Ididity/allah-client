@@ -26,8 +26,10 @@ public final class Trail {
    private static final boolean AFTER = false;
    //#endif
    private static final int FAR = 48;
+   private static final boolean SPUR = Boolean.getBoolean("allahclient.spur");
    private static final Flight A = new Flight();
    private static final Flight B = new Flight();
+   private static final Flight C = new Flight();
    private static final Map<UUID, Habit> habits = new HashMap<>();
 
    /** Was über einen Spieler schon bekannt ist, auch wenn er kurz weg war. */
@@ -35,7 +37,14 @@ public final class Trail {
       Boolean human;
       /** Vom letzten Mal, nur als erster Verdacht. */
       Boolean guess;
+      /** So viele Ticks, bis zu sehen ist, dass ihn etwas getroffen hat. */
       int delay;
+      /** Selbst gemessen, nicht nur aus seinem Ping geschätzt? */
+      boolean sure;
+      /** Kommt seine Bewegung beim Server vor meinen Paketen vom selben Tick an? */
+      boolean first = Boolean.getBoolean("allahclient.first");
+      /** Hat das schon eine Explosion gezeigt? Die ist eindeutig, die Richtung nach einem Schlag nicht ganz. */
+      boolean shown;
    }
 
    /** Etwas, das ich ihm angetan habe. Bis der Server es bekommt, vergeht noch etwas. */
@@ -113,7 +122,7 @@ public final class Trail {
    }
 
    private boolean early() {
-      return AFTER || this.f.human;
+      return this.f.human ? !this.f.first : AFTER;
    }
 
    /** Einmal pro Tick, bevor die Module laufen. */
@@ -185,8 +194,6 @@ public final class Trail {
             int[] w = Learn.who(k);
             if (w != null) {
                h.guess = w[0] > 0;
-               int d = 1 + (int)Math.round(Spots.latency(e) / 50.0);
-               h.delay = Math.abs(w[1] - d) <= 2 ? w[1] : d;
             }
 
             return h;
@@ -199,17 +206,26 @@ public final class Trail {
             g.human = known.human;
          }
 
-         if (known.delay == 0) {
-            known.delay = 1 + (int)Math.round(ping / 50.0);
-         }
       } else if (this.habit.human != null) {
          g.human = player && this.habit.human;
       }
 
-      g.delay = Math.max(1, this.habit.delay);
+      if (player && !this.habit.sure && !g.pending()) {
+         // Der Ping kommt oft erst nach ihm selbst an
+         int[] w = Learn.who(this.id);
+         int d = 1 + (int)Math.round(Spots.latency(e) / 50.0);
+         this.habit.delay = w != null && Math.abs(w[1] - d) <= 2 ? w[1] : d;
+      }
+
+      this.order(g, this.habit.first);
       if (habits.size() > 200) {
          habits.clear();
       }
+   }
+
+   private void order(Flight g, boolean first) {
+      g.first = g.human && first;
+      g.delay = g.first ? Math.max(0, this.habit.delay - 1) : Math.max(1, this.habit.delay);
    }
 
    // ---- Meldungen auswerten
@@ -228,8 +244,12 @@ public final class Trail {
          return;
       }
 
-      boolean rest = o.ground && !o.pending() && Math.abs(o.vx) + Math.abs(o.vz) < 0.006 && Math.abs(o.ix) + Math.abs(o.iz) < 0.006;
-      int n = s.ticks > 0 ? s.ticks : gap;
+      boolean still = o.ground && Math.abs(o.vx) + Math.abs(o.vz) < 0.006 && Math.abs(o.ix) + Math.abs(o.iz) < 0.006;
+      long owed = o.pending() ? this.at : this.owed(now);
+      boolean rest = still && owed < 0L;
+      // Solange er steht, meldet der Server nichts. Wartet er auf einen Treffer von mir, zählt die Zeit seitdem
+      boolean wait = still && !rest;
+      int n = wait ? (int)Math.min(gap, now - owed + 2L) : s.ticks > 0 ? s.ticks : gap;
       if (rest && s.ticks <= 0) {
          n = Math.min(gap, o.mob ? 3 : 2);
       }
@@ -239,10 +259,11 @@ public final class Trail {
       Flight best = A, test = B;
       double cost = this.run(best, n, 0, o.human, -1, now, s);
       int shift = 0, long0 = n, hit = this.used;
+      int jump = -1;
       boolean human = o.human;
       if (cost > 0.03 && !o.odd) {
-         int lo = s.ticks > 0 || o.odd ? n : Math.max(1, rest ? 1 : n - 1);
-         int hi = s.ticks > 0 ? n : rest ? n : n + 1;
+         int lo = s.ticks > 0 || wait ? n : Math.max(1, rest ? 1 : n - 1);
+         int hi = s.ticks > 0 || wait || rest ? n : n + 1;
          boolean open = this.habit.human == null && !o.mob;
 
          for (int kind = 0; kind < (busy && open ? 2 : 1); kind++) {
@@ -268,6 +289,7 @@ public final class Trail {
                         cost = c;
                         shift = by;
                         long0 = m;
+                        jump = j;
                         human = h;
                         hit = this.used;
                      }
@@ -277,9 +299,45 @@ public final class Trail {
          }
       }
 
+      if (human && s.vel != null && hit > 0 && this.deeds.get(hit - 1).blast) {
+         // Der Schwung nach einer Explosion verrät, wo er dabei war: vor oder nach seiner Bewegung in diesem Tick
+         double a = best.stray(s.vel);
+         if (a > 0.02) {
+            this.other = true;
+            double c = this.run(test, long0, shift, true, jump, now, s);
+            this.other = false;
+            if (test.stray(s.vel) < a * 0.5) {
+               this.habit.first = test.first;
+               this.habit.shown = true;
+               best = test;
+               cost = c;
+               hit = this.used;
+            }
+         } else {
+            this.habit.shown = true;
+         }
+      } else if (human && best.told && !this.habit.shown && !o.odd) {
+         // Auch die Richtung nach einem Schlag verrät es, wenn er sich dabei bewegt hat. Zählt nur, wenn es ganz genau passt
+         this.swap = true;
+         double c = this.run(test, long0, shift, true, jump, now, s);
+         this.swap = false;
+         if (gap(test, s) < 0.003 && gap(best, s) > 0.006) {
+            this.habit.first = !best.first;
+            best = test;
+            cost = c;
+            hit = this.used;
+            this.order(best, this.habit.first);
+         }
+      }
+
+      if (SPUR && (busy || cost > 0.03)) {
+         System.out.println(String.format(java.util.Locale.ROOT, "[BENCH] SPUR jetzt %d stand %d Meldung %d Ticks, Schwung %b: n %d genommen %d schub %d Kosten %.3f delay %d zuerst %b ruht %b offen %b Schwung daneben %.3f Stelle %.3f %.3f %.3f", now, this.at, s.ticks, s.vel != null, n, long0, shift, cost, this.habit.delay, this.habit.first, rest, best.pending(), s.vel == null ? -1.0 : best.stray(s.vel), s.x, s.y, s.z));
+      }
+
       this.learn(best, s, shift, human, cost, hit, busy);
       this.settle(best, s, cost, hit);
       if (!best.pending()) {
+         this.habit.sure |= o.pending() && human && cost < 0.08;
          this.slipped = 0;
       } else if (this.slipped > 4) {
          // Er hätte längst wegfliegen müssen: Der Treffer hat ihn nicht bewegt, also nicht ewig darauf warten
@@ -309,7 +367,7 @@ public final class Trail {
 
       // Kommt eine Meldung nur durch das Netz verspätet an, zählt trotzdem ihre eigentliche Zeit
       long due = this.at + long0;
-      if (!rest && due < now && now - due <= 2L && this.late < 4) {
+      if (!still && due < now && now - due <= 2L && this.late < 4) {
          this.late++;
          this.at = due;
       } else {
@@ -318,6 +376,12 @@ public final class Trail {
       }
 
       this.wayTick = -1L;
+   }
+
+   /** Wann kam mein ältester noch offener Treffer beim Server an? -1: keiner offen. */
+   private long owed(long now) {
+      long t = this.deeds.isEmpty() ? now + 1L : this.deeds.get(0).tick + 1L + Spots.ping();
+      return t <= now ? t : -1L;
    }
 
    private boolean soon(long from, long to) {
@@ -335,7 +399,12 @@ public final class Trail {
    private double run(Flight g, int n, int shift, boolean human, int jump, long now, Seen s) {
       g.from(this.f);
       g.human = human;
+      if (human != this.f.human || this.other) {
+         this.order(g, this.habit.first != this.other);
+      }
+
       g.mark();
+      g.swap = this.swap;
       if (human && shift != 0) {
          g.shift(shift);
       }
@@ -347,10 +416,20 @@ public final class Trail {
       }
 
       int off = human ? 0 : shift;
+      boolean early = human ? !g.first : AFTER;
 
       for (int j = 1; j <= n; j++) {
          long k = now - n + j;
-         if (AFTER || human) {
+         Deed d = human && !this.habit.shown && this.used < this.deeds.size() ? this.deeds.get(this.used) : null;
+         if (d != null && (d.blast || d.tick + 1L + Spots.ping() > k)) {
+            d = null;
+         }
+
+         if (d != null) {
+            C.from(g);
+         }
+
+         if (early) {
             this.apply(g, k, off);
          }
 
@@ -359,13 +438,28 @@ public final class Trail {
          }
 
          g.step();
-         if (!AFTER && !human) {
+         if (!early) {
             this.apply(g, k, off);
+         }
+
+         if (d != null) {
+            // Derselbe Schlag, wenn seine und meine Pakete andersherum ankommen
+            this.order(C, !g.first);
+            if (C.first) {
+               C.step();
+            }
+
+            act(C, d);
+            g.also(C);
          }
       }
 
       g.hops = hops;
       return this.cost(g, s);
+   }
+
+   private static double gap(Flight g, Seen s) {
+      return Math.abs(s.x - g.x) + Math.abs(s.y - g.y) + Math.abs(s.z - g.z);
    }
 
    private void apply(Flight g, long k, int off) {
@@ -400,7 +494,7 @@ public final class Trail {
       }
 
       if (s.vel != null) {
-         double d = g.human ? Math.abs(s.vel.x - g.qx) + Math.abs(s.vel.y - g.qy) + Math.abs(s.vel.z - g.qz) : Math.abs(s.vel.x - g.vx) + Math.abs(s.vel.y - g.vy) + Math.abs(s.vel.z - g.vz);
+         double d = g.stray(s.vel);
          c += d > 0.03 ? Math.min(0.4, d) * 0.3 : 0.0;
       }
 
@@ -553,6 +647,8 @@ public final class Trail {
    }
 
    private int usedWay;
+   private boolean other;
+   private boolean swap;
 
    private void due(Flight g, long k) {
       while (this.usedWay < this.deeds.size() && this.deeds.get(this.usedWay).tick + 1L + Spots.ping() <= k) {

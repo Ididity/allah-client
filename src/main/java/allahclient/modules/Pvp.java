@@ -1648,7 +1648,7 @@ public final class Pvp {
       private boolean spear(LivingEntity e) {
          ItemStack s = mc.player.getMainHandItem();
          int mace = this.spear.value && this.falling.value && this.then.is(0) && Pvp.spear(s) ? Pvp.bestMace(e, 0) : -1;
-         if (mace < 0 || e.isBlocking() || allahclient.util.Eat.on()) {
+         if (mace < 0 || Dmg.raised(e, 2) >= 0 || allahclient.util.Eat.on()) {
             return false;
          }
 
@@ -1737,7 +1737,7 @@ public final class Pvp {
          if (this.state == IDLE
             && var1 instanceof LivingEntity e
             && (!this.players.value || var1 instanceof Player)
-            && e.isBlocking()
+            && Dmg.raised(e, 0) >= 0
             && (!this.falling.value || !mc.player.onGround() && !(mc.player.fallDistance < this.fall.get()))) {
             int axe = axe();
             if (axe >= 0 && this.weapon(e) >= 0) {
@@ -1863,7 +1863,8 @@ public final class Pvp {
 
          this.letGo();
          this.look(e, Math.max(1, p[0]));
-         int axe = e.isBlocking() ? axe() : -1;
+         int up = Dmg.raised(e, p[0]);
+         int axe = up >= 0 ? axe() : -1;
          int slot = axe >= 0 && this.weapon(e) >= 0 ? axe : Pvp.bestMace(e, 0);
          if (slot < 0) {
             return true;
@@ -1878,6 +1879,11 @@ public final class Pvp {
          if (this.old >= 0) {
             this.armed = 3;
             Pvp.busy = Math.max(Pvp.busy, 2);
+         }
+
+         if (p[0] == 0 && (up == -1 || up == 0) && p[1] > this.delay.i() && axe() >= 0) {
+            // Er hebt den Schild gerade hoch, genau jetzt ist es auf der Kippe. Einen Tick später nimmt ihm die Axt den Schild sicher ab
+            return true;
          }
 
          if (p[0] == 0) {

@@ -139,7 +139,7 @@ public final class Act {
             if (crystal) {
                Spots.placed(var0.getBlockPos());
             } else {
-               Grid.next();
+               Grid.MAIN.next();
             }
 
             Compat.swingUse(var1);
@@ -337,6 +337,11 @@ public final class Act {
 
    /** Worauf das Fadenkreuz gerade liegt, wenn ein Klick damit genau hierhin einen Block setzt. Sonst null. */
    public static BlockHitResult aimed(BlockPos b) {
+      return aimed(b, true);
+   }
+
+   /** entities: Auch ein Wesen im Weg zählt. */
+   public static BlockHitResult aimed(BlockPos b, boolean entities) {
       Vec3 eye = mc.player.getEyePosition();
       BlockHitResult h = mc.level
          .clip(new ClipContext(eye, eye.add(Rot.look().scale(mc.player.blockInteractionRange())), Block.OUTLINE, Fluid.NONE, mc.player));
@@ -345,7 +350,7 @@ public final class Act {
       }
 
       BlockPos to = state(h.getBlockPos()).canBeReplaced() ? h.getBlockPos() : h.getBlockPos().relative(h.getDirection());
-      return to.equals(b) && open(h.getLocation(), null) ? h : null;
+      return to.equals(b) && (!entities || open(h.getLocation(), null)) ? h : null;
    }
 
    /** Zeigt das Fadenkreuz wirklich auf diese Seite dieses Blocks, ohne etwas dazwischen? */
@@ -454,8 +459,73 @@ public final class Act {
       return var4;
    }
 
+   /** Wo ich von Hand rechtsklicken würde, damit hier ein Block hinkommt: eine Fläche, die ich sehe, mit möglichst wenig Drehung. */
+   public static BlockHitResult handHit(BlockPos b, boolean entities) {
+      Vec3 eye = mc.player.getEyePosition();
+      double most = mc.player.blockInteractionRange(), near = Double.MAX_VALUE;
+      BlockHitResult best = null;
+      if (!state(b).canBeReplaced() || !state(b).isAir() && !state(b).getShape(mc.level, b).isEmpty()) {
+         return legitHit(b, entities);
+      }
+
+      for (Direction d : Direction.values()) {
+         BlockPos on = b.relative(d);
+         BlockState s = state(on);
+         Direction side = d.getOpposite();
+         Vec3 mid = Vec3.atCenterOf(b).add(d.getStepX() * 0.5, d.getStepY() * 0.5, d.getStepZ() * 0.5);
+         if (s.canBeReplaced() || s.getShape(mc.level, on).isEmpty() || eye.subtract(mid).dot(Vec3.atLowerCornerOf(side.getUnitVec3i())) <= 0.01) {
+            continue;
+         }
+
+         boolean opens = opens(on, s);
+
+         for (double[] g : FACE) {
+            double u = off(b, d.ordinal(), g[0]), v = off(b, d.ordinal() + 8, g[1]);
+            Vec3 p = switch (d.getAxis()) {
+               case X -> mid.add(0.0, u, v);
+               case Y -> mid.add(u, 0.0, v);
+               case Z -> mid.add(u, v, 0.0);
+            };
+            // Wenig drehen, aber nicht ganz am Rand. Truhen, Türen und so etwas nur, wenn es nichts anderes gibt
+            double w = Rot.angleTo(p) + 25.0 * Math.max(Math.abs(u), Math.abs(v)) + (opens ? 1000.0 : 0.0);
+            if (w < near && p.distanceTo(eye) <= most) {
+               BlockHitResult h = mc.level.clip(new ClipContext(eye, beyond(eye, p), Block.OUTLINE, Fluid.NONE, mc.player));
+               if (h.getType() == Type.BLOCK && h.getBlockPos().equals(on) && h.getDirection() == side && (!entities || open(p, null))) {
+                  near = w;
+                  best = new BlockHitResult(p, side, on, false);
+               }
+            }
+         }
+      }
+
+      return best;
+   }
+
+   /** Macht ein Rechtsklick auf diesen Block etwas anderes, als dort einen Block hinzusetzen? */
+   private static boolean opens(BlockPos p, BlockState s) {
+      net.minecraft.world.level.block.Block b = s.getBlock();
+      return b instanceof net.minecraft.world.level.block.RespawnAnchorBlock
+         || b instanceof net.minecraft.world.level.block.BedBlock
+         || b instanceof net.minecraft.world.level.block.DoorBlock
+         || b instanceof net.minecraft.world.level.block.TrapDoorBlock
+         || b instanceof net.minecraft.world.level.block.FenceGateBlock
+         || b instanceof net.minecraft.world.level.block.LeverBlock
+         || b instanceof net.minecraft.world.level.block.ButtonBlock
+         || s.getMenuProvider(mc.level, p) != null;
+   }
+
    public static boolean free(BlockPos var0) {
-      return mc.level.getEntities((Entity)null, new AABB(var0), var0x -> !var0x.isSpectator() && !(var0x instanceof ItemEntity)).isEmpty();
+      return free(var0, null);
+   }
+
+   /** Ist hier Platz für einen Block? skip zählt nicht mit. */
+   public static boolean free(BlockPos p, Entity skip) {
+      return mc.level.getEntities((Entity)null, new AABB(p), e -> e != skip && !e.isSpectator() && !(e instanceof ItemEntity)).isEmpty();
+   }
+
+   /** Von meinem Auge bis zur nächsten Stelle dieses Felds. */
+   public static double distanceTo(BlockPos p) {
+      return closest(new AABB(p)).distanceTo(mc.player.getEyePosition());
    }
 
    public static EndCrystal crystalOn(BlockPos var0) {

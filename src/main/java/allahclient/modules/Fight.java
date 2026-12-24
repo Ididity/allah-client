@@ -15,6 +15,7 @@ import allahclient.util.Dmg;
 import allahclient.util.Inv;
 import allahclient.util.Rot;
 import allahclient.util.Seq;
+import allahclient.util.Planner;
 import allahclient.util.Spots;
 import allahclient.util.Targets;
 import java.util.ArrayList;
@@ -482,7 +483,10 @@ public final class Fight {
       private final Setting.Bool self;
       private final Setting.Bool legit;
       private final Setting.Bool hop;
+      private final Setting.Bool step;
       private int hops;
+      /** So lange warte ich schon, bis der letzte Platz frei wird. */
+      private int hold;
       private double ground;
       private int lastId = -1;
       private Vec3 lastPos = Vec3.ZERO;
@@ -498,6 +502,8 @@ public final class Fight {
       private LivingEntity target;
       /** Gesetzte Blöcke und wann. Sind sie später wieder weg, hat der Server sie nicht angenommen. */
       private final HashMap<BlockPos, Long> laid = new HashMap<>();
+      /** Hier habe ich geklickt, obwohl er in meinem Bild noch im Weg stand: der Block kommt erst mit der Antwort vom Server. */
+      private final HashMap<BlockPos, Long> asked = new HashMap<>();
       private int careful;
 
       public FullBox() {
@@ -522,6 +528,8 @@ public final class Fight {
          this.hop = this.bool("Für die Decke kurz springen", true)
             .<Setting>when(() -> this.legit.value)
             .tip("Auf gleicher Höhe sieht man die Fläche für die Decke nicht. Ein kurzer Sprung, dann geht sie ohne Airplace");
+         this.step = this.bool("Selbst einen Schritt gehen, wenn nötig", true)
+            .tip("Geht kurz zurück, wenn du einem Block im Weg stehst, und ein Stück ran, wenn die Blöcke hinter dem Gegner zu weit weg sind. Hältst du selbst eine Lauftaste, passiert das nicht");
          this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).<Setting>lv(1.0, 0.0).when(() -> !this.legit.value);
          this.speed = this.num("Tempo beim Drehen", 1000.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1400.0, 1800.0).when(() -> this.rotate.value || this.legit.value);
          this.self = this.bool("Nicht, wenn ich selbst drin stehe", true);
@@ -538,6 +546,7 @@ public final class Fight {
       public void onDisable() {
          this.target = null;
          this.hops = 0;
+         this.hold = 0;
          this.lastId = -1;
          this.stuck = 0;
          this.closed = 0;
@@ -553,6 +562,7 @@ public final class Fight {
       /** Schaut nach, ob der Server Blöcke zurückgenommen hat. Dann eine Weile mit mehr Pause weiter. */
       private void check() {
          long now = Inv.now();
+         this.asked.values().removeIf(t -> now - t > 40L);
          int lag = Spots.lag();
          int gone = 0;
 
@@ -579,34 +589,64 @@ public final class Fight {
          return this.delay.i() + extra + (Math.random() < 0.2 ? 1 : 0);
       }
 
-      private List<BlockPos> feet(LivingEntity var1) {
-         Vec3 var2 = Spots.now(var1);
-         int var3 = BlockPos.containing(var2.x, var2.y + 0.2, var2.z).getY();
-         ArrayList var4 = new ArrayList();
+      /** Die Felder, in denen er steht. */
+      private List<BlockPos> feet(LivingEntity e) {
+         Vec3 at = Spots.now(e);
+         AABB b = Spots.box(e);
+         int y = BlockPos.containing(at.x, at.y + 0.2, at.z).getY();
+         ArrayList<BlockPos> in = new ArrayList<>();
          if (this.size.is(2)) {
-            int var5 = (int)Math.floor(var2.x - 0.5);
-            int var6 = (int)Math.floor(var2.z - 0.5);
+            int x0 = (int)Math.floor(at.x - 0.5), z0 = (int)Math.floor(at.z - 0.5);
 
-            for (int var7 = var5; var7 <= var5 + 1; var7++) {
-               for (int var8 = var6; var8 <= var6 + 1; var8++) {
-                  var4.add(new BlockPos(var7, var3, var8));
+            for (int x = x0; x <= x0 + 1; x++) {
+               for (int z = z0; z <= z0 + 1; z++) {
+                  in.add(new BlockPos(x, y, z));
                }
             }
          } else if (this.size.is(0)) {
-            AABB var9 = Spots.box(var1);
+            // Schon ein Haar breit zählt: dort lässt der Server keinen Block zu. Außer er lehnt an einer Wand
+            int x0 = (int)Math.floor(b.minX + EDGE), x1 = (int)Math.floor(b.maxX - EDGE), z0 = (int)Math.floor(b.minZ + EDGE), z1 = (int)Math.floor(b.maxZ - EDGE);
+            x0 -= b.minX - EDGE < x0 && open(x0 - 1, x0 - 1, y, z0, z1) ? 1 : 0;
+            x1 += b.maxX + EDGE > x1 + 1 && open(x1 + 1, x1 + 1, y, z0, z1) ? 1 : 0;
+            z0 -= b.minZ - EDGE < z0 && open(x0, x1, y, z0 - 1, z0 - 1) ? 1 : 0;
+            z1 += b.maxZ + EDGE > z1 + 1 && open(x0, x1, y, z1 + 1, z1 + 1) ? 1 : 0;
 
-            for (int var10 = (int)Math.floor(var9.minX + 0.01); var10 <= (int)Math.floor(var9.maxX - 0.01); var10++) {
-               for (int var11 = (int)Math.floor(var9.minZ + 0.01); var11 <= (int)Math.floor(var9.maxZ - 0.01); var11++) {
-                  var4.add(new BlockPos(var10, var3, var11));
+            for (int x = x0; x <= x1; x++) {
+               for (int z = z0; z <= z1; z++) {
+                  in.add(new BlockPos(x, y, z));
                }
             }
          }
 
-         if (var4.isEmpty()) {
-            var4.add(BlockPos.containing(var2.x, var2.y + 0.2, var2.z));
+         if (in.isEmpty()) {
+            in.add(BlockPos.containing(at.x, at.y + 0.2, at.z));
          }
 
-         return var4;
+         // Hüpft er, zählt der Boden unter ihm. Sonst käme der nächste Block unter seine Füße und er stiege immer höher
+         return in.stream().anyMatch(p -> solid(p.below())) || in.stream().noneMatch(p -> solid(p.below(2))) ? in : new ArrayList<>(in.stream().map(BlockPos::below).toList());
+      }
+
+      private static final double EDGE = 2.0E-4;
+
+      private static boolean open(int x0, int x1, int y, int z0, int z1) {
+         return BlockPos.betweenClosedStream(x0, y, z0, x1, y + 1, z1).allMatch(p -> Act.state(p).canBeReplaced());
+      }
+
+      private static boolean solid(BlockPos p) {
+         return !Act.state(p).getCollisionShape(mc.level, p).isEmpty();
+      }
+
+      /** Steht er diesem Block noch im Weg, wenn mein Klick beim Server ankommt? */
+      private boolean busy(BlockPos p) {
+         return Spots.ahead(this.target, 0).box().deflate(1.0E-6).intersects(new AABB(p));
+      }
+
+      /** Ein Schritt zu ihm hin oder von ihm weg. Nie über eine Kante. */
+      private void walk(Vec3 middle, boolean near) {
+         Vec3 to = middle.subtract(mc.player.position()).multiply(near ? 1.0 : -1.0, 0.0, near ? 1.0 : -1.0).normalize();
+         if (this.step.value && mc.player.onGround() && !Planner.cliff(mc.player.getX() + to.x * 0.6, mc.player.getY(), mc.player.getZ() + to.z * 0.6, mc.player.getY())) {
+            Movement.step(to);
+         }
       }
 
       private boolean hopping() {
@@ -625,7 +665,7 @@ public final class Fight {
 
       /** Ist dieser Block von hier oder oben im Sprung sauber zu setzen? */
       private boolean reach(BlockPos p, Vec3 top) {
-         return Act.free(p) && (Act.legitHit(p) != null || top != null && Act.legitHit(p, false, top) != null);
+         return Act.free(p, this.target) && (Act.legitHit(p) != null || top != null && Act.legitHit(p, false, top) != null);
       }
 
       /** Zeigt die Seite dieses Stützblocks, an die die Decke kommt, zu mir? */
@@ -697,9 +737,12 @@ public final class Fight {
       @Override
       public void onTick() {
          this.check();
-         if (this.timer > 0) {
+         boolean rest = this.timer > 0;
+         if (rest) {
             this.timer--;
-         } else if (mc.gui.screen() == null) {
+         }
+
+         if (mc.gui.screen() == null) {
             this.target = null;
             double var1 = 99.0;
 
@@ -726,15 +769,24 @@ public final class Fight {
                   this.lastId = this.target.getId();
                   this.lastPos = var23;
                   this.hops = 0;
+                  this.hold = 0;
                   this.stuck = 0;
                   this.hidden = false;
                }
 
                BlockPos var5 = BlockPos.containing(var23.x, var23.y + 0.2, var23.z);
                List<BlockPos> var6 = this.feet(this.target);
+               Vec3 middle = Vec3.ZERO;
+
+               for (BlockPos f : var6) {
+                  middle = middle.add(Vec3.atBottomCenterOf(f).scale(1.0 / var6.size()));
+               }
+
                if (this.self.value) {
                   for (BlockPos var8 : var6) {
-                     if (mc.player.blockPosition().closerThan(var8, 1.1)) {
+                     if (mc.player.getBoundingBox().intersects(new AABB(var8).expandTowards(0.0, 1.0, 0.0))) {
+                        // Ich stehe mit drin: erst raus
+                        this.walk(middle, false);
                         return;
                      }
                   }
@@ -744,7 +796,9 @@ public final class Fight {
                int var25 = 0;
                boolean var9 = false;
                boolean var10 = false;
-               if (this.web.value && Act.state(var5).isAir()) {
+               boolean turns = this.rotate.value || this.legit.value;
+               int most = this.careful > 0 ? 1 : this.perTick.i();
+               if (!rest && this.web.value && Act.state(var5).isAir()) {
                   int var11 = Inv.hotbar(Items.COBWEB);
                   if (var11 >= 0) {
                      BlockHitResult var12 = this.legit.value ? Act.legitHit(var5) : Act.placeHit(var5);
@@ -766,12 +820,6 @@ public final class Fight {
                Vec3 var28 = new Vec3(this.target.getDeltaMovement().x, 0.0, this.target.getDeltaMovement().z);
                boolean var29 = var28.lengthSqr() > 4.0E-4;
                int var14 = ((BlockPos)var6.get(0)).getY();
-               Vec3 middle = Vec3.ZERO;
-
-               for (BlockPos f : var6) {
-                  middle = middle.add(Vec3.atCenterOf(f).scale(1.0 / var6.size()));
-               }
-
                Vec3 ahead = middle.subtract(mc.player.position()).multiply(1.0, 0.0, 1.0).normalize();
                HashMap<BlockPos, Double> var15 = new HashMap<>();
 
@@ -797,13 +845,42 @@ public final class Fight {
                // Nur wenn die Decke oder ihr Stützblock von hier oder im Sprung auch wirklich geht
                boolean open = this.hopping() && var26.stream().anyMatch(q -> q.getY() >= var14 + 2 && this.reach(q, top));
 
+               BlockPos later = null;
+               boolean mine = false, far = false;
+
                for (BlockPos var32 : var26) {
-                  if (open && var15.get(var32) >= 28000.0) {
-                     // Vorne erst zu, wenn die Decke liegt, sonst ist der Blick darauf versperrt
+                  if (var15.get(var32) >= 28000.0 && (open || !this.hidden && var15.get(var26.get(0)) < 28000.0)) {
+                     // Vorne erst zu, wenn alles andere liegt, sonst ist der Blick darauf versperrt
                      break;
                   }
 
-                  Builder.Result var34 = Builder.place(var32, var22, this.rotate.value, this.speed.get(), this.range.get() + 1.0, this.legit.value && !this.hidden, 20.0);
+                  if (mc.player.getBoundingBox().intersects(new AABB(var32))) {
+                     mine = true;
+                     continue;
+                  }
+
+                  if (Inv.now() - this.asked.getOrDefault(var32, -99L) <= Spots.lag()) {
+                     var10 = true;
+                     continue;
+                  }
+
+                  if (this.busy(var32)) {
+                     later = later == null ? var32 : later;
+                     continue;
+                  }
+
+                  // Zu weit weg: ein Stück ran, solange der Blick dorthin noch frei ist
+                  far |= var15.get(var32) < 28000.0 && Act.distanceTo(var32) > mc.player.blockInteractionRange() - 0.6;
+                  if (rest || var25 >= most) {
+                     // Die Kamera schwenkt schon zum nächsten Block, geklickt wird im nächsten Tick
+                     if (turns && Builder.aim(var32, this.speed.get(), this.range.get() + 1.0, this.legit.value && !this.hidden)) {
+                        break;
+                     }
+
+                     continue;
+                  }
+
+                  Builder.Result var34 = Builder.place(var32, var22, this.rotate.value, this.speed.get(), this.range.get() + 1.0, this.legit.value && !this.hidden, 20.0, this.target);
                   if (var34 != Builder.Result.NO) {
                      var9 = true;
                      if (var34 == Builder.Result.WAIT) {
@@ -811,15 +888,38 @@ public final class Fight {
                         break;
                      }
 
-                     this.laid.put(var32.immutable(), Inv.now());
-                     if (++var25 >= (this.careful > 0 ? 1 : this.perTick.i())) {
-                        break;
-                     }
+                     (var34 == Builder.Result.SENT ? this.asked : this.laid).put(var32.immutable(), Inv.now());
+                     var25++;
                   }
+               }
+
+               far &= this.step.value && Math.hypot(middle.x - mc.player.getX(), middle.z - mc.player.getZ()) > (var6.size() > 1 ? 2.4 : 1.9);
+               if (far) {
+                  this.walk(middle, true);
+               }
+
+               if (rest) {
+                  return;
                }
 
                if (var25 > 0) {
                   this.timer = this.rest();
+                  this.hold = 0;
+               } else if (!var10 && this.hold < 60) {
+                  if (later != null && turns && Builder.aim(later, this.speed.get(), this.range.get() + 1.0, this.legit.value && !this.hidden)) {
+                     // Nur er selbst ist noch im Weg: Block in die Hand, hinschauen und im richtigen Moment klicken
+                     Inv.select(var22);
+                     this.hold++;
+                     var10 = true;
+                  } else if (far || mine && !open && this.step.value) {
+                     if (!far) {
+                        // Nur ich stehe noch im Weg
+                        this.walk(middle, false);
+                     }
+
+                     this.hold++;
+                     var10 = true;
+                  }
                }
 
                if ((var25 > 0 || var10) && this.home < 0 && var24 != var22) {

@@ -13,82 +13,82 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * Rechnet Zusammenstöße und Explosions-Sicht genauso wie Minecraft, aber ohne für jeden Schritt die Welt zu fragen.
  */
 public final class Grid {
+   /** Der Ausschnitt für alles, was im normalen Spieltakt rechnet. Wer nebenher auf einem anderen Kern rechnet, braucht einen eigenen. */
+   public static final Grid MAIN = new Grid();
    private static final int N = 32;
    private static final int M = N - 1;
-   private static final long[] keys = new long[N * N * N];
-   private static final int[] stamps = new int[N * N * N];
-   private static final byte[] kinds = new byte[N * N * N];
-   private static final double[][] shapes = new double[N * N * N][];
-   private static final float[] slips = new float[N * N * N];
-   private static final byte[] marks = new byte[N * N * N];
-   private static final float[] tough = new float[N * N * N];
+   private final long[] keys = new long[N * N * N];
+   private final int[] stamps = new int[N * N * N];
+   private final byte[] kinds = new byte[N * N * N];
+   private final double[][] shapes = new double[N * N * N][];
+   private final float[] slips = new float[N * N * N];
+   private final byte[] marks = new byte[N * N * N];
+   private final float[] tough = new float[N * N * N];
    /** Luft, ersetzbar (Gras, Luft), Obsidian oder Bedrock, anklickbar. */
    public static final int AIR = 1;
    public static final int SOFT = 2;
    public static final int BASE = 4;
    public static final int CLICK = 8;
-   private static final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
-   private static int stamp = 1;
+   private final BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+   private int stamp = 1;
    private static final byte EMPTY = 0;
    private static final byte FULL = 1;
    private static final byte SHAPE = 2;
    private static final double E = 1.0E-7;
 
    /** Geplante Blöcke, die es noch nicht gibt, und Blöcke, die bis dahin weggesprengt sind. */
-   private static final long[] plus = new long[8];
-   private static int pluses;
-   private static long[] minus;
-   private static int minuses;
+   private final long[] plus = new long[8];
+   private int pluses;
+   private long[] minus;
+   private int minuses;
 
-   private Grid() {
-   }
 
    /** Ab jetzt neu lesen. */
-   public static void next() {
+   public void next() {
       stamp++;
       pluses = 0;
       minuses = 0;
       dugs = 0;
    }
 
-   public static void add(BlockPos p) {
+   public void add(BlockPos p) {
       if (p != null && pluses < plus.length) {
          plus[pluses++] = p.asLong();
       }
    }
 
    /** Diese Blöcke gelten als weg. Die Liste muss sortiert sein. */
-   public static void gone(long[] sorted, int n) {
+   public void gone(long[] sorted, int n) {
       minus = sorted;
       minuses = sorted == null ? 0 : n;
    }
 
-   public static void clear() {
+   public void clear() {
       pluses = 0;
       minuses = 0;
    }
 
-   public static int added() {
+   public int added() {
       return pluses;
    }
 
    /** Nimmt geplante Blöcke wieder weg, bis nur noch so viele da sind. */
-   public static void drop(int to) {
+   public void drop(int to) {
       pluses = Math.max(0, Math.min(pluses, to));
    }
 
    // ---- Krater: was eine Explosion wegsprengt
 
-   private static final int[] dug = new int[4096];
-   private static final byte[] dugKind = new byte[4096];
-   private static final byte[] dugMark = new byte[4096];
-   private static int dugs;
-   private static final int[] found = new int[4096];
-   private static final int[] seenAt = new int[N * N * N];
-   private static int look;
+   private final int[] dug = new int[4096];
+   private final byte[] dugKind = new byte[4096];
+   private final byte[] dugMark = new byte[4096];
+   private int dugs;
+   private final int[] found = new int[4096];
+   private final int[] seenAt = new int[N * N * N];
+   private int look;
 
    /** Was an dieser Stelle ist, als Bits. */
-   public static int mark(int x, int y, int z) {
+   public int mark(int x, int y, int z) {
       int i = index(x, y, z);
       byte k = kind(x, y, z, i);
       long p = BlockPos.asLong(x, y, z);
@@ -103,7 +103,7 @@ public final class Grid {
    }
 
    /** Welche Blöcke ein Crystal an dieser Stelle wegsprengt, als Liste für dig. Nur Mitte und Stärke, der Zufall am Rand fehlt. */
-   public static int[] crater(double cx, double cy, double cz) {
+   public int[] crater(double cx, double cy, double cz) {
       int n = 0;
       look++;
       boolean above = false;
@@ -154,7 +154,7 @@ public final class Grid {
    }
 
    /** Rechnet ab jetzt so, als wären diese Blöcke weg. */
-   public static void dig(int[] cells) {
+   public void dig(int[] cells) {
       for (int i : cells) {
          if (dugs < dug.length && kinds[i] != EMPTY | marks[i] != (AIR | SOFT)) {
             dug[dugs] = i;
@@ -166,12 +166,12 @@ public final class Grid {
       }
    }
 
-   public static int dug() {
+   public int dug() {
       return dugs;
    }
 
    /** Macht Krater wieder zu, bis nur noch so viele Blöcke fehlen. */
-   public static void fill(int to) {
+   public void fill(int to) {
       while (dugs > to) {
          dugs--;
          kinds[dug[dugs]] = dugKind[dugs];
@@ -183,7 +183,7 @@ public final class Grid {
       return ((x & M) * N + (y & M)) * N + (z & M);
    }
 
-   private static byte kind(int x, int y, int z, int i) {
+   private byte kind(int x, int y, int z, int i) {
       long k = BlockPos.asLong(x, y, z);
 
       for (int n = 0; n < pluses; n++) {
@@ -205,7 +205,7 @@ public final class Grid {
       return kinds[i];
    }
 
-   private static byte read(int x, int y, int z, int i) {
+   private byte read(int x, int y, int z, int i) {
       Minecraft mc = Minecraft.getInstance();
       at.set(x, y, z);
       BlockState s = mc.level.getBlockState(at);
@@ -214,6 +214,13 @@ public final class Grid {
          marks[i] = AIR | SOFT;
          tough[i] = 0.0F;
          return EMPTY;
+      }
+
+      if (this != MAIN && (s.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock || s.getBlock() instanceof net.minecraft.world.level.block.piston.MovingPistonBlock)) {
+         // Deren Form steht in ihren Daten. Die darf nur das Spiel selbst anfassen, nebenher zählen sie als ganzer Block
+         marks[i] = CLICK;
+         tough[i] = 2.0F;
+         return FULL;
       }
 
       boolean soft = s.canBeReplaced();
@@ -251,24 +258,24 @@ public final class Grid {
    }
 
    /** Wie glatt der Block an dieser Stelle ist: 0.6 normal, Eis fast 1. */
-   public static float slip(double x, double y, double z) {
+   public float slip(double x, double y, double z) {
       int a = Mth.floor(x), b = Mth.floor(y), c = Mth.floor(z);
       int i = index(a, b, c);
       kind(a, b, c, i);
       return stamps[i] == stamp && keys[i] == BlockPos.asLong(a, b, c) ? slips[i] : 0.6F;
    }
 
-   public static boolean solid(int x, int y, int z) {
+   public boolean solid(int x, int y, int z) {
       return kind(x, y, z, index(x, y, z)) != EMPTY;
    }
 
    /** Ein ganzer Block, an den man setzen und auf dem man stehen kann. */
-   public static boolean full(int x, int y, int z) {
+   public boolean full(int x, int y, int z) {
       return kind(x, y, z, index(x, y, z)) == FULL;
    }
 
    /** Wie weit kommt diese Kiste auf der Achse (0 x, 1 y, 2 z), bis sie anstößt? */
-   public static double slide(int axis, double x0, double y0, double z0, double x1, double y1, double z1, double d) {
+   public double slide(int axis, double x0, double y0, double z0, double x1, double y1, double z1, double d) {
       if (Math.abs(d) < E) {
          return 0.0;
       }
@@ -327,7 +334,7 @@ public final class Grid {
    }
 
    /** Ragt diese Kiste irgendwo in einen festen Block? */
-   public static boolean free(double x0, double y0, double z0, double x1, double y1, double z1) {
+   public boolean free(double x0, double y0, double z0, double x1, double y1, double z1) {
       int ax = Mth.floor(x0 + E), bx = Mth.floor(x1 - E);
       int ay = Mth.floor(y0 + E) - 1, by = Mth.floor(y1 - E);
       int az = Mth.floor(z0 + E), bz = Mth.floor(z1 - E);
@@ -358,12 +365,12 @@ public final class Grid {
    }
 
    /** Der Boden unter dieser Kiste, höchstens so viele Blöcke tiefer. */
-   public static double floor(double x0, double y0, double z0, double x1, double y1, double z1, double most) {
+   public double floor(double x0, double y0, double z0, double x1, double y1, double z1, double most) {
       return y0 + slide(1, x0, y0, z0, x1, y1, z1, -most);
    }
 
    /** Anteil der Explosion, der bei dieser Kiste ankommt. Dieselben Strahlen wie im Server. */
-   public static float exposure(double cx, double cy, double cz, double x0, double y0, double z0, double x1, double y1, double z1) {
+   public float exposure(double cx, double cy, double cz, double x0, double y0, double z0, double x1, double y1, double z1) {
       if (y0 >= cy && open(cx, cy, cz, x0, y0, z0, x1, y1, z1)) {
          return 1.0F;
       }
@@ -392,7 +399,7 @@ public final class Grid {
    }
 
    /** Ist zwischen dem Crystal und der Kiste überall nur Luft? Dann braucht es keine einzelnen Strahlen. */
-   private static boolean open(double cx, double cy, double cz, double x0, double y0, double z0, double x1, double y1, double z1) {
+   private boolean open(double cx, double cy, double cz, double x0, double y0, double z0, double x1, double y1, double z1) {
       int ax = Mth.floor(Math.min(cx, x0) - E), bx = Mth.floor(Math.max(cx, x1 + 0.2) + E);
       int az = Mth.floor(Math.min(cz, z0) - E), bz = Mth.floor(Math.max(cz, z1 + 0.2) + E);
       int by = Mth.floor(y1 + E);
@@ -411,7 +418,7 @@ public final class Grid {
    }
 
    /** Liegt zwischen diesen zwei Punkten kein fester Block? */
-   public static boolean sees(double fx, double fy, double fz, double tx, double ty, double tz) {
+   public boolean sees(double fx, double fy, double fz, double tx, double ty, double tz) {
       if (fx == tx && fy == ty && fz == tz) {
          return true;
       }
@@ -459,7 +466,7 @@ public final class Grid {
       return true;
    }
 
-   private static boolean blocks(int x, int y, int z, double fx, double fy, double fz, double tx, double ty, double tz) {
+   private boolean blocks(int x, int y, int z, double fx, double fy, double fz, double tx, double ty, double tz) {
       int i = index(x, y, z);
       byte k = kind(x, y, z, i);
       if (k == EMPTY) {
@@ -509,7 +516,7 @@ public final class Grid {
       return lo1 - E < p && p < hi1 + E && lo2 - E < q && q < hi2 + E;
    }
 
-   public static float exposure(Vec3 center, AABB b) {
+   public float exposure(Vec3 center, AABB b) {
       return exposure(center.x, center.y, center.z, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ);
    }
 }

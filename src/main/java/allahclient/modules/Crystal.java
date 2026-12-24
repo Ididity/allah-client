@@ -56,6 +56,7 @@ import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -448,7 +449,9 @@ public final class Crystal {
       private final Setting.Bool refill;
       private final Setting.Bool debug;
       private final Setting.Bool after;
+      private final Setting.Bool shield;
       private final Setting.Bool redo;
+      private final Setting.Bool pearl;
       private final Setting.Bool around;
       private final Setting.Bool learn;
       private boolean walking;
@@ -520,6 +523,12 @@ public final class Crystal {
          this.redo = this.bool("Klappt es nicht, noch einmal zuschlagen", true)
             .<Setting>more()
             .tip("Reicht von der Stelle aus kein Crystal oder steht er zu früh wieder, läufst du ran und schlägst ihn neu hoch. Höchstens zweimal");
+         this.pearl = this.bool("Enderperle hinterherwerfen", true)
+            .<Setting>more()
+            .tip("Fliegt er nach einem Crystal zu weit weg oder rennt er dir davon, wirfst du eine Enderperle aus der Hotbar hinterher und machst dort weiter: mit dem nächsten Crystal, sonst mit einem neuen Schlag. Nur wenn es sonst nicht für alle Totems reicht");
+         this.shield = this.bool("Ersten und letzten Crystal mit Totem sprengen", true)
+            .<Setting>more()
+            .tip("Dabei hältst du ein Totem aus der Hotbar in der Hand. Würde dich ein Crystal dazwischen umbringen, dann auch bei dem");
          this.after = this.bool("Danach Totem in die Hand", true).<Setting>more().tip("Sobald der letzte Crystal gesprengt ist, nimmst du ein Totem aus der Hotbar in die Hand");
          this.header("Lernen").more();
          this.learn = this.bool("Beim Zocken dazulernen", true)
@@ -626,6 +635,7 @@ public final class Crystal {
          this.timer = 0;
          this.life = 0;
          this.brokenId = -1;
+         this.tossAt = -1L;
       }
 
       private void abort(String var1) {
@@ -706,6 +716,7 @@ public final class Crystal {
          this.brain.reset();
          this.lame = 0;
          this.stall = 0;
+         this.blank = 0;
          this.swings = 0;
          this.chase = 0;
          this.noSwing = 0L;
@@ -713,6 +724,7 @@ public final class Crystal {
          this.tries = 0;
          this.lost = 0;
          this.top = 0.0;
+         this.next = 0.0;
          this.hitAt = Inv.now();
          this.circling = 0;
          this.side = -1;
@@ -725,6 +737,9 @@ public final class Crystal {
          this.idle = 0;
          this.standing = 0;
          this.flown = false;
+         this.tossAt = -1L;
+         this.tossed = -100L;
+         this.landed = -100L;
       }
 
       public boolean running() {
@@ -790,6 +805,8 @@ public final class Crystal {
       private double gapAt;
       /** So oft hintereinander nichts getan, obwohl gleich etwas dran war. */
       private int stall;
+      /** So oft hintereinander gab es gar keinen Plan mehr. */
+      private int blank;
       /** Schläge in der Luft seit dem letzten Crystal. */
       private int swings;
       /** So lange laufe ich ihm vor dem Schlag schon hinterher. */
@@ -799,6 +816,8 @@ public final class Crystal {
       private int tries;
       /** Der beste Plan seit dem letzten Schlag, der ihn hochheben soll. */
       private double top;
+      /** So viel verspricht es, noch einmal ranzulaufen und neu zu schlagen. */
+      private double next;
       /** Wann mein letzter Schlag war, der ihn hochheben soll. */
       private long hitAt;
       private float drift;
@@ -808,7 +827,7 @@ public final class Crystal {
       private void smart() {
          Pvp.busy = Math.max(Pvp.busy, 2);
          long now = Inv.now();
-         if (this.enemy == null || mc.gui.screen() != null) {
+         if (this.enemy == null || mc.gui.screen() != null && !(mc.gui.screen() instanceof allahclient.gui.HiddenInventory)) {
             this.finish();
             return;
          }
@@ -896,6 +915,7 @@ public final class Crystal {
          b.goal = Math.min(goal, left);
          b.block = mc.player.blockInteractionRange();
          b.reach = mc.player.entityInteractionRange();
+         this.flying(b, now);
          long t0 = System.nanoTime();
          boolean ok;
 
@@ -929,7 +949,8 @@ public final class Crystal {
             // Der Schlag hat ihn kaum gehoben. Nur wenn es so nicht für alle reicht, gleich noch einmal richtig
             this.weak = false;
             // Läuft er weg, kommt der zweite Schlag meistens nicht mehr hin: dann lieber mit dem arbeiten, was geht
-            if ((!ok || b.value < (Math.hypot(him.ix, him.iz) > 0.05 ? 0.8 : goal - 0.3)) && this.stays()) {
+            double have = ok ? b.value : 0.0;
+            if (have < (Math.hypot(him.ix, him.iz) > 0.05 ? 0.8 : goal - 0.3) && this.stays() && Math.max(this.anew(0), have > 1.5 ? this.anew(1) : 0.0) > have + 0.2) {
                log("Dein Schlag hebt ihn zu wenig, ich schlage noch einmal mit Sprint");
                b.reset();
                this.step = HIT;
@@ -940,17 +961,28 @@ public final class Crystal {
 
          if (this.blown == 0 && now - this.hitAt <= 6L) {
             this.top = Math.max(this.top, ok ? b.value : 0.0);
+            this.outlook(now - this.hitAt, goal);
             // Schon jetzt klar, dass es so nicht für alle reicht: neu ansetzen klappt viel öfter. Rennt er weg, ist der Spatz in der Hand besser
             double wx = him.x - mc.player.getX(), wz = him.z - mc.player.getZ();
             boolean flees = him.ix * wx + him.iz * wz > 0.05 * Math.hypot(wx, wz);
-            if (now - this.hitAt >= 3L && goal > 1 && this.top < (goal > 2 ? flees ? 1.1 : 2.0 : flees ? 0.6 : 1.1) && this.retry("So reicht es nicht für alle")) {
+            if (now - this.hitAt >= 3L && goal > 1 && this.top < (goal > 2 ? flees ? 1.1 : 2.0 : flees ? 0.6 : 1.1) && this.next > this.top + 0.3 && this.retry("So reicht es nicht für alle")) {
                return;
             }
          }
 
+         if (!bonus && this.toss(b, ok, now, false)) {
+            return;
+         }
+
          Planner.Shot s = b.plan[0];
+         boolean coming = this.tossAt >= 0L;
+         this.blank = ok || coming ? 0 : this.blank + 1;
+         if (this.blank > 2 && !bonus && (this.blown > 0 || now - this.hitAt >= 4L) && this.again(now)) {
+            return;
+         }
+
          // Er steht schon länger wieder: nur noch weitermachen, wenn gleich sicher noch einer poppt
-         if (this.land.value && this.flown && this.standing > Planner.GROUND && this.blown > 0 && (!ok || s.hit || s.soft || s.sure < 0.75 || s.at > 12)) {
+         if (!coming && this.land.value && this.flown && this.standing > Planner.GROUND && this.blown > 0 && (!ok || s.hit || s.soft || s.sure < 0.75 || s.at > 12)) {
             if (!this.retry("Er ist wieder am Boden")) {
                this.abort("Er ist wieder am Boden");
             }
@@ -958,7 +990,7 @@ public final class Crystal {
             return;
          }
 
-         if (!ok && this.flown && this.standing > 2 && this.hopes.isEmpty() && this.retry("Kein Plan mehr")) {
+         if (!ok && !coming && this.flown && this.standing > 2 && this.hopes.isEmpty() && this.retry("Kein Plan mehr")) {
             return;
          }
 
@@ -974,7 +1006,10 @@ public final class Crystal {
 
          if (!ok || this.blown == 0 && (s.soft ? b.value < 0.8 : s.sure < 0.55)) {
             this.walkTo(b.goalX, b.goalY, b.goalZ, b.stop, true);
-            if (this.blown == 0 && ++this.idle > 12) {
+            if (coming) {
+               Flight f = Spots.ahead(this.enemy, b.jumpAt);
+               this.look(new Vec3(f.x, f.y + 0.5, f.z));
+            } else if (this.blown == 0 && ++this.idle > 12) {
                if (this.retry("Der erste Crystal reicht so nicht")) {
                   return;
                }
@@ -1012,37 +1047,277 @@ public final class Crystal {
             // Gerade gesprengt: gleich dahin, wo er jetzt hinfliegt
             boolean on = this.blown > before && s.go;
             this.walkTo(on ? s.gx : b.goalX, on ? s.gy : b.goalY, on ? s.gz : b.goalZ, b.stop, !(s.hit && s.at < 4));
+            if (this.blown > before && this.tossAt < 0L) {
+               this.hurry(b, 3 - this.pops - this.hopes.size() - (this.dtap ? 1 : 0), now, lag);
+            }
          }
+      }
+
+      /** Gerade gesprengt: Hilft danach nur noch eine Perle, nehme ich sie noch im selben Tick in die Hand und schaue schon hin. */
+      private void hurry(Planner b, int goal, long now, int lag) {
+         if (goal <= 0 || this.hopes.isEmpty() || !this.pearls()) {
+            return;
+         }
+
+         b.goal = goal;
+         b.health = 10.0F;
+         b.prot = this.waitHurt.value ? Dmg.protectedFor(this.enemy) : 0;
+         b.last = Dmg.shield(this.enemy);
+         b.obsIn = b.cryIn = 1;
+         this.feed(b, now, lag);
+
+         try {
+            this.toss(b, b.think(), now, true);
+         } catch (RuntimeException e) {
+            AllahClient.LOG.error("T-Tap rechnet falsch", e);
+            b.reset();
+         }
+      }
+
+      /** Ab wann ich nach dem Wurf laut Rechnung dort stehe, wo das ist, und wo ich im letzten Tick war. -1: keine unterwegs. */
+      private long tossAt = -1L, tossed = -100L;
+      /** Wann ich zuletzt mit einer Perle gelandet bin. */
+      private long landed = -100L;
+      private Vec3 tossTo = Vec3.ZERO, stood = Vec3.ZERO;
+
+      /** Ist eine Perle unterwegs, plant alles schon von der Landung aus. */
+      private void flying(Planner b, long now) {
+         Vec3 p = mc.player.position();
+         if (this.tossAt >= 0L) {
+            if (p.distanceTo(this.stood) > 1.6 && p.distanceTo(this.tossTo) < this.stood.distanceTo(this.tossTo)) {
+               log(String.format(Locale.ROOT, "Perle gelandet bei %.2f %.2f %.2f, gerechnet %.2f %.2f %.2f, %d Ticks später als gedacht", p.x, p.y, p.z, this.tossTo.x, this.tossTo.y, this.tossTo.z, now - this.tossAt));
+               this.tossAt = -1L;
+               this.landed = now;
+               this.drift = 0.0F;
+            } else if (now > this.tossAt + 6L) {
+               log("Perle kam nicht an");
+               this.tossAt = -1L;
+            } else {
+               for (Entity e : mc.level.entitiesForRendering()) {
+                  if (e instanceof ThrownEnderpearl t && t.getOwner() == mc.player) {
+                     double[] q = b.glide(t.position(), t.getDeltaMovement(), t.tickCount);
+                     if (TRACE) {
+                        log(String.format(Locale.ROOT, "Perle %d bei %.2f %.2f %.2f: %s, gerechnet in %d", t.tickCount, t.getX(), t.getY(), t.getZ(), q == null ? "weg" : String.format(Locale.ROOT, "noch %.0f, dann %.2f %.2f %.2f", q[0], q[1], q[2], q[3]), this.tossAt - now));
+                     }
+                  }
+               }
+            }
+         }
+
+         this.stood = p;
+         b.jumpAt = this.tossAt < 0L ? 0 : (int)Math.max(1L, this.tossAt - now);
+         b.jumpX = this.tossTo.x;
+         b.jumpY = this.tossTo.y;
+         b.jumpZ = this.tossTo.z;
+      }
+
+      /** Reicht es so nicht mehr für alle Totems, weil er zu weit weg ist? Dann eine Enderperle hinterher, wenn es damit klar besser wird. all: gleich alle Würfe selbst durchprobieren. */
+      private boolean toss(Planner b, boolean ok, long now, boolean all) {
+         double have = ok ? b.value : 0.0;
+         if (have > Math.min(b.goal, 3) - 0.4 || !this.pearls() || !this.cooled(now)) {
+            return false;
+         }
+
+         long t0 = System.nanoTime();
+         boolean there = mc.player.getMainHandItem().is(Items.ENDER_PEARL) && !Inv.changed();
+         // Gründlich sucht der zweite Kern, außer gleich nach einer Explosion: Da zählt jeder Tick
+         Planner.Toss tip = all || !Planner.helped() ? null : b.hint();
+         if (tip == null && !all && !there && Planner.helped()) {
+            return false;
+         }
+
+         Planner.Toss q = b.toss(1, false, tip), n = there ? b.toss(0, true, null) : null;
+         double ms = (System.nanoTime() - t0) / 1.0E6;
+         if (n != null && n.value > have + 0.25 && (q == null || n.value > q.value - 0.08)) {
+            this.fling(n, now);
+            log(String.format(Locale.ROOT, "Enderperle hinterher, sonst nur noch %.2f. %s", have, n));
+            this.stall = this.idle = 0;
+            this.preselect(Items.OBSIDIAN);
+            return true;
+         }
+
+         if (q == null || q.value < have + 0.3) {
+            if (TRACE) {
+               log(String.format(Locale.ROOT, "Keine Perle, %.1f ms: %s", ms, b.failed));
+            }
+
+            return false;
+         }
+
+         log(String.format(Locale.ROOT, "Perle vorbereiten, %.1f ms, sonst nur noch %.2f. %s%s", ms, have, q, n == null ? "" : String.format(Locale.ROOT, ", jetzt wäre es %.2f", n.value)));
+         this.draw(q);
+         this.walkTo(b.goalX, b.goalY, b.goalZ, b.stop, true);
+         return true;
+      }
+
+      /** Perle in die Hand und in die Richtung schauen, in die ich werfen will. */
+      private void draw(Planner.Toss q) {
+         if (!mc.player.getMainHandItem().is(Items.ENDER_PEARL)) {
+            Inv.select(Inv.hotbar(Items.ENDER_PEARL));
+         }
+
+         float yaw = q.yaw, pitch = q.pitch;
+         Rot.look(() -> Rot.far(yaw, pitch), Math.max(1400.0, this.speed.get()), 0.0, 26);
+      }
+
+      /** Wirft die Perle jetzt, und merkt sich, wann und wo ich lande. */
+      private void fling(Planner.Toss q, long now) {
+         Act.useItem(InteractionHand.MAIN_HAND);
+         this.tossed = now;
+         this.tossAt = now + q.at;
+         this.tossTo = new Vec3(q.x, q.y, q.z);
+         this.stood = mc.player.position();
+      }
+
+      /** Kann ich in diesem Tick werfen? */
+      private boolean cooled(long now) {
+         int slot = Inv.hotbar(Items.ENDER_PEARL);
+         return this.tossAt < 0L && now - this.tossed >= 20L && slot >= 0 && !mc.player.getCooldowns().isOnCooldown(Inv.get(slot));
+      }
+
+      /** Käme ich mit einer Perle zu ihm? Nicht, wenn er weit weg ist oder tief unten liegt. */
+      private boolean leapable() {
+         double up = this.enemy.getY() - mc.player.getY();
+         return this.pearls() && !this.dtap && mc.player.distanceTo(this.enemy) < 32.0F && up > -6.0 && up < 9.0;
+      }
+
+      /** Der beste Wurf zu ihm hin. Von manchen Seiten geht es nach dem Schlag besser weiter: Das rechnet er für höchstens so viele Seiten neu aus. */
+      private Planner.Toss leap(Planner b, int in, boolean aimed, int more) {
+         int w = this.weapon(this.first());
+         // Beim Wechseln lädt er wieder von vorne auf
+         double wait = 19.0 / Math.max(0.5, 4.0 + (w < 0 ? 0.0 : Inv.attribute(Inv.get(w), EquipmentSlot.MAINHAND, Attributes.ATTACK_SPEED)));
+         b.enemy = this.enemy;
+         b.prot = this.waitHurt.value ? Dmg.protectedFor(this.enemy) : 0;
+         long now = Inv.now();
+         Planner.Toss top = null;
+
+         for (Planner.Toss q : b.leap(in, aimed, in + 2 + (int)Math.ceil(wait))) {
+            if (q == null) {
+               break;
+            }
+
+            Flight him = new Flight().from(Spots.ahead(this.enemy, q.hit));
+            int side = Math.floorMod((int)Math.round(Math.atan2(q.z - him.z, q.x - him.x) / angle(1)), SIDES);
+            if (now - this.worthAt[side] > 12L && more-- > 0) {
+               this.worth[side] = this.dream(him, side, w);
+               this.worthAt[side] = now;
+            }
+
+            int goal = Math.max(1, Math.min(3 - this.pops, 3));
+            q.value += now - this.worthAt[side] > 12L ? 0.2 : 0.4 * Math.min(1.0, this.worth[side] / goal);
+            if (top == null || q.value > top.value) {
+               top = q;
+            }
+         }
+
+         return top;
+      }
+
+      /** Zu Fuß käme ich nicht mehr oder viel zu spät an ihn heran: mit einer Perle zu ihm und dann neu schlagen. Wahr: Dieser Tick gehört ihr. */
+      private boolean leap(long now) {
+         Planner b = this.brain;
+         if (this.tossAt >= 0L) {
+            this.flying(b, now);
+            if (this.tossAt >= 0L) {
+               int w = this.weapon(this.first()), in = (int)Math.max(1L, this.tossAt - now);
+               if (w >= 0 && w != Inv.selected()) {
+                  Inv.select(w);
+               }
+
+               Flight f = Spots.ahead(this.enemy, Math.max(0, in + 1 - Spots.lag()));
+               this.look(new Vec3(f.x, f.y + f.tall * 0.6, f.z));
+               if (in <= 2) {
+                  // Schon loslaufen: Der Sprint bleibt nach der Landung an
+                  Press.hold(mc.options.keyUp, true);
+                  this.walking = true;
+                  this.dash(mc.player.getFoodData().getFoodLevel() > 6);
+               } else {
+                  this.stopWalk();
+               }
+
+               return true;
+            }
+         }
+
+         if (!this.leapable() || !this.cooled(now) || this.onFoot() < 12) {
+            return false;
+         }
+
+         Planner.Toss q = this.leap(b, 1, false, 2), n = mc.player.getMainHandItem().is(Items.ENDER_PEARL) && !Inv.changed() ? this.leap(b, 0, true, 1) : null;
+         if (n != null && (q == null || n.value > q.value - 0.12)) {
+            this.fling(n, now);
+            log("Mit der Perle zu ihm, dann neu schlagen. " + n);
+            int w = this.weapon(this.first());
+            if (w >= 0) {
+               Inv.select(w);
+            }
+
+            this.chase = this.charging = this.airborne = 0;
+            return true;
+         }
+
+         if (q == null) {
+            return false;
+         }
+
+         if (TRACE) {
+            log("Perle zu ihm vorbereiten: " + q);
+         }
+
+         this.draw(q);
+         return true;
+      }
+
+      /** Mit Crystals geht gerade gar nichts mehr und zu Fuß dauert es zu lange: nicht warten, sondern gleich mit einer Perle zu ihm. */
+      private boolean again(long now) {
+         if (!this.redo.value || !this.leapable() || !this.cooled(now) || this.onFoot() < 12 || this.leap(this.brain, 1, false, 2) == null || !this.retry("Zu Fuß komme ich nicht mehr hin")) {
+            return false;
+         }
+
+         this.leap(now);
+         return true;
       }
 
       /** Hole ich ihn bald ein, wenn er so weiterläuft? Fällt er tief hinunter oder rennt er mir davon, gibt es keinen zweiten Anlauf. */
       private boolean stays() {
+         return this.onFoot() < 99;
+      }
+
+      /** In so vielen Ticks bin ich zu Fuß bei ihm, wenn er so weiterläuft. 99: Ich hole ihn nicht ein. */
+      private int onFoot() {
          // Auf längeren Strecken springe ich mit, das ist schneller
          double run = (mc.player.distanceTo(this.enemy) > 5.0F ? 0.33 : 0.27) * mc.player.getAttributeValue(Attributes.MOVEMENT_SPEED) / (mc.player.isSprinting() ? 0.13 : 0.1);
 
          for (int k = 0; k <= 44; k++) {
             Flight f = Spots.ahead(this.enemy, k);
             if (f.ground) {
-               if (Math.abs(f.y - mc.player.getY()) >= 2.0) {
-                  return false;
+               // Zwei Blöcke höher reicht mein Arm noch, drei tiefer kann ich ohne Schaden hinterher
+               if (f.y - mc.player.getY() > 2.05 || mc.player.getY() - f.y > 3.05) {
+                  return 99;
                }
 
                if (Math.hypot(f.x - mc.player.getX(), f.z - mc.player.getZ()) < 2.8 + run * Math.max(0, k - 3)) {
-                  return true;
+                  return k;
                }
             }
          }
 
-         return false;
+         return 99;
       }
 
       /** Von hier geht es nicht: noch einmal ran und richtig schlagen, höchstens zweimal. */
       private boolean retry(String why) {
-         if (!this.redo.value || this.dtap || this.tries >= 2 || mc.player.distanceTo(this.enemy) > 13.0F || Math.abs(this.enemy.getY() - mc.player.getY()) > 2.0 || count(Items.END_CRYSTAL) < 1 || !this.stays()) {
+         if (!this.redo.value || this.dtap || count(Items.END_CRYSTAL) < 1) {
+            return false;
+         }
+
+         boolean walk = this.tries < 2 && mc.player.distanceTo(this.enemy) <= 13.0F && Math.abs(this.enemy.getY() - mc.player.getY()) <= 3.05 && this.stays();
+         if (!walk && (this.tries >= 4 || !this.leapable())) {
             return false;
          }
 
          this.tries++;
+         this.blank = 0;
          this.lost = 0;
          this.circling = 0;
          this.side = -1;
@@ -1072,7 +1347,7 @@ public final class Crystal {
          b.gapObs[0] = b.gapObs[1] = b.gapCry[0] = b.gapCry[1] = (int)this.setGap.get();
          b.gapBlow[0] = b.gapBlow[1] = (int)this.blowGap.get();
          b.mine0 = this.safe.value ? Dmg.health(mc.player) : -1.0F;
-         b.saves = !Dmg.holdsTotem(mc.player) ? 0 : Modules.get(Combat.AutoTotem.class).enabled() ? 1 + Inv.count(Items.TOTEM_OF_UNDYING) : 1;
+         b.saves = this.lives();
          b.myProt = Dmg.protectedFor(mc.player);
          float shield = Dmg.shield(mc.player);
          b.myLast = shield >= 1000.0F ? 0.0F : shield;
@@ -1086,6 +1361,77 @@ public final class Crystal {
          b.walk = this.follow.value;
          b.land = this.land.value;
          b.blocks = count(Items.OBSIDIAN);
+         b.tossIn = this.pearls() ? (int)Math.max(0L, this.tossed + 20L - now) : 999;
+      }
+
+      /** Darf und kann ich Enderperlen werfen? Die Landung tut etwas weh. */
+      private boolean pearls() {
+         return this.pearl.value && this.rotate.value && Inv.hotbar(Items.ENDER_PEARL) >= 0 && (Dmg.health(mc.player) > 5.5F || this.lives() > 0);
+      }
+
+      /** So oft fängt mich noch ein Totem auf: das in der Nebenhand, die in der Hotbar und die, die Auto Totem nachlegt. */
+      private int lives() {
+         int n = mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0;
+         boolean more = Modules.get(Combat.AutoTotem.class).enabled();
+
+         for (int i = 0; i < (more ? 36 : 9); i++) {
+            n += Inv.get(i).is(Items.TOTEM_OF_UNDYING) ? 1 : 0;
+         }
+
+         return n;
+      }
+
+      /** Geht ein Crystal gerade mit bloßer Hand kaputt? Mit Schwäche nicht. */
+      private static boolean bare() {
+         MobEffectInstance weak = mc.player.getEffect(MobEffects.WEAKNESS), strong = mc.player.getEffect(MobEffects.STRENGTH);
+         return weak == null || 1.0 + (strong == null ? 0.0 : 3.0 * (strong.getAmplifier() + 1)) - 4.0 * (weak.getAmplifier() + 1) > 0.0;
+      }
+
+      /** Womit ich diesen Crystal sprenge: ein Platz in der Hotbar, -1: egal womit. */
+      private int striker(Planner b, Planner.Shot s) {
+         if (!bare()) {
+            return Inv.hotbar(i -> i.is(ItemTags.SWORDS) || i.is(ItemTags.AXES));
+         }
+
+         if (mc.player.getMainHandItem().is(Items.TOTEM_OF_UNDYING)) {
+            return -1;
+         }
+
+         boolean last = 3 - this.pops - this.hopes.size() <= 1, more = false;
+
+         for (int i = 1; i < b.shots && !last; i++) {
+            more |= !b.plan[i].hit;
+         }
+
+         // Beim ersten und beim letzten immer, sonst nur, wenn es für mich eng wird
+         boolean want = this.shield.value && (this.blown == 0 || last || !more);
+         if (!want && this.shield.value && spare() == 1 && mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
+            // Das letzte aus der Hotbar ist für den letzten Crystal, bis dahin reicht das in der Nebenhand
+            return -1;
+         }
+
+         return want || s.mine > Dmg.health(mc.player) - 4.0F ? Inv.hotbar(Items.TOTEM_OF_UNDYING) : -1;
+      }
+
+      /** Totems in der Hotbar. */
+      private static int spare() {
+         int n = 0;
+
+         for (int i = 0; i < 9; i++) {
+            n += Inv.get(i).is(Items.TOTEM_OF_UNDYING) ? 1 : 0;
+         }
+
+         return n;
+      }
+
+      /** Schon in die Hand nehmen, womit ich den Crystal gleich sprenge. false: Es ist egal, womit. */
+      private boolean arm(Planner b, Planner.Shot s) {
+         int w = this.striker(b, s);
+         if (w >= 0 && w != Inv.selected()) {
+            Inv.select(w);
+         }
+
+         return w >= 0 || mc.player.getMainHandItem().is(Items.TOTEM_OF_UNDYING);
       }
 
       // ---- Warmrechnen
@@ -1198,7 +1544,8 @@ public final class Crystal {
        * zum Beispiel weg vom Loch, laufe ich dahin. Wahr, solange ich noch unterwegs bin.
        */
       private boolean circle(int weapon) {
-         if (NOSIDE || !this.around.value || !this.follow.value || this.circling > 45 || !mc.player.onGround()) {
+         // Nach einer Perle stehe ich schon auf der Seite, die ich wollte
+         if (NOSIDE || !this.around.value || !this.follow.value || this.circling > 45 || !mc.player.onGround() || Inv.now() - this.landed < 25L) {
             return false;
          }
 
@@ -1219,16 +1566,23 @@ public final class Crystal {
          // Auch quer zu mir: Bis ich fertig gerechnet habe, ist er sonst weg
          boolean leaves = run > 0.1 || run > -0.1 && Math.hypot(then.x - soon.x, then.z - soon.z) > 0.6;
 
-         for (int i = 0; i < SIDES && next < 0; i++) {
-            int j = Math.floorMod(here + (i % 2 == 0 ? i / 2 : -(i + 1) / 2), SIDES);
-            if (now - this.worthAt[j] > (j == here ? 3L : 15L)) {
-               next = j;
-            }
-         }
+         long t0 = System.nanoTime();
 
-         if (next >= 0) {
-            this.worth[next] = this.dream(him, next, weapon);
-            this.worthAt[next] = now;
+         // So viele Seiten, wie in diesen Tick passen, ohne dass das Bild hängt
+         for (int n = 0; n == 0 || next >= 0 && n < 4 && (Planner.waits() || System.nanoTime() - t0 < 3000000L); n++) {
+            next = -1;
+
+            for (int i = 0; i < SIDES && next < 0; i++) {
+               int j = Math.floorMod(here + (i % 2 == 0 ? i / 2 : -(i + 1) / 2), SIDES);
+               if (now - this.worthAt[j] > (j == here ? 3L : 15L)) {
+                  next = j;
+               }
+            }
+
+            if (next >= 0) {
+               this.worth[next] = this.dream(him, next, weapon);
+               this.worthAt[next] = now;
+            }
          }
 
          int goal = this.dtap ? 2 : 3 - this.pops, best = here;
@@ -1252,7 +1606,7 @@ public final class Crystal {
             // Noch nicht alles gerechnet: kurz stehen bleiben und weiterrechnen
             boolean all = next < 0;
             this.circling++;
-            return !all && !leaves && this.circling < 18 && this.worth[here] < goal - 1.0;
+            return !all && !leaves && this.circling < 10 && this.worth[here] < goal - 1.0;
          }
 
          if (best != this.side) {
@@ -1275,9 +1629,40 @@ public final class Crystal {
          return true;
       }
 
+      /** Rechnet nebenher aus, was ein neuer Schlag bringt, wenn er wieder steht: jeden Tick von einer anderen Seite. */
+      private void outlook(long since, int goal) {
+         if (since >= 1L && since <= 3L && goal > 1 && !this.dtap && this.redo.value && this.tries < 2 && this.top < 2.0) {
+            this.next = Math.max(this.next, this.anew(since == 1L ? 0 : since == 2L ? 1 : -1));
+         }
+      }
+
+      /** So viele Pops brächte ein neuer Schlag, sobald er wieder steht. side: 0 von meiner Seite aus, sonst daneben. */
+      private double anew(int side) {
+         int k = 1;
+         while (k < 40 && !Spots.ahead(this.enemy, k).ground) k++;
+
+         Flight him = new Flight().from(Spots.ahead(this.enemy, k));
+         if (!him.ground || him.y - mc.player.getY() > 2.05 || mc.player.getY() - him.y > 3.05) {
+            return 0.0;
+         }
+
+         int here = Math.floorMod((int)Math.round(Math.atan2(mc.player.getZ() - him.z, mc.player.getX() - him.x) / angle(1)), SIDES);
+         double v = this.dream(him, here + side, this.weapon(this.first()));
+         if (TRACE) {
+            log(String.format(Locale.ROOT, "Neuer Schlag brächte %.2f", v));
+         }
+
+         return v;
+      }
+
       /** So viele Pops sind nach einem Schlag von dieser Seite zu erwarten. */
       private double dream(Flight him, int from, int weapon) {
          double a = angle(from), x = him.x + Math.cos(a) * 2.7, z = him.z + Math.sin(a) * 2.7, y = floor(x, mc.player.getY(), z);
+         if (Double.isNaN(y) && him.y < mc.player.getY() - 1.0) {
+            // Er steht tiefer: dann von dort unten aus
+            y = floor(x, him.y, z);
+         }
+
          if (Double.isNaN(y)) {
             return 0.0;
          }
@@ -1397,6 +1782,13 @@ public final class Crystal {
 
       private void look(Vec3 to) {
          if (this.rotate.value) {
+            if (this.tossAt >= 0L) {
+               // Die Perle ist noch unterwegs: schon so schauen, wie es nach der Landung passt
+               Vec3 by = to.subtract(this.tossTo.add(0.0, mc.player.getEyeHeight(), 0.0));
+               Rot.look(() -> mc.player.getEyePosition().add(by), this.turn(), 0.0, 26);
+               return;
+            }
+
             Rot.look(() -> to, this.turn(), 0.0, 26);
             Rot.lead(this.brain.stride());
          }
@@ -1422,11 +1814,17 @@ public final class Crystal {
 
          this.look(h.getLocation());
          BlockHitResult on = this.rotate.value ? Act.aimed(p) : h;
-         if (in <= 0 && !Inv.changed() && on != null) {
+         if (in <= 0 && b.patient) {
+            // Reicht auch später noch: solange weiterrechnen
+            log("Obsidian " + p.toShortString() + " kann noch warten");
+         } else if (in <= 0 && !Inv.changed() && on != null) {
             if (Act.use(on, hand)) {
                log("Obsidian gesetzt bei " + p.toShortString());
                this.stall = 0;
-               this.preselect(Items.END_CRYSTAL);
+               // War das schon der für den nächsten Crystal, wird jetzt erst einmal der gesprengt, der noch steht
+               if (this.step != BREAK || !this.arm(b, b.plan[0])) {
+                  this.preselect(Items.END_CRYSTAL);
+               }
             } else {
                log("Obsidian abgelehnt bei " + p.toShortString());
                b.avoid(p, 4);
@@ -1460,7 +1858,9 @@ public final class Crystal {
 
          this.look(h.getLocation());
          BlockHitResult on = this.rotate.value ? Act.under(p) : h;
-         if (in <= 0 && !Inv.changed() && on != null) {
+         if (in <= 0 && b.patient) {
+            log("Crystal " + p.toShortString() + " kann noch warten");
+         } else if (in <= 0 && !Inv.changed() && on != null) {
             if (Act.use(on, hand)) {
                log("Crystal gesetzt bei " + p.toShortString());
                this.placed.put(p, Inv.now());
@@ -1470,6 +1870,7 @@ public final class Crystal {
                if (n != null && !n.hit && n.obs >= 0 && n.obs < b.plan[0].at) {
                   this.ahead(b, 1);
                } else {
+                  this.arm(b, b.plan[0]);
                   Vec3 q = b.peek(b.plan[0]);
                   this.look(q != null ? q : Act.top(p).getLocation().add(0.0, 0.8, 0.0));
                }
@@ -1491,6 +1892,7 @@ public final class Crystal {
          }
 
          this.look(to != null ? to : Act.top(p).getLocation().add(0.0, 0.8, 0.0));
+         this.arm(b, s);
          if (c == null || s.at > 0) {
             return;
          }
@@ -1500,11 +1902,21 @@ public final class Crystal {
             return;
          }
 
+         if (this.safe.value && !Dmg.holdsTotem(mc.player) && Dmg.explosion(mc.player, c.position(), 6.0F) > Dmg.health(mc.player) - 1.0F) {
+            // Kein Totem in der Hand: Daran würde ich wirklich sterben
+            log("Nicht gesprengt, das wäre dein Tod");
+            return;
+         }
+
          Flight f = Spots.ahead(this.enemy, 0);
          this.ours = true;
 
          try {
-            Act.attack(c);
+            if (Inv.changed()) {
+               Act.attackNow(c);
+            } else {
+               Act.attack(c);
+            }
          } finally {
             this.ours = false;
          }
@@ -1550,15 +1962,30 @@ public final class Crystal {
             Inv.select(w);
          }
 
+         this.eta = 0;
+         if (this.tossAt >= 0L) {
+            // Die Perle ist noch unterwegs: dahin schauen, wo er nach der Landung steht
+            Flight f = Spots.ahead(this.enemy, Math.max(0, Math.max(in, b.jumpAt) - Spots.lag() - 1));
+            this.look(new Vec3(f.x, f.y + f.tall * 0.6, f.z));
+            return;
+         }
+
          this.track();
          Rot.lead(b.stride());
          if (mc.player.isSprinting()) {
             mc.player.setSprinting(false);
          }
 
-         if (in > 0 || Inv.changed() || Act.distance(this.enemy) > mc.player.entityInteractionRange() || this.rotate.value && !Act.looksAt(this.enemy)) {
-            if (in <= 0 && ++this.lame > 3) {
-               // Der Schlag kommt nicht zustande: eine Weile ohne ihn planen
+         boolean far = Act.distance(this.enemy) > mc.player.entityInteractionRange();
+         if (in > 0 || Inv.changed() || far || this.rotate.value && !Act.looksAt(this.enemy)) {
+            if (in <= 0 && TRACE) {
+               Vec3 l = Rot.look(), to = Act.closest(this.enemy.getBoundingBox()).subtract(mc.player.getEyePosition());
+               log(String.format(Locale.ROOT, "Schlag geht nicht: %s, Abstand %.2f, Blick %.1f Grad daneben, Ziel %.1f Grad, verdeckt %s", far ? "zu weit" : Inv.changed() ? "Hand" : "Blick", to.length(),
+                  Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, l.dot(to.normalize()))))), Rot.angleTo(this.enemy.getBoundingBox().getCenter()), Act.blocked(Act.closest(this.enemy.getBoundingBox()))));
+            }
+
+            if (in <= 0 && (far || ++this.lame > 1)) {
+               // Der Schlag kommt nicht zustande: nicht darauf warten, sondern gleich mit dem Crystal weiter
                this.lame = 0;
                this.noSwing = Inv.now() + 15L;
             }
@@ -1633,6 +2060,7 @@ public final class Crystal {
       public void run() {
          if (this.step >= 1) {
             this.smart();
+            this.beside();
             return;
          }
 
@@ -1643,7 +2071,7 @@ public final class Crystal {
 
          // Bis zum ersten Schlag, auch beim zweiten Anlauf
          Pvp.busy = Math.max(Pvp.busy, 2);
-         if (this.enemy == null || mc.gui.screen() != null) {
+         if (this.enemy == null || mc.gui.screen() != null && !(mc.gui.screen() instanceof allahclient.gui.HiddenInventory)) {
             this.finish();
          } else if (++this.life > 40) {
             this.abort("Ich komme nicht zum Schlagen");
@@ -1651,6 +2079,8 @@ public final class Crystal {
             this.done();
          } else if (this.refilled()) {
             this.abort("Er hat Totems nachgelegt und würde überleben");
+         } else if (this.leap(Inv.now())) {
+            this.life = Math.max(0, this.life - 1);
          } else {
             this.eta = this.timer + (this.sprints() ? this.chargeTicks(0.95F) : 0);
             this.follow();
@@ -1661,13 +2091,29 @@ public final class Crystal {
                this.aim();
             } else {
                int kind = this.first();
+               if (TRACE) {
+                  Flight f = Spots.ahead(this.enemy, 0);
+                  log(String.format(Locale.ROOT, "Vor dem Schlag: Abstand %.2f, lädt noch %d, Sprint %s, Schutz %d, hebt %s, ich %.2f %.2f %.2f, er %.2f %.2f %.2f %s, Hand %s", Act.distance(this.enemy), this.chargeTicks(0.95F), mc.player.isSprinting(), Dmg.protectedFor(this.enemy), this.lifts(0),
+                     mc.player.getX(), mc.player.getY(), mc.player.getZ(), f.x, f.y, f.z, f.ground ? "Boden" : "Luft", mc.player.getMainHandItem().getItem()));
+               }
+
                if (this.circle(this.weapon(kind))) {
                   this.life = Math.max(0, this.life - 1);
                   this.aim();
                } else {
                   this.hit(kind);
+                  this.beside();
                }
             }
+         }
+      }
+
+      /** Bis zum nächsten Tick auf einem zweiten Kern weitersuchen. Was ich gerade gesetzt habe, soll die Suche schon kennen. */
+      private void beside() {
+         if (this.step >= 1 && this.brain.eager()) {
+            this.brain.pearl = this.pearls() && this.tossAt < 0L;
+            this.crystals(this.brain, Inv.now(), Spots.lag());
+            this.brain.more();
          }
       }
 
@@ -1675,6 +2121,11 @@ public final class Crystal {
       private int first() {
          if (this.dtap) {
             return this.dtSword ? 5 : 1;
+         }
+
+         if (this.tries > 0 && Inv.hotbar(Items.TOTEM_OF_UNDYING) >= 0) {
+            // Mitten im Kampf zählt jeder Tick: Mit dem Totem ist der Schlag nach fünf Ticks aufgeladen, mit dem Schwert erst nach zwölf
+            return 1;
          }
 
          return this.hit1.value == 0 ? (Dmg.strongArmor(this.enemy) ? 1 : 0) : this.hit1.value - 1;
@@ -1809,7 +2260,7 @@ public final class Crystal {
          double dx = this.enemy.getX() - mc.player.getX();
          double dz = this.enemy.getZ() - mc.player.getZ();
          // Nah genug ran, damit der Platz hinter ihm und der Schlag in der Luft in Reichweite sind
-         return var1 && this.chargeTicks(0.95F) == 0 && (this.charging > 14 || dx * dx + dz * dz < 4.0);
+         return var1 && this.chargeTicks(0.95F) == 0 && (this.charging > 14 || dx * dx + dz * dz < 4.0 || Inv.now() - this.landed < 25L);
       }
 
       private final allahclient.util.Walker walker = new allahclient.util.Walker();
@@ -1856,13 +2307,13 @@ public final class Crystal {
 
          for (double d = 0.4; d < far - 0.5; d += 0.4) {
             double x = mc.player.getX() + dx * d, z = mc.player.getZ() + dz * d, up = 0.0;
-            while (up < 1.01 && !Grid.free(x - 0.28, y + up + 0.02, z - 0.28, x + 0.28, y + up + 1.8, z + 0.28)) up += 0.25;
+            while (up < 1.01 && !Grid.MAIN.free(x - 0.28, y + up + 0.02, z - 0.28, x + 0.28, y + up + 1.8, z + 0.28)) up += 0.25;
 
             if (up > 1.01) {
                return false;
             }
 
-            double f = Grid.floor(x - 0.28, y + up + 0.03, z - 0.28, x + 0.28, y + up + 0.5, z + 0.28, 3.6);
+            double f = Grid.MAIN.floor(x - 0.28, y + up + 0.03, z - 0.28, x + 0.28, y + up + 0.5, z + 0.28, 3.6);
             // Da unten käme ich nicht mehr zu ihm hoch
             if (f <= y + up - 3.5 || f < low) {
                return false;
@@ -1931,7 +2382,9 @@ public final class Crystal {
       /** Der Schlag, der ihn hochhebt: ranlaufen, aufladen und den richtigen Moment abwarten. */
       private void hit(int kind) {
          Flight him = Spots.ahead(this.enemy, 0);
-         if (this.lost > 3 || mc.player.onGround() && (him.y < mc.player.getY() - 3.5 || him.ground && him.y > mc.player.getY() + 2.2)) {
+         // Gleich kann ich die nächste Perle werfen
+         boolean soon = this.leapable() && Inv.now() - this.tossed < 30L;
+         if (!soon && (this.lost > 3 || mc.player.onGround() && (him.y < mc.player.getY() - 3.5 || him.ground && him.y > mc.player.getY() + 2.2))) {
             this.abort("Zu ihm führt kein Weg");
             return;
          }
@@ -1979,7 +2432,7 @@ public final class Crystal {
                this.aim();
             }
 
-            if (++this.chase > 50 || this.chase > 10 && mc.player.distanceTo(this.enemy) > 9.0F) {
+            if (++this.chase > 50 || !soon && this.chase > 10 && mc.player.distanceTo(this.enemy) > 9.0F) {
                this.abort("Er ist dir weggelaufen");
             } else {
                this.life = Math.max(0, this.life - 1);
@@ -2014,6 +2467,7 @@ public final class Crystal {
          this.step = OBS;
          this.life = 0;
          this.top = 0.0;
+         this.next = 0.0;
          this.preselect(Items.OBSIDIAN);
          // Schon in diesem Tick zum ersten Platz losdrehen
          this.smart();
@@ -2136,7 +2590,7 @@ public final class Crystal {
          LivingEntity e = this.enemy;
          Vec3 near = Act.closest(e.getBoundingBox().deflate(0.15));
          // Ist die nächste Stelle verdeckt, auf eine freie schauen
-         Vec3 free = near.distanceToSqr(mc.player.getEyePosition()) > 0.01 && Act.blocked(near) ? Act.point(e) : null, off = free == null ? null : free.subtract(e.position());
+         Vec3 free = near.distanceToSqr(mc.player.getEyePosition()) > 0.01 && (Act.blocked(near) || !Act.open(near, e)) ? Act.point(e) : null, off = free == null ? null : free.subtract(e.position());
          double wide = off != null ? 0.0 : this.roam(e, near);
          Rot.look(() -> {
             double k = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);

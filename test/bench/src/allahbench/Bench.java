@@ -49,6 +49,36 @@ public final class Bench implements FabricClientGameTest {
    private static java.util.Random dice;
    /** Beim Husk zählen nur die verbrauchten Totems. */
    private static volatile int husk;
+   /** -Dbench.perle=false: ohne Enderperlen in der Hotbar. */
+   private static final boolean PEARLS = !"false".equals(System.getProperty("bench.perle"));
+   /** Wie im echten Spiel: Meine Totems füllt niemand auf, nur Auto Totem aus dem Inventar. */
+   private static final boolean REAL = Boolean.getBoolean("bench.echt");
+   /** Wie oft mich ein Totem gerettet hat, wie oft ich gestorben wäre und was ich bei jedem Sprengen in der Hand hatte. */
+   private static int saved, killed;
+   private static String hands = "";
+
+   /** true: Ich wäre jetzt tot. */
+   public static boolean mine(LivingEntity e, boolean totem, String by) {
+      if (e != me || phase < 1) {
+         return e == me && !totem;
+      }
+
+      if (totem) {
+         saved++;
+      } else {
+         killed++;
+         System.out.println("[BENCH] TOD durch " + by + " an " + e.position());
+      }
+
+      return !totem;
+   }
+
+   public static void burst(ServerPlayer p) {
+      if (p == me && phase >= 1) {
+         Item i = p.getMainHandItem().getItem();
+         hands += i == Items.TOTEM_OF_UNDYING ? "T" : i == Items.END_CRYSTAL ? "c" : i == Items.OBSIDIAN ? "o" : p.getMainHandItem().isEmpty() ? "-" : "w";
+      }
+   }
 
    static ItemStack item(Item i, Object... ench) {
       ItemStack t = new ItemStack(i);
@@ -260,6 +290,18 @@ public final class Bench implements FabricClientGameTest {
                   n++;
                }
             }
+         } else if (Boolean.getBoolean("bench.box")) {
+            if (only.isEmpty()) {
+               for (int i = from; i < to; i += step) {
+                  Box.round(c, w, s, l, me, i, latency);
+                  n++;
+               }
+            } else {
+               for (String o : only.split(",")) {
+                  Box.round(c, w, s, l, me, Integer.parseInt(o), latency);
+                  n++;
+               }
+            }
          } else if (Boolean.getBoolean("bench.weg")) {
             if (only.isEmpty()) {
                for (int i = from; i < to; i += step) {
@@ -372,11 +414,17 @@ public final class Bench implements FabricClientGameTest {
          me.getInventory().clearContent();
          ItemStack[] bar = {
             item(Items.NETHERITE_SWORD, Enchantments.SHARPNESS, 5), new ItemStack(Items.OBSIDIAN, 64), new ItemStack(Items.END_CRYSTAL, 64), item(Items.NETHERITE_AXE, Enchantments.SHARPNESS, 5),
-            new ItemStack(Items.TOTEM_OF_UNDYING), new ItemStack(Items.MACE), new ItemStack(Items.TOTEM_OF_UNDYING), new ItemStack(Items.ENDER_PEARL, 16), new ItemStack(Items.GOLDEN_APPLE, 64)
+            new ItemStack(Items.TOTEM_OF_UNDYING), new ItemStack(Items.MACE), new ItemStack(Items.TOTEM_OF_UNDYING), PEARLS ? new ItemStack(Items.ENDER_PEARL, 16) : new ItemStack(Items.COBWEB, 16), new ItemStack(Items.GOLDEN_APPLE, 64)
          };
          for (int i = 0; i < bar.length; i++) me.getInventory().setItem(i, bar[i]);
          armor(me, 4);
          me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         if (REAL) {
+            for (int i = 9; i < 12; i++) me.getInventory().setItem(i, new ItemStack(Items.TOTEM_OF_UNDYING));
+         }
+
+         saved = killed = 0;
+         hands = "";
          me.setDeltaMovement(Vec3.ZERO);
          me.connection.teleport(at[0].me().x, at[0].me().y, at[0].me().z, at[0].yaw(), 5.0F);
       });
@@ -395,6 +443,11 @@ public final class Bench implements FabricClientGameTest {
             l.addFreshEntity(h);
          } else {
             GameProfile g = new GameProfile(new UUID(v.id + 1L, 4711L), "Gegner" + v.id);
+            if (Boolean.getBoolean("bench.orakel")) {
+               // Nur zum Messen: Der Client weiß schon vorher, wessen Pakete zuerst drankommen
+               System.setProperty("allahclient.first", String.valueOf(v.kind == 2 && !v.late));
+            }
+
             dummy = Dummy.join(s, l, g, p, back, v.kind == 2, v.in, v.out, v.late, true);
             foe = dummy;
          }
@@ -531,7 +584,7 @@ public final class Bench implements FabricClientGameTest {
          System.out.println(
             String.format(
                Locale.ROOT, "[BENCH] ERGEBNIS %s|%s|%d|%.2f|%d|%d|%d|%d|%d|%s|%s|%s", v.text(), started ? "lief" : "kein Start", struck, far[0], pops, blasts, used, obs, ticks,
-               foe.isAlive() ? "lebt" : "tot", b.toString().trim(), note[0] + " Hand " + me.getMainHandItem().getItem()
+               foe.isAlive() ? "lebt" : "tot", b.toString().trim(), note[0] + " Hand " + me.getMainHandItem().getItem() + " Ich " + saved + " Pops " + killed + " Tode gesprengt mit " + hands
             )
          );
       });
@@ -549,8 +602,10 @@ public final class Bench implements FabricClientGameTest {
             if (foe.getOffhandItem().isEmpty()) foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
          }
 
-         if (me.getOffhandItem().isEmpty()) me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
-         if (me.getInventory().getItem(4).isEmpty()) me.getInventory().setItem(4, new ItemStack(Items.TOTEM_OF_UNDYING));
+         if (!REAL) {
+            if (me.getOffhandItem().isEmpty()) me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            if (me.getInventory().getItem(4).isEmpty()) me.getInventory().setItem(4, new ItemStack(Items.TOTEM_OF_UNDYING));
+         }
       });
       c.waitTick();
    }

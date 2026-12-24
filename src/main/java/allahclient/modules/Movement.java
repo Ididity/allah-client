@@ -43,6 +43,7 @@ public final class Movement {
    public static int freeze;
    public static int noForward;
    public static int tapBack;
+   private static Vec3 step;
 
    private Movement() {
    }
@@ -55,6 +56,14 @@ public final class Movement {
 
       if (Modules.active(Movement.Freecam.class)) {
          return Input.EMPTY;
+      }
+
+      Vec3 to = step;
+      step = null;
+      if (to != null && !i.forward() && !i.backward() && !i.left() && !i.right()) {
+         // Es gibt nur acht Richtungen, ausgehend vom Blick
+         double yaw = Math.toRadians(Minecraft.getInstance().player.getYRot()), ahead = to.z * Math.cos(yaw) - to.x * Math.sin(yaw), left = to.x * Math.cos(yaw) + to.z * Math.sin(yaw);
+         return new Input(ahead > 0.38, ahead < -0.38, left > 0.38, left < -0.38, i.jump(), i.shift(), false);
       }
 
       boolean f = i.forward();
@@ -71,6 +80,11 @@ public final class Movement {
       }
 
       return f == i.forward() && b == i.backward() ? i : new Input(f, b, i.left(), i.right(), i.jump(), i.shift(), i.sprint());
+   }
+
+   /** Im nächsten Tick einen Schritt in diese Richtung, egal wohin ich schaue. Lauftasten des Spielers gehen vor. */
+   public static void step(Vec3 dir) {
+      step = dir;
    }
 
    static Vec3 dir() {

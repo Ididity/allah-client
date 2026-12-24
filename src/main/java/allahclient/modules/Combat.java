@@ -471,12 +471,17 @@ public final class Combat {
                }
             }
 
+            // Mitten in einer Kombo oder beim Essen kein Inventar öffnen, das würde beides abbrechen
+            boolean combo = Pvp.busy > 0 && !this.openedOnly.value;
+            if (combo && this.phase > 0) {
+               this.drop();
+            }
+
             if (this.phase > 0 && this.freeze.value) {
                Movement.freeze = 2;
             }
 
-            // Beim Essen kein Inventar öffnen, das würde es abbrechen
-            if (this.mode.is(0) || this.phase == 0 && !this.openedOnly.value && allahclient.util.Eat.on()) {
+            if (this.mode.is(0) || combo || this.phase == 0 && !this.openedOnly.value && allahclient.util.Eat.on()) {
                int[] var1 = this.wanted();
                if (var1 != null && Inv.ownInventory()) {
                   if (this.timer++ >= this.swapDelay.i()) {
