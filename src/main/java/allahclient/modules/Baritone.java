@@ -71,7 +71,7 @@ public final class Baritone {
          this.walker.sprint = this.sprint.value;
          this.walker.fall = this.fall.i();
          this.walker.turn = this.turn.get();
-         return this.walker.go(key, goal);
+         return this.walker.flee() ? Walker.State.WALKS : this.walker.go(key, goal);
       }
 
       @Override
@@ -277,6 +277,23 @@ public final class Baritone {
          this.walker.keep = s -> false;
          long now = Inv.now();
          this.skip.values().removeIf(t -> t < now);
+         if (this.walker.flee()) {
+            // Hier fließt Lava: weg, und was hier noch liegt, eine Weile liegen lassen
+            if (this.target != null) {
+               mc.gameMode.stopDestroyBlock();
+               this.target = null;
+            }
+
+            this.fetch = 0;
+            for (BlockPos p : this.open()) {
+               if (Vec3.atCenterOf(p).distanceTo(mc.player.getEyePosition()) < 6.0) {
+                  this.skip.put(p, now + 600L);
+               }
+            }
+
+            return;
+         }
+
          if (mc.player.getHealth() < this.life.get()) {
             this.end("Zu wenig Leben, ich höre auf", false);
             return;

@@ -268,6 +268,7 @@ public final class Planner {
    public final int[] gapObs = new int[2], gapCry = new int[2], gapBlow = new int[]{1, 1};
    /** Dahin darf gerade nichts, weil es eben nicht ging. */
    private final java.util.Map<Long, Long> avoid = new java.util.HashMap<>();
+   private final java.util.Map<Long, Integer> refused = new java.util.HashMap<>();
    /** So viele erste Crystals werden ganz bis zum Ende durchgerechnet. */
    public int width = Integer.getInteger("allahclient.plan", 5), then = Integer.getInteger("allahclient.plan2", 4), last3 = Integer.getInteger("allahclient.plan3", 3);
    /** Reichweiten. */
@@ -441,6 +442,7 @@ public final class Planner {
       this.shots = 0;
       this.value = 0.0;
       this.avoid.clear();
+      this.refused.clear();
       this.tries.clear();
       this.seen.clear();
       this.olds = 0;
@@ -478,9 +480,10 @@ public final class Planner {
       }
    }
 
-   /** Hier ging es gerade nicht: für so viele Ticks woanders suchen. */
+   /** Hier ging es gerade nicht: für so viele Ticks woanders suchen. Klappt es an derselben Stelle immer wieder nicht, dann viel länger. */
    public void avoid(BlockPos p, int ticks) {
-      this.avoid.put(p.asLong(), Inv.now() + ticks);
+      int n = this.refused.merge(p.asLong(), 1, Integer::sum);
+      this.avoid.put(p.asLong(), Inv.now() + (n < 3 ? ticks : Math.min(80, ticks << Math.min(8, 2 * n - 4))));
    }
 
    /** Der erste Schritt vom Plan ist erledigt, weiter geht es mit dem zweiten. */

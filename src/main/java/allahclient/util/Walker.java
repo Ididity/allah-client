@@ -63,6 +63,72 @@ public final class Walker {
    private int swayLeft;
    private long opened = -100L;
 
+   private boolean fleeing, hard;
+   private int fled;
+   private long calmed;
+
+   /** Fließt Lava auf mich zu, oder stehe ich schon drin? */
+   private static boolean burns() {
+      if (mc.player == null || mc.level == null || mc.player.getAbilities().invulnerable || mc.player.hasEffect(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE)) {
+         return false;
+      }
+
+      if (mc.player.isInLava()) {
+         return true;
+      }
+
+      BlockPos p = feet();
+      // So dünn fließt sie nicht mehr weiter
+      int last = mc.level.dimension() == net.minecraft.world.level.Level.NETHER ? 1 : 2;
+      for (int y = 0; y <= 2; y++) {
+         for (int k = 0; k < (y == 2 ? 1 : 5); k++) {
+            net.minecraft.world.level.material.FluidState f = mc.level.getFluidState(p.offset(k == 1 ? 1 : k == 2 ? -1 : 0, y, k == 3 ? 1 : k == 4 ? -1 : 0));
+            if (f.is(net.minecraft.tags.FluidTags.LAVA) && (k == 0 || y == 1 || f.getAmount() > last)) {
+               return true;
+            }
+         }
+      }
+
+      return false;
+   }
+
+   /** Vor Lava weglaufen geht vor allem anderen. Wahr: Ich bin gerade dabei. */
+   public boolean flee() {
+      if (!this.fleeing) {
+         if (Inv.now() < this.calmed || !burns()) {
+            return false;
+         }
+
+         this.fleeing = true;
+         this.hard = false;
+         this.fled = 0;
+         this.stop();
+      }
+
+      boolean d = this.dig;
+      double t = this.turn;
+      // Graben dauert zu lange, das nur, wenn es sonst nirgends hinausgeht
+      this.dig = this.hard;
+      this.turn = Math.max(t, 900.0);
+      State s = this.go("Lava", Path.dry());
+      this.dig = d;
+      this.turn = t;
+      if (s == State.WALKS && ++this.fled < 120 && (this.hard || this.fled < 12 || !this.way.isEmpty())) {
+         return true;
+      }
+
+      this.stop();
+      if (s != State.THERE && !this.hard) {
+         this.hard = true;
+         this.fled = 0;
+         return true;
+      }
+
+      this.fleeing = false;
+      this.calmed = s == State.THERE ? 0L : Inv.now() + 40L;
+      return false;
+   }
+
    /** Einen Tick weiter. key: solange es gleich bleibt, geht es um dasselbe Ziel. */
    public State go(Object key, Path.Goal goal) {
       if (mc.player == null || mc.level == null) {
@@ -208,6 +274,7 @@ public final class Walker {
       this.search.dig = this.dig;
       this.search.leaps = this.leaps;
       this.search.fall = this.fall;
+      this.search.brave = this.fleeing;
       this.search.keep = this.keep;
       this.search.only = this.only;
       this.search.avoid.addAll(this.avoid.keySet());
@@ -381,7 +448,7 @@ public final class Walker {
       float want = (float)Math.toDegrees(Math.atan2(-dx, dz));
       this.view(far, plumb ? want : this.gaze(far));
       float turn = net.minecraft.util.Mth.wrapDegrees(want - Rot.soon()), aim = turn;
-      boolean up = s.floor - me.y > 0.6 && s.floor - me.y < 1.3, leap = s.how == Path.How.LEAP, fluid = mc.player.isInWater(), rung = mc.player.onClimbable(), ground = mc.player.onGround();
+      boolean up = s.floor - me.y > 0.6 && s.floor - me.y < 1.3, leap = s.how == Path.How.LEAP, fluid = mc.player.isInWater() || mc.player.isInLava(), rung = mc.player.onClimbable(), ground = mc.player.onGround();
       boolean go = !plumb;
       if (leap && ground && Math.abs(turn) > 25.0F) {
          // Vor einem weiten Sprung erst ausrichten: solange zur Mitte vom Absprung
@@ -394,7 +461,13 @@ public final class Walker {
 
       float a = this.keys(go ? turn : 0.0F, go);
       double left = this.straight(far);
-      boolean run = this.sprint && go && Math.abs(turn) < 30.0F && mc.player.getFoodData().getFoodLevel() > 6 && !mc.player.isUsingItem() && (leap || left > (this.calm > 0 ? 9.0 : 2.5));
+      // Ein kurzer Satz auf einen schmalen Steg: Mit Sprint flöge ich darüber hinaus
+      boolean soft = leap && this.narrow(s);
+      if (soft && mc.player.isSprinting()) {
+         mc.player.setSprinting(false);
+      }
+
+      boolean run = this.sprint && go && Math.abs(turn) < 30.0F && mc.player.getFoodData().getFoodLevel() > 6 && !mc.player.isUsingItem() && (leap ? !soft : left > (this.calm > 0 ? 9.0 : 2.5));
       boolean jump = this.jumps(s, up, leap, fluid, rung, leap ? aim : turn, far, left);
       boolean shy = ground && !jump && !fluid && !rung && this.brink(s, go ? Rot.soon() + a : Float.NaN);
       if (shy) {
@@ -621,6 +694,17 @@ public final class Walker {
       }
 
       return false;
+   }
+
+   /** Ist gleich hinter der Landestelle schon wieder Schluss, und ist die Lücke nur einen Block breit? */
+   private boolean narrow(Path.Step s) {
+      Path.Step b = this.i > 0 ? this.way.get(this.i - 1) : null;
+      if (b == null || Math.abs(s.x - b.x) + Math.abs(s.z - b.z) != 2) {
+         return false;
+      }
+
+      int x = s.x + Integer.signum(s.x - b.x), z = s.z + Integer.signum(s.z - b.z);
+      return !Grid.MAIN.solid(x, s.y - 1, z) && !Grid.MAIN.solid(x, s.y, z);
    }
 
    private boolean high() {

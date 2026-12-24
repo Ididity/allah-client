@@ -369,6 +369,11 @@ public final class Build {
             return;
          }
 
+         if (this.walk.value && this.walker.flee()) {
+            this.now = null;
+            return;
+         }
+
          if (this.left == 0) {
             this.walker.release();
             if (this.off.value && this.total > 0) {

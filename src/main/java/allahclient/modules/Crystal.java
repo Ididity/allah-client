@@ -1361,6 +1361,12 @@ public final class Crystal {
 
       /** In so vielen Ticks bin ich zu Fuß bei ihm, wenn er so weiterläuft. 99: Ich hole ihn nicht ein. */
       private int onFoot() {
+         // Eine Wand oder ein Loch dazwischen: Der Weg außen herum zählt, und ohne Weg komme ich gar nicht hin
+         int way = this.detour ? this.walker.ahead().size() * 4 : 0;
+         if (this.step == HIT && this.lost > 0) {
+            return 99;
+         }
+
          // Auf längeren Strecken springe ich mit, das ist schneller
          double run = (mc.player.distanceTo(this.enemy) > 5.0F ? 0.33 : 0.27) * mc.player.getAttributeValue(Attributes.MOVEMENT_SPEED) / (mc.player.isSprinting() ? 0.13 : 0.1);
 
@@ -1373,7 +1379,7 @@ public final class Crystal {
                }
 
                if (Math.hypot(f.x - mc.player.getX(), f.z - mc.player.getZ()) < 2.8 + run * Math.max(0, k - 3)) {
-                  return k;
+                  return Math.max(k, Math.min(98, way));
                }
             }
          }
@@ -1602,9 +1608,12 @@ public final class Crystal {
          int d = Math.floorMod(to - from, SIDES);
          d = d > SIDES / 2 ? d - SIDES : d;
 
-         for (int k = 1; k <= Math.abs(d); k++) {
-            double a = angle(from + k * Integer.signum(d));
-            if (Double.isNaN(floor(him.x + Math.cos(a) * 2.9, mc.player.getY(), him.z + Math.sin(a) * 2.9))) {
+         double y = mc.player.getY();
+         for (int k = 1; k <= Math.abs(d) * 3; k++) {
+            double a = angle(from) + k * Integer.signum(d) * angle(1) / 3.0, x = him.x + Math.cos(a) * 2.9, z = him.z + Math.sin(a) * 2.9;
+            // Auch dazwischen: Ein einzelnes Loch passt sonst genau zwischen zwei Seiten
+            double f = k % 3 == 0 ? floor(x, y, z) : Grid.MAIN.floor(x - 0.2, y + 1.05, z - 0.2, x + 0.2, y + 1.5, z + 0.2, 2.3);
+            if (Double.isNaN(f) || f < y - 1.2) {
                return -1;
             }
          }
@@ -1633,7 +1642,7 @@ public final class Crystal {
        */
       private boolean circle(int weapon) {
          // Nach einer Perle stehe ich schon auf der Seite, die ich wollte
-         if (NOSIDE || !this.around.value || !this.follow.value || this.circling > 45 || !mc.player.onGround() || Inv.now() - this.landed < 25L) {
+         if (NOSIDE || !this.around.value || !this.follow.value || this.circling > 45 || this.detour || !mc.player.onGround() || Inv.now() - this.landed < 25L) {
             return false;
          }
 
@@ -1703,9 +1712,13 @@ public final class Crystal {
 
          if (best == here) {
             // Noch nicht alles gerechnet: kurz stehen bleiben und weiterrechnen
-            boolean all = next < 0;
             this.circling++;
-            return !all && !leaves && this.circling < 10 && this.worth[here] < goal - 1.0;
+            if (next < 0 || leaves || this.circling >= 10 || this.worth[here] >= goal - 1.0) {
+               return false;
+            }
+
+            this.stopWalk();
+            return true;
          }
 
          if (best != this.side) {
@@ -2026,6 +2039,13 @@ public final class Crystal {
          }
       }
 
+      /** Nur für den Test: Warum geht hier kein Klick, obwohl er so geplant war? */
+      private String why(Planner b, BlockPos p) {
+         Vec3 e = mc.player.getEyePosition(), g = b.eyes(0);
+         BlockHitResult free = Act.legitHit(p, false), far = Act.legitHit(p, false, e, 9.0), there = Act.legitHit(p, false, g);
+         return String.format(Locale.ROOT, ", Auge %.2f %.2f %.2f, gedacht %.2f %.2f %.2f, ohne Wesen %s, weiter weg %s, von gedacht %s", e.x, e.y, e.z, g.x, g.y, g.z, free != null, far != null, there != null);
+      }
+
       private void lay(Planner b, BlockPos p, int in) {
          InteractionHand hand = Crystal.hold(Items.OBSIDIAN);
          if (hand == null) {
@@ -2036,7 +2056,7 @@ public final class Crystal {
          BlockHitResult h = Act.legitHit(p, true);
          if (h == null) {
             if (in <= 0) {
-               log("Hier geht gerade kein Klick: " + p.toShortString());
+               log("Hier geht gerade kein Klick: " + p.toShortString() + (TRACE ? this.why(b, p) : ""));
                b.avoid(p, 3);
             }
 
@@ -2258,6 +2278,7 @@ public final class Crystal {
          }
 
          Vec3 to = new Vec3(x - mc.player.getX(), 0.0, z - mc.player.getZ());
+         this.goalY = y;
          // Nicht über eine tiefe Kante laufen, auch wenn er dahinter fliegt
          boolean go = to.length() > stop && !(mc.player.onGround() && Planner.edge(mc.player.getX(), mc.player.getY(), mc.player.getZ(), to.x / to.length(), to.z / to.length(), y));
          // Die Tasten wirken erst im nächsten Tick, mit dem Blick von dann
@@ -2294,17 +2315,36 @@ public final class Crystal {
          }
       }
 
+      /** Wie hoch die Stelle liegt, zu der ich gerade laufe. */
+      private double goalY = Double.NaN;
+
       public void run() {
+         this.goalY = Double.NaN;
          this.move();
          this.brake();
       }
 
       /** Rutsche ich beim Stehenbleiben über eine tiefe Kante, ducke ich mich kurz, wie es jeder Spieler macht. */
       private void brake() {
+         if (this.detour) {
+            // Da passt der Umweg selbst auf, dieselbe Taste darf ich ihm nicht loslassen
+            this.ducked = false;
+            return;
+         }
+
          boolean on = false;
-         if (this.step >= 0 && this.enemy != null && mc.player.onGround() && !mc.options.keyUp.isDown() && !mc.options.keyDown.isDown() && !mc.options.keyLeft.isDown() && !mc.options.keyRight.isDown()) {
+         if (this.step >= 0 && this.enemy != null && mc.player.onGround()) {
             Vec3 v = mc.player.getDeltaMovement();
-            on = v.x * v.x + v.z * v.z > 1.0E-5 && Planner.drops(mc.player.getX() + v.x * 2.3, mc.player.getY(), mc.player.getZ() + v.z * 2.3, this.enemy.getY());
+            double x = v.x * 2.3, z = v.z * 2.3, low = Double.isNaN(this.goalY) ? this.enemy.getY() : Math.min(this.goalY, this.enemy.getY());
+            double f = (mc.options.keyUp.isDown() ? 1.0 : 0.0) - (mc.options.keyDown.isDown() ? 1.0 : 0.0), s = (mc.options.keyLeft.isDown() ? 1.0 : 0.0) - (mc.options.keyRight.isDown() ? 1.0 : 0.0);
+            if (f != 0.0 || s != 0.0) {
+               // Ich laufe noch: Wo stehe ich im nächsten Tick?
+               double a = Math.toRadians(Rot.soon()), p = 0.98 * mc.player.getAttributeValue(Attributes.MOVEMENT_SPEED) / Math.hypot(f, s);
+               x = v.x + (s * Math.cos(a) - f * Math.sin(a)) * p;
+               z = v.z + (f * Math.cos(a) + s * Math.sin(a)) * p;
+            }
+
+            on = !mc.options.keyJump.isDown() && x * x + z * z > 1.0E-5 && Planner.drops(mc.player.getX() + x, mc.player.getY(), mc.player.getZ() + z, low);
          }
 
          if (on || this.ducked) {
@@ -2349,8 +2389,9 @@ public final class Crystal {
                int kind = this.first();
                if (TRACE) {
                   Flight f = Spots.ahead(this.enemy, 0);
-                  log(String.format(Locale.ROOT, "Vor dem Schlag: Abstand %.2f, lädt noch %d, Sprint %s, Schutz %d, hebt %s, ich %.2f %.2f %.2f, er %.2f %.2f %.2f %s, Hand %s", Act.distance(this.enemy), this.chargeTicks(0.95F), mc.player.isSprinting(), Dmg.protectedFor(this.enemy), this.lifts(0),
-                     mc.player.getX(), mc.player.getY(), mc.player.getZ(), f.x, f.y, f.z, f.ground ? "Boden" : "Luft", mc.player.getMainHandItem().getItem()));
+                  log(String.format(Locale.ROOT, "Vor dem Schlag: Abstand %.2f, lädt noch %d, Sprint %s, Schutz %d, hebt %s, ich %.2f %.2f %.2f, er %.2f %.2f %.2f %s, Hand %s, Tasten %s%s%s%s%s%s%s", Act.distance(this.enemy), this.chargeTicks(0.95F), mc.player.isSprinting(), Dmg.protectedFor(this.enemy), this.lifts(0),
+                     mc.player.getX(), mc.player.getY(), mc.player.getZ(), f.x, f.y, f.z, f.ground ? "Boden" : "Luft", mc.player.getMainHandItem().getItem(), mc.options.keyUp.isDown() ? "W" : "", mc.options.keyLeft.isDown() ? "A" : "", mc.options.keyDown.isDown() ? "S" : "", mc.options.keyRight.isDown() ? "D" : "",
+                     mc.options.keyJump.isDown() ? "J" : "", mc.options.keySprint.isDown() ? "+" : "", mc.options.keyShift.isDown() ? "-" : ""));
                }
 
                int w = this.weapon(kind);
@@ -2426,17 +2467,27 @@ public final class Crystal {
 
       /** Vor dem Schlag: nah genug dranbleiben. */
       private void follow() {
-         if (this.sprintKey) {
+         if (this.sprintKey || this.detour) {
             return;
          }
 
          double x = this.enemy.getX() - mc.player.getX(), z = this.enemy.getZ() - mc.player.getZ();
          float turn = Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-x, z)) - mc.player.getYRot());
          if (this.follow.value && Math.hypot(x, z) > (this.dtap ? 2.6 : 1.7) && Math.abs(turn) < 75.0F) {
+            this.onward();
             Press.hold(mc.options.keyUp, true);
             this.walking = true;
          } else {
             this.stopWalk();
+         }
+      }
+
+      /** Ab jetzt geradeaus: Vom Herumlaufen sind sonst noch die Tasten zur Seite und nach hinten gedrückt. */
+      private void onward() {
+         if (this.chasing) {
+            this.press(mc.options.keyDown, false);
+            this.press(mc.options.keyLeft, false);
+            this.press(mc.options.keyRight, false);
          }
       }
 
@@ -2547,6 +2598,8 @@ public final class Crystal {
             this.walker.prio = 26;
             this.walker.turn = 900.0;
             this.walker.budget = 3000000L;
+            // Nur so tief hinunter, dass ich auch wieder zu ihm hochkomme
+            this.walker.fall = Math.max(1, Math.min(3, Mth.ceil(mc.player.getY() - this.enemy.getY() - 0.1)));
             log(String.format(Locale.ROOT, "Kein gerader Weg zu ihm, laufe außen herum: ich %.2f %.2f %.2f, er %.2f %.2f %.2f", mc.player.getX(), mc.player.getY(), mc.player.getZ(), this.enemy.getX(), this.enemy.getY(), this.enemy.getZ()));
          } else if (mc.player.onGround() && (!this.walker.busy() && this.walker.ahead().isEmpty() || this.passes(wx, wz, far))) {
             this.detour = false;
@@ -2580,7 +2633,8 @@ public final class Crystal {
                return false;
             }
 
-            double f = Grid.MAIN.floor(x - 0.28, y + up + 0.03, z - 0.28, x + 0.28, y + up + 0.5, z + 0.28, 3.6);
+            // Schmaler als ich selbst: Halb über einem Loch entlang geht es sonst schief, sobald er sich bewegt
+            double f = Grid.MAIN.floor(x - 0.18, y + up + 0.03, z - 0.18, x + 0.18, y + up + 0.5, z + 0.18, 3.6);
             // Da unten käme ich nicht mehr zu ihm hoch
             if (f <= y + up - 3.5 || f < low) {
                return false;
@@ -2602,6 +2656,7 @@ public final class Crystal {
          if (far > 0.1 && mc.player.onGround() && Planner.edge(mc.player.getX(), mc.player.getY(), mc.player.getZ(), wx / far, wz / far, this.enemy.getY())) {
             this.stopWalk();
          } else if (!mc.player.isUsingItem()) {
+            this.onward();
             Press.hold(mc.options.keyUp, true);
             this.walking = true;
             if (mc.player.getFoodData().getFoodLevel() > 6) {
@@ -2646,6 +2701,34 @@ public final class Crystal {
          return var1;
       }
 
+      /** Ist ein Loch oder eine Wand im Weg, treffe ich ihn aber schon von hier aus voll im Sprint: Dann gleich schlagen statt erst außen herum zu laufen. */
+      private boolean reaches() {
+         if (!mc.player.isSprinting() || this.chargeTicks(0.95F) > 0 || Act.distance(this.enemy) > mc.player.entityInteractionRange() - 0.1 || Dmg.protectedFor(this.enemy) > 0 || !this.lifts(0) || Act.point(this.enemy) == null) {
+            return false;
+         }
+
+         double wx = this.enemy.getX() - mc.player.getX(), wz = this.enemy.getZ() - mc.player.getZ(), far = Math.sqrt(wx * wx + wz * wz);
+         if (far <= 1.2 || !this.detour && this.passes(wx, wz, far)) {
+            return false;
+         }
+
+         if (this.detour) {
+            this.detour = false;
+            this.walker.stop();
+         }
+
+         if (Planner.edge(mc.player.getX(), mc.player.getY(), mc.player.getZ(), wx / far, wz / far, this.enemy.getY())) {
+            this.stopWalk();
+         } else {
+            this.onward();
+            Press.hold(mc.options.keyUp, true);
+            this.walking = true;
+            this.dash(true);
+         }
+
+         return true;
+      }
+
       /** Der Schlag, der ihn hochhebt: ranlaufen, aufladen und den richtigen Moment abwarten. */
       private void hit(int kind) {
          Flight him = Spots.ahead(this.enemy, 0);
@@ -2662,7 +2745,7 @@ public final class Crystal {
             return;
          }
 
-         if (this.sprints()) {
+         if (this.sprints() && !this.reaches()) {
             if (!this.sprintReady()) {
                if (!this.detour) {
                   this.aim();
@@ -2670,7 +2753,7 @@ public final class Crystal {
 
                return;
             }
-         } else if (this.dtap && mc.player.isSprinting()) {
+         } else if (this.dtap && !this.sprints() && mc.player.isSprinting()) {
             mc.player.setSprinting(false);
             this.aim();
             return;
@@ -2733,6 +2816,7 @@ public final class Crystal {
          this.stopWalk();
          this.step = OBS;
          this.life = 0;
+         this.lost = 0;
          this.top = 0.0;
          this.next = 0.0;
          this.preselect(Items.OBSIDIAN);
