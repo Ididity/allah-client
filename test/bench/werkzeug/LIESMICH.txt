@@ -1,0 +1,3 @@
+Skripte für die Testanlage (viele Kämpfe, Wege und Bereiche gleichzeitig durchspielen und auswerten).
+@ABLAGE@ steht für einen beliebigen Arbeitsordner. Zum Benutzen die Dateien dorthin kopieren und @ABLAGE@ durch seinen Pfad ersetzen,
+die .py-Dateien gehören in den Unterordner tools. b1.sh baut nur 26.4.1, b.sh alle fünf Versionen, q.sh stellt einen Lauf an, st.sh zeigt den Stand.

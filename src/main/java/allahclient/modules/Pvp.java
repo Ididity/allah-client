@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Press;
 import allahclient.util.Human;
 import allahclient.util.Compat;
 import allahclient.core.Category;
@@ -355,103 +356,6 @@ public final class Pvp {
                }
             }
          }
-      }
-   }
-
-   public static class AutoSmash extends Module {
-      private final Setting.Num fall;
-      private final Setting.Num range;
-      private final Setting.Num look;
-      private final Setting.Num fov;
-      private final Setting.Num speed;
-      private final Setting.Num smooth;
-      private final Setting.Mode time;
-      private final Setting.Mode pick;
-      private final Setting.Bool swap;
-      private final Setting.Bool rotate;
-      private final Setting.Bool walls;
-      private final Targets targets;
-      private int old = -1;
-      private int timer;
-      private double lastDist = 99.0;
-      private final Human.Gate gate = new Human.Gate();
-
-      public AutoSmash() {
-         super("Auto Smash", Category.MACRO, false, "Schlägt im Fallen automatisch mit dem Streitkolben zu.");
-         this.fall = this.num("Ab Fallhöhe", 2.0, 1.5, 40.0, 0.5, "Blöcke");
-         this.time = this.mode("Zeitpunkt", 0, "Sobald in Reichweite", "So spät wie möglich");
-         this.range = this.num("Schlag-Reichweite", 3.0, 1.0, 6.0, 0.05, "Blöcke").<Setting.Num>van(3.0).lv(3.0, 6.0);
-         this.look = this.num("Anvisieren ab", 6.0, 1.0, 20.0, 0.5, "Blöcke").lv(10.0, 20.0);
-         this.fov = this.num("Sichtfeld", 120.0, 10.0, 360.0, 5.0, "°").lv(220.0, 360.0);
-         this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).lv(1.0, 0.0);
-         this.speed = this.num("Dreh-Tempo", 360.0, 30.0, 1800.0, 10.0, "°/s").<Setting>lv(900.0, 1800.0).when(() -> this.rotate.value);
-         this.smooth = this.num("Weichheit", 0.5, 0.0, 1.0, 0.05, "").<Setting>lv(0.2, 0.0).when(() -> this.rotate.value);
-         this.walls = this.bool("Durch Wände", false).<Setting.Bool>van(0.0).lv(0.0, 1.0);
-         this.header("Streitkolben");
-         this.swap = this.bool("Automatisch wechseln", true);
-         this.pick = this.mode("Welcher", 0, "Meister Schaden", "Breach zuerst", "Dichte zuerst", "Erster in der Hotbar").when(() -> this.swap.value);
-         this.targets = new Targets(this, true);
-      }
-
-      @Override
-      public void onTick() {
-         if (this.old >= 0 && --this.timer <= 0) {
-            this.old = -1;
-         }
-
-         if (mc.player.onGround() || mc.player.fallDistance < this.fall.get() || mc.player.isFallFlying() || mc.gui.screen() != null || Pvp.busy > 0) {
-            this.lastDist = 99.0;
-         } else if (Pvp.mace(mc.player.getMainHandItem()) || this.swap.value && Inv.hotbar(Items.MACE) >= 0) {
-            LivingEntity var1 = Pvp.nearest(this.targets, this.look.get(), this.fov.get(), 1, this.walls.value);
-            if (var1 == null) {
-               this.lastDist = 99.0;
-            } else {
-               if (this.rotate.value) {
-                  double come = (Act.distance(var1) - this.range.get()) / Math.max(0.2, mc.player.getDeltaMovement().length());
-                  Rot.look(
-                     () -> var1.isAlive() ? Act.closest(var1.getBoundingBox().inflate(-0.1)) : null,
-                     this.speed.get(),
-                     this.smooth.get(),
-                     12,
-                     Math.min(20.0, come - 2.0)
-                  );
-               }
-
-               double var2 = Act.distance(var1);
-               double var4 = Act.closest(var1.getBoundingBox()).distanceTo(mc.player.getEyePosition().add(mc.player.getDeltaMovement()));
-               boolean var6 = var4 >= var2 - 0.02 || mc.player.getY() + mc.player.getDeltaMovement().y < var1.getY() + 0.2;
-               this.lastDist = var2;
-               double var7 = this.range.get() + mc.player.getDeltaMovement().length() * 2.0 + 0.3;
-               if (this.swap.value && var2 <= var7) {
-                  int var9 = Pvp.bestMace(var1, this.pick.value);
-                  if (var9 >= 0 && var9 != Inv.selected()) {
-                     if (this.old < 0) {
-                        this.old = Inv.selected();
-                     }
-
-                     Inv.select(var9);
-                  }
-
-                  this.timer = Math.max(this.timer, 4);
-               }
-
-               if (!(var2 > this.range.get())
-                  && Pvp.mace(mc.player.getMainHandItem())
-                  && !Inv.changed()
-                  && (!this.time.is(1) || var6)
-                  && (!this.rotate.value || Act.aimsAt(var1, this.range.get() + 0.3, this.walls.value))
-                  && this.gate.go(var6 || Human.chain(var1) ? 0 : Human.slack(var1, this.range.get(), true))) {
-                  this.timer = 3;
-                  Pvp.busy = 2;
-                  Act.attack(var1);
-               }
-            }
-         }
-      }
-
-      @Override
-      public void onDisable() {
-         this.old = -1;
       }
    }
 
@@ -1634,7 +1538,8 @@ public final class Pvp {
       private int toSpear;
 
       public StunSlam() {
-         super("Stun Slam", Category.MACRO, false, "Axt gegen den Schild, direkt danach der Streitkolben.");
+         super("Stun Slam", Category.MACRO, false, "Schlägt im Fallen mit dem Streitkolben zu. Hält der Gegner einen Schild hoch, kommt vorher die Axt.");
+         this.words = "Auto Smash Mace Streitkolben Axt Schild";
          this.auto = this.bool("Von selbst zuschlagen", true).tip("Beim Fallen schlägt es von selbst zu, du musst nicht klicken");
          this.turn = this.bool("Zum Gegner drehen", true).when(() -> this.auto.value);
          this.falling = this.bool("Nur beim Fallen", true);
@@ -1642,7 +1547,7 @@ public final class Pvp {
          this.delay = this.num("Pause dazwischen", 1.0, 1.0, 10.0, 1.0, "Ticks")
             .tip("Aus großer Höhe automatisch kürzer, wenn der zweite Schlag sonst zu spät käme");
          this.then = this.mode("Zweiter Schlag mit", 0, "Streitkolben", "Schwert", "Vorherige Waffe");
-         this.range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(3.0).lv(3.2, 6.0);
+         this.range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(3.0).lv(3.0, 6.0);
          this.spear = this.bool("Speer in der Hand: erst Speer, dann Streitkolben", true)
             .tip("Nur ohne Schild beim Gegner. Der Speer trifft schon ab 4,5 Blöcken, danach sofort der Streitkolben");
          this.back = this.bool("Danach zurück auf den Speer", false).tip("Nach dem Schlag mit dem Streitkolben kommt der Speer wieder in die Hand");
@@ -1762,7 +1667,7 @@ public final class Pvp {
          this.look(e, Math.max(1, stab.first()));
          if (!using) {
             this.pressed |= !mc.options.keyUse.isDown();
-            mc.options.keyUse.setDown(true);
+            Press.hold(mc.options.keyUse, true);
             Act.useItem(InteractionHand.MAIN_HAND);
          } else if (left == 0 && this.aimed(e, slam.last() <= 2) && Spear.reaches(e, s)) {
             // Der Server sticht im nächsten Tick zu. Bleibt genug Zeit, einen Tick länger warten, damit es sicher ist
@@ -1780,7 +1685,7 @@ public final class Pvp {
 
       private void letGo() {
          if (this.pressed) {
-            mc.options.keyUse.setDown(false);
+            Press.hold(mc.options.keyUse, false);
          }
 
          this.pressed = false;
@@ -2176,7 +2081,7 @@ public final class Pvp {
          this.aim = null;
          if (this.charging) {
             this.charging = false;
-            mc.options.keyUse.setDown(false);
+            Press.hold(mc.options.keyUse, false);
          }
 
       }
@@ -2223,11 +2128,11 @@ public final class Pvp {
                   this.seq.start(90, this::end).then(0, () -> !var1 || Rot.angleTo(this.spot()) < 5.0).run(0, () -> {
                      Inv.select(var2);
                      this.charging = true;
-                     mc.options.keyUse.setDown(true);
+                     Press.hold(mc.options.keyUse, true);
                      Act.useItem(InteractionHand.MAIN_HAND);
                   }).then(this.charge.i(), () -> {
                      this.charging = false;
-                     mc.options.keyUse.setDown(false);
+                     Press.hold(mc.options.keyUse, false);
                      mc.gameMode.releaseUsingItem(mc.player);
                      return true;
                   });
@@ -2266,7 +2171,7 @@ public final class Pvp {
       protected void idle() {
          if (this.seq.running()) {
             if (this.charging) {
-               mc.options.keyUse.setDown(true);
+               Press.hold(mc.options.keyUse, true);
             }
 
             if (this.aim != null && this.base != null) {
@@ -2426,7 +2331,7 @@ public final class Pvp {
       @Override
       public void onTick() {
          if (this.sprint > 0 && this.again.value) {
-            mc.options.keySprint.setDown(--this.sprint > 0);
+            Press.hold(mc.options.keySprint, --this.sprint > 0);
          }
 
          if (this.timer >= 0 && this.timer-- <= 0) {

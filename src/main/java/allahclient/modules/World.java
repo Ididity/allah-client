@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Press;
 import allahclient.util.Compat;
 import allahclient.AllahClient;
 import allahclient.core.Category;
@@ -121,8 +122,8 @@ public final class World {
 
       private void release() {
          if (this.walkTicks > 0) {
-            mc.options.keyUp.setDown(false);
-            mc.options.keyDown.setDown(false);
+            Press.hold(mc.options.keyUp, false);
+            Press.hold(mc.options.keyDown, false);
          }
 
          this.walkTicks = 0;
@@ -160,8 +161,8 @@ public final class World {
             if (this.walkTicks > 0) {
                this.walkTicks--;
                boolean fwd = this.walkTicks >= 4;
-               mc.options.keyUp.setDown(fwd);
-               mc.options.keyDown.setDown(!fwd && this.walkTicks > 0);
+               Press.hold(mc.options.keyUp, fwd);
+               Press.hold(mc.options.keyDown, !fwd && this.walkTicks > 0);
                if (this.walkTicks == 0) {
                   this.release();
                }
@@ -280,26 +281,6 @@ public final class World {
                Notify.warn(this.name, why);
                mc.getConnection().getConnection().disconnect(Component.literal("[Allah Client] Auto Log: " + Lang.t(why)));
             }
-         }
-      }
-   }
-
-   public static class AutoMine extends Module {
-      private final Setting.Mode mode = this.mode("Wann", 0, "Immer", "Nur wenn ich einen Block anschaue");
-
-      public AutoMine() {
-         super("Auto Mine", Category.WORLD, false, "Hält die linke Maustaste für dich gedrückt.");
-      }
-
-      @Override
-      public void onDisable() {
-         mc.options.keyAttack.setDown(false);
-      }
-
-      @Override
-      public void onTick() {
-         if (mc.gui.screen() == null) {
-            mc.options.keyAttack.setDown(this.mode.is(0) || mc.hitResult != null && mc.hitResult.getType() == Type.BLOCK);
          }
       }
    }

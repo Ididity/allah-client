@@ -49,6 +49,9 @@ public final class Walker {
    private boolean walking;
    private boolean mining;
    private int still;
+   /** So lange geht es schon nicht weiter. */
+   private int slow;
+   private int poise;
    private int fails;
    private int lost;
    private Vec3 last = Vec3.ZERO;
@@ -156,6 +159,7 @@ public final class Walker {
          press(mc.options.keyRight, false);
          press(mc.options.keyJump, false);
          press(mc.options.keySprint, false);
+         press(mc.options.keyShift, false);
       }
 
       if (this.mining) {
@@ -165,12 +169,7 @@ public final class Walker {
    }
 
    public static void press(KeyMapping k, boolean on) {
-      if (on) {
-         k.setDown(true);
-      } else {
-         com.mojang.blaze3d.platform.InputConstants.Key real = com.mojang.blaze3d.platform.InputConstants.getKey(k.saveString());
-         k.setDown(real.getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && Compat.keyDown(Compat.keyIn(real.getValue())));
-      }
+      Press.set(k, on);
    }
 
    /** Das Feld, in dem ich stehe. An einer Kante das, das mich trägt. */
@@ -250,7 +249,7 @@ public final class Walker {
 
          while (this.i < this.cut && left < Math.hypot(this.way.get(this.i).x - c.x, this.way.get(this.i).z - c.z) - 0.2) {
             this.i++;
-            this.still = this.lost = 0;
+            this.still = this.lost = this.slow = 0;
          }
       }
 
@@ -270,8 +269,25 @@ public final class Walker {
 
          if (on) {
             this.i = j + 1;
-            this.still = 0;
-            this.lost = 0;
+            this.still = this.lost = this.slow = 0;
+            return;
+         }
+      }
+
+      if (this.i < this.way.size() && mc.player.onGround() && !mc.player.isInWater() && !mc.player.onClimbable()) {
+         Path.Step s = this.way.get(this.i);
+         if (s.how != Path.How.CLIMB && s.how != Path.How.SWIM && s.floor - mc.player.getY() > 1.3) {
+            // Heruntergefallen: so hoch komme ich nicht. Weiter ab dem letzten Schritt, der von hier noch geht
+            int back = this.i - 1;
+
+            while (back >= Math.max(0, this.i - 6) && (this.way.get(back).floor - mc.player.getY() > 1.3 || flat(this.way.get(back)) > 1.8)) back--;
+
+            if (back >= Math.max(0, this.i - 6)) {
+               this.i = back;
+            } else if (this.search == null) {
+               this.start(feet(), this.goal);
+            }
+
             return;
          }
       }
@@ -348,23 +364,72 @@ public final class Walker {
       }
 
       float want = (float)Math.toDegrees(Math.atan2(-dx, dz));
-      this.view(far, want);
+      this.view(far, plumb ? want : this.gaze(far));
       float turn = net.minecraft.util.Mth.wrapDegrees(want - Rot.soon());
-      boolean up = s.floor - me.y > 0.6, leap = s.how == Path.How.LEAP, tight = up || leap || s.how == Path.How.DROP;
-      boolean fluid = mc.player.isInWater(), rung = mc.player.onClimbable();
-      // An Kanten erst ausrichten, dann los
-      boolean go = !(tight && Math.abs(turn) > 35.0F && flat(s) < 1.6);
-      this.keys(go ? turn : 0.0F, go && !plumb);
+      boolean up = s.floor - me.y > 0.6 && s.floor - me.y < 1.3, leap = s.how == Path.How.LEAP, fluid = mc.player.isInWater(), rung = mc.player.onClimbable(), ground = mc.player.onGround();
+      boolean go = !plumb;
+      if (leap && ground && Math.abs(turn) > 25.0F) {
+         // Vor einem weiten Sprung erst ausrichten: solange zur Mitte vom Absprung
+         Path.Step b = this.i > 0 ? this.way.get(this.i - 1) : null;
+         go = b != null && flat(b) > 0.35 && flat(b) < 1.5;
+         if (go) {
+            turn = net.minecraft.util.Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-(b.x + 0.5 - me.x), b.z + 0.5 - me.z)) - Rot.soon());
+         }
+      }
+
+      float a = this.keys(go ? turn : 0.0F, go);
       double left = this.straight(far);
       boolean run = this.sprint && go && Math.abs(turn) < 30.0F && mc.player.getFoodData().getFoodLevel() > 6 && !mc.player.isUsingItem() && (leap || left > (this.calm > 0 ? 9.0 : 2.5));
+      boolean jump = this.jumps(s, up, leap, fluid, rung, turn, far, left);
+      boolean shy = ground && !jump && !fluid && !rung && this.brink(s, go ? Rot.soon() + a : Float.NaN);
+      if (shy) {
+         // Der nächste Schritt ginge ins Leere: schleichen, bis es passt
+         this.poise = 2;
+         run = false;
+      } else if (this.poise > 0 && leap && ground) {
+         // Vom Schleichen aus geht kein Sprint: einen Moment stehen, dann mit Schwung los
+         this.poise--;
+         this.keys(0.0F, false);
+         jump = run = false;
+      } else {
+         this.poise = 0;
+      }
+
+      press(mc.options.keyShift, shy);
       press(mc.options.keySprint, run);
       if (!run && mc.player.isSprinting() && !leap && left < 1.2 && end) {
          mc.player.setSprinting(false);
       }
 
-      press(mc.options.keyJump, this.jumps(s, up, leap, fluid, rung, turn, far, left));
+      press(mc.options.keyJump, jump);
       this.walking = true;
       this.stuck(go);
+   }
+
+   /** Dahin schaue ich: auf das nächste Stück Weg, das nicht direkt vor den Füßen liegt. */
+   private float gaze(int far) {
+      for (int j = far; j < Math.min(this.way.size(), far + 5); j++) {
+         Path.Step n = this.way.get(j);
+         if (flat(n) > (j == far ? 0.8 : 1.4)) {
+            return (float)Math.toDegrees(Math.atan2(-(n.x + 0.5 - mc.player.getX()), n.z + 0.5 - mc.player.getZ()));
+         }
+      }
+
+      return mc.player.getYRot();
+   }
+
+   /** Verliere ich mit dem nächsten Schritt in diese Richtung den Boden, obwohl der Weg das nicht will? */
+   private boolean brink(Path.Step s, float yaw) {
+      Vec3 p = mc.player.position(), v = mc.player.getDeltaMovement();
+      double x = p.x + v.x, z = p.z + v.z;
+      if (!Float.isNaN(yaw)) {
+         double a = Math.toRadians(yaw + 90.0F);
+         x += Math.cos(a) * 0.13;
+         z += Math.sin(a) * 0.13;
+      }
+
+      double deep = s.how == Path.How.LEAP ? 0.7 : Math.max(0.7, this.fall + 0.6), f = Grid.floor(x - 0.3, p.y + 0.02, z - 0.3, x + 0.3, p.y + 0.5, z + 0.3, deep);
+      return f < p.y + 0.021 - deep || f < p.y - 0.7 && hot(x, f, z);
    }
 
    /** Das Ziel für die nächsten Ticks wandert ein bisschen, damit nichts schnurgerade ist. */
@@ -462,7 +527,8 @@ public final class Walker {
       Rot.look(() -> mc.player.getEyePosition().add(rel), this.turn, 0.25, this.prio);
    }
 
-   private void keys(float turn, boolean go) {
+   /** Drückt die Lauftasten und sagt, in welche Richtung zum Blick das geht. */
+   private float keys(float turn, boolean go) {
       // Es gibt nur acht Richtungen: was eine zu weit links liegt, gleicht die nächste rechts wieder aus
       float a = Math.abs(turn) < 14.0F ? 0.0F : 45.0F * Math.round(turn / 45.0F), other = a + (turn > a ? 45.0F : -45.0F), miss = this.drift + turn;
       if (Math.abs(turn) > 25.0F && Math.abs(miss - other) < Math.abs(miss - a)) {
@@ -476,6 +542,7 @@ public final class Walker {
       press(mc.options.keyDown, go && b > 112.5F);
       press(mc.options.keyRight, go && a > 22.5F && a < 157.5F);
       press(mc.options.keyLeft, go && a < -22.5F && a > -157.5F);
+      return a;
    }
 
    private boolean jumps(Path.Step s, boolean up, boolean leap, boolean fluid, boolean rung, float turn, int far, double left) {
@@ -493,7 +560,7 @@ public final class Walker {
 
       double v = mc.player.getDeltaMovement().horizontalDistance();
       if (up) {
-         return flat(s) < 1.1 + v * 1.6 && Math.abs(turn) < 40.0F || mc.player.horizontalCollision;
+         return flat(s) < 1.1 + v * 1.6 || mc.player.horizontalCollision;
       }
 
       if (leap) {
@@ -532,8 +599,8 @@ public final class Walker {
       Vec3 p = mc.player.position();
       this.still = go && p.distanceToSqr(this.last) < 0.0036 ? this.still + 1 : Math.max(0, this.still - 1);
       this.last = p;
-      if (this.still > 24) {
-         this.still = 0;
+      if (this.still > 24 || ++this.slow > 80) {
+         this.still = this.slow = 0;
          this.fails++;
          Path.Step s = this.way.get(this.i);
          this.avoid.put(BlockPos.asLong(s.x, s.y, s.z), Inv.now() + 400L);
@@ -585,6 +652,7 @@ public final class Walker {
 
       for (BlockPos p : s.dig) {
          if (blocked(p)) {
+            this.slow = 0;
             if (mine(p, this.turn, this.prio)) {
                this.mining = true;
             } else if (++this.still > 60) {

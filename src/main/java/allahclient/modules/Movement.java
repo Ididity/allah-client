@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Press;
 import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Keys;
@@ -289,13 +290,13 @@ public final class Movement {
 
       @Override
       public void onDisable() {
-         mc.options.keyShift.setDown(false);
+         Press.hold(mc.options.keyShift, false);
       }
 
       @Override
       public void onTick() {
          if (mc.gui.screen() == null || this.gui.value) {
-            mc.options.keyShift.setDown(true);
+            Press.hold(mc.options.keyShift, true);
          }
       }
    }
@@ -307,12 +308,12 @@ public final class Movement {
 
       @Override
       public void onTick() {
-         mc.options.keyUp.setDown(true);
+         Press.hold(mc.options.keyUp, true);
       }
 
       @Override
       public void onDisable() {
-         mc.options.keyUp.setDown(false);
+         Press.hold(mc.options.keyUp, false);
       }
    }
 
@@ -351,7 +352,7 @@ public final class Movement {
 
       private void sneak(boolean v) {
          if (v || this.held) {
-            mc.options.keyShift.setDown(v);
+            Press.hold(mc.options.keyShift, v);
          }
 
          this.held = v;
@@ -596,9 +597,7 @@ public final class Movement {
       }
 
       private void hold(KeyMapping k) {
-         Key key = ((KeyBindingAccessor)k).allah$key();
-         int c = key.getValue();
-         k.setDown(Keys.raw(key.getType() == Type.MOUSE ? -100 - Compat.buttonIn(c) : Compat.keyIn(c)));
+         Press.hold(k, Press.held(k));
       }
    }
 
@@ -852,13 +851,13 @@ public final class Movement {
 
       @Override
       public void onDisable() {
-         mc.options.keySprint.setDown(false);
+         Press.hold(mc.options.keySprint, false);
       }
 
       @Override
       public void onTick() {
          if (mc.gui.screen() == null && (!this.hunger.value || mc.player.getFoodData().getFoodLevel() > 6)) {
-            mc.options.keySprint.setDown(true);
+            Press.hold(mc.options.keySprint, true);
             if (this.all.value && Movement.dir() != Vec3.ZERO && !mc.player.isShiftKeyDown() && !mc.player.isUsingItem()) {
                mc.player.setSprinting(true);
             }

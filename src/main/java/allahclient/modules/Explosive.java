@@ -423,19 +423,6 @@ public final class Explosive {
       private final Setting.Bool old = this.bool("Auch Zahlen für Crystals und Anker", false);
       private final Setting.Mode style = this.mode("Stil", 0, "Dunkel", "Wie der Client");
       private final Setting.Num range = this.num("Gegner suchen bis", 12.0, 3.0, 24.0, 1.0, "Blöcke");
-      private final Setting.Bool real = this.bool("Auch Schaden neben dem Gegner", true)
-         .tip("Bekommt jemand Schaden, steht daneben wie viel, ausgerechnet mit seiner Rüstung. Nur wenn es sicher stimmt. Aussehen und Dauer stehen bei Schadens-Zahlen");
-
-      /** Zeigt dieses Modul gerade die Zahlen neben den Gegnern? */
-      public boolean numbered() {
-         return this.active() && this.real.value;
-      }
-
-      private Render.DamageNumbers numbers() {
-         Render.DamageNumbers n = Modules.get(Render.DamageNumbers.class);
-         return this.real.value && n != null && !n.active() ? n : null;
-      }
-
       public DamagePreview() {
          super("Schadens-Vorschau", Category.CRYSTAL, false, "Zeigt unter dem Fadenkreuz, wie viel Schaden dein Mace-Smash macht und ob es ein One-Shot ist.");
          this.words = "Damage Indicator Mace Smash One Shot Hit Preview";
@@ -443,11 +430,6 @@ public final class Explosive {
 
       @Override
       public void onWorldDraw(Draw d) {
-         Render.DamageNumbers n = this.numbers();
-         if (n != null) {
-            n.onWorldDraw(d);
-         }
-
          if (mc.player == null || mc.level == null) {
             return;
          }

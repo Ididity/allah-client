@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Press;
 import allahclient.util.Human;
 import allahclient.util.Compat;
 import allahclient.core.Category;
@@ -272,7 +273,7 @@ public final class Combat {
       private void stop() {
          if (this.eating && mc.player != null) {
             allahclient.util.Eat.own = false;
-            mc.options.keyUse.setDown(false);
+            Press.hold(mc.options.keyUse, false);
             this.eating = false;
             this.old = -1;
          }
@@ -299,7 +300,7 @@ public final class Combat {
 
             Inv.select(var1);
             allahclient.util.Eat.own = true;
-            mc.options.keyUse.setDown(true);
+            Press.hold(mc.options.keyUse, true);
          }
       }
    }
@@ -974,7 +975,7 @@ public final class Combat {
       @Override
       public void onDisable() {
          if (this.timer > 0) {
-            mc.options.keyUse.setDown(false);
+            Press.hold(mc.options.keyUse, false);
          }
 
          this.timer = 0;
@@ -984,7 +985,7 @@ public final class Combat {
       public void onAttack(Entity var1) {
          if (this.timer > 0) {
             this.timer = 0;
-            mc.options.keyUse.setDown(false);
+            Press.hold(mc.options.keyUse, false);
          }
       }
 
@@ -1003,7 +1004,7 @@ public final class Combat {
             }
 
             if (this.timer > 0) {
-               mc.options.keyUse.setDown(--this.timer > 0);
+               Press.hold(mc.options.keyUse, --this.timer > 0);
             }
          }
       }

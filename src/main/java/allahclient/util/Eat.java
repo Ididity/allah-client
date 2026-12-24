@@ -90,7 +90,7 @@ public final class Eat {
    public static void after() {
       // Lässt ein Modul die Taste los, würde Minecraft im nächsten Tick aufhören zu essen
       if (held && !own && on() && mc.gui.screen() == null && !mc.options.keyUse.isDown()) {
-         mc.options.keyUse.setDown(true);
+         Press.hold(mc.options.keyUse, true);
       }
    }
 }

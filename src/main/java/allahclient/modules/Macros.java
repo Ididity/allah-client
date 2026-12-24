@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Press;
 import allahclient.util.Human;
 import allahclient.util.Compat;
 import allahclient.core.Category;
@@ -51,27 +52,39 @@ public final class Macros {
 
    public static class AutoClicker extends Module {
       private final Human.Gate gate = new Human.Gate();
-      private final Setting.Num left = this.num("Linke Maustaste", 10.0, 0.0, 20.0, 0.5, "CPS").zero("Aus").lv(14.0, 20.0);
+      private final Setting.Mode how = this.mode("Links: klicken oder halten", 0, "Klicken", "Gedrückt halten", "Gedrückt halten, nur auf Blöcken");
+      private final Setting.Num left = this.num("Linke Maustaste", 10.0, 0.0, 20.0, 0.5, "CPS").zero("Aus").<Setting.Num>lv(14.0, 20.0).when(() -> this.how.is(0));
       private final Setting.Num right = this.num("Rechte Maustaste", 0.0, 0.0, 20.0, 0.5, "CPS").zero("Aus");
       private final Setting.Bool hold = this.bool("Nur solange ich die Maustaste halte", true);
-      private final Setting.Bool full = this.bool("Links: auf volle Ladung warten", false);
-      private final Setting.Bool mining = this.bool("Links: nicht, wenn ich einen Block anschaue", true);
-      private final Setting.Bool weapon = this.bool("Links: nur mit Waffe", false);
+      private final Setting.Bool full = this.bool("Links: auf volle Ladung warten", false).when(() -> this.how.is(0));
+      private final Setting.Bool mining = this.bool("Links: nicht, wenn ich einen Block anschaue", true).when(() -> this.how.is(0));
+      private final Setting.Bool weapon = this.bool("Links: nur mit Waffe", false).when(() -> this.how.is(0));
       private final Setting.Bool blocks = this.bool("Rechts: nur mit Blöcken", false);
       private final Setting.Bool inGui = this.bool("Auch in Menüs weiterlaufen", false);
       private double l;
       private double r;
 
       public AutoClicker() {
-         super("Auto Clicker", Category.MACRO, false, "Klickt von alleine, links und rechts getrennt einstellbar.");
+         super("Auto Clicker", Category.MACRO, false, "Klickt von alleine oder hält die linke Maustaste gedrückt. Links und rechts getrennt einstellbar.");
+         this.words = "Auto Mine Abbauen Halten CPS";
+      }
+
+      @Override
+      public void onDisable() {
+         Press.free(mc.options.keyAttack);
       }
 
       @Override
       public void onTick() {
+         if (!this.how.is(0) && mc.gui.screen() == null) {
+            Press.set(mc.options.keyAttack, this.how.is(1) || mc.hitResult != null && mc.hitResult.getType() == Type.BLOCK);
+         }
+
          if (mc.gui.screen() == null || this.inGui.value) {
             MinecraftClientAccessor a = (MinecraftClientAccessor)mc;
             boolean block = mc.hitResult != null && mc.hitResult.getType() == Type.BLOCK;
-            if (!this.left.off()
+            if (this.how.is(0)
+               && !this.left.off()
                && (!this.hold.value || mc.options.keyAttack.isDown())
                && (!this.mining.value || !block)
                && (!this.weapon.value || Combat.weapon(mc.player.getMainHandItem()))) {
@@ -187,12 +200,12 @@ public final class Macros {
 
       private void end() {
          if (allahclient.util.Eat.own || !allahclient.util.Eat.on()) {
-            mc.options.keyUse.setDown(false);
+            Press.hold(mc.options.keyUse, false);
          }
 
          allahclient.util.Eat.own = false;
          if (this.sneaking) {
-            mc.options.keyShift.setDown(false);
+            Press.hold(mc.options.keyShift, false);
             this.sneaking = false;
          }
       }
@@ -229,10 +242,10 @@ public final class Macros {
                case 4:
                   this.seq.run(d, () -> {
                      allahclient.util.Eat.own = true;
-                     mc.options.keyUse.setDown(true);
+                     Press.hold(mc.options.keyUse, true);
                      ((MinecraftClientAccessor)mc).allah$use();
                   }).run(this.ticks[i].i(), () -> {
-                     mc.options.keyUse.setDown(false);
+                     Press.hold(mc.options.keyUse, false);
                      if (mc.player.isUsingItem()) {
                         mc.gameMode.releaseUsingItem(mc.player);
                      }
@@ -253,13 +266,13 @@ public final class Macros {
                case 7:
                   this.seq.run(d, () -> {
                      this.sneaking = true;
-                     mc.options.keyShift.setDown(true);
+                     Press.hold(mc.options.keyShift, true);
                   });
                   break;
                case 8:
                   this.seq.run(d, () -> {
                      this.sneaking = false;
-                     mc.options.keyShift.setDown(false);
+                     Press.hold(mc.options.keyShift, false);
                   });
                   break;
                case 9:

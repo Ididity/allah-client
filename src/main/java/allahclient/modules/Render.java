@@ -499,7 +499,7 @@ public final class Render {
       /** Kommt aus util/Hits: ausgerechneter Schaden. */
       public static void hurt(LivingEntity e, float amount) {
          DamageNumbers m = Modules.get(DamageNumbers.class);
-         if (m != null && m.shows() && m.wanted(e)) {
+         if (m != null && m.active() && m.wanted(e)) {
             m.hits.add(new Render.DamageNumbers.Hit(e, e.position(), amount, System.currentTimeMillis(), false));
          }
       }
@@ -507,14 +507,9 @@ public final class Render {
       /** Goldapfel aufgegessen. */
       public static void healed(LivingEntity e, float amount) {
          DamageNumbers m = Modules.get(DamageNumbers.class);
-         if (m != null && m.apple.value && m.shows() && m.wanted(e)) {
+         if (m != null && m.apple.value && m.active() && m.wanted(e)) {
             m.hits.add(new Render.DamageNumbers.Hit(e, e.position(), -amount, System.currentTimeMillis(), true));
          }
-      }
-
-      /** Auch die Schadens-Vorschau zeigt diese Zahlen. */
-      private boolean shows() {
-         return this.active() || Modules.get(Explosive.DamagePreview.class).numbered();
       }
 
       @Override

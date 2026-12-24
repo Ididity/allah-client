@@ -1206,7 +1206,7 @@ class Combo {
    private static void smash(boolean human, int n) {
       int hit = 0;
       Map<Integer, Integer> height = new TreeMap<>();
-      Pvp.AutoSmash s = Modules.get(Pvp.AutoSmash.class);
+      Pvp.StunSlam s = Modules.get(Pvp.StunSlam.class);
       for (int i = 0; i < n; i++) {
          arena(1.2, "NoAI:1b,attributes:[{id:\"max_health\",base:1000.0}],Health:1000f");
          c.runOnClient(mc -> s.set(true, false));
@@ -1220,7 +1220,7 @@ class Combo {
          if (dmg > 12) hit++;
          c.runOnClient(mc -> s.set(false, false));
       }
-      System.out.println("[PROBE] Auto Smash, Timing " + (human ? "an " : "aus") + ": getroffen " + hit + "/" + n + ", halbe Blöcke über dem Boden->Anzahl " + height);
+      System.out.println("[PROBE] Streitkolben im Fallen, Timing " + (human ? "an " : "aus") + ": getroffen " + hit + "/" + n + ", halbe Blöcke über dem Boden->Anzahl " + height);
    }
 
    /** Stun Slam aus verschiedenen Höhen auf einen Husk mit gehobenem Schild. */

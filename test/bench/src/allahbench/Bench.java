@@ -194,7 +194,7 @@ public final class Bench implements FabricClientGameTest {
             Land.build(new Variant(0), 1.0);
             Land.apply(l);
          });
-         ctx.waitTicks(20);
+         ctx.waitTicks(Integer.getInteger("bench.warten", 20));
          StringBuilder on = new StringBuilder();
          ctx.runOnClient(mc -> {
             for (Module m : Modules.ALL) if (m.enabled()) on.append(m.name).append(", ");
@@ -205,7 +205,9 @@ public final class Bench implements FabricClientGameTest {
          int from = Integer.getInteger("bench.from", 0), to = Integer.getInteger("bench.to", 20), step = Integer.getInteger("bench.step", 1);
          String only = System.getProperty("bench.only", "");
          long t0 = System.nanoTime(), n = 0;
-         if (Boolean.getBoolean("bench.slam")) {
+         if (Boolean.getBoolean("bench.config")) {
+            ctx.runOnClient(mc -> Old.check());
+         } else if (Boolean.getBoolean("bench.slam")) {
             if (only.isEmpty()) {
                for (int i = from; i < to; i += step) {
                   Slam.round(c, w, s, l, me, i, latency, charge);

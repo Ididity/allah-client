@@ -58,6 +58,13 @@ public abstract class Module {
       return (T)var1;
    }
 
+   /** Genaue Zeiten und alles rund ums Drehen: das regeln schon die Knöpfe oben, darum erst unter "Mehr Einstellungen". */
+   private static boolean fine(Setting s) {
+      return s instanceof Setting.Num n && (n.unit.equals("Ticks") || n.unit.equals("°/s")) || TURN.contains(s.name);
+   }
+
+   private static final Set<String> TURN = Set.of("Kamera drehen", "Kamera mitdrehen", "Weichheit", "Blick zurückdrehen");
+
    public Set<Setting> hidden() {
       if (this.hidden != null) {
          return this.hidden;
@@ -76,7 +83,7 @@ public abstract class Module {
          } else {
             var4 = true;
             var3++;
-            if (var6.more == 1 || var6.more == 0 && var2 > 0 && !(var6 instanceof Setting.Key)) {
+            if (var6.more == 1 || var6.more == 0 && (var2 > 0 && !(var6 instanceof Setting.Key) || fine(var6))) {
                var1.add(var6);
             }
          }

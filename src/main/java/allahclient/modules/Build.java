@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Press;
 import allahclient.util.Compat;
 import allahclient.core.Category;
 import allahclient.core.Lang;
@@ -136,10 +137,13 @@ public final class Build {
       private int at;
       private int seen;
       private int top;
+      /** Die oberste Schicht, in der noch etwas ist. */
+      private int high;
       private int left;
       private int total;
       private boolean ready;
       private int stuck;
+      private int idle;
 
       public AreaMiner() {
          super("Area Miner", Category.WORLD, false, "Baut einen ganzen Bereich Block für Block ab.");
@@ -312,6 +316,7 @@ public final class Build {
          this.open = this.next;
          this.next = new ArrayList<>();
          this.left = this.seen;
+         this.high = this.top;
          this.total = Math.max(this.total, this.seen);
          this.at = this.seen = 0;
          this.ready = true;
@@ -415,7 +420,7 @@ public final class Build {
 
          for (BlockPos p : BlockPos.betweenClosed(m.offset(-r, -r, -r), m.offset(r, r, r))) {
             // Von oben nach unten: höchstens drei Schichten auf einmal
-            if (box.contains(Vec3.atCenterOf(p)) && (this.order.is(1) || !this.walk.value || p.getY() > this.top - 3)) {
+            if (box.contains(Vec3.atCenterOf(p)) && (this.order.is(1) || !this.walk.value || p.getY() > this.high - 3)) {
                double d = Vec3.atCenterOf(p).distanceToSqr(eye), w = d + (this.order.is(0) ? (box.maxY - p.getY()) * 1000.0 : 0.0);
                if (d <= this.range.get() * this.range.get() && w < low && this.ok(p) && !this.under(p)) {
                   low = w;
@@ -447,7 +452,8 @@ public final class Build {
          this.walker.prio = 6;
          this.walker.keep = s -> this.keep.has(s.getBlock());
          this.walker.only = p -> box.contains(Vec3.atCenterOf(p)) && this.ok(p);
-         double r = this.range.get() - 0.4;
+         // Auch wenn ich am Rand vom Feld stehe, muss der Block noch in Reichweite sein
+         double r = Math.max(this.range.get() - 0.8, Math.min(this.range.get(), 2.2));
          boolean floor = this.floor.value;
          Walker.State s = this.walker.go(l.get(0).asLong() + l.size() * 31L, new Path.Goal() {
             @Override
@@ -475,8 +481,20 @@ public final class Build {
             }
          });
          if (s == Walker.State.STUCK) {
-            for (int i = 0; i < l.size(); i++) {
-               this.skip.put(l.get(i), now + 600L);
+            for (BlockPos p : l) {
+               this.skip.put(p, now + 600L);
+            }
+         } else if (s == Walker.State.WALKS) {
+            this.idle = 0;
+         } else if (++this.idle > 8) {
+            // Angekommen und trotzdem nichts zu tun: erst einmal woanders weiter
+            this.idle = 0;
+            Vec3 eye = mc.player.getEyePosition();
+
+            for (BlockPos p : l) {
+               if (Vec3.atCenterOf(p).distanceTo(eye) < this.range.get() + 1.0) {
+                  this.skip.put(p, now + 200L);
+               }
             }
          }
       }
@@ -903,7 +921,7 @@ public final class Build {
 
       private void sneak(boolean var1) {
          if (var1 || this.sneaking) {
-            mc.options.keyShift.setDown(var1);
+            Press.hold(mc.options.keyShift, var1);
          }
 
          this.sneaking = var1;

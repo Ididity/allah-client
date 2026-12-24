@@ -6,6 +6,7 @@ import allahclient.core.Module;
 import allahclient.core.Notify;
 import allahclient.core.Setting;
 import allahclient.mixin.MinecraftClientAccessor;
+import allahclient.util.Press;
 import allahclient.util.Human;
 import allahclient.util.Act;
 import allahclient.util.Ballistics;
@@ -125,7 +126,7 @@ public final class Fight {
 
       private void stop() {
          if (this.loading) {
-            mc.options.keyUse.setDown(false);
+            Press.hold(mc.options.keyUse, false);
          }
 
          this.loading = false;
@@ -161,12 +162,12 @@ public final class Fight {
                   && (Inv.anywhere(var0 -> var0.is(ItemTags.ARROWS) || var0.is(Items.FIREWORK_ROCKET)) >= 0 || !mc.player.getOffhandItem().isEmpty())) {
                   if (this.loading && mc.player.isUsingItem() && mc.player.getTicksUsingItem() >= CrossbowItem.getChargeDuration(var1, mc.player) + 1) {
                      mc.gameMode.releaseUsingItem(mc.player);
-                     mc.options.keyUse.setDown(false);
+                     Press.hold(mc.options.keyUse, false);
                      this.loading = false;
                      this.wait = 3;
                   } else {
                      this.loading = true;
-                     mc.options.keyUse.setDown(true);
+                     Press.hold(mc.options.keyUse, true);
                   }
                }
             }
@@ -423,7 +424,7 @@ public final class Fight {
       @Override
       public void onDisable() {
          if (this.auto.value) {
-            mc.options.keyUse.setDown(false);
+            Press.hold(mc.options.keyUse, false);
          }
       }
 
@@ -456,7 +457,7 @@ public final class Fight {
                      }
                   }
 
-                  mc.options.keyUse.setDown(var4);
+                  Press.hold(mc.options.keyUse, var4);
                }
 
                if ((!this.hold.value || mc.options.keyUse.isDown()) && mc.player.isUsingItem() && mc.player.getTicksUsingItem() >= this.ticks.i()) {

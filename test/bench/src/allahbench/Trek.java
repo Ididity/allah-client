@@ -93,13 +93,19 @@ final class Trek {
          }
          case 4 -> {
             for (int x = -R; x <= R; x++) for (int z = -R; z <= R; z++) column(x, z, 112, ROCK);
-            int x = sx, y = 101, z = sz;
+            int x = sx, y = 101, z = sz, flat = 0;
             for (int i = 0; i < 400 && x < gx; i++) {
                room(x, y, z, r.nextInt(3) == 0 ? 1 : 0, 3);
                int k = r.nextInt(6);
+               flat++;
                if (k < 3) x++; else if (k == 3) z = Math.min(R - 2, z + 1); else if (k == 4) z = Math.max(-R + 2, z - 1); else {
-                  // Höchstens einen Block höher auf einmal, sonst käme niemand hoch
-                  y = Math.max(97, Math.min(107, y + (r.nextBoolean() ? 1 : -1)));
+                  // Höchstens einen Block höher auf einmal, sonst käme niemand hoch. Dazwischen immer ein ebenes Stück
+                  boolean up = r.nextBoolean();
+                  if (!up || flat > 2) {
+                     y = Math.max(97, Math.min(107, y + (up ? 1 : -1)));
+                     flat = 0;
+                  }
+
                   x++;
                }
             }
@@ -220,6 +226,20 @@ final class Trek {
          ores[0] = kind == 11 ? rest(l, zone) : count(l);
       });
       c.waitTicks(4);
+      if (TRACE) {
+         w.getServer().runOnServer(x -> {
+            BlockPos g = at[1];
+            for (int z = g.getZ() - 3; z <= g.getZ() + 3; z++) for (int y = g.getY() + 4; y >= g.getY() - 6; y--) {
+               StringBuilder b = new StringBuilder();
+               for (int q = g.getX() - 14; q <= g.getX() + 2; q++) {
+                  BlockState t = l.getBlockState(new BlockPos(q, y, z));
+                  b.append(q == g.getX() && y == g.getY() && z == g.getZ() ? 'Z' : t.isAir() ? '.' : '#');
+               }
+               System.out.println("[BENCH] SCHNITT z " + z + " y " + y + " " + b);
+            }
+         });
+      }
+
       boolean mine = kind >= 10;
       Module m = kind == 11 ? Modules.get(allahclient.modules.Build.AreaMiner.class) : mine ? Modules.get(Baritone.AutoMine.class) : Modules.get(Baritone.GoTo.class);
       c.runOnClient(mc -> {
@@ -275,6 +295,20 @@ final class Trek {
          left[0] = kind == 11 ? rest(l, zone) : count(l);
          life[0] = me.getHealth();
       });
+      if (kind == 11 && left[0] > 0) {
+         // Was steht noch, und sieht der Client es auch?
+         java.util.List<BlockPos> still = new java.util.ArrayList<>();
+         w.getServer().runOnServer(x -> {
+            for (BlockPos p : BlockPos.betweenClosed(zone[0], zone[1])) if (!l.getBlockState(p).isAir()) still.add(p.immutable());
+         });
+         String z = c.computeOnClient(mc -> {
+            StringBuilder b = new StringBuilder();
+            for (BlockPos p : still) b.append(' ').append(p.toShortString().replace(" ", "")).append('=').append(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(p).getBlock()).getPath());
+            return b + " | ich " + mc.player.position() + " Bereich " + zone[0].toShortString() + " bis " + zone[1].toShortString();
+         });
+         System.out.println("[BENCH] UEBRIG " + id + z);
+      }
+
       double miss = last.distanceTo(g);
       boolean ok = mine ? left[0] == 0 : miss < 1.6;
       System.out.println(String.format(Locale.ROOT, "[BENCH] WEG %d|%s|%s|%s|%d|%.1f|%.1f|%.1f|%.0f|%.1f|%s", id, KIND[kind], at[0].toShortString(), at[1].toShortString(), t, a.distanceTo(g), way, miss, turn, life[0], ok ? "ok" : mine ? "offen " + left[0] + "/" + ores[0] : "nein"));
