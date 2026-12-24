@@ -2169,13 +2169,16 @@ public final class Render {
 
       private void reload() {
          this.hash = this.hash();
-         if (mc.levelRenderer != null) {
+         // Wie F3+A: nur so merkt sich das Spiel, dass es jeden Abschnitt der Welt neu bauen muss
 //#if >=26.0
-            mc.levelRenderer.invalidateCompiledGeometry(mc.level, mc.options, mc.gameRenderer.mainCamera(), mc.getBlockColors());
-//#else
-            mc.levelRenderer.allChanged();
-//#endif
+         if (mc.levelExtractor != null) {
+            mc.levelExtractor.allChanged();
          }
+//#else
+         if (mc.levelRenderer != null) {
+            mc.levelRenderer.allChanged();
+         }
+//#endif
       }
 
       @Override

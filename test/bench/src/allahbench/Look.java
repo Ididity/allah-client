@@ -253,6 +253,19 @@ final class Look {
       new Pic("Hand-Ansicht", "doppelt so groß").set("Größe", 200.0).world(() -> Mods.give(0, Items.NETHERITE_SWORD, 1));
       new Pic("Wetter", "Regen bei klarem Himmel").look(0, -10).set("Wetter", 1).ticks(60);
       new Pic("Tap Anzeige", "nur an, ohne Tap").world(Look::enemy);
+      new Pic("X-Ray", "Erz hinter Stein, viel Zeit").ticks(300).world(() -> {
+         wall();
+         for (int x = -3; x <= 3; x += 2) Mods.put(x, 102, 11, Blocks.DIAMOND_ORE);
+         Mods.put(-2, 103, 6, Blocks.DIAMOND_ORE);
+         Mods.put(2, 103, 8, Blocks.DIAMOND_ORE);
+         Mods.put(0, 104, 11, Blocks.CHEST);
+      });
+      new Pic("X-Ray", "Lava und Wasser hinter Stein").ticks(300).world(() -> {
+         wall();
+         Mods.put(-2, 101, 11, Blocks.LAVA);
+         Mods.put(2, 101, 11, Blocks.WATER);
+         Mods.put(0, 101, 11, Blocks.ANCIENT_DEBRIS);
+      });
    }
 
    static int size() {
@@ -274,6 +287,10 @@ final class Look {
          return;
       }
 
+      // Sonst sieht man die anderen Anzeigen mit
+      c.runOnClient(mc -> {
+         for (Module x : Modules.ALL) if (x.enabled() && (x.category.name().equals("RENDER") || x.category.name().equals("HUD"))) x.set(false, false);
+      });
       Path a = shot(c, w, q, m, false, id, "ohne"), b = shot(c, w, q, m, false, id, "nochmal"), d = shot(c, w, q, m, true, id, "mit");
       double noise = diff(a, b), change = diff(b, d);
       System.out.println(String.format(Locale.ROOT, "[BENCH] BILD %d|%s|%s|%s|anders %.2f %%|von selbst %.2f %%", id, q.module, q.what, change > noise * 1.5 + 0.02 ? "ok" : "KEIN UNTERSCHIED", change * 100.0, noise * 100.0));

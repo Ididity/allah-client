@@ -330,7 +330,8 @@ public final class Bench implements FabricClientGameTest {
             for (Module m : Modules.ALL) if (m.enabled()) on.append(m.name).append(", ");
          });
          System.out.println("[BENCH] An: " + on);
-         Sync.start();
+         // Für Bilder muss das Spiel wirklich zeichnen, im Zeitraffer tut es das nicht
+         if (!Boolean.getBoolean("bench.bild")) Sync.start();
          ctx.waitTicks(3);
          int from = Integer.getInteger("bench.from", 0), to = Integer.getInteger("bench.to", 20), step = Integer.getInteger("bench.step", 1);
          String only = System.getProperty("bench.only", "");
@@ -376,9 +377,14 @@ public final class Bench implements FabricClientGameTest {
                }
             }
          } else if (Boolean.getBoolean("bench.bild")) {
-            for (int i = from; i < Math.min(to, Look.size()); i += step) {
-               if (only.isEmpty() || java.util.List.of(only.split(",")).contains(String.valueOf(i))) {
+            if (only.isEmpty()) {
+               for (int i = from; i < Math.min(to, Look.size()); i += step) {
                   Look.round(c, w, s, l, me, i);
+                  n++;
+               }
+            } else {
+               for (String o : only.split(",")) {
+                  Look.round(c, w, s, l, me, Integer.parseInt(o));
                   n++;
                }
             }
