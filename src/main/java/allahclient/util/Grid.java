@@ -43,51 +43,17 @@ public final class Grid {
    private static final byte SHAPE = 2;
    private static final double E = 1.0E-7;
 
-   /** Geplante Blöcke, die es noch nicht gibt, und Blöcke, die bis dahin weggesprengt sind. */
-   private final long[] plus = new long[8];
-   private int pluses;
-   private long[] minus;
-   private int minuses;
-
-
    /** Ab jetzt neu lesen. */
    public void next() {
       stamp++;
-      pluses = 0;
-      minuses = 0;
       dugs = 0;
       damp = false;
    }
 
-   public void add(BlockPos p) {
-      if (p != null && pluses < plus.length) {
-         plus[pluses++] = p.asLong();
-      }
-   }
-
-   /** Diese Blöcke gelten als weg. Die Liste muss sortiert sein. */
-   public void gone(long[] sorted, int n) {
-      minus = sorted;
-      minuses = sorted == null ? 0 : n;
-   }
-
-   public void clear() {
-      pluses = 0;
-      minuses = 0;
-   }
-
-   public int added() {
-      return pluses;
-   }
-
-   /** Nimmt geplante Blöcke wieder weg, bis nur noch so viele da sind. */
-   public void drop(int to) {
-      pluses = Math.max(0, Math.min(pluses, to));
-   }
-
-   // ---- Krater: was eine Explosion wegsprengt
+   // ---- Geplante Blöcke und Krater: direkt eingetragen und der Reihe nach wieder rückgängig gemacht
 
    private final int[] dug = new int[4096];
+   private final long[] dugKey = new long[4096];
    private final byte[] dugKind = new byte[4096];
    private final byte[] dugMark = new byte[4096];
    private int dugs;
@@ -95,19 +61,86 @@ public final class Grid {
    private final int[] seenAt = new int[N * N * N];
    private int look;
 
-   /** Was an dieser Stelle ist, als Bits. */
-   public int mark(int x, int y, int z) {
-      int i = index(x, y, z);
-      byte k = kind(x, y, z, i);
-      long p = BlockPos.asLong(x, y, z);
+   private void put(int i, byte kind, int mark) {
+      if (dugs < dug.length) {
+         dug[dugs] = i;
+         dugKey[dugs] = keys[i];
+         dugKind[dugs] = kinds[i];
+         dugMark[dugs++] = marks[i];
+         kinds[i] = kind;
+         marks[i] = (byte)mark;
+         stir(i);
+      }
+   }
 
-      for (int n = 0; n < pluses; n++) {
-         if (plus[n] == p) {
-            return BASE | CLICK;
+   /** Rechnet ab jetzt so, als stünde hier schon Obsidian. */
+   public void add(BlockPos p) {
+      if (p != null) {
+         int i = index(p.getX(), p.getY(), p.getZ());
+         kind(p.getX(), p.getY(), p.getZ(), i);
+         put(i, FULL, BASE | CLICK);
+      }
+   }
+
+   /** Rechnet ab jetzt so, als wären diese Blöcke weg. */
+   public void dig(int[] cells) {
+      for (int i : cells) {
+         if (kinds[i] != EMPTY | marks[i] != (AIR | SOFT)) {
+            put(i, EMPTY, AIR | SOFT);
+         }
+      }
+   }
+
+   public int dug() {
+      return dugs;
+   }
+
+   /** Macht geplante Blöcke und Krater wieder rückgängig, bis nur noch so viele Änderungen übrig sind. */
+   public void fill(int to) {
+      while (dugs > to) {
+         int i = dug[--dugs];
+         if (keys[i] == dugKey[dugs]) {
+            kinds[i] = dugKind[dugs];
+            marks[i] = dugMark[dugs];
+            stir(i);
+         }
+      }
+   }
+
+   // ---- Krater: was eine Explosion wegsprengt
+
+   /** Alle Richtungen, in die eine Explosion wirkt, wie im Spiel. Erst die nach unten, dann die nach oben. */
+   private static final double[] RAYS = rays();
+   private static final int DOWN = 676 * 3;
+
+   private static double[] rays() {
+      double[] r = new double[1352 * 3];
+      int n = 0;
+
+      for (int half = 0; half < 2; half++) {
+         for (int a = 0; a < 16; a++) {
+            for (int b = half * 8; b < half * 8 + 8; b++) {
+               for (int c = 0; c < 16; c++) {
+                  if (a == 0 || a == 15 || b == 0 || b == 15 || c == 0 || c == 15) {
+                     double dx = a / 15.0F * 2.0F - 1.0F, dy = b / 15.0F * 2.0F - 1.0F, dz = c / 15.0F * 2.0F - 1.0F;
+                     double l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                     r[n++] = dx / l * 0.3F;
+                     r[n++] = dy / l * 0.3F;
+                     r[n++] = dz / l * 0.3F;
+                  }
+               }
+            }
          }
       }
 
-      return k == EMPTY && minuses > 0 && java.util.Arrays.binarySearch(minus, 0, minuses, p) >= 0 ? AIR | SOFT : marks[i];
+      return r;
+   }
+
+   /** Was an dieser Stelle ist, als Bits. */
+   public int mark(int x, int y, int z) {
+      int i = index(x, y, z);
+      kind(x, y, z, i);
+      return marks[i];
    }
 
    /** Welche Blöcke ein Crystal an dieser Stelle wegsprengt, als Liste für dig. Nur Mitte und Stärke, der Zufall am Rand fehlt. */
@@ -124,67 +157,73 @@ public final class Grid {
          }
       }
 
-      for (int a = 0; a < 16; a++) {
-         for (int b = 0; b < (above ? 16 : 8); b++) {
-            for (int c = 0; c < 16; c++) {
-               if (a != 0 && a != 15 && b != 0 && b != 15 && c != 0 && c != 15) {
-                  continue;
-               }
+      for (int r = 0; r < (above ? RAYS.length : DOWN); r += 3) {
+         double dx = RAYS[r], dy = RAYS[r + 1], dz = RAYS[r + 2], x = cx, y = cy, z = cz;
 
-               double dx = a / 15.0F * 2.0F - 1.0F, dy = b / 15.0F * 2.0F - 1.0F, dz = c / 15.0F * 2.0F - 1.0F;
-               double l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-               dx = dx / l * 0.3F;
-               dy = dy / l * 0.3F;
-               dz = dz / l * 0.3F;
-               double x = cx, y = cy, z = cz;
-
-               for (float h = 6.0F * 1.12F; h > 0.0F; h -= 0.22500001F) {
-                  int ix = Mth.floor(x), iy = Mth.floor(y), iz = Mth.floor(z);
-                  int m = mark(ix, iy, iz);
-                  if ((m & AIR) == 0) {
-                     int i = index(ix, iy, iz);
-                     h -= ((m & BASE) != 0 ? 1200.0F : tough[i]) * 0.3F + 0.09F;
-                     if (h > 0.0F && seenAt[i] != look && n < found.length) {
-                        seenAt[i] = look;
-                        found[n++] = i;
-                     }
-                  }
-
-                  x += dx;
-                  y += dy;
-                  z += dz;
+         for (float h = 6.0F * 1.12F; h > 0.0F; h -= 0.22500001F) {
+            int ix = Mth.floor(x), iy = Mth.floor(y), iz = Mth.floor(z), i = index(ix, iy, iz);
+            kind(ix, iy, iz, i);
+            int m = marks[i];
+            if ((m & AIR) == 0) {
+               h -= ((m & BASE) != 0 ? 1200.0F : tough[i]) * 0.3F + 0.09F;
+               if (h > 0.0F && seenAt[i] != look && n < found.length) {
+                  seenAt[i] = look;
+                  found[n++] = i;
                }
             }
+
+            x += dx;
+            y += dy;
+            z += dz;
          }
       }
 
       return java.util.Arrays.copyOf(found, n);
    }
 
-   /** Rechnet ab jetzt so, als wären diese Blöcke weg. */
-   public void dig(int[] cells) {
-      for (int i : cells) {
-         if (dugs < dug.length && kinds[i] != EMPTY | marks[i] != (AIR | SOFT)) {
-            dug[dugs] = i;
-            dugKind[dugs] = kinds[i];
-            dugMark[dugs++] = marks[i];
-            kinds[i] = EMPTY;
-            marks[i] = AIR | SOFT;
-         }
-      }
+   // ---- Wo ein Crystal hinkann
+
+   private final byte[] spots = new byte[N * N * N];
+   private final int[] spotAt = new int[N * N * N];
+   public static final int LIES = 2;
+   public static final int GRASS = 128;
+
+   /** Hat sich dieser Block geändert, stimmt es für ihn und die daneben nicht mehr. */
+   private void stir(int i) {
+      int x = i / (N * N), y = i / N & M, z = i & M;
+      spotAt[i] = 0;
+      spotAt[index(x - 1, y, z)] = 0;
+      spotAt[index(x + 1, y, z)] = 0;
+      spotAt[index(x, y - 1, z)] = 0;
+      spotAt[index(x, y + 1, z)] = 0;
+      spotAt[index(x, y, z - 1)] = 0;
+      spotAt[index(x, y, z + 1)] = 0;
    }
 
-   public int dug() {
-      return dugs;
+   /** Kann hier Obsidian mit Crystal hin? 0: nein. Sonst Bits: 1 ja, LIES: liegt schon, ab 4 fünf Bits für die Seiten zum Anklicken, GRASS: Gras steht da. */
+   public int spot(int x, int y, int z) {
+      int i = index(x, y, z);
+      kind(x, y, z, i);
+      if (spotAt[i] != stamp) {
+         spotAt[i] = stamp;
+         spots[i] = (byte)look(x, y, z, marks[i]);
+      }
+
+      return spots[i] & 255;
    }
 
-   /** Macht Krater wieder zu, bis nur noch so viele Blöcke fehlen. */
-   public void fill(int to) {
-      while (dugs > to) {
-         dugs--;
-         kinds[dug[dugs]] = dugKind[dugs];
-         marks[dug[dugs]] = dugMark[dugs];
+   private int look(int x, int y, int z, int f) {
+      if ((f & (BASE | SOFT)) == 0 || (mark(x, y + 1, z) & AIR) == 0) {
+         return 0;
       }
+
+      if ((f & BASE) != 0) {
+         return 1 | LIES;
+      }
+
+      int sides = ((mark(x, y - 1, z) & CLICK) != 0 ? 4 : 0) | ((mark(x - 1, y, z) & CLICK) != 0 ? 8 : 0) | ((mark(x + 1, y, z) & CLICK) != 0 ? 16 : 0)
+         | ((mark(x, y, z - 1) & CLICK) != 0 ? 32 : 0) | ((mark(x, y, z + 1) & CLICK) != 0 ? 64 : 0);
+      return sides == 0 ? 0 : 1 | sides | ((f & VEIL) != 0 ? GRASS : 0);
    }
 
    private static int index(int x, int y, int z) {
@@ -194,19 +233,10 @@ public final class Grid {
    private byte kind(int x, int y, int z, int i) {
       long k = BlockPos.asLong(x, y, z);
 
-      for (int n = 0; n < pluses; n++) {
-         if (plus[n] == k) {
-            return FULL;
-         }
-      }
-
-      if (minuses > 0 && java.util.Arrays.binarySearch(minus, 0, minuses, k) >= 0) {
-         return EMPTY;
-      }
-
       if (stamps[i] != stamp || keys[i] != k) {
          stamps[i] = stamp;
          keys[i] = k;
+         spotAt[i] = 0;
          kinds[i] = read(x, y, z, i);
       }
 
@@ -249,6 +279,10 @@ public final class Grid {
          }
 
          marks[i] |= VEIL;
+      }
+
+      if (!veil && v == net.minecraft.world.phys.shapes.Shapes.block()) {
+         return FULL;
       }
 
       java.util.List<AABB> l = v.toAabbs();
@@ -464,6 +498,27 @@ public final class Grid {
          return sees(fx, fy, fz, tx, ty, tz);
       } finally {
          this.veiled = false;
+      }
+   }
+
+   /** Wie looks, aber der geplante Block an dieser Stelle ist noch nicht da. */
+   public boolean looks(double fx, double fy, double fz, double tx, double ty, double tz, BlockPos without) {
+      int i = index(without.getX(), without.getY(), without.getZ());
+      byte kind = kinds[i], mark = marks[i];
+
+      for (int n = dugs - 1; n >= 0; n--) {
+         if (dug[n] == i) {
+            kinds[i] = dugKind[n];
+            marks[i] = dugMark[n];
+            break;
+         }
+      }
+
+      try {
+         return looks(fx, fy, fz, tx, ty, tz);
+      } finally {
+         kinds[i] = kind;
+         marks[i] = mark;
       }
    }
 

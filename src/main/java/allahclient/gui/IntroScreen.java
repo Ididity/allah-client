@@ -5,6 +5,7 @@ import allahclient.core.Lang;
 import allahclient.core.Modules;
 import allahclient.modules.Client;
 import allahclient.render.Draw;
+import allahclient.render.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -24,7 +25,7 @@ public class IntroScreen extends Screen {
    private int sounds;
 
    public IntroScreen(Screen parent) {
-      super(Component.literal("Allah Client"));
+      super(Component.literal(Theme.brand()));
       this.parent = parent;
    }
 
@@ -45,6 +46,10 @@ public class IntroScreen extends Screen {
 
    /** Spielt den nächsten fälligen Ton und gibt den neuen Stand zurück. */
    static int play(int n, float p) {
+      if (Theme.cyber()) {
+         return hum(n, p);
+      }
+
       if (n == 0 && p > 0.03F) {
          sound(SoundEvents.ELYTRA_FLYING, 0.5F, 0.1F);
          n++;
@@ -62,6 +67,31 @@ public class IntroScreen extends Screen {
 
       if (n == 3 && p > 0.73F) {
          sound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.8F, 0.9F);
+         n++;
+      }
+
+      return n;
+   }
+
+   /** Im Cyber-Stil: Strom geht an, ein Buchstabe nach dem anderen leuchtet auf, dann der volle Klang. */
+   private static int hum(int n, float p) {
+      if (n == 0 && p > 0.03F) {
+         sound(SoundEvents.BEACON_AMBIENT, 0.5F, 0.7F);
+         n++;
+      }
+
+      while (n >= 1 && n <= 5 && p > 0.42F + 0.035F * (n - 1)) {
+         sound(SoundEvents.NOTE_BLOCK_BIT.value(), 0.6F + 0.15F * n, 0.35F);
+         n++;
+      }
+
+      if (n == 6 && p > 0.6F) {
+         sound(SoundEvents.BEACON_ACTIVATE, 1.15F, 0.8F);
+         n++;
+      }
+
+      if (n == 7 && p > 0.73F) {
+         sound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.2F, 0.9F);
          n++;
       }
 
@@ -89,7 +119,7 @@ public class IntroScreen extends Screen {
       scene(d, this.scene, p, p * length);
       float end = DesertScene.ss(DesertScene.seg(p, 0.94F, 1.0F));
       if (end > 0.0F) {
-         d.rect(0.0F, 0.0F, d.w, d.h, Draw.fade(-16382973, end));
+         d.rect(0.0F, 0.0F, d.w, d.h, Draw.fade(Theme.cyber() ? 0xFF03040E : -16382973, end));
       }
 
       d.end();
@@ -116,13 +146,13 @@ public class IntroScreen extends Screen {
 
          for (int i = 0; i < 6; i++) {
             float a = DesertScene.out(DesertScene.seg(p, 0.72F + i * 0.012F, 0.83F + i * 0.012F));
-            d.text(t.substring(i, i + 1), x, y + (1.0F - a) * 5.0F, Draw.Font.SUB, Draw.fade(-3111, a));
+            d.text(t.substring(i, i + 1), x, y + (1.0F - a) * 5.0F, Draw.Font.SUB, Draw.fade(Theme.cyber() ? Draw.mix(0xFF9FE9FF, 0xFFC9A8FF, i / 5.0F) : IVORY, a));
             x += cw[i] + gap;
          }
 
          if (Minecraft.getInstance().gui.screen() instanceof IntroScreen) {
             String key = Modules.get(Client.Menu.class).open.text();
-            d.text(Lang.f("Menü: %s", key), d.w / 2.0F, d.h - 28.0F, Draw.Font.BODY, Draw.fade(-1454176, DesertScene.seg(p, 0.8F, 0.88F) * 0.85F), 0.5F);
+            d.text(Lang.f("Menü: %s", key), d.w / 2.0F, d.h - 28.0F, Draw.Font.BODY, Draw.fade(Theme.cyber() ? 0xFF8FDFFF : -1454176, DesertScene.seg(p, 0.8F, 0.88F) * 0.85F), 0.5F);
          }
       }
    }

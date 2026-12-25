@@ -293,7 +293,11 @@ public final class Explosive {
       @Override
       public void onWorldDraw(Draw d) {
          if (this.draw.value && this.pos != null) {
-            d.box3d(new AABB(this.pos), 1.5F, this.color.get(), Draw.fade(this.color.get(), 0.2F));
+            // Mit der Platzier-Anzeige leuchtet dieselbe Stelle weich
+            allahclient.util.Marks.plan(this, allahclient.util.Marks.BLOCK, 0, this.pos);
+            if (!allahclient.util.Marks.on) {
+               d.box3d(new AABB(this.pos), 1.5F, this.color.get(), Draw.fade(this.color.get(), 0.2F));
+            }
          }
       }
    }

@@ -50,6 +50,12 @@ public class InteractionManagerMixin {
                return;
             }
 
+            if (allahclient.modules.CrystalTiming.later(var2)) {
+               Act.hold();
+               var3.cancel();
+               return;
+            }
+
 //#if >=26.3
             if (allahclient.modules.Pvp.MaceDamage.later(var2)) {
                Act.hold();
@@ -67,6 +73,23 @@ public class InteractionManagerMixin {
             Dmg.exploded(var5.position(), 6.0F);
          }
       }
+   }
+
+   @org.spongepowered.asm.mixin.Unique
+   private static allahclient.util.Marks.Mark allah$mark;
+
+   @Inject(method = "useItemOn", at = @At("HEAD"))
+   private void allah$place(net.minecraft.client.player.LocalPlayer me, net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hit, CallbackInfoReturnable<net.minecraft.world.InteractionResult> cir) {
+      allah$mark = allahclient.util.Marks.click(me.getItemInHand(hand), hand, hit);
+   }
+
+   @Inject(method = "useItemOn", at = @At("RETURN"))
+   private void allah$placed(net.minecraft.client.player.LocalPlayer me, net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hit, CallbackInfoReturnable<net.minecraft.world.InteractionResult> cir) {
+      if (allah$mark != null && cir.getReturnValue() != null && cir.getReturnValue().consumesAction()) {
+         allahclient.util.Marks.placed(allah$mark);
+      }
+
+      allah$mark = null;
    }
 
    /** Auch ein Stich mit dem Speer startet den Treffer-Schutz. Sonst schlägt der Dtap danach zu früh nach. */

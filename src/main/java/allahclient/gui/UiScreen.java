@@ -173,7 +173,7 @@ public abstract class UiScreen extends Screen {
       float x = Math.min(this.mx + 10.0F, this.d.w - w - 6.0F);
       float y = this.my + 14.0F + h > this.d.h - 4.0F ? this.my - h - 8.0F : this.my + 14.0F;
       this.d.glow(x + 2.0F, y + 2.0F, w - 4.0F, h - 4.0F, 4.0F, 9.0F, Integer.MIN_VALUE);
-      this.d.round(x, y, w, h, 4.0F, Theme.deep());
+      this.d.round(x, y, w, h, 4.0F, Theme.cyber() ? Theme.raised() : Theme.deep());
       this.d.frame(x + 0.5F, y + 0.5F, w - 1.0F, h - 1.0F, 4.0F, 0.8F, 0.8F);
 
       for (int i = 0; i < l.size(); i++) {
@@ -251,7 +251,7 @@ public abstract class UiScreen extends Screen {
    }
 
    private static void dim(GuiGraphicsExtractor ctx, float a) {
-      ctx.fill(0, 0, ctx.guiWidth(), ctx.guiHeight(), Draw.fade(-15923195, a));
+      ctx.fill(0, 0, ctx.guiWidth(), ctx.guiHeight(), Draw.fade(Theme.cyber() ? 0xFF060818 : -15923195, a));
    }
 
    @Override

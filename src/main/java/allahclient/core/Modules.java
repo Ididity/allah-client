@@ -120,6 +120,7 @@ public final class Modules {
          new Fight.Extinguish()
       );
       add(
+         new allahclient.modules.CrystalTiming(),
          new Crystal.CrystalAura(),
          new Crystal.CrystalMacro(),
          new Crystal.CrystalBreaker(),
@@ -268,6 +269,7 @@ public final class Modules {
          new Render.LightOverlay(),
          new Render.DamageNumbers(),
          new Render.PopCounter(),
+         new allahclient.modules.PlaceView(),
          new Render.HealthIndicator(),
          new Render.Fullbright(),
          new Render.Zoom(),
@@ -295,6 +297,8 @@ public final class Modules {
          new Hud.Info(),
          new Hud.TargetHud(),
          new Hud.InvScanner(),
+         new allahclient.modules.Foe.Bar(),
+         new allahclient.modules.Foe.Card(),
          new Hud.ArmorHud(),
          new Hud.ItemCounter(),
          new Hud.InventoryHud(),

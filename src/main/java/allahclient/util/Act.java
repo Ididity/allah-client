@@ -140,6 +140,9 @@ public final class Act {
       }
    }
 
+   /** Der Klick kommt gerade vom Client, nicht von der Maus. */
+   static boolean clicking;
+
    public static boolean use(BlockHitResult var0, InteractionHand var1) {
       if (Eat.keepsHand()) {
          return false;
@@ -150,7 +153,15 @@ public final class Act {
          return true;
       } else {
          boolean crystal = mc.player.getItemInHand(var1).is(net.minecraft.world.item.Items.END_CRYSTAL);
-         InteractionResult var2 = mc.gameMode.useItemOn(mc.player, var1, var0);
+         clicking = true;
+         InteractionResult var2;
+
+         try {
+            var2 = mc.gameMode.useItemOn(mc.player, var1, var0);
+         } finally {
+            clicking = false;
+         }
+
          Inv.used();
          if (var2.consumesAction()) {
             if (crystal) {
@@ -314,6 +325,11 @@ public final class Act {
 
    /** Dasselbe von einer anderen Stelle aus, zum Beispiel wo ich gleich bin. */
    public static BlockHitResult face(BlockPos b, Vec3 eye, boolean entities) {
+      BlockHitResult h = face(b, eye, entities, false);
+      return h != null ? h : face(b, eye, entities, true);
+   }
+
+   private static BlockHitResult face(BlockPos b, Vec3 eye, boolean entities, boolean exact) {
       BlockHitResult best = null;
       double near = Double.MAX_VALUE;
 
@@ -322,7 +338,7 @@ public final class Act {
          Vec3 mid = Vec3.atCenterOf(b).add(n.scale(0.5));
          if (eye.subtract(mid).dot(n) > 0.01) {
             for (double[] g : FACE) {
-               double[] f = {off(b, d.ordinal(), g[0]), off(b, d.ordinal() + 8, g[1])};
+               double[] f = exact ? g : new double[]{off(b, d.ordinal(), g[0]), off(b, d.ordinal() + 8, g[1])};
                Vec3 p = switch (d.getAxis()) {
                   case X -> mid.add(0.0, f[0], f[1]);
                   case Y -> mid.add(f[0], 0.0, f[1]);
@@ -428,6 +444,12 @@ public final class Act {
    }
 
    public static BlockHitResult legitHit(BlockPos var0, boolean entities, Vec3 var1, double var2) {
+      // Schaut nur ein schmaler Rand heraus, kann der Versatz genau daneben liegen: dann ohne
+      BlockHitResult h = legitHit(var0, entities, var1, var2, false);
+      return h != null ? h : legitHit(var0, entities, var1, var2, true);
+   }
+
+   private static BlockHitResult legitHit(BlockPos var0, boolean entities, Vec3 var1, double var2, boolean exact) {
       if (!state(var0).canBeReplaced()) {
          return null;
       }
@@ -450,7 +472,7 @@ public final class Act {
             Vec3 var14 = Vec3.atCenterOf(var0).add(var10.getStepX() * 0.5, var10.getStepY() * 0.5, var10.getStepZ() * 0.5);
             if (!(var1.subtract(var14).dot(Vec3.atLowerCornerOf(var13.getUnitVec3i())) <= 0.01)) {
                for (double[] g : FACE) {
-                  double[] var18 = {off(var0, var10.ordinal(), g[0]), off(var0, var10.ordinal() + 8, g[1])};
+                  double[] var18 = exact ? g : new double[]{off(var0, var10.ordinal(), g[0]), off(var0, var10.ordinal() + 8, g[1])};
                   Vec3 var19 = switch (var10.getAxis()) {
                      case X -> var14.add(0.0, var18[0], var18[1]);
                      case Y -> var14.add(var18[0], 0.0, var18[1]);
@@ -478,6 +500,11 @@ public final class Act {
 
    /** Wo ich von Hand rechtsklicken würde, damit hier ein Block hinkommt: eine Fläche, die ich sehe, mit möglichst wenig Drehung. */
    public static BlockHitResult handHit(BlockPos b, boolean entities) {
+      BlockHitResult h = handHit(b, entities, false);
+      return h != null ? h : handHit(b, entities, true);
+   }
+
+   private static BlockHitResult handHit(BlockPos b, boolean entities, boolean exact) {
       Vec3 eye = mc.player.getEyePosition();
       double most = mc.player.blockInteractionRange(), near = Double.MAX_VALUE;
       BlockHitResult best = null;
@@ -497,7 +524,7 @@ public final class Act {
          boolean opens = opens(on, s);
 
          for (double[] g : FACE) {
-            double u = off(b, d.ordinal(), g[0]), v = off(b, d.ordinal() + 8, g[1]);
+            double u = exact ? g[0] : off(b, d.ordinal(), g[0]), v = exact ? g[1] : off(b, d.ordinal() + 8, g[1]);
             Vec3 p = switch (d.getAxis()) {
                case X -> mid.add(0.0, u, v);
                case Y -> mid.add(u, 0.0, v);

@@ -120,6 +120,21 @@ final class Look {
       }
    }
 
+   private static void rich() {
+      Mods.give(0, Items.NETHERITE_SWORD, 1);
+      Mods.foe(0.5, 101, 3.2, 180.0F);
+      Mods.foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+   }
+
+   /** Er zeigt nacheinander, was er dabei hat, und bekommt ab und zu einen Schlag. */
+   private static void brawl(Minecraft mc, int t) {
+      net.minecraft.world.item.Item[] all = {Items.END_CRYSTAL, Items.OBSIDIAN, Items.ENDER_PEARL, Items.GOLDEN_APPLE, Items.COBWEB, Items.EXPERIENCE_BOTTLE, Items.NETHERITE_SWORD};
+      int[] many = {51, 64, 16, 63, 64, 64, 1};
+      int i = Math.min(all.length - 1, t / 5);
+      Mods.s.execute(() -> Mods.foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(all[i], many[i])));
+      Mods.click(mc, t == 14 || t == 30 || t == 44);
+   }
+
    private static void enemy() {
       Mods.foe(2.5, 101, 6.5, 160.0F);
    }
@@ -266,6 +281,66 @@ final class Look {
          Mods.put(2, 101, 11, Blocks.WATER);
          Mods.put(0, 101, 11, Blocks.ANCIENT_DEBRIS);
       });
+      new Pic("Rüstung", "alle Anzeigen").ticks(40).world(() -> {
+         enemy();
+         Mods.give(0, Items.NETHERITE_SWORD, 1);
+         Mods.give(1, Items.TOTEM_OF_UNDYING, 1);
+         Mods.give(2, Items.ENDER_PEARL, 16);
+         Mods.me.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
+      }).act((mc, t) -> {
+         if (t == 0) for (Module x : Modules.ALL) if (x instanceof allahclient.modules.Hud.Element) x.set(module("Rüstung").enabled(), false);
+      });
+      int[] when = {10, 22, 70};
+      for (int n : when) {
+         new Pic("Platzier-Anzeige", "Auto Fullbox nach " + n + " Ticks").look(0, 14).ticks(n + 8).world(() -> {
+            Mods.give(0, Items.OBSIDIAN, 64);
+            Mods.foe(0.5, 101, 4.2, 180.0F);
+         }).act((mc, t) -> {
+            Module box = module("Auto Fullbox");
+            // Vor dem Umsetzen aus, sonst klickt sie noch, während der Server auf meine neue Stelle wartet
+            if (t == 1 || t == n + 7) box.set(t == 1, false);
+         });
+      }
+      new Pic("Gegner-Leiste", "im Kampf").ticks(50).world(Look::rich).act(Look::brawl);
+      new Pic("Gegner-Karte", "im Kampf").ticks(50).world(Look::rich).act(Look::brawl);
+      new Pic("Gegner-Karte", "Server erfindet das Leben").ticks(60).world(Look::rich).act((mc, t) -> {
+         brawl(mc, t);
+         if (t % 7 == 3) Mods.s.execute(() -> Mods.lie(1.0F + t % 19));
+      });
+      new Pic("Gegner-Leiste", "alles zusammen, während Auto Fullbox baut").look(0, 14).ticks(34).world(() -> {
+         rich();
+         Mods.give(2, Items.OBSIDIAN, 64);
+      }).act((mc, t) -> {
+         brawl(mc, t < 14 ? t * 2 : 60);
+         if (t == 1) for (Module m : Modules.ALL) if (m.name.equals("Gegner-Karte") || m.name.equals("Platzier-Anzeige")) m.set(true, false);
+         if (t == 16) for (Module m : Modules.ALL) if (m.name.equals("Auto Fullbox")) m.set(true, false);
+      });
+      for (int n : new int[]{12, 20, 22, 24, 26, 28, 30, 32, 34, 36}) {
+         new Pic("Platzier-Anzeige", "T-Tap nach " + n + " Ticks").look(0, 8).ticks(n + 8).world(() -> {
+            Mods.give(0, Items.NETHERITE_SWORD, 1);
+            Mods.give(1, Items.OBSIDIAN, 64);
+            Mods.give(2, Items.END_CRYSTAL, 64);
+            Mods.give(4, Items.TOTEM_OF_UNDYING, 1);
+            Mods.foe(0.5, 101, 3.8, 180.0F);
+            Mods.foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            Mods.foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            Bench.armor(Mods.me, 4);
+         }).act((mc, t) -> {
+            var tap = allahclient.core.Modules.get(allahclient.modules.Crystal.AutoTTap.class);
+            if (t == 4 || t == n + 7) tap.set(t == 4, false);
+            if (t == 7) tap.trigger(false);
+         });
+      }
+
+      new Pic("Item-Zähler", "große Kacheln").ticks(30).set("Anordnung", 2).world(() -> {
+         Mods.give(0, Items.TOTEM_OF_UNDYING, 1);
+         Mods.give(1, Items.END_CRYSTAL, 64);
+         Mods.give(2, Items.OBSIDIAN, 64);
+         Mods.give(3, Items.GOLDEN_APPLE, 40);
+      });
+      new Pic("Platzier-Anzeige", "Selbst-Box von innen").look(30, -20).ticks(16).world(() -> Mods.give(0, Items.OBSIDIAN, 64)).act((mc, t) -> {
+         if (t == 1 || t == 16) module("Selbst-Box").set(t == 1, false);
+      });
    }
 
    static int size() {
@@ -334,7 +409,10 @@ final class Look {
       });
       c.waitTicks(6);
       w.getServer().runOnServer(x -> Mods.LATER.forEach(Runnable::run));
-      c.runOnClient(mc -> m.set(on, false));
+      c.runOnClient(mc -> {
+         Show.style().value = Boolean.getBoolean("bench.cyber") ? 1 : 0;
+         m.set(on, false);
+      });
       if (q.inventory) {
          c.runOnClient(mc -> mc.gui.setScreen(new InventoryScreen(mc.player)));
          c.waitTicks(2);
@@ -358,6 +436,7 @@ final class Look {
       if (q.key != 0) c.getInput().releaseKey(Compat.keyOut(q.key));
       c.runOnClient(mc -> {
          m.set(false, false);
+         for (Module x : Modules.ALL) if (x instanceof allahclient.modules.Hud.Element && x.enabled()) x.set(false, false);
          Mods.free(mc);
          mc.gui.setScreen(null);
          mc.options.setCameraType(CameraType.FIRST_PERSON);

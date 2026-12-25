@@ -162,7 +162,7 @@ public final class LiveMixins {
    static class Net {
       @Inject(method = "sendCommand", at = @At("HEAD"), cancellable = true)
       private void live$command(String s, CallbackInfo ci) {
-         if (s.trim().equals("allah")) {
+         if (AllahClient.opens(s.trim())) {
             AllahClient.openMenu();
             ci.cancel();
          }

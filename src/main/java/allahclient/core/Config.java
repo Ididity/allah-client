@@ -102,15 +102,17 @@ public final class Config {
       writeAsync(var0, var2);
    }
 
-   private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
-      Thread t = new Thread(r, "Allah-Config");
-      t.setDaemon(true);
-      return t;
-   });
+   private static final allahclient.util.Worker WRITER = new allahclient.util.Worker("Allah-Config", Thread.NORM_PRIORITY);
+
+   private static void write(Runnable r) {
+      if (WRITER.submit(r) == null) {
+         r.run();
+      }
+   }
 
    private static void writeAsync(Path file, JsonObject data) {
       String json = GSON.toJson(data);
-      WRITER.submit(() -> {
+      write(() -> {
          try {
             Files.createDirectories(file.getParent());
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
@@ -190,7 +192,27 @@ public final class Config {
    public static void save() {
       dirtyTicks = -1;
       save(FILE, true);
+      style();
       allahclient.util.Learn.flush();
+   }
+
+   private static String told = "";
+
+   /** Die Windows-App zeigt denselben Stil wie der Client. Sie liest ihn aus einer Datei neben den Favoriten. */
+   private static void style() {
+      String s = allahclient.render.Theme.cyber() ? "cyber" : "wueste";
+      if (!s.equals(told)) {
+         told = s;
+         write(() -> {
+            try {
+               Path f = allahclient.util.Favorites.FILE.resolveSibling("stil.txt");
+               Files.createDirectories(f.getParent());
+               Files.writeString(f, s);
+            } catch (Exception e) {
+               AllahClient.LOG.warn("Stil konnte nicht gespeichert werden", e);
+            }
+         });
+      }
    }
 
    /** Wie save(), wartet aber, bis wirklich geschrieben ist. Für den Moment beim Entfernen des Clients. */

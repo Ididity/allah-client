@@ -1,5 +1,6 @@
 package de.itemmixer;
 
+import allahclient.core.Lang;
 import allahclient.util.Compat;
 import allahclient.render.Theme;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -36,14 +37,14 @@ import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 
 public class MixerScreen extends Screen {
-   private static final int GOLD = Style.gold();
+   private final int GOLD = Style.gold();
    private static final int WHITE = -1;
-   private static final int GRAY = Style.muted();
+   private final int GRAY = Style.muted();
    private static final int DIM = -9408390;
-   private static final int PANEL = Style.panel();
+   private final int PANEL = Style.panel();
    private static final int CARD = 1342177280;
-   private static final int LINE = Style.frame();
-   private static final int GREEN = Style.accent();
+   private final int LINE = Style.frame();
+   private final int GREEN = Style.accent();
    private static final int RED = -34182;
    private static final int CELL = 20;
    private static final int TILE = 64;
@@ -112,8 +113,8 @@ public class MixerScreen extends Screen {
       this.py = this.gy;
       this.pw = this.width - this.px - 8;
       this.ph = this.gh;
-      this.search = new EditBox(this.font, this.gx, 25, this.gw - 80, 18, Component.literal("Item suchen"));
-      this.search.setHint(Component.literal("Item suchen").withColor(-9408390));
+      this.search = new EditBox(this.font, this.gx, 25, this.gw - 80, 18, Component.literal(Lang.t("Item suchen")));
+      this.search.setHint(Component.literal(Lang.t("Item suchen")).withColor(-9408390));
       this.search.setValue(this.query);
       this.search.setResponder(var1x -> {
          this.query = var1x;
@@ -130,36 +131,36 @@ public class MixerScreen extends Screen {
                this.refilter();
             })
             .bounds(this.gx + this.gw - 76, 24, 76, 20)
-            .tooltip(Tooltip.create(Component.literal("Nur Items zeigen, die mindestens ein Pack ändert, oder alle")))
+            .tooltip(Tooltip.create(Component.literal(Lang.t("Nur Items zeigen, die mindestens ein Pack ändert, oder alle"))))
             .build()
       );
-      this.nameBox = new EditBox(this.font, this.width - 8 - 120, 25, 120, 18, Component.literal("Name des Packs"));
+      this.nameBox = new EditBox(this.font, this.width - 8 - 120, 25, 120, 18, Component.literal(Lang.t("Name des Packs")));
       this.nameBox.setMaxLength(40);
       this.nameBox.setValue(this.packName);
       this.nameBox.setResponder(var1x -> this.packName = var1x);
       Style.field(this.nameBox);
       this.addRenderableWidget(this.nameBox);
       int var2 = this.height - 26;
-      this.clear = this.addRenderableWidget(Style.builder(Component.literal("Auswahl leeren"), var1x -> {
+      this.clear = this.addRenderableWidget(Style.builder(Component.literal(Lang.t("Auswahl leeren")), var1x -> {
          this.choices.clear();
          this.saveConfig();
          this.defaultStatus();
       }).bounds(8, var2, 90, 20).build());
-      this.addRenderableWidget(Style.builder(Component.literal("Fertig"), var1x -> this.onClose()).bounds(this.width - 78, var2, 70, 20).build());
+      this.addRenderableWidget(Style.builder(Component.literal(Lang.t("Fertig")), var1x -> this.onClose()).bounds(this.width - 78, var2, 70, 20).build());
       this.make = this.addRenderableWidget(
-         Style.builder(Component.literal("Pack bauen"), var1x -> this.build())
+         Style.builder(Component.literal(Lang.t("Pack bauen")), var1x -> this.build())
             .bounds(this.width - 78 - 96, var2, 90, 20)
-            .tooltip(Tooltip.create(Component.literal("Macht aus deiner Auswahl einen Pack im Ordner resourcepacks und schaltet ihn an")))
+            .tooltip(Tooltip.create(Component.literal(Lang.t("Macht aus deiner Auswahl einen Pack im Ordner resourcepacks und schaltet ihn an"))))
             .build()
       );
       this.takeAll = this.addRenderableWidget(
-         Style.builder(Component.literal("Alles aus diesem Pack"), var1x -> this.takeAll())
+         Style.builder(Component.literal(Lang.t("Alles aus diesem Pack")), var1x -> this.takeAll())
             .bounds(this.px + 8, this.py + this.ph - 26, Math.min(220, this.pw - 16), 20)
-            .tooltip(Tooltip.create(Component.literal("Nimmt jedes Item, das dieser Pack ändert")))
+            .tooltip(Tooltip.create(Component.literal(Lang.t("Nimmt jedes Item, das dieser Pack ändert"))))
             .build()
       );
       this.folder = this.addRenderableWidget(
-         Style.builder(Component.literal("Ordner öffnen"), var1x -> Compat.open(this.minecraft.getResourcePackDirectory()))
+         Style.builder(Component.literal(Lang.t("Ordner öffnen")), var1x -> Compat.open(this.minecraft.getResourcePackDirectory()))
             .bounds(this.width / 2 - 50, this.height / 2 + 12, 100, 20)
             .build()
       );
@@ -176,7 +177,7 @@ public class MixerScreen extends Screen {
    }
 
    private Component filterText() {
-      return Component.literal(this.onlyChanged ? "Nur geänderte" : "Alle Items");
+      return Component.literal(Lang.t(this.onlyChanged ? "Nur geänderte" : "Alle Items"));
    }
 
    private void load() {
@@ -199,13 +200,13 @@ public class MixerScreen extends Screen {
             this.refilter();
             int var5 = var4 - this.choices.size();
             if (var5 > 0) {
-               this.status(var5 + (var5 == 1 ? " Item entfernt: sein Pack fehlt." : " Items entfernt: ihr Pack fehlt."), Style.muted());
+               this.status(Lang.f(var5 == 1 ? "%s Item entfernt: sein Pack fehlt." : "%s Items entfernt: ihr Pack fehlt.", var5), Style.muted());
             } else {
                this.defaultStatus();
             }
          } else {
             Throwable var6 = var3 instanceof CompletionException && var3.getCause() != null ? var3.getCause() : var3;
-            this.error = "Fehler beim Lesen der Packs: " + var6.getMessage();
+            this.error = Lang.f("Fehler beim Lesen der Packs: %s", var6.getMessage());
             ItemMixer.LOG.error("Packs lesen", var6);
             Packs.close(var2);
          }
@@ -244,9 +245,9 @@ public class MixerScreen extends Screen {
       this.takeAll.active = !this.building;
       if (Compat.isVisible(this.takeAll)) {
          String var3 = this.sourceName(var2);
-         String var4 = "Alles aus „" + var3 + "“";
+         String var4 = Lang.f("Alles aus „%s“", var3);
          if (this.font.width(var4) > this.takeAll.getWidth() - 10) {
-            var4 = "Alles aus „" + this.font.plainSubstrByWidth(var3, this.takeAll.getWidth() - 10 - this.font.width("Alles aus „…“")) + "…“";
+            var4 = Lang.f("Alles aus „%s“", this.font.plainSubstrByWidth(var3, this.takeAll.getWidth() - 10 - this.font.width(Lang.f("Alles aus „%s“", "…"))) + "…");
          }
 
          this.takeAll.setMessage(Component.literal(var4));
@@ -263,17 +264,17 @@ public class MixerScreen extends Screen {
       this.hits.clear();
       this.updateWidgets();
       var1.text(this.font, Component.literal("Item Mixer").withStyle(ChatFormatting.BOLD), 8, 9, Style.gold());
-      var1.text(this.font, "Name des Packs", this.nameBox.getX(), 14, Style.muted());
+      var1.text(this.font, Lang.t("Name des Packs"), this.nameBox.getX(), 14, Style.muted());
       if (this.index == null) {
-         String var5 = this.error != null ? this.error : "Packs werden gelesen …";
+         String var5 = this.error != null ? this.error : Lang.t("Packs werden gelesen …");
          var1.centeredText(
             this.font, this.font.plainSubstrByWidth(var5, this.width - 20), this.width / 2, this.height / 2 - 4, this.error != null ? -34182 : Style.muted()
          );
       } else if (this.index.packs.isEmpty()) {
-         var1.centeredText(this.font, "Keine Texturpakete gefunden", this.width / 2, this.height / 2 - 24, -1);
+         var1.centeredText(this.font, Lang.t("Keine Texturpakete gefunden"), this.width / 2, this.height / 2 - 24, -1);
          var1.centeredText(
             this.font,
-            this.font.plainSubstrByWidth("Lege deine Packs in den Ordner resourcepacks und öffne den Item Mixer neu.", this.width - 20),
+            this.font.plainSubstrByWidth(Lang.t("Lege deine Packs in den Ordner resourcepacks und öffne den Item Mixer neu."), this.width - 20),
             this.width / 2,
             this.height / 2 - 10,
             Style.muted()
@@ -350,7 +351,7 @@ public class MixerScreen extends Screen {
       }
 
       if (this.shown.isEmpty()) {
-         String var21 = !this.query.isBlank() ? "Nichts gefunden" : "Keins deiner Packs ändert ein Item";
+         String var21 = Lang.t(!this.query.isBlank() ? "Nichts gefunden" : "Keins deiner Packs ändert ein Item");
          var1.centeredText(this.font, this.font.plainSubstrByWidth(var21, this.gw - 8), this.gx + this.gw / 2, this.gy + this.gh / 2 - 4, Style.muted());
       }
 
@@ -360,10 +361,10 @@ public class MixerScreen extends Screen {
          String var24 = this.choices.get(var11.id);
          int var25 = var11.variants.size();
          if (var24 != null) {
-            var22.add(Component.literal("Kommt aus: " + this.sourceName(var24)).withColor(Style.accent()));
+            var22.add(Component.literal(Lang.f("Kommt aus: %s", this.sourceName(var24))).withColor(Style.accent()));
          } else {
             var22.add(
-               Component.literal(var25 == 0 ? "Kein Pack ändert es" : (var25 == 1 ? "1 Pack ändert es" : var25 + " Packs ändern es")).withColor(Style.muted())
+               Component.literal(var25 == 0 ? Lang.t("Kein Pack ändert es") : (var25 == 1 ? Lang.t("1 Pack ändert es") : Lang.f("%s Packs ändern es", var25))).withColor(Style.muted())
             );
          }
 
@@ -374,12 +375,12 @@ public class MixerScreen extends Screen {
    private void panel(GuiGraphicsExtractor var1, int var2, int var3) {
       Style.box(var1, this.px, this.py, this.pw, this.ph);
       if (this.selected == null) {
-         var1.centeredText(this.font, "Wähle links ein Item", this.px + this.pw / 2, this.py + this.ph / 2 - 4, Style.muted());
+         var1.centeredText(this.font, Lang.t("Wähle links ein Item"), this.px + this.pw / 2, this.py + this.ph / 2 - 4, Style.muted());
       } else {
          String var4 = this.choices.get(this.selected.id);
          this.icon(var1, this.selected, this.px + 8, this.py + 8, 16);
          var1.text(this.font, this.font.plainSubstrByWidth(this.name(this.selected), this.pw - 40), this.px + 30, this.py + 8, -1);
-         String var5 = var4 == null ? "Bleibt so, wie es jetzt aussieht" : "Kommt aus: " + this.sourceName(var4);
+         String var5 = var4 == null ? Lang.t("Bleibt so, wie es jetzt aussieht") : Lang.f("Kommt aus: %s", this.sourceName(var4));
          var1.text(this.font, this.font.plainSubstrByWidth(var5, this.pw - 40), this.px + 30, this.py + 19, var4 == null ? Style.muted() : Style.accent());
          List var6 = this.tiles(this.selected);
          int var7 = this.px + 8;
@@ -443,7 +444,7 @@ public class MixerScreen extends Screen {
 
    private List<MixerScreen.Tile> tiles(Packs.Entry var1) {
       ArrayList var2 = new ArrayList();
-      var2.add(new MixerScreen.Tile("Wie jetzt", null, null));
+      var2.add(new MixerScreen.Tile(Lang.t("Wie jetzt"), null, null));
       var2.add(new MixerScreen.Tile("Minecraft", "vanilla", var1.original));
 
       for (Packs.Variant var4 : var1.variants) {
@@ -455,11 +456,11 @@ public class MixerScreen extends Screen {
 
    private static String tip(MixerScreen.Tile var0) {
       if (var0.src() == null) {
-         return "Nicht in den Pack: das Item bleibt so, wie deine anderen Packs es zeigen";
+         return Lang.t("Nicht in den Pack: das Item bleibt so, wie deine anderen Packs es zeigen");
       } else {
          return var0.src().equals("vanilla")
-            ? "Das normale Aussehen aus Minecraft"
-            : var0.label() + (var0.variant() != null && var0.variant().from() != var0.variant().src() ? " (anderes Modell, gleiches Bild)" : "");
+            ? Lang.t("Das normale Aussehen aus Minecraft")
+            : var0.label() + (var0.variant() != null && var0.variant().from() != var0.variant().src() ? " " + Lang.t("(anderes Modell, gleiches Bild)") : "");
       }
    }
 
@@ -585,14 +586,14 @@ public class MixerScreen extends Screen {
 
          this.click();
          this.saveConfig();
-         this.status(var2 + (var2 == 1 ? " Item" : " Items") + " aus „" + this.sourceName(var1) + "“ gewählt.", Style.accent());
+         this.status(Lang.f(var2 == 1 ? "%s Item aus „%s“ gewählt." : "%s Items aus „%s“ gewählt.", var2, this.sourceName(var1)), Style.accent());
       }
    }
 
    private void build() {
       if (!this.building && this.index != null && !this.choices.isEmpty()) {
          this.building = true;
-         this.status("Pack wird gebaut …", Style.muted());
+         this.status(Lang.t("Pack wird gebaut …"), Style.muted());
          String var1 = Config.cleanName(this.packName);
          TreeMap var2 = new TreeMap<>(this.choices);
          Path var3 = this.minecraft.getResourcePackDirectory();
@@ -614,7 +615,7 @@ public class MixerScreen extends Screen {
                this.activate(var2x);
             } else {
                Throwable var4x = var3x instanceof CompletionException && var3x.getCause() != null ? var3x.getCause() : var3x;
-               this.status("Fehler: " + var4x.getMessage(), -34182);
+               this.status(Lang.f("Fehler: %s", var4x.getMessage()), -34182);
                ItemMixer.LOG.error("Pack bauen", var4x);
             }
          }, this.minecraft);
@@ -625,7 +626,7 @@ public class MixerScreen extends Screen {
       PackRepository var2 = this.minecraft.getResourcePackRepository();
       var2.reload();
       if (!var2.isAvailable(var1.packId())) {
-         this.status("Pack gebaut, aber Minecraft findet ihn nicht: " + var1.folder(), -34182);
+         this.status(Lang.f("Pack gebaut, aber Minecraft findet ihn nicht: %s", var1.folder()), -34182);
       } else {
          ArrayList var3 = new ArrayList<>(var2.getSelectedIds());
          ArrayList var4 = new ArrayList(var3);
@@ -638,9 +639,9 @@ public class MixerScreen extends Screen {
             this.minecraft.reloadResourcePacks();
          }
 
-         String var6 = "„" + var1.folder() + "“ ist an (" + var1.items() + (var1.items() == 1 ? " Item)." : " Items).");
+         String var6 = Lang.f(var1.items() == 1 ? "„%s“ ist an (%s Item)." : "„%s“ ist an (%s Items).", var1.folder(), var1.items());
          if (!var1.notes().isEmpty()) {
-            var6 = var6 + " " + var1.notes().size() + " fehlten.";
+            var6 = var6 + " " + Lang.f("%s fehlten.", var1.notes().size());
          }
 
          this.status(var6, Style.accent());
@@ -658,9 +659,9 @@ public class MixerScreen extends Screen {
 
    private void defaultStatus() {
       if (this.choices.isEmpty()) {
-         this.status("Item anklicken, dann rechts wählen.", Style.muted());
+         this.status(Lang.t("Item anklicken, dann rechts wählen."), Style.muted());
       } else {
-         this.status(this.choices.size() + (this.choices.size() == 1 ? " Item gewählt." : " Items gewählt."), Style.muted());
+         this.status(Lang.f(this.choices.size() == 1 ? "%s Item gewählt." : "%s Items gewählt.", this.choices.size()), Style.muted());
       }
    }
 

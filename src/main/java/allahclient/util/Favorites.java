@@ -11,7 +11,7 @@ import java.util.TreeSet;
 
 /** Favoriten in einer Datei im Benutzer-Ordner. So sind sie in jeder Minecraft-Version und jedem Profil dieselben. */
 public final class Favorites {
-   private static final Path FILE = Path.of(System.getProperty("allahclient.favorites", System.getProperty("user.home", ".") + "/.allah-client/favoriten.txt"));
+   public static final Path FILE = Path.of(System.getProperty("allahclient.favorites", System.getProperty("user.home", ".") + "/.allah-client/favoriten.txt"));
 
    private Favorites() {
    }

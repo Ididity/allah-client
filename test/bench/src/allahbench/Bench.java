@@ -331,7 +331,7 @@ public final class Bench implements FabricClientGameTest {
          });
          System.out.println("[BENCH] An: " + on);
          // Für Bilder muss das Spiel wirklich zeichnen, im Zeitraffer tut es das nicht
-         if (!Boolean.getBoolean("bench.bild")) Sync.start();
+         if (!Boolean.getBoolean("bench.bild") && !Boolean.getBoolean("bench.stil")) Sync.start();
          ctx.waitTicks(3);
          int from = Integer.getInteger("bench.from", 0), to = Integer.getInteger("bench.to", 20), step = Integer.getInteger("bench.step", 1);
          String only = System.getProperty("bench.only", "");
@@ -381,6 +381,34 @@ public final class Bench implements FabricClientGameTest {
                Chat.round(c, Integer.parseInt(o));
                n++;
             }
+         } else if (Boolean.getBoolean("bench.ruckler")) {
+            Lag.scene(c, w, s, l, me);
+            if (only.isEmpty()) {
+               for (int i = from; i < to; i += step) {
+                  Lag.round(c, i);
+                  n++;
+               }
+            } else {
+               for (String o : only.split(",")) {
+                  Lag.round(c, Integer.parseInt(o));
+                  n++;
+               }
+            }
+         } else if (Boolean.getBoolean("bench.stil")) {
+            Mods.s = s;
+            Mods.l = l;
+            Mods.me = me;
+            if (only.isEmpty()) {
+               for (int i = from; i < Math.min(to, Show.size()); i += step) {
+                  Show.round(c, w, i);
+                  n++;
+               }
+            } else {
+               for (String o : only.split(",")) {
+                  Show.round(c, w, Integer.parseInt(o));
+                  n++;
+               }
+            }
          } else if (Boolean.getBoolean("bench.bild")) {
             if (only.isEmpty()) {
                for (int i = from; i < Math.min(to, Look.size()); i += step) {
@@ -418,8 +446,14 @@ public final class Bench implements FabricClientGameTest {
          }
 
          summary();
+         System.out.println("[BENCH] LEBENSWERTE " + allahclient.util.Life.score() + ", fremde Explosionen " + allahclient.util.Dmg.others);
          System.out.println(String.format(Locale.ROOT, "[BENCH] ENDE %d Varianten, %.1f s, %d Ticks, %.2f ms pro Tick", n, (System.nanoTime() - t0) / 1.0E9, Sync.cycle, (System.nanoTime() - t0) / 1.0E6 / Sync.cycle));
          System.out.flush();
+         if (jdk.jfr.FlightRecorder.isInitialized()) {
+            // Läuft ein Mitschnitt, muss er vorher auf die Platte
+            jdk.jfr.FlightRecorder.getFlightRecorder().getRecordings().forEach(jdk.jfr.Recording::stop);
+         }
+
          Runtime.getRuntime().halt(0);
       } catch (Throwable t) {
          t.printStackTrace(System.out);

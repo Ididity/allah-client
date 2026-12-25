@@ -36,6 +36,56 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.16
+
+- Platzier-Anzeige: Leuchtende Kästen zeigen, wo gleich Obsidian und Crystals hinkommen. Bei T-Tap und Dtap steht die Reihenfolge als Zahl darin, bei Auto Fullbox leuchtet die ganze Box um den Gegner, und ist sie zu, steht „FULL BOXED“ darin. Farben für Obsidian, Crystals, andere Blöcke und den Text stellst du einzeln ein, dazu Stil, Linienbreite, Leuchten und Füllung
+- Gegner-Leiste oben in der Mitte: alle Items, die dein Gegner schon in der Hand hatte, aufgehoben hat oder trägt, mit Anzahl. Sie erscheint im Kampf und auf Wunsch kurz bei jeder Auto Fullbox. In sein ganzes Inventar kann kein Client schauen, das verrät der Server nicht
+- Gegner-Karte neben dem Fadenkreuz: Kopf, Name, Leben, Rüstung mit Haltbarkeit und verbrauchte Totems
+- Schickt der Server falsches Leben, zum Beispiel gewürfelt oder immer 20, merkt der Client das und rechnet es aus Treffern, Explosionen, Heilung und Totems selbst aus. Davor steht dann „≈“, und auch T-Tap und Dtap nehmen den gerechneten Wert
+- Crystal-Timing: Nach einem Treffer nimmt ein Gegner eine halbe Sekunde lang kaum Schaden. Schlägst du in der Zeit auf einen Crystal, wartet der Client den Rest ab und sprengt ihn im ersten Moment, in dem er voll zählt. Das gilt auch für Crystals, die du selbst gesetzt hast. Poppt der Rest ihn schon, geht es sofort
+- Die Schutzzeit stimmt jetzt auch, wenn jemand anders einen Crystal sprengt
+- Item-Zähler mit großen Kacheln, unter „Anordnung“
+- T-Tap: Hüpft der Gegner nach dem zweiten Totem einfach weiter, kommt jetzt ein neuer Schlag, vorher lief man ihm nur hinterher. An hohen Kanten fliegt keine Perle mehr hinunter, solange er noch oben steht
+
+## Neu in 1.9.15
+
+- Zweiter Stil „Cyber“: Unter Menü und Design, unten rechts im großen Menü oder in der `#`-Übersicht stellst du den ganzen Client um, von der Wüste auf Dunkelblau, Hellblau und Lila. Startbild, Ladebilder, Menüs, Schrift, Anzeigen und Himmel ziehen mit (nachts Polarlicht über einer Neon-Stadt), aus „Allah Client“ wird „Cyber Client“. Die Windows-App sieht dann auch so aus
+- Minispiele mit Animationen: Bei Blackjack fliegen die Karten einzeln vom Stapel und drehen sich um. Der Dealer deckt seine verdeckte Karte auf und zieht dann sichtbar eine nach der anderen. Dazu wirbelt die Münze, das Glücksrad bremst Feld für Feld, das Giveaway läuft wie eine Rolle auf den Gewinner zu, und Snake gleitet
+- Duell mit `/pay`: Es wird erst nur `/pay Name Betrag` geschickt. Bestätigt wird nur, wenn der Server im Chat danach fragt, und dann genau mit dem Befehl, den er nennt. „10k“ zählt jetzt als 10.000
+- Auto T-Tap ist komplett neu gerechnet: Bevor der erste Crystal kommt, sind Schlag, zweiter und dritter schon fest eingeplant, und jeden Tick wird neu geprüft, ob noch einer geht. In den Testkämpfen (Fullnetherit mit Schutz IV, stehend, laufend und springend, an Kanten, Wänden, Löchern und unter Decken) kamen in 3627 von 3678 alle drei Totems, ohne dass du dabei stirbst, mit Enderperlen in der Hotbar. Ohne Perlen waren es 211 von 237, und mit Spinnweben, hohem Ping oder wenig Crystals klappt es etwas seltener. Wo es nicht ging, war meist gar keine Stelle da: zum Beispiel steckt er in einem engen, zwei Blöcke tiefen Loch oder fällt über die Kante
+- Liegen Enderperlen in der Hotbar, wirft er eine hinterher, wenn der Gegner nach einem Crystal zu weit wegfliegt, und macht dort mit dem nächsten Crystal weiter. Kommt keiner mehr hin, geht es mit der Perle zu ihm und mit einem neuen Schlag weiter
+- An Kanten und Löchern schlägt er den Gegner so, dass der T-Tap weitergeht, und läuft vorher um ihn, um Wände und um Löcher herum auf die beste Seite. An tiefen Kanten duckt er sich kurz, damit du nicht hinunterrutschst
+- Steht der Gegner unter einer niedrigen Decke, sprengt er erst Platz frei
+- Spinnweben, hohes Gras, Wasser, sanfter Fall, Resistenz und wie viele Crystals noch da sind rechnet er mit. Hat der Gegner sehr viel Leben, schwächen ihn erst ein oder zwei Crystals, dann kommen die, die poppen
+- Hüpfende Gegner trifft er, sobald sie landen. Klappt der erste Anlauf nicht, kommt gleich ein zweiter
+- Der Schlag in der Luft wird nur noch eingeplant, wenn er wirklich trifft. Ist der Gegner gerade nicht zu treffen, geht es sofort mit dem nächsten Crystal weiter
+- Obsidian und Crystal kommen erst so spät, wie es der Ping erlaubt. Bis dahin rechnet der Client weiter, auf einem eigenen Prozessorkern
+- Der erste und der letzte Crystal werden mit einem Totem in der Hand gesprengt, danach bleibt sofort eins in der Hand. Einen Crystal, an dem du sterben würdest, sprengt er nie
+- Auto Totem legt mitten in der Kombo nach, ohne das Inventar zu öffnen
+- Er lernt beim Spielen mit: wie viel Reserve ein Crystal braucht, wie spät der Server antwortet und wie schnell ein Gegner reagiert. Das bleibt auf deinem PC, lässt sich abschalten und mit einem Klick vergessen
+- Auto Dtap ist nur noch eine Taste und nutzt dieselbe Rechnung wie der T-Tap, mit zweitem Anlauf und Perlen
+- Baritone mit neuer Wegsuche: über Stufen und Lücken, durch Türen und Wasser, Leitern rauf und runter, um Lava herum und auf Wunsch durch Stein. Läuft doch einmal Lava nach, rennt er zuerst weg. „Gehen zu“, Auto Mine, „Suchen“, „Folgen“ und der Area Miner nutzen sie alle
+- Weniger kleine Ruckler: Der Wüstenhimmel und der größte Teil der T-Tap-Rechnung laufen auf einem eigenen Prozessorkern, und die Anzeigen werden höchstens 60-mal pro Sekunde neu gemalt statt in jedem Bild. Hole ESP und Licht-Anzeige suchen die Umgebung in kleinen Schritten ab statt alles auf einmal
+- Alles bewegt sich mehr wie ein Mensch: Tempo beim Drehen und Laufen schwankt, Pausen sind mal kürzer und mal länger, Treffer und Klicks gehen nicht immer auf dieselbe Stelle
+- Auto Fullbox: Die Kamera schwenkt genau auf die Stelle, die man für den Block auch von Hand anklicken würde, und klickt erst dort. Hüpft der Gegner, wartet sie auf den richtigen Moment für die Decke. Stehst du selbst im Weg, geht sie einen Schritt zurück
+- Sprint „In alle Richtungen“ geht
+- Selbst-Box: Der Deckel wurde in der normalen Einstellung nie fertig. Jetzt springt sie dafür kurz und macht auch auf der Kante zwischen zwei Blöcken zu
+- Stun Slam sitzt viel sicherer, lenkt im Fallen neben den Gegner und schlägt auf Wunsch von selbst zu. Auto Smash steckt jetzt mit drin
+- Die Module wurden einzeln im Spiel ausprobiert, und was kaputt war, ist repariert:
+  - Scaffold baut rückwärts wie von Hand, auch schräg und im Sprint. Dein Bild schaut dabei weiter nach vorne
+  - Auto Block hält den Schild wirklich oben und lässt eigene Schläge durch
+  - Crystal Aura setzte oft nur Obsidian, jetzt kommen auch die Crystals. Ohne Totem in der Hand bleiben dir mindestens zwei Herzen
+  - Enchant Swap, Auto Weapon und die anderen Wechsel beim Klicken: Der Schlag zählt wieder voll, ab 26.3 kam er ohne Ladung an
+  - Mace Damage: Ab 26.3 flog man damit vom Server
+  - Jump Reset senkt den Rückstoß jetzt wirklich, vorher sprang es einen Tick zu spät
+  - Perle hinterher wirft flach statt fast senkrecht nach oben, Shield Drain trifft auch kurz vor der Landung
+  - Air Jump, Pearl Catch und Long Jump gehen, Auto Farm und Lava zumachen suchen auch ab 26.3 wieder die ganze Fläche ab
+  - X-Ray zeigt wieder die Erze: Ab 26.2 blieb nach dem Einschalten nur der Himmel übrig
+  - Modulliste mit Farben „Nach Kategorie“ geht jetzt auch mit Modulen aus den neueren Reitern
+  - Der Item Mixer spricht die Sprache vom Spiel
+- Neue Module starten mit normalen Minecraft-Werten bei Reichweite und Co. Bei jedem Modul gibt es dafür den Knopf „Vanilla“, unter Menü und Design auch für alle auf einmal, mit „Zurück“
+- Aufgeräumt: doppelte Module und Einstellungen sind weg, Feinheiten liegen unter „Mehr Einstellungen“. Was du eingestellt hast, wird übernommen
+
 ## Neu in 1.9.14
 
 - Sky Selector im `#`-Menü: zeigt mit Bild alle Himmel aus den Paketen im Texturenpaket-Ordner, dazu den normalen und die eigenen. Ein Klick nimmt nur den Himmel, das Paket muss nicht an sein

@@ -19,6 +19,7 @@ import allahclient.util.Dmg;
 import allahclient.util.Inv;
 import allahclient.util.Rot;
 import allahclient.util.Targets;
+import allahclient.render.Theme;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
@@ -280,7 +281,7 @@ public final class World {
                }
 
                Notify.warn(this.name, why);
-               mc.getConnection().getConnection().disconnect(Component.literal("[Allah Client] Auto Log: " + Lang.t(why)));
+               mc.getConnection().getConnection().disconnect(Component.literal("[" + Theme.brand() + "] Auto Log: " + Lang.t(why)));
             }
          }
       }
@@ -898,7 +899,7 @@ public final class World {
             } else if (mc.hasSingleplayerServer()) {
                mc.disconnectWithSavingScreen();
             } else {
-               mc.getConnection().getConnection().disconnect(Component.literal("[Allah Client] " + Lang.t("Logout-Taste")));
+               mc.getConnection().getConnection().disconnect(Component.literal("[" + Theme.brand() + "] " + Lang.t("Logout-Taste")));
             }
          }
       }

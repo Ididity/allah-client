@@ -489,10 +489,18 @@ public final class Client {
    }
 
    public static class Menu extends Module {
+      /** Wechselt zwischen Wüste und Cyber. */
+      public void swap() {
+         this.style.value = 1 - this.style.value;
+         Config.markDirty();
+      }
+
       public final Setting.Key open;
       public final Setting.Key quick;
       public final Setting.Mode language;
+      public final Setting.Mode style;
       public final Setting.Mode theme;
+      public final Setting.Mode neon;
       public final Setting.Mode corners;
       public final Setting.Mode back;
       public final Setting.Color base;
@@ -515,6 +523,7 @@ public final class Client {
       public Menu() {
          super("Menü und Design", Category.CLIENT, true, "Sprache, Farben, Form und Größe des ganzen Clients.");
          this.switchable = false;
+         this.style = this.mode("Stil", 0, Theme.STYLES).tip("Ändert den ganzen Client auf einmal: Farben, Schrift, Menüs, Startbild, Himmel und Namen");
          this.open = this.bind("Menü öffnen", 344);
          // 92 ist auf der deutschen Tastatur die Raute-Taste
          this.quick = this.bind("Übersicht öffnen", 92).tip("Suche über alle Module, Favoriten stehen oben. Auf der deutschen Tastatur die Taste #");
@@ -528,10 +537,11 @@ public final class Client {
             .<Setting>when(() -> Live.leave != null)
             .tip("Nimmt den Client sofort aus dem laufenden Spiel. In der App kannst du ihn wieder injizieren");
          this.header("Farben");
-         this.theme = this.mode("Design", 0, Theme.NAMES);
-         this.base = this.color("Grundfarbe", -14805490).when(() -> this.theme.is(6));
-         this.color1 = this.color("Hauptfarbe", -1855413).when(() -> this.theme.is(6));
-         this.color2 = this.color("Zweite Farbe", -927325).when(() -> this.theme.is(6));
+         this.theme = this.mode("Design", 0, Theme.NAMES).when(() -> this.style.is(0));
+         this.neon = this.mode("Neon-Farben", 0, Theme.NEON).when(() -> this.style.is(1));
+         this.base = this.color("Grundfarbe", -14805490).when(this::own);
+         this.color1 = this.color("Hauptfarbe", -1855413).when(this::own);
+         this.color2 = this.color("Zweite Farbe", -927325).when(this::own);
          this.corners = this.mode("Ecken", 0, "Geschwungen", "Facetten", "Rund", "Eckig");
          this.ornament = this.bool("Sternmuster im Menü", true);
          this.header("Größe");
@@ -549,6 +559,10 @@ public final class Client {
          this.numbers = this.bool("Tasten 1 bis 8 wechseln die Kategorie", true);
          this.remember = this.bool("Letzte Seite merken", true);
          this.live = this.bool("Anzeigen im Spiel hinter dem Menü zeigen", false);
+      }
+
+      private boolean own() {
+         return this.style.is(0) ? this.theme.is(6) : this.neon.is(3);
       }
 
       private static Client.Menu me() {
@@ -899,6 +913,11 @@ public final class Client {
          "better than lunar btw", "autocrystal on steroids", "they call it hacking, we call it skill",
          "touch grass? i touch obsidian", "server owner is crying rn"
       };
+      /** Die gibt es nur im Cyber-Stil, dafür fehlen dort die Wüsten-Sprüche. */
+      private static final String[] CYBER = {
+         "now in 4K neon", "wake up, crystal samurai", "running on 1.21 gigawatts", "ping: 0 ms (source: trust me)", "neon lights, totem fights",
+         "have you tried turning it off and on?", "loading skill... 1%", "hacking the mainframe", "powered by RGB", "beep boop, you got popped"
+      };
       /** Die Virus-Sprüche glitchen grün. */
       private static final String[] VIREN = {
          "Got a Rat?", "totally not a virus", "trojan camel edition", "free RAM inside", "installing 1 of 9999 viruses...",
@@ -908,7 +927,7 @@ public final class Client {
 
       public static String versionText() {
          Client.TitleLook t = me();
-         return t != null && t.enabled() && t.title.value && t.brand.value ? "Allah Client" : null;
+         return t != null && t.enabled() && t.title.value && t.brand.value ? Theme.brand() : null;
       }
 
       public static net.minecraft.network.chat.Component splashText() {
@@ -917,9 +936,16 @@ public final class Client {
             return null;
          }
 
-         int n = new java.util.Random().nextInt(SPRUECHE.length + VIREN.length);
-         virus = n >= SPRUECHE.length;
-         spruch = virus ? VIREN[n - SPRUECHE.length] : SPRUECHE[n];
+         boolean neon = Theme.cyber();
+         java.util.List<String> all = new java.util.ArrayList<>(java.util.List.of(SPRUECHE));
+         all.addAll(java.util.List.of(VIREN));
+         if (neon) {
+            all.removeAll(java.util.List.of("now with 200% more haram", "insert allah akbar here", "trojan camel edition"));
+            all.addAll(java.util.List.of(CYBER));
+         }
+
+         spruch = all.get(new java.util.Random().nextInt(all.size()));
+         virus = java.util.List.of(VIREN).contains(spruch);
          return glitch();
       }
 
@@ -928,6 +954,9 @@ public final class Client {
       /** Verläufe für die übrigen Sprüche: Gold, Bernstein, Koralle, Himmelblau, Flieder. */
       private static final int[][] FARBEN = {
          {0xFFFFE9A8, 0xFFF0B63C}, {0xFFFFD08A, 0xFFFF8A3D}, {0xFFFFC2B0, 0xFFFF6B6B}, {0xFFC8F1FF, 0xFF4FC3F7}, {0xFFEBD3FF, 0xFFB388FF}
+      };
+      private static final int[][] NEON = {
+         {0xFFC8F6FF, 0xFF45C8FF}, {0xFF7DE4FF, 0xFFA678FF}, {0xFFE2D2FF, 0xFF9A6BFF}, {0xFFB9C8FF, 0xFF5C86FF}
       };
       private static final String STOER = "#$%&/01<>|\\_=+*";
 
@@ -945,7 +974,8 @@ public final class Client {
          net.minecraft.network.chat.MutableComponent out = net.minecraft.network.chat.Component.empty();
 
          if (!virus) {
-            int[] f = FARBEN[Math.floorMod(spruch.hashCode(), FARBEN.length)];
+            int[][] all = Theme.cyber() ? NEON : FARBEN;
+            int[] f = all[Math.floorMod(spruch.hashCode(), all.length)];
 
             for (int i = 0; i < spruch.length(); i++) {
                int color = allahclient.render.Draw.mix(f[0], f[1], i / (float)Math.max(1, spruch.length() - 1));

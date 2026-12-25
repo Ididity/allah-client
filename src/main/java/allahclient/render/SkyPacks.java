@@ -22,8 +22,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -47,12 +45,7 @@ public final class SkyPacks {
    static final String[] MOONS = {
       "full_moon", "waning_gibbous", "third_quarter", "waning_crescent", "new_moon", "waxing_crescent", "first_quarter", "waxing_gibbous"
    };
-   private static final ExecutorService WORK = Executors.newSingleThreadExecutor(r -> {
-      Thread t = new Thread(r, "Allah-Himmel");
-      t.setDaemon(true);
-      t.setPriority(Thread.MIN_PRIORITY);
-      return t;
-   });
+   private static final allahclient.util.Worker WORK = new allahclient.util.Worker("Allah-Pakete", Thread.MIN_PRIORITY);
    private static final Map<String, Entry> CACHE = new ConcurrentHashMap<>();
    public static volatile List<Entry> found = List.of();
    public static volatile boolean busy;
@@ -211,9 +204,9 @@ public final class SkyPacks {
          return;
       }
 
-      busy = true;
       Path dir = dir();
-      WORK.execute(() -> {
+      busy = true;
+      Runnable work = () -> {
          try {
             List<Path> files;
             try (Stream<Path> s = Files.list(dir)) {
@@ -253,7 +246,11 @@ public final class SkyPacks {
          } finally {
             busy = false;
          }
-      });
+      };
+
+      if (WORK.submit(work) == null) {
+         busy = false;
+      }
    }
 
    private static Entry read(Path p, String n, long stamp) throws IOException {
@@ -309,7 +306,7 @@ public final class SkyPacks {
    private static void load(String file) {
       Path dir = dir();
       Minecraft mc = Minecraft.getInstance();
-      WORK.execute(() -> {
+      WORK.submit(() -> {
          Sky s = null;
 
          try {

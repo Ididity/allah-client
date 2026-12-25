@@ -8,6 +8,7 @@ import allahclient.core.Modules;
 import allahclient.core.Setting;
 import allahclient.render.Draw;
 import allahclient.render.SkyDome;
+import allahclient.render.Theme;
 import allahclient.util.Act;
 import allahclient.util.Day;
 import allahclient.util.Targets;
@@ -209,6 +210,7 @@ public final class Visual {
          l.clouds = this.cirrus.f() / 100.0F;
          l.caravan = this.caravan.value;
          l.meteors = this.meteors.value;
+         l.cyber = Theme.cyber();
          SkyDome.detail = this.quality.value;
          l.time = System.currentTimeMillis() % 86400000L / 1000.0;
          l.turn = (float)Math.toRadians((this.turn.get() + this.spin.get() * l.time / 60.0) % 360.0);

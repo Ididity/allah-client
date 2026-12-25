@@ -4,6 +4,7 @@ import allahclient.core.Lang;
 import allahclient.core.Modules;
 import allahclient.modules.Client;
 import allahclient.render.Draw;
+import allahclient.render.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
@@ -15,7 +16,7 @@ import net.minecraft.client.gui.screens.ProgressScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen;
 
-/** Die Wüsten-Animation beim Beitreten. Sie läuft so schnell, wie das Beitreten dauert, und blendet in die Welt über. */
+/** Die Start-Animation beim Beitreten. Sie läuft so schnell, wie das Beitreten dauert, und blendet in die Welt über. */
 public final class JoinAnimation {
    private static final Minecraft mc = Minecraft.getInstance();
    private static final DesertScene SCENE = new DesertScene();
@@ -85,7 +86,7 @@ public final class JoinAnimation {
             Desert.button(g, w);
             Draw d = new Draw(g, 0.0F, Draw.ratio());
             float k = Desert.unit(g, d);
-            d.text(w.getMessage().getString(), (w.getX() + w.getWidth() / 2.0F) * k, (w.getY() + w.getHeight() / 2.0F) * k, Draw.Font.BOLD, -3111, 0.5F);
+            d.text(w.getMessage().getString(), (w.getX() + w.getWidth() / 2.0F) * k, (w.getY() + w.getHeight() / 2.0F) * k, Draw.Font.BOLD, Theme.cyber() ? 0xFFDFF5FF : -3111, 0.5F);
             d.end();
          }
       }
@@ -129,7 +130,7 @@ public final class JoinAnimation {
       SCENE.sand = a.wind.value;
       IntroScreen.scene(d, SCENE, Math.min(0.999F, p), time);
       if (note != null) {
-         d.text(Lang.t(note), d.w / 2.0F, d.h - 22.0F, Draw.Font.BODY, Draw.fade(-1454176, 0.85F), 0.5F);
+         d.text(Lang.t(note), d.w / 2.0F, d.h - 22.0F, Draw.Font.BODY, Draw.fade(Theme.cyber() ? 0xFF8FDFFF : -1454176, 0.85F), 0.5F);
       }
 
       d.end();

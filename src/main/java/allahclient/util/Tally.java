@@ -21,6 +21,8 @@ public final class Tally {
    public float heal;
    public int food;
    public int pops;
+   /** Alle Totems seit er zuletzt gestorben ist, und wie viele es beim Sterben waren. */
+   public int total, fell;
    private int chewed;
    private ItemStack meal = ItemStack.EMPTY;
    private int left;
@@ -47,15 +49,18 @@ public final class Tally {
       if (e instanceof Player) {
          Tally t = ALL.computeIfAbsent(e.getUUID(), k -> new Tally());
          t.pops++;
+         t.total++;
+         Life.pop(e);
          t.hurt = Inv.now();
       }
    }
 
    /** Ausgerechneter Schaden, siehe Hits. */
-   static void hurt(LivingEntity e, float amount) {
+   static void hurt(LivingEntity e, float amount, boolean sure, long at) {
       if (e instanceof Player) {
          Tally t = ALL.computeIfAbsent(e.getUUID(), k -> new Tally());
          t.damage += amount;
+         Life.hurt(e, amount, sure, at);
          t.hurt = Inv.now();
       }
    }
@@ -78,8 +83,15 @@ public final class Tally {
          t.seen = now;
          if (!p.isAlive() || p.getHealth() <= 0.0F) {
             t.reset();
+            if (t.total > 0) {
+               t.fell = t.total;
+               t.total = 0;
+            }
+
             continue;
          }
+
+         t.fell = 0;
 
          ItemStack s = p.isUsingItem() ? p.getUseItem() : ItemStack.EMPTY;
          if (s.has(DataComponents.FOOD) && s.has(DataComponents.CONSUMABLE)) {
@@ -94,6 +106,7 @@ public final class Tally {
             if (count(p, t.meal) < t.left && t.chewed >= t.meal.getUseDuration(p) - 6) {
                t.food++;
                float w = worth(t.meal);
+               Life.ate(p, w);
                if (w > 0.0F) {
                   t.heal += w;
                   allahclient.modules.Render.DamageNumbers.healed(p, w);

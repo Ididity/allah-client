@@ -38,7 +38,7 @@ public class ConfirmScreen extends UiScreen {
       this.d.roundV(x, y, w, h, 12.0F, Theme.bg(), Theme.deep());
       this.d.frame(x + 0.7F, y + 0.7F, w - 1.4F, h - 1.4F, 12.0F, 1.2F, 1.0F);
       this.d.frame(x + 5.0F, y + 5.0F, w - 10.0F, h - 10.0F, 11.0F, 0.7F, 0.35F);
-      this.d.icon(Icons.LOGO, this.d.w / 2.0F - 12.0F, y + 10.0F, 24.0F, 1.1F, Theme.on());
+      this.d.icon(Icons.logo(), this.d.w / 2.0F - 12.0F, y + 10.0F, 24.0F, 1.1F, Theme.on());
       this.d.text(this.title, this.d.w / 2.0F, y + 44.0F, Draw.Font.HEAD, Theme.head(), 0.5F);
 
       for (int i = 0; i < l.size(); i++) {

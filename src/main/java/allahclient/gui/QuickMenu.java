@@ -93,13 +93,18 @@ public class QuickMenu extends UiScreen {
          new Tool("sunflower", "Sky Selector", Lang.t("Himmel aus deinen Paketen"), () -> mc.gui.setScreen(new SkyScreen(this))),
          new Tool("jukebox", "Minigames", Lang.t("Spiele und Duelle"), () -> this.big(Category.MINIGAMES)),
          new Tool("item_frame", Lang.t("HUD verschieben"), Lang.t("Anzeigen anordnen"), () -> mc.gui.setScreen(new HudEditor(this))),
-         new Tool("filled_map", "Stats Calculator", Lang.t("Zahlen vom Scoreboard verfolgen"), () -> this.settings(Modules.get(allahclient.modules.Hud.StatsCalc.class)))
+         new Tool("filled_map", "Stats Calculator", Lang.t("Zahlen vom Scoreboard verfolgen"), () -> this.settings(Modules.get(allahclient.modules.Hud.StatsCalc.class))),
+         new Tool(Theme.cyber() ? "sandstone" : "amethyst_shard", Lang.t(Theme.cyber() ? "Wüsten-Stil" : "Cyber-Stil"), Lang.t("Aussehen wechseln"), () -> {
+            menu().swap();
+            this.icons.keySet().removeIf(k -> k.startsWith("#"));
+            this.open = 0.0F;
+         })
       );
    }
 
    private List<Module> found() {
       String q = ClickGui.norm(this.search.text.trim());
-      String key = q + Lang.german() + menu().language.value;
+      String key = q + Lang.german() + menu().language.value + Theme.cyber();
       if (key.equals(this.foundFor)) {
          return this.found;
       }
@@ -196,9 +201,9 @@ public class QuickMenu extends UiScreen {
 
    private void header(float x, float y, float w) {
       float cy = y + 13.0F;
-      this.d.icon(Icons.LOGO, x, cy - 11.0F, 22.0F, 1.2F, Theme.on());
-      this.d.text("Allah Client", x + 28.0F, cy, N, Theme.head());
-      float at = x + 38.0F + this.d.width("Allah Client", N);
+      this.d.icon(Icons.logo(), x, cy - 11.0F, 22.0F, 1.2F, Theme.on());
+      this.d.text(Theme.brand(), x + 28.0F, cy, N, Theme.head());
+      float at = x + 38.0F + this.d.width(Theme.brand(), N);
       float vw = this.d.width(AllahClient.VERSION, S) + 14.0F;
       this.d.round(at, cy - 8.0F, vw, 16.0F, 5.0F, Theme.on());
       this.d.text(AllahClient.VERSION, at + vw / 2.0F, cy, S, Theme.ink(), 0.5F);
@@ -274,7 +279,7 @@ public class QuickMenu extends UiScreen {
    private void picture(Module m, float x, float y, float size) {
       if (mc.level == null) {
          // Ohne Welt gibt es noch keine fertigen Items
-         this.d.image(m.category.image(), x, y, size, -1);
+         Icons.category(this.d, m.category, x, y, size, 1.0F);
       } else {
          this.d.item(this.icon(m), x, y, size);
       }
@@ -297,7 +302,7 @@ public class QuickMenu extends UiScreen {
          if (mc.level != null) {
             this.d.item(this.icons.computeIfAbsent("#" + t.item, k -> stack(t.item)), tx + 9.0F, ty + 9.0F, 16.0F);
          } else {
-            this.d.image(Category.CLIENT.image(), tx + 9.0F, ty + 9.0F, 16.0F, -1);
+            Icons.category(this.d, Category.CLIENT, tx + 9.0F, ty + 9.0F, 16.0F, 1.0F);
          }
 
          this.d.text(this.d.clip(t.title, tw - 42.0F, B), tx + 34.0F, ty + 11.5F, B, Theme.head());
@@ -347,7 +352,7 @@ public class QuickMenu extends UiScreen {
 
       this.card(x, y, w, h, false);
       boolean top = this.hover(x, y, w, HEAD);
-      this.d.image(c.image(), x + 11.0F, y + 7.0F, 19.0F, -1);
+      Icons.category(this.d, c, x + 11.0F, y + 7.0F, 19.0F, 1.0F);
       this.d.text(c.title(), x + 36.0F, y + 17.0F, N, top ? Theme.on() : Theme.head());
       long on = list.stream().filter(m -> m.switchable && m.enabled()).count();
       if (on > 0) {

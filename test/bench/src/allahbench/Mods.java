@@ -55,6 +55,9 @@ import net.minecraft.world.phys.Vec3;
 final class Mods {
    private static final int G = 71;
    private static final List<Task> ALL = new ArrayList<>();
+   /** Größter und mittlerer Fehler vom angezeigten Leben. */
+   private static double[] off = new double[2];
+
    /** Kommt erst dran, wenn das Gelände steht. */
    static final List<Runnable> FILL = new ArrayList<>();
    /** Kommt dran, wenn ich dort stehe. */
@@ -858,6 +861,116 @@ final class Mods {
          double y = mc.player.onGround() ? 0.0 : mc.player.getDeltaMovement().y;
          aim(mc, 0.5, 102.2 - y, 3.0);
       }).value(() -> foe.getOffhandItem().getDamageValue()).end(() -> foe.getOffhandItem().isEmpty() || foe.getOffhandItem().getDamageValue() > 10);
+      new Task("Crystal-Timing", "zweiter Crystal gleich nach dem ersten").ticks(60).look(0, 22).build(() -> {
+         firm();
+         spawn(EntityTypes.END_CRYSTAL, 0.5, 101, 3.5);
+      }).server(t -> {
+         if (t == 23) spawn(EntityTypes.END_CRYSTAL, 0.5, 101, 3.5);
+         if (t == 58) loose();
+      }).client((mc, t) -> click(mc, t == 20 || t == 25)).value(() -> hits(true)).until(() -> foe.hurts.stream().filter(h -> h.blast() && (h.pop() || h.dead() || h.before() - h.after() > 3.0F)).count() >= 2);
+      new Task("Crystal-Timing", "Crystal gleich nach dem Schwert").ticks(60).look(0, 0).build(() -> {
+         firm();
+         foe.snapTo(0.5, 101, 3.2, 180.0F, 0.0F);
+         put(0, 100, 3, Blocks.STONE);
+         put(2, 100, 2, Blocks.OBSIDIAN);
+         spawn(EntityTypes.END_CRYSTAL, 2.5, 101, 2.5);
+      }).server(t -> {
+         if (t == 58) loose();
+      }).client((mc, t) -> {
+         if (t < 22) aim(mc, 0.5, 102.2, 3.2);
+         else aim(mc, 2.5, 101.6, 2.5);
+         click(mc, t == 20 || t == 24);
+      }).value(() -> foe.hurts.stream().filter(Dummy.Hurt::blast).mapToDouble(h -> h.before() - h.after()).max().orElse(0.0)).end(() -> foe.hurts.stream().anyMatch(h -> h.blast() && h.before() - h.after() > 13.5F));
+      // Schlägt ein Modul von allein auf Crystals, muss trotzdem jeder voll zählen
+      for (String who : new String[]{"Crystal Aura", "Crystal Makro"}) {
+         Task q = new Task(who, "mit Crystal-Timing, dazu mein Schwert").ticks(200).look(0, 29).build(() -> {
+            firm();
+            give(0, Items.NETHERITE_SWORD, 1);
+            give(1, Items.END_CRYSTAL, 64);
+            give(2, Items.OBSIDIAN, 64);
+            foe.snapTo(0.5, 101, 4.9, 180.0F, 0.0F);
+            // Auf Stein lohnt sich für die Aura hier keine Stelle: Sie bekäme selbst zu viel ab
+            if (who.equals("Crystal Aura")) for (int x = -6; x <= 6; x++) for (int z = -3; z <= 9; z++) put(x, 100, z, Blocks.OBSIDIAN);
+         }).server(t -> {
+            // Sonst ist er nach drei Crystals tot, und meins genauso
+            foe.setHealth(20.0F);
+            me.setHealth(20.0F);
+            foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            if (t % 45 == 20) foe.hurtServer(l, l.damageSources().playerAttack(me), 17.0F);
+            if (t == 198) loose();
+         });
+         if (who.equals("Crystal Aura")) q.set("Aktiv", 1);
+         else q.key(8, 190);
+         q.value(() -> foe.hurts.stream().filter(Dummy.Hurt::blast).filter(h -> h.before() - h.after() < 9.0F && !h.pop()).count())
+            .end(() -> foe.hurts.stream().filter(h -> h.blast() && (h.pop() || h.before() - h.after() >= 9.0F)).count() >= 4
+               && foe.hurts.stream().filter(h -> h.blast() && !h.pop() && h.before() - h.after() < 9.0F).count() == 0);
+      }
+
+      String[] lies = {"Server würfelt das Leben", "Server sagt immer 20", "Server lügt manchmal"};
+      for (int k = 1; k <= 3; k++) {
+         final int how = k;
+         new Task("Gegner-Karte", lies[k - 1]).ticks(260).look(0, 5).build(() -> {
+            give(0, Items.NETHERITE_SWORD, 1);
+            Liar.install(me);
+            foe(0.5, 101, 3.0, 180.0F);
+            Liar.about(foe, how);
+            foe.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+            foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            foe.getFoodData().setSaturation(20.0F);
+            Bench.armor(me, 4);
+            me.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+            foe.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+            off = new double[2];
+         }).server(t -> {
+            // Ab und zu etwas Größeres als mein Schwert
+            if (t == 60 || t == 150) l.explode(null, 3.2, 101.0, 3.0, 6.0F, false, net.minecraft.world.level.Level.ExplosionInteraction.NONE);
+            if (t > 20) {
+               double d = life(t);
+               off[0] = Math.max(off[0], d);
+               off[1] += d / 239.0;
+            }
+            if (t == 258) {
+               Liar.mode = 0;
+               loose();
+            }
+         }).client((mc, t) -> click(mc, t > 10 && t % 14 == 0)).value(() -> off[1]).end(() -> off[1] < 1.5);
+      }
+   }
+
+   private static void firm() {
+      give(0, Items.NETHERITE_SWORD, 1);
+      put(0, 100, 3, Blocks.OBSIDIAN);
+      foe(0.5, 101, 5.4, 180.0F);
+      Bench.armor(me, 4);
+      // Sonst fliegen beide schon beim ersten weg
+      for (ServerPlayer p : new ServerPlayer[]{me, foe}) p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+   }
+
+   private static void loose() {
+      me.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(0.0);
+   }
+
+   /** Meldet mir ein falsches Leben vom Gegner. */
+   @SuppressWarnings({"unchecked", "rawtypes"})
+   static void lie(float hp) {
+      var all = foe.getEntityData().getNonDefaultValues();
+      if (all == null) return;
+      for (var v : all) {
+         if (v.value() instanceof Float f && Math.abs(f - foe.getHealth()) < 0.001F) {
+            me.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(foe.getId(), List.of(new net.minecraft.network.syncher.SynchedEntityData.DataValue(v.id(), v.serializer(), hp))));
+            return;
+         }
+      }
+   }
+
+   /** So weit liegt das angezeigte Leben neben dem echten. */
+   private static double life(int t) {
+      Minecraft mc = Minecraft.getInstance();
+      if (foe == null || mc.level == null || !(mc.level.getEntity(foe.getId()) instanceof net.minecraft.world.entity.LivingEntity e)) return 99.0;
+      double shown = allahclient.util.Life.of(e), real = foe.getHealth() + foe.getAbsorptionAmount();
+      if (t % 10 == 0) System.out.println(String.format(Locale.ROOT, "[BENCH] LEBEN %d echt %.1f gemeldet %.1f gezeigt %.1f %s", t, real, e.getHealth(), shown, (allahclient.util.Life.counted(e) ? "gerechnet " : "vom Server ") + allahclient.util.Life.score()));
+      return Math.abs(shown - real);
    }
 
    /** Ein einzelner Linksklick. */
@@ -936,6 +1049,10 @@ final class Mods {
          me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
          mark = q.module.equals("Auto Fish") ? me.getStats().getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.FISH_CAUGHT)) : 0;
          Land.apply(l);
+         // Was aus der Kiste vom letzten Durchgang gefallen ist, zählte sonst mit
+         for (Entity e : l.getAllEntities()) if (e instanceof net.minecraft.world.entity.item.ItemEntity) e.discard();
+         me.getInventory().clearContent();
+         me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
          FILL.clear();
          LATER.clear();
          me.stopRiding();
@@ -1023,7 +1140,8 @@ final class Mods {
          Minecraft mc = Minecraft.getInstance();
          System.out.println(String.format(Locale.ROOT, "[BENCH] MODSPUR %s t%d ich %.2f %.2f %.2f Blick %.1f %.1f %s Hand %s benutzt %s Ziel %s", q.module, t, mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.getYRot(), mc.player.getXRot(),
             mc.player.onGround() ? "Boden" : "Luft", mc.player.getMainHandItem().getItem(), mc.player.isUsingItem(), mc.hitResult == null ? "nichts" : mc.hitResult.getType())
-            + (mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult b ? " " + b.getBlockPos().toShortString() : "") + " Abbau-Pause " + ((allahclient.mixin.InteractionManagerAccessor)mc.gameMode).allah$breakCooldown());
+            + (mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult b ? " " + b.getBlockPos().toShortString() : "") + " Abbau-Pause " + ((allahclient.mixin.InteractionManagerAccessor)mc.gameMode).allah$breakCooldown()
+            + (mc.gui.screen() == null ? "" : " Bild " + mc.gui.screen().getClass().getSimpleName()) + " Nutzen " + mc.options.keyUse.isDown() + " Pause " + ((allahclient.mixin.MinecraftClientAccessor)mc).allah$useCooldown());
       }
    }
 

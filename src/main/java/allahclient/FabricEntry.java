@@ -49,10 +49,14 @@ public class FabricEntry implements ClientModInitializer {
             Screens.getWidgets(s).add(b);
          }
       });
-      ClientCommandRegistrationCallback.EVENT.register((d, a) -> d.register(ClientCommands.literal("allah").executes(c -> {
-         AllahClient.openMenu();
-         return 1;
-      })));
+      ClientCommandRegistrationCallback.EVENT.register((d, a) -> {
+         for (String s : new String[]{"allah", "cyber"}) {
+            d.register(ClientCommands.literal(s).requires(c -> AllahClient.opens(s)).executes(c -> {
+               AllahClient.openMenu();
+               return 1;
+            }));
+         }
+      });
 //#if >=26.4
       ScreenEvents.AFTER_INIT.register((mc, s, w, h) -> ScreenEvents.afterExtract(s).register((x, g) -> AllahClient.over(x, g, g.partialTicks())));
 //#else

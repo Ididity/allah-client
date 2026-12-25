@@ -20,7 +20,7 @@ public class SkyScreen extends UiScreen {
    private static final Draw.Font S = Draw.Font.SMALL;
    private static final int PW = 240;
    private static final int PH = 135;
-   private static final Identifier[] OWN = new Identifier[4];
+   private static final Identifier[] OWN = new Identifier[8];
    private final Scroll scroll = new Scroll();
 
    public SkyScreen(Screen parent) {
@@ -137,8 +137,10 @@ public class SkyScreen extends UiScreen {
 
    /** Kleines Bild vom eigenen Himmel, einmal ausgerechnet statt als Datei mitgeliefert. */
    private static Identifier own(int k) {
-      if (OWN[k] == null) {
+      int at = Theme.cyber() ? k + 4 : k;
+      if (OWN[at] == null) {
          SkyDome.Look l = new SkyDome.Look();
+         l.cyber = Theme.cyber();
          l.day = k == 0 || k == 2 ? 1.0F : 0.0F;
          l.dawn = k == 1 ? 1.0F : 0.0F;
          l.night = k == 3 ? 1.0F : 0.0F;
@@ -170,11 +172,11 @@ public class SkyScreen extends UiScreen {
                fill(img, q, c[0]);
             }
          });
-         OWN[k] = Identifier.fromNamespaceAndPath("allahclient", "himmel/eigen" + k);
-         Compat.texture(OWN[k], "Himmel", img);
+         OWN[at] = Identifier.fromNamespaceAndPath("allahclient", "himmel/eigen" + at);
+         Compat.texture(OWN[at], "Himmel", img);
       }
 
-      return OWN[k];
+      return OWN[at];
    }
 
    private static void fill(NativeImage img, float[][] q, int c) {

@@ -87,8 +87,13 @@ public class AllahClient {
    /** Knopf für Startbildschirm und Pausenmenü, sonst null. */
    public static Button button(Screen s) {
       return s instanceof TitleScreen || s instanceof PauseScreen
-         ? Button.builder(Component.literal("Allah Client"), b -> mc.gui.setScreen(new ClickGui(s))).bounds(6, s.height - 26, 100, 20).build()
+         ? Button.builder(Component.literal(Theme.brand()), b -> mc.gui.setScreen(new ClickGui(s))).bounds(6, s.height - 26, 100, 20).build()
          : null;
+   }
+
+   /** Öffnet dieser Befehl das Menü? /cyber geht nur im Cyber-Stil. */
+   public static boolean opens(String command) {
+      return command.equals("allah") || command.equals("cyber") && Theme.cyber();
    }
 
    public static void openMenu() {
@@ -232,7 +237,9 @@ public class AllahClient {
       Stats.tick();
       allahclient.util.Hits.tick();
       allahclient.util.Tally.tick();
+      allahclient.util.Life.tick();
       Seen.tick();
+      allahclient.util.Marks.tick();
       Modules.get(Client.AutoReconnect.class).always();
       Spots.tick();
       allahclient.util.Learn.tick();
@@ -255,7 +262,7 @@ public class AllahClient {
          }
 
          if (var3 > 0 && !ServerGate.allowed()) {
-            Notify.warn("Allah Client", "Auf diesem Server laufen nur Design und Anzeigen");
+            Notify.warn(Theme.brand(), "Auf diesem Server laufen nur Design und Anzeigen");
          }
       }
 

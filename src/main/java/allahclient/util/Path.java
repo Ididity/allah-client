@@ -70,6 +70,32 @@ public final class Path {
    }
 
    /** Bis auf so viele Blöcke an diese Stelle heran. up: auch die Höhe muss ungefähr stimmen. */
+   /** Raus aus der Lava und so weit weg, dass sie nicht gleich nachfließt. */
+   public static Path.Goal dry() {
+      return new Path.Goal() {
+         @Override
+         public boolean done(int x, int y, int z) {
+            BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+            for (int a = -2; a <= 2; a++) {
+               for (int b = -2; b <= 2; b++) {
+                  for (int h = 0; h <= 3; h++) {
+                     if (Math.abs(a) + Math.abs(b) < 4 && mc.level.getFluidState(p.set(x + a, y + h, z + b)).is(FluidTags.LAVA)) {
+                        return false;
+                     }
+                  }
+               }
+            }
+
+            return true;
+         }
+
+         @Override
+         public double left(int x, int y, int z) {
+            return 0.0;
+         }
+      };
+   }
+
    public static Path.Goal near(double gx, double gy, double gz, double radius, boolean up) {
       return new Path.Goal() {
          @Override
@@ -114,6 +140,8 @@ public final class Path {
    public boolean leaps = true;
    public boolean swims = true;
    public int fall = 3;
+   /** Ich stehe schon in der Lava: Dann geht es auch durch sie hindurch, nur möglichst kurz. */
+   public boolean brave;
    public int most = 40000;
    /** Diese Blöcke niemals abbauen. */
    public java.util.function.Predicate<BlockState> keep = s -> false;
@@ -395,7 +423,7 @@ public final class Path {
       Block b = s.getBlock();
       int r = 0;
       if (!s.getFluidState().isEmpty()) {
-         r |= s.getFluidState().is(FluidTags.LAVA) ? LAVA | BAD : WET;
+         r |= s.getFluidState().is(FluidTags.LAVA) ? (this.brave ? LAVA : LAVA | BAD) : WET;
       }
 
       if (b instanceof BaseFireBlock
@@ -533,7 +561,7 @@ public final class Path {
 
    /** Aufschlag für Stellen, an denen man ungern langläuft. */
    private double risk(int x, int y, int z) {
-      double r = 0.0;
+      double r = (this.cell(x, y, z) & LAVA) != 0 ? 30.0 : 0.0;
 
       for (int i = 0; i < 4; i++) {
          int a = x + DX[i], b = z + DZ[i];

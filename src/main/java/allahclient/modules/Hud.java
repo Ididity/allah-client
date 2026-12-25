@@ -9,6 +9,7 @@ import allahclient.core.Modules;
 import allahclient.core.ServerGate;
 import allahclient.core.Setting;
 import allahclient.render.Draw;
+import allahclient.render.Tape;
 import allahclient.render.Icons;
 import allahclient.render.Theme;
 import allahclient.util.Act;
@@ -66,10 +67,10 @@ import org.joml.Matrix3x2fStack;
 import org.joml.Vector2f;
 
 public final class Hud {
-   private static final Draw.Font S = Draw.Font.SMALL;
+   static final Draw.Font S = Draw.Font.SMALL;
    private static final Draw.Font B = Draw.Font.BODY;
-   private static final Draw.Font F = Draw.Font.BOLD;
-   private static final Draw.Font N = Draw.Font.NAME;
+   static final Draw.Font F = Draw.Font.BOLD;
+   static final Draw.Font N = Draw.Font.NAME;
    static final EquipmentSlot[] ARMOR = new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
    private static final List<float[]> TAKEN = new ArrayList<>();
    private static final ArrayDeque<long[]> CHAT = new ArrayDeque<>();
@@ -211,21 +212,62 @@ public final class Hud {
       }
    }
 
-   public static void renderAll(Draw var0) {
-      begin(var0, null);
+   /** So viele Anzeigen dürfen noch neu gezeichnet werden. Wächst mit der Zeit, damit nicht alle im selben Bild dran sind. */
+   private static double credit;
+   private static float lastW;
+   private static float lastH;
+   private static float lastRatio;
+   /** Nur für Tests: jede Anzeige einmal zeichnen, danach nur noch wiederholen. */
+   private static final boolean STILL = Boolean.getBoolean("allahclient.standbild");
 
-      for (Module var2 : Modules.ALL) {
-         if (var2 instanceof Hud.Element var3 && var3.active()) {
-            float var4 = var0.alpha;
+   public static void renderAll(Draw d) {
+      long before = frame;
+      begin(d, null);
+      Minecraft mc = Minecraft.getInstance();
+      // In Menüs und beim Neuladen kann sich die Schrift ändern, dann lieber jedes Bild frisch
+      boolean fresh = mc.gui.screen() != null || mc.gui.overlay() != null || d.w != lastW || d.h != lastH || d.ratio != lastRatio;
+      lastW = d.w;
+      lastH = d.h;
+      lastRatio = d.ratio;
+      int n = 0;
+      double all = 0.0;
 
-            try {
-               var3.render(var0, false);
-            } catch (Exception var6) {
-               AllahClient.LOG.error("HUD {}", var3.name, var6);
-               var3.set(false, false);
+      for (Module m : Modules.ALL) {
+         if (m instanceof Hud.Element e && e.active()) {
+            n++;
+            all += e.rate();
+         }
+      }
+
+      credit = Math.min(n, credit + all * Math.min(0.1, (frame - before) / 1.0E9));
+
+      for (Module m : Modules.ALL) {
+         if (m instanceof Hud.Element e) {
+            if (!e.active()) {
+               e.drawn = 0L;
+               continue;
             }
 
-            var0.alpha = var4;
+            long age = frame - e.drawn;
+            boolean live = fresh || e.drawn == 0L || e.live();
+            if (!live && (STILL || age < (age > 40000000L || credit >= 1.0 ? 1000000000L / e.rate() - 1500000L : Long.MAX_VALUE))) {
+               e.again(d);
+               continue;
+            }
+
+            if (!live) {
+               credit--;
+            }
+
+            ease = 1.0F - (float)Math.exp(-Math.min(0.25, age / 1.0E9) * 14.0);
+            e.drawn = frame;
+
+            try {
+               e.render(d);
+            } catch (Exception x) {
+               AllahClient.LOG.error("HUD {}", e.name, x);
+               e.set(false, false);
+            }
          }
       }
    }
@@ -507,6 +549,11 @@ public final class Hud {
       public Compass() {
          super("Kompass", "Leiste mit Himmelsrichtungen oben im Bild.", 50.0, 1.4, false);
          this.players = this.bool("Wegpunkte anzeigen", true);
+      }
+
+      @Override
+      protected int rate() {
+         return 144;
       }
 
       @Override
@@ -840,6 +887,10 @@ public final class Hud {
 
    public abstract static class Element extends Module {
       protected boolean idle;
+      /** Was zuletzt gezeichnet wurde, wann, und ob es Platz belegt hat. */
+      private final Tape tape = new Tape();
+      private long drawn;
+      private float[] took;
       private float ox;
       private float oy;
       private boolean placed;
@@ -923,6 +974,38 @@ public final class Hud {
 
       public float scale() {
          return this.size.f() / 100.0F;
+      }
+
+      /** Hängt die Anzeige an etwas, das sich mit der Kamera bewegt, muss sie jedes Bild frisch sein. */
+      protected boolean live() {
+         return false;
+      }
+
+      /** So oft pro Sekunde wird sie höchstens neu gezeichnet. */
+      protected int rate() {
+         return 60;
+      }
+
+      private void render(Draw d) {
+         Draw t = new Draw(this.tape.record(d.ctx), d);
+         int n = Hud.TAKEN.size();
+
+         try {
+            this.render(t, false);
+         } finally {
+            t.end();
+         }
+
+         this.took = Hud.TAKEN.size() > n ? Hud.TAKEN.getLast() : null;
+         this.tape.play(d.ctx.guiRenderState);
+      }
+
+      private void again(Draw d) {
+         if (this.took != null) {
+            Hud.TAKEN.add(this.took);
+         }
+
+         this.tape.play(d.ctx.guiRenderState);
       }
 
       public void render(Draw var1, boolean var2) {
@@ -1032,7 +1115,7 @@ public final class Hud {
                var1.glow(var2 + 1.0F, var3 + 1.0F, var4 - 2.0F, var5 - 2.0F, var7, 7.0F, Draw.fade(1879048192, var6));
             }
 
-            var1.form(var2, var3, var4, var5, var7, (var1x, var2x) -> var8, var9);
+            var1.form(var2, var3, var4, var5, var7, var8, var9);
             if (this.gold.value) {
                var1.border(var2 + 0.6F, var3 + 0.6F, var4 - 1.2F, var5 - 1.2F, var7, 0.8F, Draw.fade(Theme.on(), 0.62F), var9);
             }
@@ -1454,7 +1537,7 @@ public final class Hud {
                Targets.friend(var3) ? -6501489 : Theme.head(),
                0.0F
             );
-            int var10 = this.pops.value ? Render.PopCounter.POPS.getOrDefault(var3.getUUID(), 0) : 0;
+            int var10 = this.pops.value ? allahclient.util.Tally.of(var3).total : 0;
             if (var10 > 0) {
                this.txt(var1, "-" + var10 + " Totem" + (var10 == 1 ? "" : "s"), this.x + this.w - 9.0F, this.y + 11.5F, Hud.S, -998308, 1.0F);
             } else if (this.blast.value) {
@@ -1563,13 +1646,29 @@ public final class Hud {
          "minecraft:experience_bottle"
       );
       private final Setting.Bool zero;
-      private final Setting.Mode way = this.mode("Anordnung", 0, "Nebeneinander", "Untereinander");
+      private final Setting.Mode way = this.mode("Anordnung", 0, "Nebeneinander", "Untereinander", "Große Kacheln");
       private final Setting.Num few;
 
       public ItemCounter() {
          super("Item-Zähler", "Zählt Totems, Crystals und andere Items im Inventar.", 11.0, 98.6, false);
          this.zero = this.bool("Auch bei 0 anzeigen", true);
          this.few = this.num("Rot ab", 1.0, 0.0, 64.0, 1.0, "Stück");
+      }
+
+      /** Für jedes Item eine eigene Kachel, großes Bild und darunter die Zahl. */
+      private void tiles(Draw d, List<Item> what, List<Integer> many) {
+         float left = this.x;
+
+         for (int i = 0; i < what.size(); i++) {
+            this.x = left + i * 45.0F;
+            this.panel(d, 40.0F, 48.0F);
+            d.item(new ItemStack((ItemLike)what.get(i)), this.x + 9.0F, this.y + 7.0F, 22.0F);
+            this.txt(d, String.valueOf(many.get(i)), this.x + 20.0F, this.y + 38.0F, Hud.N, many.get(i) <= this.few.get() ? -685462 : this.ink(), 0.5F);
+         }
+
+         this.x = left;
+         this.w = Math.max(40.0F, what.size() * 45.0F - 5.0F);
+         this.h = 48.0F;
       }
 
       @Override
@@ -1590,6 +1689,11 @@ public final class Hud {
          }
 
          boolean var10 = this.way.is(1);
+         if (this.way.is(2)) {
+            this.tiles(var1, var3, var4);
+            return;
+         }
+
          if (var10) {
             this.panel(var1, 48.0F, Math.max(1, var3.size()) * 18 + 8);
          } else {
@@ -1768,7 +1872,13 @@ public final class Hud {
       private final Setting.Num speed;
       private final Setting.Listing hidden;
       private long last;
-      private static final int[] CAT = new int[]{-892868, -2512912, -998308, -10499656, -6501489, -1458590, -528675, -4215152};
+      // Eine Farbe je Kategorie, in ihrer Reihenfolge
+      private static final int[] CAT = new int[]{
+         -892868, -2512912, -998308, -10499656, -6501489, -1534582, -1458590, -528675, -8407351, -2569556, -4215152, -927325
+      };
+      private static final int[] NEON = new int[]{
+         0xFFFF7AA8, 0xFFB47CFF, 0xFFFFB070, 0xFF5CD6FF, 0xFF7CF0C8, 0xFFFF8CF0, 0xFF6F9BFF, 0xFFEAF2FF, 0xFF8FB4FF, 0xFFB9C8F2, 0xFF9A8CFF, 0xFFE0C6FF
+      };
 
       public ModuleList() {
          super("Modul-Liste", "Liste aller eingeschalteten Module.", 99.2, 1.4, true);
@@ -1810,7 +1920,9 @@ public final class Hud {
          }
 
          if (this.sort.is(0)) {
-            var6.sort((var2x, var3x) -> Float.compare(this.len(var1, var3x), this.len(var1, var2x)));
+            java.util.IdentityHashMap<Module, Float> long1 = new java.util.IdentityHashMap<>();
+            var6.forEach(m -> long1.put(m, this.len(var1, m)));
+            var6.sort((a, b) -> Float.compare(long1.get(b), long1.get(a)));
          } else if (this.sort.is(1)) {
             var6.sort((var0, var1x) -> var0.title().compareToIgnoreCase(var1x.title()));
          }
@@ -1833,7 +1945,7 @@ public final class Hud {
                case 0 -> Theme.wave(-var11 * 0.06F);
                case 1 -> this.ink();
                case 2 -> this.own.get();
-               default -> CAT[var12.category.ordinal()];
+               default -> (Theme.cyber() ? NEON : CAT)[var12.category.ordinal() % CAT.length];
             };
             if (!var12.allowed()) {
                var18 = Theme.dim();
@@ -1936,7 +2048,7 @@ public final class Hud {
 
                if (this.hp.value) {
                   String var12 = Lang.num(Dmg.health(var6), 0);
-                  this.txt(var1, var12, var8, var7, Hud.F, Render.healthColor(Math.min(1.0F, var6.getHealth() / var6.getMaxHealth())), 1.0F);
+                  this.txt(var1, var12, var8, var7, Hud.F, Render.healthColor(Math.min(1.0F, allahclient.util.Life.red(var6) / var6.getMaxHealth())), 1.0F);
                   var8 -= 18.0F;
                }
 
@@ -2064,6 +2176,11 @@ public final class Hud {
          this.cf = this.color("Farbe Freunde", -6501489);
          this.cm = this.color("Farbe Monster", -1458590);
          this.ca = this.color("Farbe Tiere", -4215152);
+      }
+
+      @Override
+      protected int rate() {
+         return 144;
       }
 
       @Override
@@ -2297,6 +2414,11 @@ public final class Hud {
          this.target = null;
       }
 
+      @Override
+      protected boolean live() {
+         return this.where.is(1) && this.show > 0.02F;
+      }
+
       /** Klebt die Anzeige rechts neben den Spieler, links wenn dort kein Platz ist. */
       private void beside(Draw d, LivingEntity e) {
          if (this.where.is(1) && mc.player != null && e != mc.player && mc.player.distanceTo(e) <= this.near.get()) {
@@ -2345,7 +2467,7 @@ public final class Hud {
             var1.alpha = var5 * this.show;
             this.panel(var1, this.w, this.h);
             float var6 = var3.getMaxHealth();
-            float var7 = Math.max(0.0F, Math.min(1.0F, var3.getHealth() / var6));
+            float var7 = Math.max(0.0F, Math.min(1.0F, allahclient.util.Life.red(var3) / var6));
             float var8 = this.x + 10.0F;
             this.hp = this.hp + (var7 - this.hp) * 0.12F;
             if (this.face.value && this.show > 0.5F) {
@@ -2369,7 +2491,7 @@ public final class Hud {
             var1.pearl(var8 + var9 * this.hp, this.y + 22.2F, 3.0F, Theme.on());
             float var10 = this.y + 30.0F;
             String var11 = this.dist.value && mc.player != null ? Lang.num(Act.distance(var3), 1) + " m" : "";
-            int var12 = this.pops.value ? Render.PopCounter.POPS.getOrDefault(var3.getUUID(), 0) : 0;
+            int var12 = this.pops.value ? allahclient.util.Tally.of(var3).total : 0;
             if (var12 > 0) {
                var11 = var11 + (var11.isEmpty() ? "" : "   ") + Lang.f(var12 == 1 ? "%s Totem weg" : "%s Totems weg", var12);
             }
@@ -2583,6 +2705,11 @@ public final class Hud {
          this.moving = this.bool("Wandernder Goldverlauf", true);
       }
 
+      /** Wer nichts eigenes eingetragen hat, sieht den Namen vom gewählten Stil. */
+      private String brand() {
+         return this.title.value.equals("Allah Client") ? Theme.brand() : this.title.value;
+      }
+
       @Override
       protected void paint(Draw var1, boolean var2) {
          ArrayList<String> var3 = new ArrayList<>();
@@ -2607,7 +2734,7 @@ public final class Hud {
             var3.add(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")));
          }
 
-         float var10 = var1.width(this.title.value, Hud.N);
+         float var10 = var1.width(this.brand(), Hud.N);
          float var5 = 10 + (this.logo.value ? 18 : 0) + var10 + 9.0F;
 
          for (String var7 : var3) {
@@ -2618,11 +2745,11 @@ public final class Hud {
          float var11 = this.x + 9.0F;
          int var13 = this.moving.value ? Theme.wave(0.0F) : Theme.on();
          if (this.logo.value) {
-            var1.icon(Icons.LOGO, var11 - 1.0F, this.y + 2.5F, 16.0F, 1.2F, var13);
+            var1.icon(Icons.logo(), var11 - 1.0F, this.y + 2.5F, 16.0F, 1.2F, var13);
             var11 += 18.0F;
          }
 
-         this.txt(var1, this.title.value, var11, this.y + 11.0F, Hud.N, Draw.mix(Theme.head(), var13, 0.35F), 0.0F);
+         this.txt(var1, this.brand(), var11, this.y + 11.0F, Hud.N, Draw.mix(Theme.head(), var13, 0.35F), 0.0F);
          var11 += var10;
 
          for (String var9 : var3) {
