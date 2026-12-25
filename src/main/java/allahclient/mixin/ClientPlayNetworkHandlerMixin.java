@@ -88,6 +88,13 @@ public class ClientPlayNetworkHandlerMixin {
       }
    }
 
+   @Inject(method = "handleLevelEvent", at = @At("TAIL"))
+   private void allah$splash(net.minecraft.network.protocol.game.ClientboundLevelEventPacket p, CallbackInfo ci) {
+      if (p.getType() == 2007) {
+         allahclient.util.Life.splash(p.getPos(), p.getData());
+      }
+   }
+
    /** Vorher, denn danach ist das Item schon weg. */
    @Inject(method = "handleTakeItemEntity", at = @At("HEAD"))
    private void allah$took(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket p, CallbackInfo ci) {

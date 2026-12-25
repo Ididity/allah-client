@@ -70,6 +70,7 @@ final class Mods {
    private static double mark;
    private static int tick;
    private static double worth;
+   private static String lied = "";
    private static Vec3 before = Vec3.ZERO;
 
    private Mods() {
@@ -902,10 +903,34 @@ final class Mods {
          });
          if (who.equals("Crystal Aura")) q.set("Aktiv", 1);
          else q.key(8, 190);
-         q.value(() -> foe.hurts.stream().filter(Dummy.Hurt::blast).filter(h -> h.before() - h.after() < 9.0F && !h.pop()).count())
-            .end(() -> foe.hurts.stream().filter(h -> h.blast() && (h.pop() || h.before() - h.after() >= 9.0F)).count() >= 4
-               && foe.hurts.stream().filter(h -> h.blast() && !h.pop() && h.before() - h.after() < 9.0F).count() == 0);
+         // cool: So lange war er beim Treffer noch geschützt, über 10 zählt nur der Rest
+         q.value(() -> foe.hurts.stream().filter(h -> h.blast() && h.cool() > 10).count())
+            .end(() -> foe.hurts.stream().filter(h -> h.blast() && h.cool() <= 10).count() >= 4 && foe.hurts.stream().noneMatch(h -> h.blast() && h.cool() > 10));
       }
+
+      new Task("Gegner-Karte", "Heiltränke sind keine Lüge").ticks(260).look(0, 5).build(() -> {
+         give(0, Items.NETHERITE_SWORD, 1);
+         foe(0.5, 101, 3.0, 180.0F);
+         foe.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+         for (EquipmentSlot e : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) foe.setItemSlot(e, ItemStack.EMPTY);
+         off = new double[2];
+      }).server(t -> {
+         if (t % 45 == 40) {
+            ItemStack potion = new ItemStack(Items.SPLASH_POTION);
+            potion.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS, new net.minecraft.world.item.alchemy.PotionContents(net.minecraft.world.item.alchemy.Potions.STRONG_HEALING));
+            var x = new net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion(l, 0.5, 103.6, 3.9, potion);
+            x.setDeltaMovement(0.0, -0.5, 0.0);
+            l.addFreshEntity(x);
+         }
+         if (t > 20) {
+            double d = life(t);
+            off[0] = Math.max(off[0], d);
+            off[1] += d / 239.0;
+         }
+      }).client((mc, t) -> {
+         if (t == 1) lied = allahclient.util.Life.score().split(" ")[0];
+         click(mc, t > 10 && t % 14 == 0);
+      }).value(() -> off[1]).end(() -> off[1] < 0.8 && lied.equals(allahclient.util.Life.score().split(" ")[0]));
 
       String[] lies = {"Server würfelt das Leben", "Server sagt immer 20", "Server lügt manchmal"};
       for (int k = 1; k <= 3; k++) {
