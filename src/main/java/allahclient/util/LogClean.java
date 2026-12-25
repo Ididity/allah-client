@@ -16,7 +16,7 @@ import net.minecraft.client.Minecraft;
  */
 public final class LogClean {
    /** Woran man eine Zeile des Clients erkennt (alles klein geschrieben). */
-   private static final String[] MARKS = {"allahclient", "allah client", "allah-client", "itemmixer", "allahinjector", "[auto t-tap]"};
+   private static final String[] MARKS = {"allahclient", "allah client", "allah-client", "cyber client", "itemmixer", "allahinjector", "[auto t-tap]"};
    private static boolean quieted;
 
    private LogClean() {

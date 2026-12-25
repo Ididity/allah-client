@@ -137,7 +137,7 @@ func (v *view) field(p *paint, id, hint string, x, y, w float64, f field) {
 	if on || v.hover == id {
 		line = cGold
 	}
-	p.box(x, y, w, 40, 8, rgb(0x150e08), line, 1)
+	p.box(x, y, w, 40, 8, cEdge, line, 1)
 	s, c, cur := f.get(), cText, 0
 	if on {
 		s, cur = string(v.edit), min(v.cur, len(v.edit))
@@ -167,14 +167,14 @@ func (v *view) field(p *paint, id, hint string, x, y, w float64, f field) {
 }
 
 func (v *view) toggle(p *paint, id string, x, y float64, on bool, run func()) {
-	fill, knob, dx := rgb(0x2a1e13), cDim, 3.0
+	fill, knob, dx := cField, cDim, 3.0
 	line := cLine
 	if on {
-		fill, knob, dx = cGold, rgb(0x241607), 25
+		fill, knob, dx = cGold, cInk, 25
 		line = cGold
 	}
 	if v.hover == id || v.focus == id {
-		line = rgb(0xfff1d8)
+		line = cHead
 	}
 	p.box(x, y, 48, 26, 13, fill, line, 1)
 	p.round(x+dx, y+3, 20, 20, 10, knob)
@@ -183,13 +183,13 @@ func (v *view) toggle(p *paint, id string, x, y float64, on bool, run func()) {
 
 func (v *view) tabs(p *paint, m, in, y float64) {
 	p.box(m, y, in, 48, 12, cCard, cLine, 1)
-	for i, s := range []string{"Client", "AllahAFK"} {
+	for i, s := range []string{"Client", brand("AllahAFK")} {
 		x, w := m+4+float64(i)*(in-8)/2, (in-8)/2
 		id := "tab" + itoa(i)
 		c := cDim
 		if v.tabNr == i {
 			p.round(x, y+4, w, 40, 9, cGold)
-			c = rgb(0x241607)
+			c = cInk
 		} else if v.hover == id || v.focus == id {
 			c = cGold
 		}
@@ -420,7 +420,7 @@ func (v *view) drawAfk(p *paint, m, in, y float64) float64 {
 	}
 	y += 14
 	v.note(p, m, in, &y)
-	v.para(p, m, in, &y, "AllahAFK hält Konten ohne Minecraft-Fenster auf einem Server. Darin sind keine Cheats. Manche Server verbieten auch AFK-Programme, schau vorher in die Regeln.", cDim)
+	v.para(p, m, in, &y, brand("AllahAFK")+" hält Konten ohne Minecraft-Fenster auf einem Server. Darin sind keine Cheats. Manche Server verbieten auch AFK-Programme, schau vorher in die Regeln.", cDim)
 	v.para(p, m, in, &y, "Schließt du dieses Fenster, gehen alle Konten offline.", cDim)
 	return y
 }

@@ -28,7 +28,7 @@ public final class LoadingLook {
          float cy = d.h / 2.0F;
          d.alpha = Math.max(0.0F, Math.min(1.0F, alpha));
          d.gradV(0.0F, 0.0F, d.w, d.h, Theme.bg() | 0xFF000000, Theme.deep() | 0xFF000000);
-         d.icon(Icons.LOGO, cx - 40.0F, cy - 92.0F, 80.0F, 2.4F, Theme.on());
+         d.icon(Icons.logo(), cx - 40.0F, cy - 92.0F, 80.0F, 2.4F, Theme.on());
          float w = Math.min(300.0F, d.w - 60.0F);
          float x = cx - w / 2.0F;
          float y = cy + 52.0F;
@@ -40,7 +40,7 @@ public final class LoadingLook {
          d.pearl(x + w * p, y + 3.0F, 5.0F, Theme.on());
          // Beim Spielstart sind die Schriften noch nicht da
          if (mc.level != null || mc.gui.screen() != null) {
-            d.text("Allah Client", cx, cy + 12.0F, Draw.Font.TITLE, Theme.head(), 0.5F);
+            d.text(Theme.brand(), cx, cy + 12.0F, Draw.Font.TITLE, Theme.head(), 0.5F);
             d.text(Lang.t("Texturenpakete werden geladen"), cx, cy + 34.0F, Draw.Font.BODY, Theme.muted(), 0.5F);
             d.text(Math.round(p * 100.0F) + " %", cx, y + 20.0F, Draw.Font.BODY, Theme.on(), 0.5F);
          }

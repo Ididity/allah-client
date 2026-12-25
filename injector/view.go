@@ -4,6 +4,8 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +43,17 @@ type view struct {
 	edit  []rune // Text im Feld, das gerade bearbeitet wird
 	cur   int
 	mark  bool // alles markiert
+	neon  bool // Cyber-Stil
+}
+
+// cyber liest den Stil, den der Client zuletzt hatte.
+func cyber() bool {
+	d, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	b, _ := os.ReadFile(filepath.Join(d, ".allah-client", "stil.txt"))
+	return strings.TrimSpace(string(b)) == "cyber"
 }
 
 type hit struct {
@@ -51,7 +64,7 @@ type hit struct {
 }
 
 func newView(app *App, changed func()) *view {
-	return &view{app: app, changed: changed, say: map[int]note{}, work: map[int]string{}, afk: afkView{all: openAfk(changed)}}
+	return &view{app: app, changed: changed, say: map[int]note{}, work: map[int]string{}, afk: afkView{all: openAfk(changed)}, neon: cyber()}
 }
 
 // watch sucht alle zwei Sekunden nach laufenden Spielen.
@@ -63,13 +76,13 @@ func (v *view) watch() {
 }
 
 func (v *view) scan() {
-	g, old := v.app.Scan(), len(v.app.Old()) > 0
+	g, old, n := v.app.Scan(), len(v.app.Old()) > 0, cyber()
 	v.mu.Lock()
-	same := v.ready && v.old == old && len(g) == len(v.games)
+	same := v.ready && v.old == old && v.neon == n && len(g) == len(v.games)
 	for i := 0; same && i < len(g); i++ {
 		same = g[i] == v.games[i]
 	}
-	v.games, v.old, v.ready = g, old, true
+	v.games, v.old, v.ready, v.neon = g, old, true, n
 	v.mu.Unlock()
 	if !same {
 		v.changed()
@@ -129,9 +142,9 @@ func (v *view) once(f func() (string, error)) {
 }
 
 func (v *view) button(p *paint, id, label string, x, y, w, h float64, gold, off bool, run func()) {
-	fill, line, text := rgb(0x2a1e13), cLine, cText
+	fill, line, text := cField, cLine, cText
 	if gold {
-		fill, line, text = cGold, cGold, rgb(0x241607)
+		fill, line, text = cGold, cGold, cInk
 	}
 	if off {
 		fill, line, text = mix(fill, cCard, .5), mix(line, cCard, .5), mix(text, cCard, .4)
@@ -161,6 +174,54 @@ func dunes(p *paint, w, base, amp, phase float64, c color.RGBA) {
 	p.poly(c, append(pts, [2]float64{w + 8, base + 90})...)
 }
 
+// brand: im Cyber-Stil heißt der Client auch so.
+func brand(s string) string {
+	if neon {
+		return strings.Replace(s, "Allah", "Cyber", 1)
+	}
+	return s
+}
+
+// city ist der Kopf im Cyber-Stil: Nachthimmel, Ringe und zwei Reihen Hochhäuser mit hellen Fenstern.
+func city(p *paint, w, o float64) {
+	low, high := rgb(0x4a2aa8), rgb(0x0d1038)
+	p.gradient(o, o+150, high, low)
+	sky := func(y float64) color.RGBA { return mix(high, low, (y-o)/150) }
+	for i, c := range []uint32{0x7a4ff0, 0x6fdcff} {
+		r := 46 - float64(i)*13
+		p.round(w-130-r, o+72-r, 2*r, 2*r, r, rgb(c))
+		p.round(w-130-r+2.4, o+72-r+2.4, 2*r-4.8, 2*r-4.8, r-2.4, sky(o+72))
+	}
+	p.round(w-130-19, o+72-19, 38, 38, 19, rgb(0xb79bff))
+	n := uint32(7)
+	next := func(most int) float64 {
+		n = n*1103515245 + 12345
+		return float64(int(n>>16) % most)
+	}
+	rect := func(x, y, w, h float64, c color.RGBA) {
+		p.poly(c, [2]float64{x, y}, [2]float64{x + w, y}, [2]float64{x + w, y + h}, [2]float64{x, y + h})
+	}
+	for row, c := range []color.RGBA{rgb(0x2a1c78), rgb(0x100f3c)} {
+		for x := -4.0; x < w; {
+			b, h := 18+next(22), 14+next(34)-float64(row)*8
+			y := o + 150 - h - 6
+			rect(x, y, b, h+6, c)
+			rect(x, y, b, 1.2, mix(c, cGold, .55))
+			for wy := y + 5; wy < o+146; wy += 6 {
+				for wx := x + 4; wx < x+b-4; wx += 6 {
+					if k := next(7); k < 2 {
+						rect(wx, wy, 2.4, 2.6, mix(c, []color.RGBA{cGold, rgb(0xc08cff)}[int(k)], .8))
+					}
+				}
+			}
+			x += b + next(5)
+		}
+	}
+	for x := 0.0; x < w; x += 8 {
+		rect(x, o+149, 8, 1.6, mix(cGold, rgb(0xb06cff), x/w))
+	}
+}
+
 // draw zeichnet das ganze Fenster neu und merkt sich, wo die Knöpfe liegen.
 func (v *view) draw(img *image.RGBA, scale float64) {
 	v.mu.Lock()
@@ -171,25 +232,30 @@ func (v *view) draw(img *image.RGBA, scale float64) {
 	v.hits = v.hits[:0]
 	o := -v.scroll
 
+	look(v.neon)
 	p.gradient(0, h+1, cBg, cBg)
-	p.gradient(o, o+150, rgb(0x7a3d1c), rgb(0xc9793a))
-	for i, c := range []uint32{0xd08a48, 0xe0a45c, 0xf4cf8a} {
-		r := 44 - float64(i)*9
-		p.round(w-130-r, o+72-r, 2*r, 2*r, r, rgb(c))
+	if neon {
+		city(p, w, o)
+	} else {
+		p.gradient(o, o+150, rgb(0x7a3d1c), rgb(0xc9793a))
+		for i, c := range []uint32{0xd08a48, 0xe0a45c, 0xf4cf8a} {
+			r := 44 - float64(i)*9
+			p.round(w-130-r, o+72-r, 2*r, 2*r, r, rgb(c))
+		}
+		dunes(p, w, o+118, 9, .6, rgb(0x8a4c22))
+		dunes(p, w, o+136, 8, 2.4, rgb(0x55301a))
+		dunes(p, w, o+150, 6, 4.4, cBg)
 	}
-	dunes(p, w, o+118, 9, .6, rgb(0x8a4c22))
-	dunes(p, w, o+136, 8, 2.4, rgb(0x55301a))
-	dunes(p, w, o+150, 6, 4.4, cBg)
 	p.gradient(o+160, o+260, cBg, cBg)
 
 	m := math.Max(24, (w-720)/2)
 	in := w - 2*m
-	title, sub := "Allah Client", "Starte Minecraft wie immer, dein Spiel erscheint hier."
+	title, sub := brand("Allah Client"), "Starte Minecraft wie immer, dein Spiel erscheint hier."
 	if v.tabNr == 1 {
-		title, sub = "AllahAFK", "Hält deine Konten auf dem Server, ganz ohne Spiel und ohne Cheats."
+		title, sub = brand("AllahAFK"), "Hält deine Konten auf dem Server, ganz ohne Spiel und ohne Cheats."
 	}
-	p.text(m, o+54, title, "messiri_bold", 36, rgb(0xfff1d8))
-	p.text(m, o+82, sub, "tajawal_medium", 16, rgb(0xffe6c4))
+	p.text(m, o+54, title, "messiri_bold", 36, cHead)
+	p.text(m, o+82, sub, "tajawal_medium", 16, mix(cHead, cGold, .2))
 	v.tabs(p, m, in, o+164)
 	y := o + 224
 	if v.tabNr == 1 {

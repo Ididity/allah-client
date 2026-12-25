@@ -78,6 +78,11 @@ public class ClickGui extends UiScreen {
    private static final int SHOW = 18;
    private static final Path ARCH;
    private static final int[] PRESETS;
+   private static final int[] NEON = new int[]{0x45C8FF, 0x9A6BFF, 0x5C86FF, 0x7DF0FF, 0x57E6B8, 0xC58BFF, 0xFF6FD0, 0xFF4F72, 0xFFC04F, 0xB9C8F2, 0xFFFFFF, 0x0A0E22};
+
+   private static int[] presets() {
+      return Theme.cyber() ? NEON : PRESETS;
+   }
 
    public static Module selected() {
       return sel;
@@ -88,7 +93,7 @@ public class ClickGui extends UiScreen {
    }
 
    public ClickGui(Screen var1) {
-      super("Allah Client", var1);
+      super(Theme.brand(), var1);
       if (!menu().remember.value) {
          cat = Category.COMBAT;
          sel = null;
@@ -169,6 +174,11 @@ public class ClickGui extends UiScreen {
    }
 
    private void panel() {
+      if (Theme.cyber()) {
+         this.board();
+         return;
+      }
+
       float var1 = this.ox + 90.0F;
       float var2 = this.oy + 61.3F;
       float var3 = 780.0F;
@@ -185,7 +195,7 @@ public class ClickGui extends UiScreen {
       this.d.stroke(var6, true, 1.15F, (var4x, var5x) -> Theme.metal((var4x - var1 + var5x - var2) / (var3 + var4)));
       int var8 = Draw.fade(Draw.mix(Theme.on(), Theme.bg(), 0.2F), 0.42F);
       this.d.stroke(this.crest(var1 + 6.0F, var2 + 6.0F, var3 - 12.0F, var4 - 12.0F, 13.3F, 4.0F), true, 0.7F, (var1x, var2x) -> var8);
-      this.d.icon(Icons.LOGO, var5 - 13.5F, this.oy + 28.5F, 27.0F, 1.1F, Theme.on());
+      this.d.icon(Icons.logo(), var5 - 13.5F, this.oy + 28.5F, 27.0F, 1.1F, Theme.on());
       float var9 = var1 + 20.0F;
       float var10 = var3 - 40.0F;
       this.d
@@ -196,6 +206,149 @@ public class ClickGui extends UiScreen {
             (var2x, var3x) -> Draw.fade(Theme.metal((var2x - var9) / var10), 0.5F)
          );
       this.d.line(this.ox + 390.0F, this.oy + 117.3F, this.ox + 390.0F, this.oy + 427.0F, 0.7F, var8);
+   }
+
+   /** Der Rahmen im Cyber-Stil: eckig mit Kopfstück, Waben und Neonlinien. */
+   private void board() {
+      float x = this.ox + 90.0F;
+      float y = this.oy + 61.3F;
+      float w = 780.0F;
+      float h = 382.7F;
+      float mid = x + w / 2.0F;
+      double time = System.nanoTime() / 1.0E9;
+      float[][] edge = hull(x, y, w, h);
+      this.d.glow(x + 8.0F, y + 8.0F, w - 16.0F, h - 14.0F, 34.0F, 44.0F, Draw.fade(Theme.second(), 0.3F));
+      this.d.glow(x + 6.0F, y + 8.0F, w - 12.0F, h - 10.0F, 34.0F, 22.0F, 0x8A000000);
+      float see = menu().opacity.f() / 100.0F;
+      this.d.fill(mid, y + h / 2.0F, edge, (px, py) -> Draw.fade(Draw.mix(Theme.bg(), Theme.deep(), (py - y) / h), see));
+      if (menu().ornament.value) {
+         this.comb(x, y, w, time);
+      }
+
+      // Rand: weicher Schein, Linie und ein Licht, das langsam herumläuft
+      this.d.stroke(edge, true, 5.5F, (px, py) -> Draw.fade(Theme.metal((px - x + py - y) / (w + h)), 0.13F));
+      float run = (float)(time * 0.07 % 1.0);
+      this.d
+         .stroke(
+            edge,
+            true,
+            1.3F,
+            (px, py) -> {
+               float t = (float)(Math.atan2(py - y - h / 2.0F, px - mid) / Math.PI / 2.0 + 1.0) - run;
+               t = Math.abs(t - Math.round(t)) / 0.035F;
+               return Draw.mix(Theme.metal((px - x + py - y) / (w + h)), -1, 0.75F * (float)Math.exp(-t * t));
+            }
+         );
+      // Winkel in den Ecken
+      int thin = Draw.fade(Theme.on(), 0.3F);
+      this.d.stroke(Draw.normals(new float[][]{{x + 7.0F, y + 84.0F}, {x + 7.0F, y + 25.0F}, {x + 25.0F, y + 7.0F}, {x + 170.0F, y + 7.0F}}), false, 0.8F, (px, py) -> thin);
+      this.d
+         .stroke(
+            Draw.normals(new float[][]{{x + w - 7.0F, y + h - 84.0F}, {x + w - 7.0F, y + h - 25.0F}, {x + w - 25.0F, y + h - 7.0F}, {x + w - 170.0F, y + h - 7.0F}}),
+            false,
+            0.8F,
+            (px, py) -> thin
+         );
+      this.d.gradH(x + 34.0F, y - 1.2F, 78.0F, 2.6F, Theme.on(), Draw.fade(Theme.on(), 0.0F));
+      this.d.gradH(x + w - 112.0F, y + h - 1.4F, 78.0F, 2.6F, Draw.fade(Theme.second(), 0.0F), Theme.second());
+
+      for (int i = 0; i < 4; i++) {
+         float at = x + w - 62.0F + i * 9.0F;
+         this.d.poly(Draw.fade(Theme.second(), 0.3F + 0.18F * i), at, y + 12.0F, at + 4.4F, y + 12.0F, at + 1.4F, y + 17.0F, at - 3.0F, y + 17.0F);
+      }
+
+      this.d.ellipse(mid, this.oy + 58.0F, 118.0F, 42.0F, new float[]{0.0F, 0.5F, 1.0F}, new int[]{Draw.fade(Theme.on(), 0.2F), Draw.fade(Theme.second(), 0.08F), Theme.second() & 0xFFFFFF});
+      this.d.icon(Icons.logo(), mid - 13.5F, this.oy + 32.0F, 27.0F, 4.6F, Draw.fade(Theme.on(), 0.16F));
+      this.d.icon(Icons.logo(), mid - 13.5F, this.oy + 32.0F, 27.0F, 1.5F, Draw.mix(Theme.on(), -1, 0.2F));
+      // Trennlinien
+      float line = this.oy + 104.8F;
+      this.d.gradH(x + 20.0F, line, w / 2.0F - 20.0F, 0.9F, Draw.fade(Theme.on(), 0.08F), Draw.fade(Theme.on(), 0.6F));
+      this.d.gradH(mid, line, w / 2.0F - 20.0F, 0.9F, Draw.fade(Theme.second(), 0.6F), Draw.fade(Theme.second(), 0.08F));
+      this.d.gradH(mid - 46.0F, line - 0.8F, 92.0F, 2.5F, Theme.on(), Theme.second());
+      float split = this.ox + 389.6F;
+      int soft = Draw.fade(Theme.on(), 0.4F);
+      this.d.gradV(split, this.oy + 117.0F, 0.8F, 40.0F, Theme.on() & 0xFFFFFF, soft);
+      this.d.rect(split, this.oy + 157.0F, 0.8F, 230.0F, soft);
+      this.d.gradV(split, this.oy + 387.0F, 0.8F, 40.0F, soft, Theme.on() & 0xFFFFFF);
+   }
+
+   /** Umriss vom Cyber-Rahmen, in kurzen Stücken, damit der Verlauf am Rand weich ist. */
+   private static float[][] hull(float x, float y, float w, float h) {
+      float mid = x + w / 2.0F;
+      float big = 22.0F;
+      float small = 8.0F;
+      float[][] p = new float[][]{
+         {x + big, y}, {mid - 154.0F, y}, {mid - 120.0F, y - 36.0F}, {mid + 120.0F, y - 36.0F}, {mid + 154.0F, y}, {x + w - small, y}, {x + w, y + small},
+         {x + w, y + h - big}, {x + w - big, y + h}, {mid + 102.0F, y + h}, {mid + 96.0F, y + h - 5.0F}, {mid - 96.0F, y + h - 5.0F}, {mid - 102.0F, y + h},
+         {x + small, y + h}, {x, y + h - small}, {x, y + big}
+      };
+      ArrayList<float[]> out = new ArrayList<>();
+
+      for (int i = 0; i < p.length; i++) {
+         float[] a = p[i];
+         float[] b = p[(i + 1) % p.length];
+         int n = Math.max(1, Math.round((float)Math.hypot(b[0] - a[0], b[1] - a[1]) / 22.0F));
+
+         for (int k = 0; k < n; k++) {
+            float t = (float)k / n;
+            out.add(new float[]{a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t});
+         }
+      }
+
+      return Draw.normals(out.toArray(new float[0][]));
+   }
+
+   /** Waben im Hintergrund, über die ab und zu ein Lichtstreifen läuft. */
+   private void comb(float x, float y, float w, double time) {
+      float r = 14.5F;
+      float sx = r * 1.7320508F;
+      float sy = r * 1.5F;
+      float mid = x + w / 2.0F;
+      float wave = (float)(time * 130.0 % (w + 900.0F)) - 200.0F;
+
+      for (int row = -2; row < 7; row++) {
+         float cy = y + row * sy;
+
+         for (int i = 0; i <= w / sx; i++) {
+            float cx = x + (i + (row & 1) * 0.5F) * sx;
+            float deep = Math.max(0.0F, 1.0F - (cy - y + 34.0F) / 158.0F);
+            float near = (cx - x + (cy - y) * 0.8F - wave) / 74.0F;
+            float lit = (float)Math.exp(-near * near);
+            float a = deep * (0.17F + 0.5F * lit);
+            if (a < 0.01F) {
+               continue;
+            }
+
+            int c = Draw.fade(Draw.mix(Theme.on(), Theme.second(), (cx - x) / w), a);
+            float hx = sx / 2.0F;
+            float hy = r / 2.0F;
+            // Drei Kanten reichen, die anderen gehören den Nachbarn
+            this.edge(cx, cy - r, cx + hx, cy - hy, c, x, y, w, mid);
+            this.edge(cx + hx, cy - hy, cx + hx, cy + hy, c, x, y, w, mid);
+            this.edge(cx + hx, cy + hy, cx, cy + r, c, x, y, w, mid);
+            int id = i * 37 + row * 101;
+            float lot = (float)Math.abs(Math.sin(id * 12.9898) * 43758.547 % 1.0);
+            if (lot > 0.9F && row > 0 && cx > x + 30.0F && cx < x + w - 30.0F) {
+               float pulse = 0.5F + 0.5F * (float)Math.sin(time * 0.9 + lot * 90.0F);
+               this.d
+                  .poly(
+                     Draw.fade(c, 0.42F * pulse), cx, cy - r + 1.6F, cx + hx - 1.4F, cy - hy + 0.8F, cx + hx - 1.4F, cy + hy - 0.8F, cx, cy + r - 1.6F, cx - hx + 1.4F, cy + hy - 0.8F, cx - hx + 1.4F, cy - hy + 0.8F
+                  );
+            }
+         }
+      }
+   }
+
+   private void edge(float x0, float y0, float x1, float y1, int c, float x, float y, float w, float mid) {
+      if (Math.min(x0, x1) > x + 10.0F && Math.max(x0, x1) < x + w - 10.0F && y0 > top(x0, mid, y) + 4.0F && y1 > top(x1, mid, y) + 4.0F) {
+         this.d.line(x0, y0, x1, y1, 0.7F, c);
+      }
+   }
+
+   /** Oberkante vom Cyber-Rahmen an dieser Stelle. */
+   private static float top(float px, float mid, float y) {
+      float q = Math.abs(px - mid);
+      return q > 154.0F ? y : (q > 120.0F ? y - 36.0F * (154.0F - q) / 34.0F : y - 36.0F);
    }
 
    private float[][] crest(float var1, float var2, float var3, float var4, float var5, float var6) {
@@ -298,7 +451,20 @@ public class ClickGui extends UiScreen {
    }
 
    private void header() {
-      this.d.text("Allah Client", this.ox + 480.0F, this.oy + 76.0F, Draw.Font.TITLE, Theme.head(), 0.5F);
+      if (Theme.cyber()) {
+         float wide = this.d.neon("CYBER CLIENT", this.ox + 480.0F, this.oy + 77.0F, Draw.Font.TITLE, 2.0F) / 2.0F + 13.0F;
+
+         for (int i = 0; i < 3; i++) {
+            float at = wide + i * 8.0F;
+            float cy = this.oy + 77.0F;
+            float mid = this.ox + 480.0F;
+            this.d.poly(Draw.fade(Theme.on(), 0.75F - 0.22F * i), mid - at + 2.0F, cy - 4.5F, mid - at + 5.6F, cy - 4.5F, mid - at + 1.2F, cy + 4.5F, mid - at - 2.4F, cy + 4.5F);
+            this.d.poly(Draw.fade(Theme.second(), 0.75F - 0.22F * i), mid + at - 1.2F, cy - 4.5F, mid + at + 2.4F, cy - 4.5F, mid + at - 2.0F, cy + 4.5F, mid + at - 5.6F, cy + 4.5F);
+         }
+      } else {
+         this.d.text("Allah Client", this.ox + 480.0F, this.oy + 76.0F, Draw.Font.TITLE, Theme.head(), 0.5F);
+      }
+
       boolean var1 = ServerGate.allowed();
       boolean var2 = mc.level == null || ServerGate.singleplayer();
       String var3 = ServerGate.address();
@@ -369,7 +535,7 @@ public class ClickGui extends UiScreen {
 
    private List<ClickGui.Found> found() {
       String var1 = norm(this.search.text.trim());
-      String var2 = var1 + cat + Lang.german() + menu().language.value;
+      String var2 = var1 + cat + Lang.german() + menu().language.value + Theme.cyber();
       if (var2.equals(this.foundFor)) {
          return this.found;
       }
@@ -891,7 +1057,7 @@ public class ClickGui extends UiScreen {
          ? (
             var6.rainbow
                ? Lang.t("Regenbogen")
-               : String.format("#%06X", var6.value & 16777215) + (var6.value >>> 24 < 255 ? "  " + Math.round((var6.value >>> 24) / 2.55F) + " %" : "")
+               : String.format("#%06X", var6.shown() & 16777215) + (var6.value >>> 24 < 255 ? "  " + Math.round((var6.value >>> 24) / 2.55F) + " %" : "")
          )
          : "";
       String var19 = var1 instanceof Setting.Num var7 ? var7.text() : "";
@@ -1418,6 +1584,9 @@ public class ClickGui extends UiScreen {
          float var15 = 0.736F;
          float var16 = var15 * (var9 / 70.7F);
          this.d.alpha *= var6;
+         if (Theme.cyber()) {
+            this.plate(var7, var8, var9 * 0.985F, var10, var13, var11);
+         } else {
          float[][] var17 = Draw.normals(Path.at(open(ARCH.lines.getFirst()), var7 + 0.7F, var8 + 0.7F, var16, var15));
          this.d
             .fill(
@@ -1449,9 +1618,11 @@ public class ClickGui extends UiScreen {
             );
          float[][] var18 = Draw.normals(Path.at(open(ARCH.lines.getFirst()), var7 + 0.7F + 4.0F, var8 + 0.7F + 5.2F, var16 * 0.873F, var15 * 0.937F));
          this.d.stroke(var18, true, 0.7F, (var1x, var2x) -> Draw.fade(Theme.on(), 0.2F + 0.4F * var13));
+         }
+
          float var19 = (var11 ? 0.0F : NICHE[var4]) * 1.5F;
          float var20 = 39.0F;
-         this.d.image(var5.image(), var7 + (var9 - var20) / 2.0F, var8 + 14.7F - var19, var20, Draw.fade(-1, 0.84F + 0.16F * Math.max(var13, NICHE[var4])));
+         Icons.category(this.d, var5, var7 + (var9 - var20) / 2.0F, var8 + 14.7F - var19, var20, Math.max(var13, NICHE[var4]));
          int var21 = 0;
 
          for (Module var23 : Modules.ALL) {
@@ -1474,6 +1645,22 @@ public class ClickGui extends UiScreen {
             this.go(var5);
          });
       }
+   }
+
+   /** Ein Reiter im Cyber-Stil: Ecken angeschnitten, oben ein Leuchtbalken, der beim Anwählen breiter wird. */
+   private void plate(float x, float y, float w, float h, float lit, boolean on) {
+      float c = 10.0F;
+      float[][] o = Draw.normals(new float[][]{{x + c, y}, {x + w, y}, {x + w, y + h - c}, {x + w - c, y + h}, {x, y + h}, {x, y + c}});
+      if (on) {
+         this.d.glow(x + 3.0F, y + 3.0F, w - 6.0F, h - 6.0F, 12.0F, 14.0F, Draw.fade(Theme.on(), 0.3F));
+      }
+
+      int low = Draw.mix(Theme.deep(), Theme.on(), 0.26F * lit);
+      this.d.fill(x + w / 2.0F, y + h / 2.0F, o, (px, py) -> Draw.fade(Draw.mix(Draw.mix(Theme.bg(), Theme.raised(), lit), low, (py - y) / h), 0.96F));
+      this.d.stroke(o, true, on ? 1.4F : 0.9F, (px, py) -> Draw.mix(Theme.line(), Theme.metal((px - x + py - y) / (w + h)), Math.max(lit, 0.2F)));
+      float b = (w - c - 10.0F) * (0.3F + 0.7F * lit);
+      float at = x + (w + c * 0.4F - b) / 2.0F;
+      this.d.gradH(at, y + 5.0F, b, 2.0F, Draw.mix(Theme.line(), Theme.on(), Math.max(lit, 0.25F)), Draw.mix(Theme.line(), Theme.second(), Math.max(lit, 0.25F)));
    }
 
    static float[][] star(float var0, float var1, float var2) {
@@ -1513,6 +1700,18 @@ public class ClickGui extends UiScreen {
          Lang.t("HUD verschieben"),
          Lang.t("Alle Anzeigen im Spiel verschieben, vergrößern und einzeln gestalten"),
          () -> mc.gui.setScreen(new HudEditor(this))
+      );
+      boolean neon = Theme.cyber();
+      this.link(
+         this.ox + 866.0F + (this.d.width(neon ? "Cyber" : Lang.t("Wüste"), B) + 20.0F) / 2.0F,
+         var1 - 25.0F,
+         Icons.STYLE,
+         neon ? "Cyber" : Lang.t("Wüste"),
+         Lang.t("Stil wechseln: Wüste oder Cyber"),
+         () -> {
+            menu().swap();
+            this.open = 0.0F;
+         }
       );
       int var2 = menu().language.value;
       String var3 = var2 == 0 ? (Lang.german() ? "Deutsch" : "English") + " (Auto)" : Lang.t(menu().language.options[var2]);
@@ -1872,7 +2071,7 @@ public class ClickGui extends UiScreen {
       }
 
       private void from() {
-         float[] var1 = Color.RGBtoHSB(this.c.value >> 16 & 0xFF, this.c.value >> 8 & 0xFF, this.c.value & 0xFF, null);
+         float[] var1 = Color.RGBtoHSB(this.c.shown() >> 16 & 0xFF, this.c.shown() >> 8 & 0xFF, this.c.shown() & 0xFF, null);
          if (var1[1] > 0.001F) {
             this.hue = var1[0];
          }
@@ -1898,7 +2097,7 @@ public class ClickGui extends UiScreen {
          ClickGui.this.d.frame(var3 + 0.6F, var4 + 0.6F, var1 - 1.2F, var2 - 1.2F, 8.0F, 1.0F, 1.0F);
          ClickGui.this.click(var3, var4, var1, var2, (var0, var1x, var2x) -> {});
          ClickGui.this.d.text(ClickGui.this.d.clip(this.c.title(), 120.0F, ClickGui.N), var3 + 12.0F, var4 + 15.0F, ClickGui.N, Theme.head());
-         String var5 = this.hex != null ? null : String.format("#%06X", this.c.value & 16777215);
+         String var5 = this.hex != null ? null : String.format("#%06X", this.c.shown() & 16777215);
          if (this.hex != null) {
             this.hex.draw(ClickGui.this.d, var3 + var1 - 62.0F, var4 + 15.0F, 52.0F, ClickGui.F, Theme.second(), true, "");
             ClickGui.this.d.rect(var3 + var1 - 64.0F, var4 + 22.0F, 54.0F, 0.8F, Theme.on());
@@ -1917,7 +2116,7 @@ public class ClickGui extends UiScreen {
          ClickGui.this.d.border(var6, var7, var8, var9, 0.0F, 0.8F, Draw.fade(Theme.on(), 0.6F), 3);
          float var11 = var6 + this.sat * var8;
          float var12 = var7 + (1.0F - this.val) * var9;
-         ClickGui.this.d.circle(var11, var12, 4.6F, this.c.value | 0xFF000000);
+         ClickGui.this.d.circle(var11, var12, 4.6F, this.c.shown() | 0xFF000000);
          ClickGui.this.d.ring(var11, var12, 4.8F, 1.3F, -1);
          ClickGui.this.d.ring(var11, var12, 6.0F, 0.7F, -1879048192);
          ClickGui.this.drag(var6 - 3.0F, var7 - 3.0F, var8 + 6.0F, var9 + 6.0F, (var5x, var6x, var7x) -> {
@@ -1958,18 +2157,18 @@ public class ClickGui extends UiScreen {
          float var16 = (this.c.value >>> 24) / 255.0F;
          ClickGui.this.d.text(Lang.t("Deckkraft"), var6, var22 - 4.0F, ClickGui.S, Theme.muted());
          ClickGui.this.d.text(Math.round(var16 * 100.0F) + " %", var6 + 180.0F, var22 - 4.0F, ClickGui.S, Theme.second(), 1.0F);
-         ClickGui.this.d.gradH(var6, var22 + 4.0F, 180.0F, 3.0F, this.c.value & 16777215 | 536870912, this.c.value | 0xFF000000);
+         ClickGui.this.d.gradH(var6, var22 + 4.0F, 180.0F, 3.0F, this.c.shown() & 16777215 | 536870912, this.c.shown() | 0xFF000000);
          ClickGui.this.d.pearl(var6 + var16 * 180.0F, var22 + 5.5F, 4.6F, Theme.on());
          ClickGui.this.drag(var6 - 4.0F, var22, 188.0F, 12.0F, (var2x, var3x, var4x) -> {
             int var5x = Math.round(Math.max(0.0F, Math.min(1.0F, (var3x - var6) / 180.0F)) * 255.0F);
-            this.c.value = var5x << 24 | this.c.value & 16777215;
+            this.c.value = var5x << 24 | this.c.shown() & 16777215;
             Config.markDirty();
          });
          float var17 = var22 + 23.0F;
 
-         for (int var18 = 0; var18 < ClickGui.PRESETS.length; var18++) {
+         for (int var18 = 0; var18 < ClickGui.presets().length; var18++) {
             float var19 = var6 + 6.0F + var18 * 15.3F;
-            int var20 = ClickGui.PRESETS[var18];
+            int var20 = ClickGui.presets()[var18];
             boolean var21 = ClickGui.this.hover(var19 - 7.0F, var17 - 7.0F, 14.0F, 14.0F);
             ClickGui.this.d.circle(var19, var17, var21 ? 6.2F : 5.4F, var20 | 0xFF000000);
             ClickGui.this.d.ring(var19, var17, var21 ? 6.2F : 5.4F, 0.8F, Theme.metal(0.3F));

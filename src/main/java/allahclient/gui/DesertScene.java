@@ -2,6 +2,7 @@ package allahclient.gui;
 
 import allahclient.render.Draw;
 import allahclient.render.SkyDome;
+import allahclient.render.Theme;
 import allahclient.util.Perf;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -72,20 +73,21 @@ public final class DesertScene {
    private static final float[] POS = new float[WORD.length];
    private static final float[] FS;
    private static final int[] FC;
-   private Draw d;
-   private float camX;
-   private float camY;
-   private float camZ;
-   private float cosY;
-   private float sinY;
-   private float cosP;
-   private float sinP;
-   private float foc;
-   private float midY;
-   private float sun;
-   private float wake;
-   private float lightX;
-   private float k;
+   // Kamera und Licht nutzt auch das Bild im Cyber-Stil
+   Draw d;
+   float camX;
+   float camY;
+   float camZ;
+   float cosY;
+   float sinY;
+   float cosP;
+   float sinP;
+   float foc;
+   float midY;
+   float sun;
+   float wake;
+   float lightX;
+   float k;
    private final float[] q = new float[12];
    private int qn;
    private final int[] col = new int[4];
@@ -156,7 +158,7 @@ public final class DesertScene {
       return this.midY - v[1] / v[2] * this.foc;
    }
 
-   private void poly(float[][] pts, int[] cols) {
+   void poly(float[][] pts, int[] cols) {
       int n = pts.length;
       float[][] v = new float[n][];
       boolean all = true;
@@ -245,6 +247,11 @@ public final class DesertScene {
          ? lerp(-3.0F, 1.9F, ss(seg(this.p, 0.04F, 0.5F)))
          : (this.p < 1.0F ? lerp(-3.6F, 4.2F, ss(seg(this.p, 0.7F, 0.93F))) : -4.4F + (float)(this.time % 9.0) * 1.5F);
       float hz = this.midY + (float)Math.tan(pit) * this.foc;
+      if (Theme.cyber()) {
+         CyberScene.paint(this);
+         return;
+      }
+
       this.sky(yaw, pit);
       this.ground(hz);
       this.base = this.midY;
@@ -550,11 +557,11 @@ public final class DesertScene {
       );
    }
 
-   private static float[][] cutX(float[][] f, float k, int side) {
+   static float[][] cutX(float[][] f, float k, int side) {
       return cut(f, k, side, 0);
    }
 
-   private static float[][] cutY(float[][] f, float k, int side) {
+   static float[][] cutY(float[][] f, float k, int side) {
       return cut(f, k, side, 1);
    }
 
@@ -640,6 +647,6 @@ public final class DesertScene {
       CACHE = new SkyDome.Cache();
    }
 
-   private record Glyph(float width, float[][][] outline, float[][][] faces) {
+   record Glyph(float width, float[][][] outline, float[][][] faces) {
    }
 }

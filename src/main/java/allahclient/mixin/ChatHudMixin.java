@@ -3,6 +3,7 @@ package allahclient.mixin;
 import allahclient.modules.Client;
 import allahclient.modules.Hud;
 import allahclient.modules.Render;
+import allahclient.util.Pay;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessageTag;
 import net.minecraft.network.chat.Component;
@@ -19,6 +20,7 @@ public class ChatHudMixin {
 //#if >=26.0
    @Inject(method = {"addClientSystemMessage", "addServerSystemMessage"}, at = @At("HEAD"), cancellable = true)
    private void allah$system(Component t, CallbackInfo ci) {
+      Pay.chat(t);
       if (allah$hide(t)) {
          ci.cancel();
       }
@@ -31,6 +33,12 @@ public class ChatHudMixin {
    @Inject(method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;Lnet/minecraft/client/GuiMessageTag;)V", at = @At("HEAD"), cancellable = true)
 //#endif
    private void allah$player(Component t, MessageSignature s, GuiMessageTag i, CallbackInfo ci) {
+//#if <26.0
+      if (s == null) {
+         Pay.chat(t);
+      }
+
+//#endif
       if (allah$hide(t)) {
          ci.cancel();
       }

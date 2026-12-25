@@ -346,7 +346,7 @@ public final class Render {
          }
 
          int c = b.getMapColor(mc.level, p).col;
-         return c == 0 ? -528675 : Draw.mix(0xFF000000 | c, -1, 0.2F);
+         return c == 0 ? Theme.tone(-528675) : Draw.mix(0xFF000000 | c, -1, 0.2F);
       }
 
       @Override
@@ -696,12 +696,12 @@ public final class Render {
                   }
 
                   if (this.item.value && e instanceof LivingEntity le && !le.getMainHandItem().isEmpty()) {
-                     label(d, le.getMainHandItem().getHoverName().getString(), cx, by, s, -528675);
+                     label(d, le.getMainHandItem().getHoverName().getString(), cx, by, s, Theme.tone(-528675));
                      by += 9.0F * s;
                   }
 
                   if (this.dist.value) {
-                     label(d, Math.round(mc.player.distanceTo(e)) + " m", cx, by, s, -2569556);
+                     label(d, Math.round(mc.player.distanceTo(e)) + " m", cx, by, s, Theme.tone(-2569556));
                   }
                }
             }

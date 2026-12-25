@@ -86,7 +86,7 @@ public class AllahClient {
    /** Knopf für Startbildschirm und Pausenmenü, sonst null. */
    public static Button button(Screen s) {
       return s instanceof TitleScreen || s instanceof PauseScreen
-         ? Button.builder(Component.literal("Allah Client"), b -> mc.gui.setScreen(new ClickGui(s))).bounds(6, s.height - 26, 100, 20).build()
+         ? Button.builder(Component.literal(Theme.brand()), b -> mc.gui.setScreen(new ClickGui(s))).bounds(6, s.height - 26, 100, 20).build()
          : null;
    }
 
@@ -243,7 +243,7 @@ public class AllahClient {
          }
 
          if (var3 > 0 && !ServerGate.allowed()) {
-            Notify.warn("Allah Client", "Auf diesem Server laufen nur Design und Anzeigen");
+            Notify.warn(Theme.brand(), "Auf diesem Server laufen nur Design und Anzeigen");
          }
       }
 

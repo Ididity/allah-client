@@ -13,6 +13,9 @@ import (
 func TestView(t *testing.T) {
 	n := 0
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	v := newView(&App{games: map[int]*Game{}}, func() { n++ })
 	v.setup = "Installieren"
 	shot := func(name string, w, h int, s float64) {
@@ -111,5 +114,27 @@ func TestView(t *testing.T) {
 	push("tab0")
 	if v.tabNr != 0 {
 		t.Fatal("Reiter falsch")
+	}
+
+	// Der Client schreibt seinen Stil in eine Datei, die App übernimmt ihn
+	if cyber() {
+		t.Fatal("Stil ohne Datei")
+	}
+	os.MkdirAll(filepath.Join(home, ".allah-client"), 0o755)
+	os.WriteFile(filepath.Join(home, ".allah-client", "stil.txt"), []byte("cyber\n"), 0o644)
+	if v.neon = cyber(); !v.neon {
+		t.Fatal("Stil nicht gelesen")
+	}
+	shot("cyber-spiele", 760, 660, 1)
+	push("tab1")
+	shot("cyber-afk", 760, 900, 1)
+	if brand("Allah Client") != "Cyber Client" {
+		t.Fatal("Name im Cyber-Stil falsch")
+	}
+	v.neon = false
+	push("tab0")
+	shot("spiele-danach", 760, 660, 1)
+	if cBg != rgb(0x120d09) || brand("Allah Client") != "Allah Client" {
+		t.Fatal("Zurück zum Wüsten-Stil falsch")
 	}
 }

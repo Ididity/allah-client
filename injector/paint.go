@@ -26,7 +26,39 @@ var (
 	cDim  = rgb(0xb39a7b)
 	cBad  = rgb(0xff8f7a)
 	cGood = rgb(0xa5d58a)
+
+	cField = rgb(0x2a1e13) // Knöpfe und Schalter
+	cEdge  = rgb(0x150e08) // Textfelder
+	cInk   = rgb(0x241607) // Schrift auf Gold
+	cHead  = rgb(0xfff1d8)
+
+	neon bool
 )
+
+// look stellt auf den Stil um, den der Client gerade hat. Läuft nur im Fenster-Faden.
+func look(n bool) {
+	if n == neon {
+		return
+	}
+	neon = n
+	c := []uint32{0x120d09, 0x1d150e, 0x5a4125, 0xeebf73, 0xf3e6d2, 0xb39a7b, 0xff8f7a, 0xa5d58a, 0x2a1e13, 0x150e08, 0x241607, 0xfff1d8}
+	if n {
+		c = []uint32{0x070a1c, 0x0f1435, 0x34449a, 0x6fdcff, 0xe8edff, 0x9caade, 0xff8db4, 0x7ff0c4, 0x182050, 0x0a0e27, 0x0a1130, 0xf4f1ff}
+	}
+	for i, p := range []*color.RGBA{&cBg, &cCard, &cLine, &cGold, &cText, &cDim, &cBad, &cGood, &cField, &cEdge, &cInk, &cHead} {
+		*p = rgb(c[i])
+	}
+}
+
+// Schriften im Cyber-Stil. Sie laufen breiter, deshalb etwas kleiner.
+var neonFont = map[string]struct {
+	name string
+	size float64
+}{
+	"messiri_bold":   {"oxanium_bold", .86},
+	"tajawal_bold":   {"oxanium_semibold", .88},
+	"tajawal_medium": {"oxanium_medium", .88},
+}
 
 func rgb(v uint32) color.RGBA { return color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255} }
 
@@ -48,6 +80,9 @@ var (
 
 // face läuft nur im Fenster-Faden.
 func face(name string, px float64) font.Face {
+	if q, ok := neonFont[name]; ok && neon {
+		name, px = q.name, px*q.size
+	}
 	k := faceKey{name, int(px*4 + .5)}
 	if f := faces[k]; f != nil {
 		return f

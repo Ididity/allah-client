@@ -987,8 +987,7 @@ public final class Hud {
       }
 
       private void render(Draw d) {
-         Draw t = new Draw(this.tape.record(d.ctx), d.partial, d.ratio);
-         t.alpha = d.alpha;
+         Draw t = new Draw(this.tape.record(d.ctx), d);
          int n = Hud.TAKEN.size();
 
          try {
@@ -1852,7 +1851,13 @@ public final class Hud {
       private final Setting.Num speed;
       private final Setting.Listing hidden;
       private long last;
-      private static final int[] CAT = new int[]{-892868, -2512912, -998308, -10499656, -6501489, -1458590, -528675, -4215152};
+      // Eine Farbe je Kategorie, in ihrer Reihenfolge
+      private static final int[] CAT = new int[]{
+         -892868, -2512912, -998308, -10499656, -6501489, -1534582, -1458590, -528675, -8407351, -2569556, -4215152, -927325
+      };
+      private static final int[] NEON = new int[]{
+         0xFFFF7AA8, 0xFFB47CFF, 0xFFFFB070, 0xFF5CD6FF, 0xFF7CF0C8, 0xFFFF8CF0, 0xFF6F9BFF, 0xFFEAF2FF, 0xFF8FB4FF, 0xFFB9C8F2, 0xFF9A8CFF, 0xFFE0C6FF
+      };
 
       public ModuleList() {
          super("Modul-Liste", "Liste aller eingeschalteten Module.", 99.2, 1.4, true);
@@ -1919,7 +1924,7 @@ public final class Hud {
                case 0 -> Theme.wave(-var11 * 0.06F);
                case 1 -> this.ink();
                case 2 -> this.own.get();
-               default -> CAT[var12.category.ordinal()];
+               default -> (Theme.cyber() ? NEON : CAT)[var12.category.ordinal() % CAT.length];
             };
             if (!var12.allowed()) {
                var18 = Theme.dim();
@@ -2679,6 +2684,11 @@ public final class Hud {
          this.moving = this.bool("Wandernder Goldverlauf", true);
       }
 
+      /** Wer nichts eigenes eingetragen hat, sieht den Namen vom gewählten Stil. */
+      private String brand() {
+         return this.title.value.equals("Allah Client") ? Theme.brand() : this.title.value;
+      }
+
       @Override
       protected void paint(Draw var1, boolean var2) {
          ArrayList<String> var3 = new ArrayList<>();
@@ -2703,7 +2713,7 @@ public final class Hud {
             var3.add(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")));
          }
 
-         float var10 = var1.width(this.title.value, Hud.N);
+         float var10 = var1.width(this.brand(), Hud.N);
          float var5 = 10 + (this.logo.value ? 18 : 0) + var10 + 9.0F;
 
          for (String var7 : var3) {
@@ -2714,11 +2724,11 @@ public final class Hud {
          float var11 = this.x + 9.0F;
          int var13 = this.moving.value ? Theme.wave(0.0F) : Theme.on();
          if (this.logo.value) {
-            var1.icon(Icons.LOGO, var11 - 1.0F, this.y + 2.5F, 16.0F, 1.2F, var13);
+            var1.icon(Icons.logo(), var11 - 1.0F, this.y + 2.5F, 16.0F, 1.2F, var13);
             var11 += 18.0F;
          }
 
-         this.txt(var1, this.title.value, var11, this.y + 11.0F, Hud.N, Draw.mix(Theme.head(), var13, 0.35F), 0.0F);
+         this.txt(var1, this.brand(), var11, this.y + 11.0F, Hud.N, Draw.mix(Theme.head(), var13, 0.35F), 0.0F);
          var11 += var10;
 
          for (String var9 : var3) {

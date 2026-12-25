@@ -36,7 +36,7 @@ public final class SkyDome {
    private SkyDome() {
    }
 
-   private static int mix(int a, int b, float t) {
+   static int mix(int a, int b, float t) {
       t = t < 0.0F ? 0.0F : (t > 1.0F ? 1.0F : t);
       int r = (int)((a >> 16 & 0xFF) + ((b >> 16 & 0xFF) - (a >> 16 & 0xFF)) * t + 0.5F);
       int g = (int)((a >> 8 & 0xFF) + ((b >> 8 & 0xFF) - (a >> 8 & 0xFF)) * t + 0.5F);
@@ -44,7 +44,7 @@ public final class SkyDome {
       return r << 16 | g << 8 | c;
    }
 
-   private static int ramp(int[] c, float el) {
+   static int ramp(int[] c, float el) {
       for (int i = 1; i < STOPS.length; i++) {
          if (el <= STOPS[i]) {
             return mix(c[i - 1], c[i], (el - STOPS[i - 1]) / (STOPS[i] - STOPS[i - 1]));
@@ -54,7 +54,7 @@ public final class SkyDome {
       return c[c.length - 1];
    }
 
-   private static int three(SkyDome.Look l, int day, int dawn, int night) {
+   static int three(SkyDome.Look l, int day, int dawn, int night) {
       float s = Math.max(1.0E-4F, l.day + l.dawn + l.night);
       float a = l.day / s;
       float b = l.dawn / s;
@@ -65,9 +65,9 @@ public final class SkyDome {
       return r << 16 | g << 8 | u;
    }
 
-   private static int finish(SkyDome.Look l, int c) {
+   static int finish(SkyDome.Look l, int c) {
       if (l.rain > 0.0F) {
-         c = mix(c, three(l, 12163178, 9068864, 2761759), l.rain * 0.82F);
+         c = mix(c, l.cyber ? CyberDome.rain(l) : three(l, 12163178, 9068864, 2761759), l.rain * 0.82F);
       }
 
       return l.bright == 1.0F
@@ -77,19 +77,23 @@ public final class SkyDome {
             | Math.min(255, (int)((c & 0xFF) * l.bright));
    }
 
-   private static int argb(float a, int c) {
+   static int argb(float a, int c) {
       return (int)(Math.max(0.0F, Math.min(1.0F, a)) * 255.0F + 0.5F) << 24 | c;
    }
 
    public static int horizon(SkyDome.Look l) {
-      return 0xFF000000 | finish(l, three(l, 14531459, 10839349, 1975616));
+      return 0xFF000000 | finish(l, l.cyber ? CyberDome.horizon(l) : three(l, 14531459, 10839349, 1975616));
    }
 
    private static int sky(SkyDome.Look l, float x, float y, float z, float el) {
-      int c = three(l, ramp(DAY, el), ramp(DAWN, el), ramp(NIGHT, el));
       float d = x * l.sx + y * l.sy + z * l.sz;
       float n = d * 0.5F + 0.5F;
       float up = el < 0.0F ? Math.max(0.0F, 1.0F + el / 25.0F) : 1.0F;
+      if (l.cyber) {
+         return finish(l, CyberDome.sky(l, el, n, up));
+      }
+
+      int c = three(l, ramp(DAY, el), ramp(DAWN, el), ramp(NIGHT, el));
       c = mix(c, 16765065, (float)Math.pow(n, 14.0) * (0.75F * l.dawn + 0.35F * l.day) * up);
       c = mix(c, 5980003, (float)Math.pow(1.0F - n, 2.0) * 0.62F * l.dawn * up);
       return finish(l, c);
@@ -127,7 +131,7 @@ public final class SkyDome {
       o.v(ux + ax * x0 + bx * y1, uy + ay * x0 + by * y1, uz + az * x0 + bz * y1, c);
    }
 
-   private static void point(SkyDome.Sink o, float az, float el, int c) {
+   static void point(SkyDome.Sink o, float az, float el, int c) {
       float k = (float)Math.cos(el);
       o.v((float)Math.cos(az) * k, (float)Math.sin(el), (float)Math.sin(az) * k, c);
    }
@@ -164,6 +168,10 @@ public final class SkyDome {
       if (stars > 0.02F && l.meteors) {
          meteor(l, o, stars);
       }
+
+      if (l.cyber) {
+         CyberDome.live(l, o);
+      }
    }
 
    public static void build(SkyDome.Look l, SkyDome.Sink o) {
@@ -176,18 +184,27 @@ public final class SkyDome {
             meteor(l, o, stars);
          }
       }
+
+      if (l.cyber) {
+         CyberDome.live(l, o);
+      }
    }
 
    // Von hinten nach vorn gemalt. Was sich bewegt, liegt extra: So muss nicht jedes Mal alles neu gerechnet werden
-   private static final int DOME = 0;
-   private static final int THINGS = 1;
-   private static final int FAR = 2;
+   static final int DOME = 0;
+   static final int THINGS = 1;
+   static final int FAR = 2;
    private static final int WALK = 3;
-   private static final int NEAR = 4;
+   static final int NEAR = 4;
    private static final int PASS = 5;
    private static final int PARTS = 6;
 
    private static void build(SkyDome.Look l, SkyDome.Sink o, int part) {
+      if (l.cyber) {
+         CyberDome.build(l, o, part);
+         return;
+      }
+
       switch (part) {
          case DOME -> dome(l, o);
          case THINGS -> things(l, o);
@@ -210,7 +227,7 @@ public final class SkyDome {
       }
    }
 
-   private static void dome(SkyDome.Look l, SkyDome.Sink o) {
+   static void dome(SkyDome.Look l, SkyDome.Sink o) {
       int n = 64;
 
       for (int j = 0; j + 1 < EL.length; j++) {
@@ -231,6 +248,21 @@ public final class SkyDome {
    /** Sterne, Sonne, Mond und Wolken. */
    private static void things(SkyDome.Look l, SkyDome.Sink o) {
       float clear = 1.0F - l.rain;
+      stars(l, o, clear);
+      if (l.sy > -0.25F) {
+         sun(l, o, clear);
+      }
+
+      if (l.sy < 0.25F && l.night > 0.02F) {
+         moon(l, o, clear);
+      }
+
+      if (l.clouds > 0.0F && clear > 0.05F) {
+         clouds(l, o, clear);
+      }
+   }
+
+   static void stars(SkyDome.Look l, SkyDome.Sink o, float clear) {
       float turn = (float)Math.atan2(l.sy, l.sx);
       float ct = (float)Math.cos(turn);
       float st = (float)Math.sin(turn);
@@ -249,18 +281,6 @@ public final class SkyDome {
                star(o, s, stars, ct, st, l.time);
             }
          }
-      }
-
-      if (l.sy > -0.25F) {
-         sun(l, o, clear);
-      }
-
-      if (l.sy < 0.25F && l.night > 0.02F) {
-         moon(l, o, clear);
-      }
-
-      if (l.clouds > 0.0F && clear > 0.05F) {
-         clouds(l, o, clear);
       }
    }
 
@@ -341,7 +361,7 @@ public final class SkyDome {
       }
    }
 
-   private static void disc(SkyDome.Sink o, float x, float y, float z, float[] radius, int[] cols) {
+   static void disc(SkyDome.Sink o, float x, float y, float z, float[] radius, int[] cols) {
       float h = (float)Math.sqrt(x * x + z * z);
       float ax = h < 1.0E-4F ? 1.0F : -z / h;
       float az = h < 1.0E-4F ? 0.0F : x / h;
@@ -428,8 +448,8 @@ public final class SkyDome {
       }
    }
 
-   private static void clouds(SkyDome.Look l, SkyDome.Sink o, float clear) {
-      int lit = finish(l, three(l, 16775398, 16761993, 3818600));
+   static void clouds(SkyDome.Look l, SkyDome.Sink o, float clear) {
+      int lit = finish(l, l.cyber ? three(l, 0xF1F6FF, 0xD2C2FF, 0x3A3F9A) : three(l, 16775398, 16761993, 3818600));
       float k = (0.4F * l.day + 0.5F * l.dawn + 0.22F * l.night) * l.clouds * clear;
       Random r = new Random(5L);
 
@@ -519,7 +539,7 @@ public final class SkyDome {
       }
    }
 
-   private static void mist(SkyDome.Sink o, int c) {
+   static void mist(SkyDome.Sink o, int c) {
       float[] el = new float[]{-90.0F, -30.0F, -8.0F, -1.2F, 0.2F, 1.6F, 3.4F};
       float[] a = new float[]{1.0F, 1.0F, 1.0F, 1.0F, 0.72F, 0.26F, 0.0F};
 
@@ -719,7 +739,7 @@ public final class SkyDome {
       return (float)Math.toRadians(b + (e - b) * l.dunes) - 0.001F;
    }
 
-   private static void flat(SkyDome.Look l, SkyDome.Sink o, float az, float el, float s, int c, float... p) {
+   static void flat(SkyDome.Look l, SkyDome.Sink o, float az, float el, float s, int c, float... p) {
       for (int i = 0; i < 8; i += 2) {
          point(o, az + l.turn + p[i] * s * 0.0174533F, el + p[i + 1] * s * 0.0174533F, c);
       }
@@ -760,11 +780,11 @@ public final class SkyDome {
       }
    }
 
-   private static void spot(SkyDome.Look l, SkyDome.Sink o, float az, float el, float s, float x, float y, int c) {
+   static void spot(SkyDome.Look l, SkyDome.Sink o, float az, float el, float s, float x, float y, int c) {
       point(o, az + l.turn + x * s * 0.0174533F, el + y * s * 0.0174533F, c);
    }
 
-   private static void strip(SkyDome.Look l, SkyDome.Sink o, float az, float el, float s, int c, float w0, float w1, float... p) {
+   static void strip(SkyDome.Look l, SkyDome.Sink o, float az, float el, float s, int c, float w0, float w1, float... p) {
       int n = p.length / 2;
       float[] out = new float[n * 4];
 
@@ -1367,7 +1387,7 @@ public final class SkyDome {
 
          boolean move = switch (i) {
             case THINGS -> d > 0.0F || l.night > 0.02F && l.stars > 0.0F;
-            case WALK, PASS -> l.caravan && l.detail >= 2;
+            case WALK, PASS -> l.caravan && l.detail >= 2 && !l.cyber;
             default -> l.turn != this.of[i].turn;
          };
          return move || age > (i == THINGS ? 400000000L : 1000000000L) && (d > 0.0F || i == THINGS && l.clouds > 0.0F);
@@ -1391,15 +1411,21 @@ public final class SkyDome {
       public boolean caravan = true;
       public boolean meteors = true;
       public boolean mist = true;
+      /** Neon-Stadt statt Wüste. */
+      public boolean cyber;
       public double time;
       public float turn;
       public float px = 0.0013F;
       private int detail = 1;
 
+      int detail() {
+         return this.detail;
+      }
+
       private float[] values() {
          return new float[]{
             this.day, this.dawn, this.night, this.sx, this.sy, this.sz, this.bright, this.rain, this.dunes, this.stars, this.sun, this.moon, this.clouds, this.turn, this.px,
-            (this.caravan ? 1 : 0) + (this.meteors ? 2 : 0) + (this.mist ? 4 : 0) + this.detail * 8
+            (this.caravan ? 1 : 0) + (this.meteors ? 2 : 0) + (this.mist ? 4 : 0) + this.detail * 8 + (this.cyber ? 64 : 0)
          };
       }
 
@@ -1434,6 +1460,7 @@ public final class SkyDome {
          l.caravan = this.caravan;
          l.meteors = this.meteors;
          l.mist = this.mist;
+         l.cyber = this.cyber;
          l.time = this.time;
          l.turn = this.turn;
          l.px = this.px;

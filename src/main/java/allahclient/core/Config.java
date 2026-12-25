@@ -190,7 +190,27 @@ public final class Config {
    public static void save() {
       dirtyTicks = -1;
       save(FILE, true);
+      style();
       allahclient.util.Learn.flush();
+   }
+
+   private static String told = "";
+
+   /** Die Windows-App zeigt denselben Stil wie der Client. Sie liest ihn aus einer Datei neben den Favoriten. */
+   private static void style() {
+      String s = allahclient.render.Theme.cyber() ? "cyber" : "wueste";
+      if (!s.equals(told)) {
+         told = s;
+         WRITER.submit(() -> {
+            try {
+               Path f = allahclient.util.Favorites.FILE.resolveSibling("stil.txt");
+               Files.createDirectories(f.getParent());
+               Files.writeString(f, s);
+            } catch (Exception e) {
+               AllahClient.LOG.warn("Stil konnte nicht gespeichert werden", e);
+            }
+         });
+      }
    }
 
    /** Wie save(), wartet aber, bis wirklich geschrieben ist. Für den Moment beim Entfernen des Clients. */

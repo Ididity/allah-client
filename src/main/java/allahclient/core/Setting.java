@@ -192,9 +192,19 @@ public abstract class Setting {
          this.def = this.value = argb;
       }
 
+      /** Noch die Voreinstellung? Die passt sich dem Stil an. */
+      public boolean same() {
+         return this.value == this.def && !this.rainbow;
+      }
+
+      /** Die eingestellte Farbe, ohne Regenbogen. */
+      public int shown() {
+         return this.value == this.def ? allahclient.render.Theme.tone(this.value) : this.value;
+      }
+
       public int get() {
          if (!this.rainbow) {
-            return this.value;
+            return this.shown();
          }
 
          float h = (float)(System.currentTimeMillis() % 6000L) / 6000.0F;

@@ -3,6 +3,7 @@ package allahclient.mixin;
 import allahclient.core.Lang;
 import allahclient.core.ServerGate;
 import allahclient.gui.ConfirmScreen;
+import allahclient.render.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -33,7 +34,7 @@ public class ConnectScreenMixin {
       if (ServerGate.noJoin(address.getHost(), info)) {
          ci.cancel();
          allah$sure = false;
-         mc.gui.setScreen(new DisconnectedScreen(screen, Component.literal("Allah Client"), Component.literal(Lang.t(ServerGate.OUT_TEXT))));
+         mc.gui.setScreen(new DisconnectedScreen(screen, Component.literal(Theme.brand()), Component.literal(Lang.t(ServerGate.OUT_TEXT))));
       } else if (allah$sure) {
          allah$sure = false;
       } else if (ServerGate.mustWarn(address.getHost(), info)) {
