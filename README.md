@@ -36,6 +36,17 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.16
+
+- Platzier-Anzeige: Leuchtende Kästen zeigen, wo gleich Obsidian und Crystals hinkommen. Bei T-Tap und Dtap steht die Reihenfolge als Zahl darin, bei Auto Fullbox leuchtet die ganze Box um den Gegner, und ist sie zu, steht „FULL BOXED“ darin. Farben für Obsidian, Crystals, andere Blöcke und den Text stellst du einzeln ein, dazu Stil, Linienbreite, Leuchten und Füllung
+- Gegner-Leiste oben in der Mitte: alle Items, die dein Gegner schon in der Hand hatte, aufgehoben hat oder trägt, mit Anzahl. Sie erscheint im Kampf und auf Wunsch kurz bei jeder Auto Fullbox. In sein ganzes Inventar kann kein Client schauen, das verrät der Server nicht
+- Gegner-Karte neben dem Fadenkreuz: Kopf, Name, Leben, Rüstung mit Haltbarkeit und verbrauchte Totems
+- Schickt der Server falsches Leben, zum Beispiel gewürfelt oder immer 20, merkt der Client das und rechnet es aus Treffern, Explosionen, Heilung und Totems selbst aus. Davor steht dann „≈“, und auch T-Tap und Dtap nehmen den gerechneten Wert
+- Crystal-Timing: Nach einem Treffer nimmt ein Gegner eine halbe Sekunde lang kaum Schaden. Schlägst du in der Zeit auf einen Crystal, wartet der Client den Rest ab und sprengt ihn im ersten Moment, in dem er voll zählt. Das gilt auch für Crystals, die du selbst gesetzt hast. Poppt der Rest ihn schon, geht es sofort
+- Die Schutzzeit stimmt jetzt auch, wenn jemand anders einen Crystal sprengt
+- Item-Zähler mit großen Kacheln, unter „Anordnung“
+- T-Tap: Hüpft der Gegner nach dem zweiten Totem einfach weiter, kommt jetzt ein neuer Schlag, vorher lief man ihm nur hinterher. An hohen Kanten fliegt keine Perle mehr hinunter, solange er noch oben steht
+
 ## Neu in 1.9.15
 
 - Zweiter Stil „Cyber“: Unter Menü und Design, unten rechts im großen Menü oder in der `#`-Übersicht stellst du den ganzen Client um, von der Wüste auf Dunkelblau, Hellblau und Lila. Startbild, Ladebilder, Menüs, Schrift, Anzeigen und Himmel ziehen mit (nachts Polarlicht über einer Neon-Stadt), aus „Allah Client“ wird „Cyber Client“. Die Windows-App sieht dann auch so aus

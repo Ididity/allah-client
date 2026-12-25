@@ -889,6 +889,8 @@ final class Mods {
             give(1, Items.END_CRYSTAL, 64);
             give(2, Items.OBSIDIAN, 64);
             foe.snapTo(0.5, 101, 4.9, 180.0F, 0.0F);
+            // Auf Stein lohnt sich für die Aura hier keine Stelle: Sie bekäme selbst zu viel ab
+            if (who.equals("Crystal Aura")) for (int x = -6; x <= 6; x++) for (int z = -3; z <= 9; z++) put(x, 100, z, Blocks.OBSIDIAN);
          }).server(t -> {
             // Sonst ist er nach drei Crystals tot, und meins genauso
             foe.setHealth(20.0F);

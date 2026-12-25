@@ -2655,8 +2655,14 @@ public final class Planner {
       }
 
       // Bis der Sprint wieder da ist, dauert es nach der Landung etwa zwei Ticks
+      Flight now = this.foe[0][0];
       for (int t = Math.max(q.at + 2, loaded); t <= Math.min(N, q.at + 14); t++) {
          Flight e = this.foe[0][t];
+         // Steht er noch oben, läuft er vielleicht gar nicht über die Kante: nicht schon vor ihm hinunter
+         if (now.ground && e.y < now.y - 1.1) {
+            break;
+         }
+
          double d = Math.hypot(e.x - q.x, e.z - q.z), go = Math.max(0.0, 0.27 * (t - q.at) - 0.35), up = e.y - y;
          if (e.ground && up < 1.1 && up > -1.6 && d < go + 2.2) {
             q.hit = t;

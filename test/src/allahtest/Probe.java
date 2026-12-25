@@ -117,6 +117,10 @@ public class Probe implements FabricClientGameTest {
          System.out.println("[PROBE] aktiv: " + c.computeOnClient(mc -> Modules.ALL.stream().filter(Module::active).count()));
          c.waitTicks(100);
          c.takeScreenshot("5-alle-module");
+         c.runOnClient(mc -> LiveTest.hooks());
+         c.waitTicks(30);
+         c.runOnClient(mc -> LiveTest.heard());
+         bad += LiveTest.bad;
          c.runOnClient(mc -> mc.gui.setScreen(new ClickGui()));
          c.waitTicks(30);
          c.takeScreenshot("6-menue");

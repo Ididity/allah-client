@@ -5,13 +5,26 @@ import allahclient.core.Modules;
 import allahclient.core.ServerGate;
 import allahclient.gui.ClickGui;
 import allahclient.live.Live;
+import allahclient.util.Dmg;
+import allahclient.util.Marks;
+import allahclient.util.Seen;
 import java.util.concurrent.Callable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** Prüft den live injizierten Client. live/test/TestAgent holt die Klasse ins laufende Spiel. */
 public class LiveTest {
-   private static int bad;
+   static int bad;
+   private static int booms;
 
    private static void check(String what, boolean ok) {
       System.out.println("[PROBE] " + (ok ? "OK   " : "FAIL ") + what);
@@ -30,6 +43,46 @@ public class LiveTest {
 
    private static long active() throws Exception {
       return on(() -> Modules.ALL.stream().filter(m -> !m.harmless && m.active()).count());
+   }
+
+   /** Bekommt der Client an den Stellen, an denen er sich ins Spiel einklinkt, wirklich etwas mit? Im Spiel-Thread rufen, eine Sekunde später heard. */
+   static void hooks() {
+      Minecraft mc = Minecraft.getInstance();
+      var who = new net.minecraft.client.player.RemotePlayer(mc.level, new com.mojang.authlib.GameProfile(new java.util.UUID(7L, 7L), "Sammler"));
+      who.setId(-4711);
+      who.setPos(mc.player.position());
+      var item = new net.minecraft.world.entity.item.ItemEntity(mc.level, mc.player.getX(), mc.player.getY(), mc.player.getZ(), new ItemStack(Items.END_CRYSTAL, 5));
+      item.setId(-4712);
+      mc.level.addEntity(who);
+      mc.level.addEntity(item);
+      mc.getConnection().handleTakeItemEntity(new net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket(-4712, -4711, 5));
+      check("sieht, was andere aufheben", Seen.first(who).stream().anyMatch(e -> e.stack.is(Items.END_CRYSTAL) && e.stack.getCount() == 5));
+      mc.level.removeEntity(-4711, Entity.RemovalReason.DISCARDED);
+      mc.level.removeEntity(-4712, Entity.RemovalReason.DISCARDED);
+
+      boolean set = false;
+      BlockPos feet = mc.player.blockPosition();
+      mc.player.getInventory().setItem(mc.player.getInventory().getSelectedSlot(), new ItemStack(Items.OBSIDIAN, 64));
+
+      for (BlockPos q : BlockPos.betweenClosed(feet.offset(-3, -2, -3), feet.offset(3, 0, 3))) {
+         if (!set && !mc.level.getBlockState(q).canBeReplaced() && mc.level.getBlockState(q.above()).isAir()) {
+            BlockPos on = q.immutable();
+            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(on).add(0.0, 0.5, 0.0), Direction.UP, on, false));
+            set = Marks.ALL.stream().anyMatch(m -> m.by == null && m.done && m.cells.contains(on.above()));
+         }
+      }
+
+      check("sieht, wo ich etwas hinsetze", set);
+      booms = Dmg.others;
+      var server = mc.getSingleplayerServer();
+      server.execute(() -> {
+         var p = server.getPlayerList().getPlayers().get(0);
+         p.level().explode(null, p.getX() + 6.0, p.getY() + 12.0, p.getZ(), 1.0F, Level.ExplosionInteraction.NONE);
+      });
+   }
+
+   static void heard() {
+      check("hört Explosionen von anderen", Dmg.others > booms);
    }
 
    public static void run(String phase) throws Exception {
@@ -58,6 +111,11 @@ public class LiveTest {
             }
 
             on(() -> { ServerGate.pretend = false; mc.gui.setScreen(null); return 0; });
+         }
+         case "haken" -> {
+            on(() -> { hooks(); return 0; });
+            Thread.sleep(1500);
+            on(() -> { heard(); return 0; });
          }
          case "menu" -> on(() -> { mc.gui.setScreen(new ClickGui()); return 0; });
          case "cyber" -> on(() -> {
@@ -90,6 +148,9 @@ public class LiveTest {
          case "again" -> {
             Thread.sleep(500);
             check("erneut injiziert, Einstellungen noch da", Live.on && active() > 20);
+            on(() -> { hooks(); return 0; });
+            Thread.sleep(1500);
+            on(() -> { heard(); return 0; });
          }
          default -> check("unbekannt " + phase, false);
       }

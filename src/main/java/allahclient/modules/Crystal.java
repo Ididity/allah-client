@@ -765,7 +765,7 @@ public final class Crystal {
          this.placed.clear();
          this.lastAttack = Inv.now();
          this.idle = 0;
-         this.standing = 0;
+         this.standing = this.grounded = 0;
          this.flown = false;
          this.tossAt = -1L;
          this.tossed = -100L;
@@ -833,6 +833,8 @@ public final class Crystal {
       private long hurtTick;
       private int idle;
       private int standing;
+      /** Wie standing, aber seine eigenen Hüpfer zählen nicht als Flug: alle Ticks am Boden seit dem letzten Crystal. */
+      private int grounded;
       private boolean flown;
       private int lame;
       /** So viel Luft war beim letzten Crystal zwischen ihm und dem Platz. */
@@ -902,6 +904,7 @@ public final class Crystal {
             this.standing = 0;
          } else if (this.flown) {
             this.standing++;
+            this.grounded++;
          }
 
          if (goal <= 0) {
@@ -1034,7 +1037,14 @@ public final class Crystal {
             return;
          }
 
-         if (!ok && !coming && this.flown && this.standing > 2 && this.hopes.isEmpty() && this.retry("Kein Plan mehr")) {
+         // Manche hüpfen nach dem Landen einfach weiter und stehen nie länger still
+         if (!ok && !coming && this.flown && (this.standing > 2 || this.grounded > 1 && this.blank > 4) && this.hopes.isEmpty() && this.retry("Kein Plan mehr")) {
+            return;
+         }
+
+         if (this.blank > 50 && this.hopes.isEmpty()) {
+            // Er rennt mir davon: lieber aufhören, als ewig hinterherzulaufen
+            this.abort("Gegner ist zu weit weg");
             return;
          }
 
@@ -1452,7 +1462,7 @@ public final class Crystal {
          this.timer = 0;
          this.life = 0;
          this.idle = 0;
-         this.standing = 0;
+         this.standing = this.grounded = 0;
          this.flown = false;
          this.weak = false;
          this.charging = 0;
@@ -2246,6 +2256,7 @@ public final class Crystal {
          this.swings = 0;
          mc.level.removeEntity(c.getId(), net.minecraft.world.entity.Entity.RemovalReason.KILLED);
          this.blown++;
+         this.grounded = 0;
          this.lastBlast = Inv.now();
          this.placed.clear();
          if (s.soft) {
