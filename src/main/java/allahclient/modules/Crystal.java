@@ -3518,6 +3518,7 @@ public final class Crystal {
       private final Setting.Num speed;
       private int id = -1;
       private int hit = -1;
+      private long hitAt;
       private int age;
       private int pause;
 
@@ -3576,7 +3577,7 @@ public final class Crystal {
          float best = 0.0F;
 
          for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof EndCrystal c && c.isAlive() && c.getId() != this.hit && Act.distance(c) <= mc.player.entityInteractionRange() - 0.05 && mc.player.hasLineOfSight(c)) {
+            if (e instanceof EndCrystal c && c.isAlive() && (c.getId() != this.hit || Inv.now() - this.hitAt > 20L) && Act.distance(c) <= mc.player.entityInteractionRange() - 0.05 && mc.player.hasLineOfSight(c)) {
                float w = this.worth(c.position());
                if (w > best) {
                   best = w;
@@ -3602,7 +3603,9 @@ public final class Crystal {
                Rot.look(() -> Act.point(c), this.speed.get(), 0.2, 20);
             } else if (this.gate.go(Human.aimSlack(c, mc.player.entityInteractionRange()))) {
                Act.attack(c);
+               // Steht er nach einer Sekunde immer noch, ging der Schlag verloren
                this.hit = c.getId();
+               this.hitAt = Inv.now();
                this.pause = 3 + Spots.lag();
             }
          }
