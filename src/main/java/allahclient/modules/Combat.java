@@ -890,7 +890,7 @@ public final class Combat {
 
                LivingEntity var2 = this.target;
                double var3 = Math.max(
-                     0.0, (this.cooldown.get() / 100.0 - mc.player.getAttackStrengthScale(0.5F)) * mc.player.getCurrentItemAttackStrengthDelay()
+                     0.0, (this.cooldown.get() / 100.0 - allahclient.util.Pace.charge(false)) * mc.player.getCurrentItemAttackStrengthDelay()
                   )
                   + this.wait;
                if (this.rotate.is(0)) {
@@ -904,7 +904,7 @@ public final class Combat {
                }
 
                if (this.wait <= 0
-                  && !(mc.player.getAttackStrengthScale(0.5F) < this.cooldown.get() / 100.0)
+                  && !(allahclient.util.Pace.charge(false) < this.cooldown.get() / 100.0)
                   && (!this.crit.is(2) || Combat.critNow())
                   && (!this.crit.is(1) || Combat.critNow() || mc.player.onGround() || !(mc.player.getDeltaMovement().y > -0.1) || mc.player.isInWater())) {
                   boolean var5 = false;
@@ -1200,7 +1200,7 @@ public final class Combat {
             && (!this.pauseEat.value || !mc.player.isUsingItem())
             && (!this.onlyClick.value || mc.options.keyAttack.isDown())
             && (!this.onlyCrit.value || Combat.critNow())
-            && mc.player.getAttackStrengthScale(0.5F) >= this.cooldown.get() / 100.0) {
+            && allahclient.util.Pace.charge(false) >= this.cooldown.get() / 100.0) {
             Act.attack(var1.getEntity());
          }
       }

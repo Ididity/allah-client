@@ -219,6 +219,12 @@ public final class Life {
       this.busy = now + 6L;
    }
 
+   public static void clear() {
+      ALL.clear();
+      SPLASHES.clear();
+      lies = truths = 0.0F;
+   }
+
    public static void tick() {
       if (mc.level == null || mc.player == null) {
          ALL.clear();

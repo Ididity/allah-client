@@ -373,16 +373,20 @@ public final class Dmg {
    public static void dealt(LivingEntity var0, float var1) {
       if (mc.level != null && !(var1 <= 0.0F)) {
          long var2 = Inv.now();
-         Dmg.Frame var4 = frames.get(var0.getId());
-         if (var4 == null || var2 - var4.start >= GAP && (var4.seen || var2 - var4.start >= 20L)) {
+         Dmg.Frame var4 = frame(var0);
+         long far = var4 == null ? 99L : passed(var4);
+         if (far >= Pace.gap() - Pace.brave() && (var4 == null || var4.seen || var2 - var4.start >= 20L)) {
             // Ist er noch vom vorigen, bekannten Treffer rot, stört das nicht
-            if (var0.hurtTime > 0 && !(var4 != null && var4.seen && var0.hurtTime <= 11L + Spots.lag() - var2 + var4.start)) {
+            if (var0.hurtTime > 0 && !(var4 != null && var4.seen && var0.hurtTime <= 14L + Spots.lag() - var2 + var4.start)) {
                frames.put(var0.getId(), new Dmg.Frame(1000000.0F, var2 - (10 - var0.hurtTime), true));
             } else {
                frames.put(var0.getId(), new Dmg.Frame(var1, var2, false));
             }
          } else {
-            frames.put(var0.getId(), new Dmg.Frame(Math.max(var4.raw, var1), var4.start, var4.seen));
+            Dmg.Frame f = new Dmg.Frame(Math.max(var4.raw, var1), var4.start, var4.nano, var4.seen);
+            // Vielleicht ist der Schutz auf dem Server schon vorbei. Wird er danach rot, hat dieser Treffer voll gezählt
+            f.next = far >= 7L ? new Dmg.Frame(var1, var2, true) : var4.next;
+            frames.put(var0.getId(), f);
          }
 
          if (frames.size() > 64) {
@@ -391,33 +395,56 @@ public final class Dmg {
       }
    }
 
-   /** So viele Ticks nach einem Treffer zählt der nächste wieder voll. Der Server braucht 10, einer davon ist Reserve. */
-   private static final long GAP = Long.getLong("allahclient.gap", 11L);
+   /** Was ihn gerade schützt. Wurde er nach einem Treffer, den ich für zu früh hielt, noch einmal rot, gilt ab da der. */
+   private static Dmg.Frame frame(LivingEntity e) {
+      Dmg.Frame f = frames.get(e.getId());
+      if (f != null && f.next != null && red(e, f.next.start)) {
+         f = f.next;
+         frames.put(e.getId(), f);
+      }
+
+      return f;
+   }
+
+   /** Ist er wegen eines Treffers aus diesem Tick rot, oder noch von einem davor? */
+   private static boolean red(LivingEntity e, long hit) {
+      return e.hurtTime > 0 && Inv.now() - 10L + e.hurtTime >= hit + Math.max(0, Spots.lag() - 3);
+   }
+
+   /** So viele Ticks ist der Treffer her. Hängt mein Spiel, holt es Ticks auf einmal nach: Für den Server ist dann noch nicht so viel Zeit vergangen. */
+   private static long passed(Dmg.Frame f) {
+      return Math.min(Inv.now() - f.start, Math.round((Rot.clock.getAsLong() - f.nano) / 5.0E7));
+   }
 
    /** Hat der Server meinen letzten Treffer schon gezeigt (er wurde rot)? */
    public static boolean landed(LivingEntity e) {
-      Dmg.Frame f = frames.get(e.getId());
+      Dmg.Frame f = frame(e);
       return e.hurtTime > 0 || f != null && f.seen;
    }
 
+   /** Zählt ein Treffer, der jetzt rausgeht, voll? Der letzte Tick Schutz ist nur Vorsicht, solange der Server gleichmäßig läuft. */
+   public static boolean open(LivingEntity e) {
+      return protectedFor(e) <= Pace.brave();
+   }
+
    public static int protectedFor(LivingEntity var0) {
-      Dmg.Frame var1 = frames.get(var0.getId());
+      Dmg.Frame var1 = frame(var0);
       if (var1 != null && mc.level != null) {
          long var2 = Inv.now() - var1.start;
-         if (!var1.seen && var0.hurtTime > 0) {
+         if (!var1.seen && red(var0, var1.start)) {
             var1.seen = true;
          }
 
-         if (!var1.seen && var2 > Spots.lag() + 3) {
+         if (!var1.seen && var2 > Spots.lag() + 2 + (int)Math.ceil(Pace.slow())) {
             // Er wurde nicht rot: Der Server hat den Treffer nicht gezählt, also schützt er ihn auch nicht
             frames.remove(var0.getId());
             return var0.hurtTime;
          }
 
-         int var4 = (int)Math.max(0L, GAP - var2);
+         int var4 = (int)Math.max(0L, Pace.gap() - passed(var1));
 
          // Das Rotwerden gehört zu genau diesem Treffer: dann ist die eigene Rechnung genauer
-         return var1.seen && var0.hurtTime <= 11L + Spots.lag() - var2 ? var4 : Math.max(var4, var0.hurtTime);
+         return var1.seen && var0.hurtTime <= 14L + Spots.lag() - var2 ? var4 : Math.max(var4, var0.hurtTime);
       } else {
          return var0.hurtTime;
       }
@@ -509,7 +536,7 @@ public final class Dmg {
       if (l.hurtTime >= 9) {
          frames.put(l.getId(), new Dmg.Frame(raw, n - Spots.lag(), true));
       } else if (f != null && raw > f.raw && protectedFor(l) > 0) {
-         frames.put(l.getId(), new Dmg.Frame(raw, f.start, f.seen));
+         frames.put(l.getId(), new Dmg.Frame(raw, f.start, f.nano, f.seen));
       }
    }
 
@@ -526,7 +553,7 @@ public final class Dmg {
                   Flight f = Spots.ahead(var4, 0);
                   float seen = f.seen(var0.x, var0.y, var0.z);
                   raw = raw(var4, f.far(var0.x, var0.y, var0.z), seen, var1);
-                  Spots.blast(var4, var0, seen, protectedFor(var4) <= 0);
+                  Spots.blast(var4, var0, seen, open(var4));
                }
 
                dealt(var4, raw);
@@ -536,11 +563,11 @@ public final class Dmg {
    }
 
    public static float counts(LivingEntity var0, float var1) {
-      if (protectedFor(var0) <= 0) {
+      if (open(var0)) {
          return var1;
       }
 
-      Dmg.Frame var2 = frames.get(var0.getId());
+      Dmg.Frame var2 = frame(var0);
       return var2 != null && Inv.now() - var2.start < 20L ? Math.max(0.0F, var1 - var2.raw) : 0.0F;
    }
 
@@ -559,7 +586,7 @@ public final class Dmg {
 
    /** Der stärkste Treffer, der ihn gerade schützt, vor der Rüstung. */
    public static float shield(LivingEntity e) {
-      Dmg.Frame f = frames.get(e.getId());
+      Dmg.Frame f = frame(e);
       return f != null && Inv.now() - f.start < 20L ? f.raw : 1000.0F;
    }
 
@@ -576,12 +603,19 @@ public final class Dmg {
 
    private static final class Frame {
       final float raw;
-      final long start;
+      final long start, nano;
       boolean seen;
+      /** Kam knapp vor dem Ende des Schutzes: gilt, sobald er deswegen rot wird. */
+      Dmg.Frame next;
 
       Frame(float var1, long var2, boolean var4) {
+         this(var1, var2, Rot.clock.getAsLong() - (Inv.now() - var2) * 50000000L, var4);
+      }
+
+      Frame(float var1, long var2, long nano, boolean var4) {
          this.raw = var1;
          this.start = var2;
+         this.nano = nano;
          this.seen = var4;
       }
    }

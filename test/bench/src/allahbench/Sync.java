@@ -29,6 +29,17 @@ public final class Sync {
    public static volatile int down;
    /** Zähler der Server-Ticks. */
    public static volatile long cycle;
+   /** Dasselbe, aber auch die Ticks, die ein langsamer Server auslässt. */
+   public static volatile long time;
+   /** Der Server schafft nur so viele Ticks in der Sekunde. Mein Spiel und das vom Gegner laufen trotzdem weiter. */
+   private static final double TPS = Double.parseDouble(System.getProperty("bench.tps", "20"));
+   /** So oft kommt alles aus einem Tick von mir oder vom Server einen Tick später an als sonst. */
+   private static final double SHAKE = Double.parseDouble(System.getProperty("bench.zittern", "0"));
+   /** Den nächsten Tick lässt der Server aus. */
+   static volatile boolean lame;
+   private static double debt;
+   private static final java.util.Random dice = new java.util.Random(11L);
+   private static volatile int lateUp, lateDown;
    private static final Semaphore c2s = new Semaphore(0);
    private static final Semaphore s2c = new Semaphore(0);
    private static final ArrayDeque<Held> toClient = new ArrayDeque<>();
@@ -46,6 +57,13 @@ public final class Sync {
    static void start() {
       Rot.clock = () -> nanos;
       fast = true;
+
+      try {
+         // Bis hier lief echte Zeit, und der Rechner war beim Start überlastet
+         allahclient.util.Pace.reset();
+      } catch (NoClassDefFoundError e) {
+         // Gibt es erst ab 1.9.17
+      }
    }
 
    public static boolean read(Connection c, Packet<?> p) {
@@ -61,13 +79,13 @@ public final class Sync {
 
       boolean client = c.getReceiving() == PacketFlow.CLIENTBOUND;
       ArrayDeque<Held> q = client ? toClient : toServer;
-      int wait = client ? down : up;
+      int wait = client ? down + lateDown : up + lateUp;
       synchronized (q) {
          if (wait == 0 && q.isEmpty()) {
             return false;
          }
 
-         long due = (client ? clientTick : cycle) + 1L + wait;
+         long due = (client ? clientTick : time) + 1L + wait;
          q.add(new Held(q.isEmpty() ? due : Math.max(due, q.peekLast().due), p, c.getPacketListener()));
       }
 
@@ -126,12 +144,35 @@ public final class Sync {
       }
    }
 
-   public static void serverReceive() {
-      if (fast) {
-         take(c2s, "Server wartet auf Spiel");
-         cycle++;
-         run(toServer, cycle);
+   /** Vor jedem Tick eines Kampfes: Kommt der Server diesmal mit, und kommt die Post pünktlich? */
+   static void plan() {
+      debt += 1.0 - TPS / 20.0;
+      lame = debt >= 1.0;
+      if (lame) {
+         debt -= 1.0;
       }
+
+      lateUp = dice.nextDouble() < SHAKE ? 1 : 0;
+      lateDown = dice.nextDouble() < SHAKE ? 1 : 0;
+   }
+
+   /** Wahr: Diesen Tick lässt der Server aus. */
+   public static boolean serverReceive(MinecraftServer s) {
+      if (!fast) {
+         return false;
+      }
+
+      take(c2s, "Server wartet auf Spiel");
+      time++;
+      if (lame) {
+         lame = false;
+         serverSent(s);
+         return true;
+      }
+
+      cycle++;
+      run(toServer, time);
+      return false;
    }
 
    public static void afterPackets() {

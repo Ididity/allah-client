@@ -124,11 +124,13 @@ public class ClientPlayNetworkHandlerMixin {
    @Inject(method = "handleSetTime", at = @At("TAIL"))
    private void allah$time(ClientboundSetTimePacket p, CallbackInfo ci) {
       Hud.Info.timePacket();
+      allahclient.util.Pace.heard(p.gameTime());
    }
 
    @Inject(method = "handleLogin", at = @At("TAIL"))
    private void allah$join(ClientboundLoginPacket p, CallbackInfo ci) {
       Hud.Info.lastTime = 0L;
+      allahclient.util.Pace.reset();
       Client.Profiles c = Modules.get(Client.Profiles.class);
       if (c != null) {
          c.join();
