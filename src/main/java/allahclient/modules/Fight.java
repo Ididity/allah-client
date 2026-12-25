@@ -950,7 +950,7 @@ public final class Fight {
 
                      this.told = true;
                      // Kurz stehen lassen, damit man sieht, dass sie zu ist
-                     allahclient.util.Marks.keep(this, 40);
+                     allahclient.util.Marks.closed(this, 50);
                      if (this.off.value) {
                         this.set(false, false);
                      }

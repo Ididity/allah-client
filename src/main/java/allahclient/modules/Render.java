@@ -653,7 +653,7 @@ public final class Render {
 
                   float s = this.textSize.f() / 100.0F;
                   if (e instanceof LivingEntity le && h > 6.0F && !this.health.is(0)) {
-                     float v = Math.max(0.0F, Math.min(1.0F, le.getHealth() / le.getMaxHealth()));
+                     float v = Math.max(0.0F, Math.min(1.0F, allahclient.util.Life.red(le) / le.getMaxHealth()));
                      float bw = Math.max(1.2F, Math.min(2.6F, h * 0.04F));
                      if (this.health.is(1)) {
                         d.rect(x - bw - 3.0F, y - 0.5F, bw + 1.0F, h + 1.0F, -1609430524);
@@ -691,7 +691,7 @@ public final class Render {
                   }
 
                   if (this.hp.value && e instanceof LivingEntity le) {
-                     label(d, Lang.num(Dmg.health(le), 1), cx, by, s, Render.healthColor(Math.min(1.0F, le.getHealth() / le.getMaxHealth())));
+                     label(d, Lang.num(Dmg.health(le), 1), cx, by, s, Render.healthColor(Math.min(1.0F, allahclient.util.Life.red(le) / le.getMaxHealth())));
                      by += 9.0F * s;
                   }
 
@@ -1050,7 +1050,7 @@ public final class Render {
             return t == 16777215 ? c : c & 0xFF000000 | t;
          } else if (this.tint.is(1)) {
             return e instanceof LivingEntity l
-               ? c & 0xFF000000 | Render.healthColor(Math.max(0.0F, Math.min(1.0F, l.getHealth() / l.getMaxHealth()))) & 16777215
+               ? c & 0xFF000000 | Render.healthColor(Math.max(0.0F, Math.min(1.0F, allahclient.util.Life.red(l) / l.getMaxHealth()))) & 16777215
                : c;
          } else {
             return Draw.mix(c & 0xFF000000 | this.near.get() & 16777215, c, Math.min(1.0F, mc.player.distanceTo(e) / 32.0F));
@@ -1231,7 +1231,7 @@ public final class Render {
             PlayerInfo p = e instanceof Player && mc.getConnection() != null ? mc.getConnection().getPlayerInfo(e.getUUID()) : null;
             if (this.health.value) {
                t.add(Lang.num(Dmg.health(e), 1));
-               c.add(Render.healthColor(Math.min(1.0F, e.getHealth() / e.getMaxHealth())));
+               c.add(Render.healthColor(Math.min(1.0F, allahclient.util.Life.red(e) / e.getMaxHealth())));
             }
 
             if (this.mode.value && p != null && p.getGameMode() != null) {
@@ -1249,7 +1249,7 @@ public final class Render {
                c.add(Theme.muted());
             }
 
-            int pops = this.totems.value ? Render.PopCounter.POPS.getOrDefault(e.getUUID(), 0) : 0;
+            int pops = this.totems.value ? allahclient.util.Tally.of(e).total : 0;
             if (pops > 0) {
                t.add("-" + pops);
                c.add(-998308);
@@ -1278,7 +1278,7 @@ public final class Render {
                d.border(x + 0.5F, y + 0.5F, w - 1.0F, 16.0F, 3.5F, 0.7F, Draw.fade(Targets.friend(e) ? -6501489 : Theme.on(), 0.6F * this.opacity.f() / 100.0F));
             }
 
-            float hp = Math.max(0.0F, Math.min(1.0F, e.getHealth() / e.getMaxHealth()));
+            float hp = Math.max(0.0F, Math.min(1.0F, allahclient.util.Life.red(e) / e.getMaxHealth()));
             float cx = x + 7.0F;
             if (this.bar.value) {
                d.rect(x + 5.0F, y + 14.0F, (w - 10.0F) * hp, 1.1F, Render.healthColor(hp));
@@ -1555,13 +1555,13 @@ public final class Render {
             boolean tag = tags != null && tags.shows(p);
             if (this.life.value) {
                t.add(Lang.num(Dmg.health(p), 1));
-               c.add(Render.healthColor(Math.min(1.0F, p.getHealth() / p.getMaxHealth())));
+               c.add(Render.healthColor(Math.min(1.0F, allahclient.util.Life.red(p) / p.getMaxHealth())));
             }
 
             boolean twice = pc != null && pc.active() && pc.above.value;
             counts(p, this.damage.value, this.heal.value, this.food.value, this.pops.value && !twice, t, c);
             if (!t.isEmpty()) {
-               float lift = (tag ? 58.0F : 24.0F) + (twice && PopCounter.POPS.getOrDefault(p.getUUID(), 0) > 0 ? 17.0F : 0.0F);
+               float lift = (tag ? 58.0F : 24.0F) + (twice && allahclient.util.Tally.of(p).total > 0 ? 17.0F : 0.0F);
                Render.above(d, p, lift, this.size.f() / 100.0F, t, c);
             }
          }
@@ -1569,7 +1569,6 @@ public final class Render {
    }
 
    public static class PopCounter extends Module {
-      public static final Map<UUID, Integer> POPS = new HashMap<>();
       private final Setting.Bool self = this.bool("Auch meine", false);
       private final Setting.Bool above = this.bool("Über dem Kopf zeigen", true);
       private final Setting.Num size = this.num("Größe", 100.0, 50.0, 250.0, 5.0, "%").when(() -> this.above.value);
@@ -1590,7 +1589,7 @@ public final class Render {
          Render.Nametags tags = Modules.get(Render.Nametags.class);
 
          for (Player p : mc.level.players()) {
-            int n = POPS.getOrDefault(p.getUUID(), 0);
+            int n = allahclient.util.Tally.of(p).total;
             if (n > 0 && p.isAlive() && (p != mc.player || this.self.value && !mc.options.getCameraType().isFirstPerson())) {
                Render.above(d, p, tags != null && tags.shows(p) ? 58.0F : 24.0F, this.size.f() / 100.0F, List.of(Lang.f(n == 1 ? "%s Totem" : "%s Totems", n)), List.of(-998308));
             }
@@ -1600,7 +1599,7 @@ public final class Render {
       @Override
       public void onTotemPop(LivingEntity e) {
          if (e instanceof Player && (e != mc.player || this.self.value)) {
-            int n = POPS.merge(e.getUUID(), 1, Integer::sum);
+            int n = allahclient.util.Tally.of(e).total;
             if (this.message.value) Notify.warn(e.getName().getString(), Lang.f(n == 1 ? "%s Totem verbraucht" : "%s Totems verbraucht", n));
          }
       }
@@ -1608,11 +1607,13 @@ public final class Render {
       @Override
       public void onTick() {
          for (Player p : mc.level.players()) {
-            if (p.isDeadOrDying() || p.getHealth() <= 0.0F) {
-               Integer n = POPS.remove(p.getUUID());
-               if (n != null && p != mc.player && this.message.value) {
-                  Notify.good(p.getName().getString(), Lang.f("Gestorben nach %s Totems", n));
+            allahclient.util.Tally t = allahclient.util.Tally.of(p);
+            if (t.fell > 0) {
+               if (p != mc.player && this.message.value) {
+                  Notify.good(p.getName().getString(), Lang.f(t.fell == 1 ? "Gestorben nach %s Totem" : "Gestorben nach %s Totems", t.fell));
                }
+
+               t.fell = 0;
             }
          }
       }

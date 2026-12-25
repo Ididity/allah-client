@@ -4,8 +4,11 @@ import allahclient.core.Category;
 import allahclient.core.Module;
 import allahclient.core.Setting;
 import allahclient.render.Draw;
+import allahclient.render.Projector;
+import allahclient.util.Compat;
 import allahclient.util.Marks;
 import java.util.Iterator;
+import net.minecraft.world.phys.Vec3;
 
 /** Weich leuchtende Kästen dort, wo gleich Obsidian, Crystals oder andere Blöcke hinkommen. */
 public class PlaceView extends Module {
@@ -20,6 +23,8 @@ public class PlaceView extends Module {
    private final Setting.Bool numbers = this.bool("Reihenfolge als Zahl", true).when(() -> this.planned.value);
    private final Setting.Num after = this.num("Gesetztes leuchtet nach", 0.6, 0.0, 5.0, 0.1, "Sekunden").zero("Aus");
    private final Setting.Mode hand = this.mode("Von Hand gesetzt", 0, "Obsidian und Crystals", "Alles", "Nichts").when(() -> this.after.value > 0.0);
+   private final Setting.Str text = this.str("Text, wenn die Fullbox zu ist", "FULL BOXED", 32);
+   private final Setting.Color red = this.color("Farbe vom Text", 0xFFFF3D4F).when(() -> !this.text.value.isBlank());
    private long last;
 
    public PlaceView() {
@@ -84,6 +89,29 @@ public class PlaceView extends Module {
                d.shadow(String.valueOf(m.number), at[0], at[1], Draw.Font.BOLD, Draw.fade(-1, k), 0.5F);
             }
          }
+
+         if (m.closed != 0L && !this.text.value.isBlank()) {
+            this.shout(d, m, k, (now - m.closed) / 1.0E9F);
+         }
       }
+   }
+
+   /** Der Schriftzug springt kurz auf und bleibt dann stehen, bis die Box ausblendet. */
+   private void shout(Draw d, Marks.Mark m, float k, float age) {
+      Vec3 mid = m.hull().middle;
+      float[] at = d.project(mid);
+      if (at == null) {
+         return;
+      }
+
+      float in = Math.min(1.0F, age * 5.0F), jump = 1.0F + 0.5F * (1.0F - in) * (1.0F - in);
+      float s = Compat.clamp(5.0F / (float)Math.max(1.0, mid.distanceTo(Projector.cam)), 0.45F, 1.3F) * jump;
+      int c = Draw.fade(this.red.get(), k * in);
+      float half = d.width(this.text.value, Draw.Font.TITLE) / 2.0F;
+      d.zoom(at[0], at[1], s);
+      d.glow(at[0] - half, at[1] - 7.0F, half * 2.0F, 14.0F, 7.0F, 14.0F, Draw.fade(c, 0.3F));
+      d.text(this.text.value, at[0] + 0.9F, at[1] + 1.0F, Draw.Font.TITLE, Draw.fade(-16777216, 0.8F * k * in), 0.5F);
+      d.text(this.text.value, at[0], at[1], Draw.Font.TITLE, c, 0.5F);
+      d.unzoom(s);
    }
 }

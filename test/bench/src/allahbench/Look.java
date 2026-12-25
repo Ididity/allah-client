@@ -302,6 +302,18 @@ final class Look {
       }
       new Pic("Gegner-Leiste", "im Kampf").ticks(50).world(Look::rich).act(Look::brawl);
       new Pic("Gegner-Karte", "im Kampf").ticks(50).world(Look::rich).act(Look::brawl);
+      new Pic("Gegner-Karte", "Server erfindet das Leben").ticks(60).world(Look::rich).act((mc, t) -> {
+         brawl(mc, t);
+         if (t % 7 == 3) Mods.s.execute(() -> Mods.lie(1.0F + t % 19));
+      });
+      new Pic("Gegner-Leiste", "alles zusammen, während Auto Fullbox baut").look(0, 14).ticks(34).world(() -> {
+         rich();
+         Mods.give(2, Items.OBSIDIAN, 64);
+      }).act((mc, t) -> {
+         brawl(mc, t < 14 ? t * 2 : 60);
+         if (t == 1) for (Module m : Modules.ALL) if (m.name.equals("Gegner-Karte") || m.name.equals("Platzier-Anzeige")) m.set(true, false);
+         if (t == 16) for (Module m : Modules.ALL) if (m.name.equals("Auto Fullbox")) m.set(true, false);
+      });
       new Pic("Platzier-Anzeige", "Selbst-Box von innen").look(30, -20).ticks(16).world(() -> Mods.give(0, Items.OBSIDIAN, 64)).act((mc, t) -> {
          if (t == 1 || t == 16) module("Selbst-Box").set(t == 1, false);
       });
@@ -373,7 +385,10 @@ final class Look {
       });
       c.waitTicks(6);
       w.getServer().runOnServer(x -> Mods.LATER.forEach(Runnable::run));
-      c.runOnClient(mc -> m.set(on, false));
+      c.runOnClient(mc -> {
+         Show.style().value = Boolean.getBoolean("bench.cyber") ? 1 : 0;
+         m.set(on, false);
+      });
       if (q.inventory) {
          c.runOnClient(mc -> mc.gui.setScreen(new InventoryScreen(mc.player)));
          c.waitTicks(2);

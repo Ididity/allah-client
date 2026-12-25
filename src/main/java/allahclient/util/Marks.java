@@ -96,11 +96,12 @@ public final class Marks {
       }
    }
 
-   /** Den Plan noch eine Weile stehen lassen, auch wenn das Modul schon aus ist. */
-   public static void keep(Object by, int ticks) {
+   /** Fertig gebaut: noch eine Weile stehen lassen, auch wenn das Modul schon aus ist, mit dem Schriftzug darin. */
+   public static void closed(Object by, int ticks) {
       for (Mark m : ALL) {
          if (m.by == by && !m.done) {
             m.seen = Inv.now() + ticks;
+            m.closed = System.nanoTime();
          }
       }
    }
@@ -130,6 +131,8 @@ public final class Marks {
       public boolean done;
       /** Von Hand gesetzt, nicht vom Client. */
       public boolean own;
+      /** Seit wann alles steht, 0: noch nicht. */
+      public long closed;
       Block block;
       long seen;
       private Hull hull;

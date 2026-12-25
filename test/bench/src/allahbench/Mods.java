@@ -864,7 +864,7 @@ final class Mods {
       }).server(t -> {
          if (t == 23) spawn(EntityTypes.END_CRYSTAL, 0.5, 101, 3.5);
          if (t == 58) loose();
-      }).client((mc, t) -> click(mc, t == 20 || t == 25)).value(() -> hits(true)).until(() -> hits(true) >= 2);
+      }).client((mc, t) -> click(mc, t == 20 || t == 25)).value(() -> hits(true)).until(() -> foe.hurts.stream().filter(h -> h.blast() && (h.pop() || h.dead() || h.before() - h.after() > 3.0F)).count() >= 2);
       new Task("Crystal-Timing", "Crystal gleich nach dem Schwert").ticks(60).look(0, 0).build(() -> {
          firm();
          foe.snapTo(0.5, 101, 3.2, 180.0F, 0.0F);
@@ -877,7 +877,7 @@ final class Mods {
          if (t < 22) aim(mc, 0.5, 102.2, 3.2);
          else aim(mc, 2.5, 101.6, 2.5);
          click(mc, t == 20 || t == 24);
-      }).value(() -> foe.hurts.stream().filter(Dummy.Hurt::blast).mapToDouble(h -> h.before() - h.after()).max().orElse(0.0)).end(() -> hits(true) >= 1);
+      }).value(() -> foe.hurts.stream().filter(Dummy.Hurt::blast).mapToDouble(h -> h.before() - h.after()).max().orElse(0.0)).end(() -> foe.hurts.stream().anyMatch(h -> h.blast() && h.before() - h.after() > 13.5F));
       new Task("Gegner-Karte", "Server schickt erfundenes Leben").ticks(150).look(0, 5).build(() -> {
          give(0, Items.NETHERITE_SWORD, 1);
          foe(0.5, 101, 3.0, 180.0F);
@@ -903,7 +903,7 @@ final class Mods {
 
    /** Meldet mir ein falsches Leben vom Gegner, so wie es manche Server machen. */
    @SuppressWarnings({"unchecked", "rawtypes"})
-   private static void lie(float hp) {
+   static void lie(float hp) {
       var all = foe.getEntityData().getNonDefaultValues();
       if (all == null) return;
       for (var v : all) {
@@ -919,7 +919,7 @@ final class Mods {
       Minecraft mc = Minecraft.getInstance();
       if (foe == null || mc.level == null || !(mc.level.getEntity(foe.getId()) instanceof net.minecraft.world.entity.LivingEntity e)) return 99.0;
       double shown = allahclient.util.Life.of(e), real = foe.getHealth() + foe.getAbsorptionAmount();
-      if (t >= 0) System.out.println(String.format(Locale.ROOT, "[BENCH] LEBEN %d echt %.1f gemeldet %.1f gezeigt %.1f %s", t, real, e.getHealth(), shown, allahclient.util.Life.counted(e) ? "gerechnet" : "vom Server"));
+      if (t >= 0) System.out.println(String.format(Locale.ROOT, "[BENCH] LEBEN %d echt %.1f gemeldet %.1f gezeigt %.1f %s", t, real, e.getHealth(), shown, (allahclient.util.Life.counted(e) ? "gerechnet " : "vom Server ") + allahclient.util.Life.score()));
       return Math.abs(shown - real);
    }
 

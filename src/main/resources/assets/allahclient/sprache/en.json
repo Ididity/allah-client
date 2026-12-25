@@ -1252,6 +1252,7 @@
   "Auch meine": "Also mine",
   "%s Totem verbraucht": "%s totem used",
   "%s Totems verbraucht": "%s totems used",
+  "Gestorben nach %s Totem": "Died after %s totem",
   "Gestorben nach %s Totems": "Died after %s totems",
   "Überleben": "Survival",
   "Kreativ": "Creative",
@@ -2662,5 +2663,7 @@
   "Im Kampf zeigen": "Show in fights",
   "Gegner-Karte": "Enemy Card",
   "Zeigt Kopf, Name, Leben, Rüstung und verbrauchte Totems von deinem Gegner, zusammen mit der Gegner-Leiste.": "Shows head, name, health, armor and used totems of your enemy, together with the enemy bar.",
-  "Kopf zeigen": "Show head"
+  "Kopf zeigen": "Show head",
+  "Text, wenn die Fullbox zu ist": "Text when the full box is closed",
+  "Farbe vom Text": "Text color"
 }

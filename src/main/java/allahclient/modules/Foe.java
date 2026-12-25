@@ -187,7 +187,7 @@ public final class Foe {
 
          float wide = this.x + this.w - 8.0F - left, hp = Life.of(p), part = Math.max(0.0F, Math.min(1.0F, Life.red(p) / p.getMaxHealth()));
          this.bar += (part - this.bar) * 0.15F;
-         int n = this.pops.value ? Render.PopCounter.POPS.getOrDefault(p.getUUID(), 0) : 0;
+         int n = this.pops.value ? allahclient.util.Tally.of(p).total : 0;
          this.txt(d, d.clip(p.getName().getString(), wide - (n > 0 ? 50.0F : 0.0F), Hud.N), left, this.y + 10.5F, Hud.N, Targets.friend(p) ? -6501489 : Theme.head(), 0.0F);
          if (n > 0) {
             this.txt(d, Lang.f(n == 1 ? "%s Totem" : "%s Totems", "-" + n), this.x + this.w - 8.0F, this.y + 10.5F, Hud.S, -998308, 1.0F);
@@ -196,7 +196,7 @@ public final class Foe {
          d.round(left, this.y + 18.0F, wide, 5.0F, 2.5F, Draw.fade(Theme.line(), 0.7F));
          d.round(left, this.y + 18.0F, Math.max(5.0F, wide * this.bar), 5.0F, 2.5F, Render.healthColor(part));
          // Das Zeichen davor heißt: selbst ausgerechnet, der Server schickt falsche Werte
-         this.txt(d, (Life.counted(p) ? "≈ " : "") + Lang.num(hp, 1) + " HP", left, this.y + 30.5F, Hud.S, this.soft(), 0.0F);
+         this.txt(d, (Life.counted(p) ? "≈ " : "") + Lang.num(hp, 1) + " HP", left, this.y + 30.0F, Hud.F, Theme.text(), 0.0F);
          if (this.armor.value) {
             float at = this.x + 8.0F;
 

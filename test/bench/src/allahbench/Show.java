@@ -203,7 +203,7 @@ final class Show {
       }
    }
 
-   private static Setting.Mode style() {
+   static Setting.Mode style() {
       for (Setting s : Modules.get(Client.Menu.class).settings) if (s.name.equals("Stil") && s instanceof Setting.Mode m) return m;
       return null;
    }

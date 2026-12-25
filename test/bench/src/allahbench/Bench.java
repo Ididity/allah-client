@@ -441,6 +441,7 @@ public final class Bench implements FabricClientGameTest {
          }
 
          summary();
+         System.out.println("[BENCH] LEBENSWERTE " + allahclient.util.Life.score());
          System.out.println(String.format(Locale.ROOT, "[BENCH] ENDE %d Varianten, %.1f s, %d Ticks, %.2f ms pro Tick", n, (System.nanoTime() - t0) / 1.0E9, Sync.cycle, (System.nanoTime() - t0) / 1.0E6 / Sync.cycle));
          System.out.flush();
          if (jdk.jfr.FlightRecorder.isInitialized()) {

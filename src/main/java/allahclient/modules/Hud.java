@@ -1537,7 +1537,7 @@ public final class Hud {
                Targets.friend(var3) ? -6501489 : Theme.head(),
                0.0F
             );
-            int var10 = this.pops.value ? Render.PopCounter.POPS.getOrDefault(var3.getUUID(), 0) : 0;
+            int var10 = this.pops.value ? allahclient.util.Tally.of(var3).total : 0;
             if (var10 > 0) {
                this.txt(var1, "-" + var10 + " Totem" + (var10 == 1 ? "" : "s"), this.x + this.w - 9.0F, this.y + 11.5F, Hud.S, -998308, 1.0F);
             } else if (this.blast.value) {
@@ -2027,7 +2027,7 @@ public final class Hud {
 
                if (this.hp.value) {
                   String var12 = Lang.num(Dmg.health(var6), 0);
-                  this.txt(var1, var12, var8, var7, Hud.F, Render.healthColor(Math.min(1.0F, var6.getHealth() / var6.getMaxHealth())), 1.0F);
+                  this.txt(var1, var12, var8, var7, Hud.F, Render.healthColor(Math.min(1.0F, allahclient.util.Life.red(var6) / var6.getMaxHealth())), 1.0F);
                   var8 -= 18.0F;
                }
 
@@ -2446,7 +2446,7 @@ public final class Hud {
             var1.alpha = var5 * this.show;
             this.panel(var1, this.w, this.h);
             float var6 = var3.getMaxHealth();
-            float var7 = Math.max(0.0F, Math.min(1.0F, var3.getHealth() / var6));
+            float var7 = Math.max(0.0F, Math.min(1.0F, allahclient.util.Life.red(var3) / var6));
             float var8 = this.x + 10.0F;
             this.hp = this.hp + (var7 - this.hp) * 0.12F;
             if (this.face.value && this.show > 0.5F) {
@@ -2470,7 +2470,7 @@ public final class Hud {
             var1.pearl(var8 + var9 * this.hp, this.y + 22.2F, 3.0F, Theme.on());
             float var10 = this.y + 30.0F;
             String var11 = this.dist.value && mc.player != null ? Lang.num(Act.distance(var3), 1) + " m" : "";
-            int var12 = this.pops.value ? Render.PopCounter.POPS.getOrDefault(var3.getUUID(), 0) : 0;
+            int var12 = this.pops.value ? allahclient.util.Tally.of(var3).total : 0;
             if (var12 > 0) {
                var11 = var11 + (var11.isEmpty() ? "" : "   ") + Lang.f(var12 == 1 ? "%s Totem weg" : "%s Totems weg", var12);
             }

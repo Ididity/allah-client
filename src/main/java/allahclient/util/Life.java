@@ -7,21 +7,83 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
-/** Das Leben anderer Spieler. Schickt der Server erfundene Werte, wird es aus Treffern, Heilung und Totems ausgerechnet. */
+/** Das Leben anderer Spieler. Passt ein Wert vom Server nicht zu dem, was passiert ist, wird es aus Treffern, Heilung und Totems ausgerechnet. */
 public final class Life {
    private static final Minecraft mc = Minecraft.getInstance();
    private static final Map<UUID, Life> ALL = new HashMap<>();
-   /** Wie oft der Server etwas gemeldet hat, das nicht sein kann, und wie oft es gepasst hat. */
+   /** So genau trifft die eigene Rechnung mindestens, wenn der Server die Wahrheit sagt. */
+   private static final float NEAR = 1.5F;
+   /** Wie oft ein Wert nicht stimmen konnte und wie oft er genau gepasst hat, über alle Spieler auf diesem Server. */
    private static float lies, truths;
    private static Object server;
-   /** Ab so vielen Widersprüchen gilt das Leben vom Server als erfunden. */
-   private static final float ENOUGH = 3.0F;
 
+   /** Mitgerechnet seit dem letzten Wert, der gepasst hat. */
+   private final Sum near = new Sum();
+   /** Mitgerechnet, seit er zu sehen ist. Da war er vermutlich voll. */
+   private final Sum whole = new Sum();
    private float told = -1.0F;
-   private float hearts = 20.0F, gold;
+   /** Der letzte Wert vom Server kann nicht stimmen. */
+   private boolean odd;
+   private int fits, known;
    private int hurtTime;
-   private long hurtAt = -100L, popAt = -100L, goldEnd, regenEnd, seen;
-   private float silent, saved = 10.0F;
+   private long hurtAt = -100L, popAt = -100L, seen = -100L;
+   /** Bis dahin können Treffer und neues Leben noch unterwegs sein. */
+   private long busy = -100L;
+   /** In dieser Zeit ausgerechnet und wirklich verloren, und was sich seit der letzten Änderung angesammelt hat. */
+   private float due, lost, silent;
+   private boolean vague;
+
+   private static final class Sum {
+      float hearts = 20.0F, gold, fast = 10.0F;
+      long goldEnd, regenEnd;
+
+      void hurt(float amount) {
+         float first = Math.min(this.gold, amount);
+         this.gold -= first;
+         // Solange er steht, hat er noch etwas
+         this.hearts = Math.max(0.5F, this.hearts - (amount - first));
+      }
+
+      void pop(long now) {
+         this.hearts = 1.0F;
+         this.gold = 8.0F;
+         this.goldEnd = now + 100L;
+         this.regenEnd = now + 900L;
+      }
+
+      void ate(float worth, long now) {
+         this.fast = 10.0F;
+         if (worth > 0.0F) {
+            boolean big = worth > 10.0F;
+            this.gold = Math.max(this.gold, big ? 16.0F : 4.0F);
+            this.goldEnd = now + 2400L;
+            this.regenEnd = Math.max(this.regenEnd, now + (big ? 400L : 100L));
+         }
+      }
+
+      /** Heilung durch Effekt und durch Sattsein. */
+      void tick(long now, float most) {
+         if (now >= this.goldEnd) {
+            this.gold = 0.0F;
+         }
+
+         if (now < this.regenEnd && now % 25L == 0L) {
+            this.hearts++;
+         }
+
+         if (this.hearts < most && now % (this.fast > 0.0F ? 10L : 80L) == 0L) {
+            this.hearts++;
+            this.fast--;
+         }
+
+         this.hearts = Math.min(this.hearts, most);
+      }
+
+      void set(float hearts, float gold) {
+         this.hearts = hearts;
+         this.gold = gold;
+      }
+   }
 
    private Life() {
    }
@@ -30,56 +92,79 @@ public final class Life {
       return ALL.computeIfAbsent(e.getUUID(), k -> new Life());
    }
 
+   /** Auf diesem Server ist das Leben der anderen meistens erfunden. */
+   private static boolean liar() {
+      return lies >= 3.0F && lies > truths * 0.5F;
+   }
+
+   private static Sum sum(LivingEntity e) {
+      if (!(e instanceof Player) || e == mc.player) {
+         return null;
+      }
+
+      Life l = ALL.get(e.getUUID());
+      return l == null ? null : liar() ? l.whole : l.odd ? l.near : null;
+   }
+
    /** Herzen und gelbe Herzen zusammen, so gut man es wissen kann. */
    public static float of(LivingEntity e) {
-      return counted(e) ? get(e).hearts + get(e).gold : e.getHealth() + e.getAbsorptionAmount();
+      Sum s = sum(e);
+      return s == null ? e.getHealth() + e.getAbsorptionAmount() : s.hearts + s.gold;
    }
 
    /** Nur die roten Herzen. */
    public static float red(LivingEntity e) {
-      return counted(e) ? get(e).hearts : e.getHealth();
+      Sum s = sum(e);
+      return s == null ? e.getHealth() : s.hearts;
    }
 
-   /** Stimmt das Leben vom Server nicht, ist es ausgerechnet. */
+   /** Der Wert vom Server kann nicht stimmen, darum ist es ausgerechnet. */
    public static boolean counted(LivingEntity e) {
-      return e instanceof Player && e != mc.player && lies >= ENOUGH && lies > truths * 0.5F;
+      return sum(e) != null;
    }
 
-   static void hurt(LivingEntity e, float amount) {
+   /** Für den Test: Werte, die nicht stimmen konnten, und solche, die genau gepasst haben. */
+   public static String score() {
+      return Math.round(lies) + " falsch, " + Math.round(truths) + " richtig";
+   }
+
+   /** Ausgerechneter Schaden. sure: Es war mein Schlag oder eine Explosion, dann stimmt er ziemlich genau. */
+   static void hurt(LivingEntity e, float amount, boolean sure) {
       if (e instanceof Player && e != mc.player) {
          Life l = get(e);
+         l.near.hurt(amount);
+         l.whole.hurt(amount);
+         l.open(Inv.now());
+         l.due += amount;
          l.silent += amount;
-         float first = Math.min(l.gold, amount);
-         l.gold -= first;
-         // Solange er steht, hat er noch etwas
-         l.hearts = Math.max(0.5F, l.hearts - (amount - first));
+         l.vague |= !sure;
       }
    }
 
    static void pop(LivingEntity e) {
       if (e instanceof Player && e != mc.player) {
          Life l = get(e);
-         long now = Inv.now();
-         l.popAt = now;
-         l.hearts = 1.0F;
-         l.gold = 8.0F;
-         l.goldEnd = now + 100L;
-         l.regenEnd = now + 900L;
+         l.popAt = Inv.now();
+         l.near.pop(l.popAt);
+         l.whole.pop(l.popAt);
       }
    }
 
    static void ate(LivingEntity e, float worth) {
       if (e instanceof Player && e != mc.player) {
          Life l = get(e);
-         long now = Inv.now();
-         l.saved = 10.0F;
-         if (worth > 0.0F) {
-            boolean big = worth > 10.0F;
-            l.gold = Math.max(l.gold, big ? 16.0F : 4.0F);
-            l.goldEnd = now + 2400L;
-            l.regenEnd = Math.max(l.regenEnd, now + (big ? 400L : 100L));
-         }
+         l.near.ate(worth, Inv.now());
+         l.whole.ate(worth, Inv.now());
       }
+   }
+
+   private void open(long now) {
+      if (now > this.busy) {
+         this.due = this.lost = 0.0F;
+         this.vague = false;
+      }
+
+      this.busy = now + 6L;
    }
 
    public static void tick() {
@@ -99,8 +184,11 @@ public final class Life {
       for (Player p : mc.level.players()) {
          if (p != mc.player) {
             Life l = get(p);
-            if (now - l.seen > 3L) {
+            long away = now - l.seen;
+            if (away > 3L) {
+               // Zwischendurch war er nicht zu sehen: Der alte Wert sagt nichts mehr, und geheilt hat er sich auch
                l.told = -1.0F;
+               l.whole.hearts += Math.min(20L, away / 20L);
             }
 
             l.tick(p, now);
@@ -111,66 +199,92 @@ public final class Life {
       ALL.values().removeIf(l -> now - l.seen > 1200L || now < l.seen);
    }
 
+   private void lie() {
+      lies++;
+      this.fits = 0;
+      this.silent = 0.0F;
+      if (!this.odd) {
+         this.odd = true;
+         if (this.known < 2) {
+            // Noch nie hat etwas gepasst: dann war auch der erste Wert schon falsch
+            this.near.set(this.whole.hearts, this.whole.gold);
+         }
+      }
+   }
+
+   private void truth() {
+      truths++;
+      this.fits++;
+      this.known++;
+   }
+
    private void tick(Player p, long now) {
-      float h = p.getHealth();
+      float h = p.getHealth(), gold = p.getAbsorptionAmount(), most = p.getMaxHealth();
       if (!p.isAlive() || h <= 0.0F) {
          this.told = -1.0F;
-         this.hearts = p.getMaxHealth();
-         this.gold = this.silent = 0.0F;
+         this.odd = false;
+         this.known = this.fits = 0;
+         this.due = this.lost = this.silent = 0.0F;
+         this.busy = -100L;
+         this.near.set(most, 0.0F);
+         this.whole.set(most, 0.0F);
+         this.near.fast = this.whole.fast = 10.0F;
          return;
       }
 
       if (p.hurtTime > this.hurtTime) {
          this.hurtAt = now;
+         this.open(now);
       }
 
       this.hurtTime = p.hurtTime;
-      if (this.told >= 0.0F && now - this.popAt > 3L) {
-         float d = h - this.told;
-         if (d < -0.01F) {
-            // Schaden in der Schutzzeit kommt ohne neues Zucken, darum etwas Spielraum
-            if (now - this.hurtAt > 12L) {
-               lies++;
-            } else {
-               truths++;
+      this.near.tick(now, most);
+      this.whole.tick(now, most);
+      float d = this.told < 0.0F ? 0.0F : h - this.told;
+      boolean fits = Math.abs(h - this.near.hearts) <= NEAR, popped = now - this.popAt <= 3L;
+      if (Math.abs(d) > 0.01F) {
+         this.silent = 0.0F;
+         if (!popped) {
+            if (d < 0.0F) {
+               this.lost -= d;
+               // Wer Leben verliert, wird rot. Nur in der Schutzzeit danach geht es ohne
+               if (now - this.hurtAt > 12L && !fits) {
+                  this.lie();
+               }
+            } else if (d <= 1.01F) {
+               this.truth();
+            } else if (d > 2.5F && !fits) {
+               // Von selbst heilt man nur in kleinen Schritten
+               this.lie();
             }
-
-            this.silent = 0.0F;
-         } else if (d > 2.5F) {
-            // Von selbst heilt man nur in kleinen Schritten
-            lies++;
-         } else if (this.silent > 2.5F && p.getAbsorptionAmount() <= 0.0F && now - this.hurtAt > 6L) {
-            // Ein sicherer Treffer, und das Leben hat sich nicht gerührt
-            lies++;
-            this.silent = 0.0F;
          }
       }
 
-      if (h > p.getMaxHealth() + 0.01F) {
-         lies += 0.05F;
+      boolean quiet = now > this.busy;
+      if (quiet && this.busy > 0L) {
+         this.busy = -100L;
+         if (now - this.popAt > 8L && this.due > 0.0F && !this.vague) {
+            if (this.lost > this.due * 1.6F + 4.0F) {
+               this.lie();
+            } else if (this.lost > 0.05F && Math.abs(this.lost - this.due) <= 1.0F + this.due * 0.3F) {
+               this.truth();
+            }
+         }
+
+         // Mehrere sichere Treffer, und das Leben hat sich nicht gerührt
+         if (this.silent > 2.5F && gold <= 0.0F && this.near.gold <= 0.0F && now - this.popAt > 8L) {
+            this.lie();
+         }
+      }
+
+      if (this.odd && (quiet && fits || this.fits >= 3)) {
+         this.odd = false;
+      }
+
+      if (!this.odd && quiet || popped && !liar() && fits) {
+         this.near.set(h, gold);
       }
 
       this.told = h;
-      if (!counted(p)) {
-         this.hearts = h;
-         this.gold = p.getAbsorptionAmount();
-         return;
-      }
-
-      // Ausrechnen: Heilung durch Effekt und durch Sattsein
-      if (now >= this.goldEnd) {
-         this.gold = 0.0F;
-      }
-
-      if (now < this.regenEnd && now % 25L == 0L) {
-         this.hearts++;
-      }
-
-      if (this.hearts < p.getMaxHealth() && now % (this.saved > 0.0F ? 10L : 80L) == 0L) {
-         this.hearts++;
-         this.saved--;
-      }
-
-      this.hearts = Math.min(this.hearts, p.getMaxHealth());
    }
 }
