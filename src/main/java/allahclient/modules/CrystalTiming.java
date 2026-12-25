@@ -21,6 +21,8 @@ public class CrystalTiming extends Module {
    private Entity crystal;
    private LivingEntity prey;
    private long until;
+   /** Der zurückgehaltene Schlag geht gerade raus. */
+   private static boolean now;
 
    public CrystalTiming() {
       super("Crystal-Timing", Category.CRYSTAL, false, "Sprengt Crystals erst, wenn der Gegner nach einem Treffer wieder vollen Schaden nimmt. Schlägst du zu früh drauf, wartet der Client den kurzen Rest ab.");
@@ -54,7 +56,7 @@ public class CrystalTiming extends Module {
    /** true: Dieser Schlag kommt erst gleich, wenn der Schaden wieder voll zählt. */
    public static boolean later(Entity e) {
       CrystalTiming m = Modules.get(CrystalTiming.class);
-      if (m == null || !m.active() || !(e instanceof EndCrystal)) {
+      if (now || m == null || !m.active() || !(e instanceof EndCrystal)) {
          return false;
       }
 
@@ -64,9 +66,14 @@ public class CrystalTiming extends Module {
          return false;
       }
 
-      long now = Inv.now();
+      long tick = Inv.now();
       if (m.crystal == e) {
-         return now < m.until && Dmg.protectedFor(m.prey) > 0;
+         if (tick < m.until && Dmg.protectedFor(m.prey) > 0) {
+            return true;
+         }
+
+         m.crystal = null;
+         return false;
       }
 
       LivingEntity p = m.best(e);
@@ -75,15 +82,15 @@ public class CrystalTiming extends Module {
          return false;
       }
 
-      // Reicht der Rest schon für ein Totem, dann sofort
+      // Reicht der Rest schon für ein Totem oder geht fast nichts verloren, dann sofort
       float raw = Dmg.explosionRaw(p, e.position(), 6.0F), rest = Dmg.counts(p, raw);
-      if (rest > 0.0F && Dmg.reduce(p, rest) >= Dmg.health(p)) {
+      if (rest > raw * 0.95F || rest > 0.0F && Dmg.reduce(p, rest) >= Dmg.health(p)) {
          return false;
       }
 
       m.crystal = e;
       m.prey = p;
-      m.until = now + left + 2L;
+      m.until = tick + left + 2L;
       return true;
    }
 
@@ -98,8 +105,13 @@ public class CrystalTiming extends Module {
          this.crystal = null;
       } else if (Inv.now() >= this.until || Dmg.protectedFor(this.prey) <= 0) {
          this.crystal = null;
-         this.until = 0L;
-         Act.attackNow(c);
+         now = true;
+
+         try {
+            Act.attack(c);
+         } finally {
+            now = false;
+         }
       }
    }
 }

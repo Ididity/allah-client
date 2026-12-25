@@ -87,6 +87,29 @@ public final class Seen {
       return l;
    }
 
+   /** Alles, was er schon gezeigt oder aufgehoben hat, in der Reihenfolge, in der es zuerst zu sehen war. */
+   public static List<Seen.Entry> first(Player p) {
+      Map<Item, Seen.Entry> m = ALL.get(p.getUUID());
+      return m == null ? new ArrayList<>() : new ArrayList<>(m.values());
+   }
+
+   /** Er hat etwas vom Boden aufgehoben. Wie viel, sagt der Server. */
+   public static void picked(Player p, ItemStack s, int amount) {
+      if (s.isEmpty() || p == Minecraft.getInstance().player) {
+         return;
+      }
+
+      Seen.Entry e = ALL.computeIfAbsent(p.getUUID(), u -> new LinkedHashMap<>()).get(s.getItem());
+      if (e == null) {
+         ALL.get(p.getUUID()).put(s.getItem(), e = new Seen.Entry(s.copyWithCount(amount)));
+      } else {
+         // Mehr als ein Stapel passt nicht auf ein Bild, die Zahl darf trotzdem stimmen
+         e.stack = e.stack.copyWithCount(e.stack.getCount() + amount);
+      }
+
+      e.time = System.currentTimeMillis();
+   }
+
    public static void clear() {
       ALL.clear();
       LAST.clear();

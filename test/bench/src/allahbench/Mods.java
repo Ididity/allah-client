@@ -858,6 +858,69 @@ final class Mods {
          double y = mc.player.onGround() ? 0.0 : mc.player.getDeltaMovement().y;
          aim(mc, 0.5, 102.2 - y, 3.0);
       }).value(() -> foe.getOffhandItem().getDamageValue()).end(() -> foe.getOffhandItem().isEmpty() || foe.getOffhandItem().getDamageValue() > 10);
+      new Task("Crystal-Timing", "zweiter Crystal gleich nach dem ersten").ticks(60).look(0, 22).build(() -> {
+         firm();
+         spawn(EntityTypes.END_CRYSTAL, 0.5, 101, 3.5);
+      }).server(t -> {
+         if (t == 23) spawn(EntityTypes.END_CRYSTAL, 0.5, 101, 3.5);
+         if (t == 58) loose();
+      }).client((mc, t) -> click(mc, t == 20 || t == 25)).value(() -> hits(true)).until(() -> hits(true) >= 2);
+      new Task("Crystal-Timing", "Crystal gleich nach dem Schwert").ticks(60).look(0, 0).build(() -> {
+         firm();
+         foe.snapTo(0.5, 101, 3.2, 180.0F, 0.0F);
+         put(0, 100, 3, Blocks.STONE);
+         put(2, 100, 2, Blocks.OBSIDIAN);
+         spawn(EntityTypes.END_CRYSTAL, 2.5, 101, 2.5);
+      }).server(t -> {
+         if (t == 58) loose();
+      }).client((mc, t) -> {
+         if (t < 22) aim(mc, 0.5, 102.2, 3.2);
+         else aim(mc, 2.5, 101.6, 2.5);
+         click(mc, t == 20 || t == 24);
+      }).value(() -> foe.hurts.stream().filter(Dummy.Hurt::blast).mapToDouble(h -> h.before() - h.after()).max().orElse(0.0)).end(() -> hits(true) >= 1);
+      new Task("Gegner-Karte", "Server schickt erfundenes Leben").ticks(150).look(0, 5).build(() -> {
+         give(0, Items.NETHERITE_SWORD, 1);
+         foe(0.5, 101, 3.0, 180.0F);
+         foe.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+      }).server(t -> {
+         if (t % 7 == 3) lie(1.0F + l.getRandom().nextInt(19));
+         if (t % 10 == 0) life(t);
+      }).client((mc, t) -> click(mc, t > 10 && t % 14 == 0)).value(() -> life(-1)).end(() -> life(-1) < 3.0);
+   }
+
+   private static void firm() {
+      give(0, Items.NETHERITE_SWORD, 1);
+      put(0, 100, 3, Blocks.OBSIDIAN);
+      foe(0.5, 101, 5.4, 180.0F);
+      Bench.armor(me, 4);
+      // Sonst fliegen beide schon beim ersten weg
+      for (ServerPlayer p : new ServerPlayer[]{me, foe}) p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+   }
+
+   private static void loose() {
+      me.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(0.0);
+   }
+
+   /** Meldet mir ein falsches Leben vom Gegner, so wie es manche Server machen. */
+   @SuppressWarnings({"unchecked", "rawtypes"})
+   private static void lie(float hp) {
+      var all = foe.getEntityData().getNonDefaultValues();
+      if (all == null) return;
+      for (var v : all) {
+         if (v.value() instanceof Float f && Math.abs(f - foe.getHealth()) < 0.001F) {
+            me.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(foe.getId(), List.of(new net.minecraft.network.syncher.SynchedEntityData.DataValue(v.id(), v.serializer(), hp))));
+            return;
+         }
+      }
+   }
+
+   /** So weit liegt das angezeigte Leben neben dem echten. */
+   private static double life(int t) {
+      Minecraft mc = Minecraft.getInstance();
+      if (foe == null || mc.level == null || !(mc.level.getEntity(foe.getId()) instanceof net.minecraft.world.entity.LivingEntity e)) return 99.0;
+      double shown = allahclient.util.Life.of(e), real = foe.getHealth() + foe.getAbsorptionAmount();
+      if (t >= 0) System.out.println(String.format(Locale.ROOT, "[BENCH] LEBEN %d echt %.1f gemeldet %.1f gezeigt %.1f %s", t, real, e.getHealth(), shown, allahclient.util.Life.counted(e) ? "gerechnet" : "vom Server"));
+      return Math.abs(shown - real);
    }
 
    /** Ein einzelner Linksklick. */

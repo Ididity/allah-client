@@ -15,7 +15,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /** Alles über den Gegner: oben eine Leiste mit seinen Items, daneben eine Karte mit seinem Leben. Beide zeigen denselben Spieler. */
 public final class Foe {
@@ -35,11 +37,30 @@ public final class Foe {
       return who != null && who.isAlive() && !who.isRemoved() && System.currentTimeMillis() < until ? who : null;
    }
 
+   private static void watch(boolean fight, boolean always) {
+      Minecraft mc = Minecraft.getInstance();
+      if (fight && Stats.target instanceof Player p && p != mc.player && Stats.fighting(6.0)) {
+         show(p, 1.0);
+      } else if (always && now() == null) {
+         Player best = null;
+
+         for (Player p : mc.level.players()) {
+            if (p != mc.player && p.isAlive() && !p.isSpectator() && p.distanceTo(mc.player) < 48.0F && (best == null || p.distanceTo(mc.player) < best.distanceTo(mc.player))) {
+               best = p;
+            }
+         }
+
+         if (best != null) {
+            show(best, 1.0);
+         }
+      }
+   }
+
    /** Auto Fullbox baut ihn gerade ein. */
    static void boxed(LivingEntity e) {
       Bar b = allahclient.core.Modules.get(Bar.class);
-      if (e instanceof Player p && b != null && b.box.value) {
-         show(p, b.keep.get());
+      if (e instanceof Player p && (b == null || b.box.value)) {
+         show(p, b == null ? 6.0 : b.keep.get());
       }
    }
 
@@ -58,34 +79,40 @@ public final class Foe {
 
       @Override
       public void onTick() {
-         if (this.fight.value && Stats.target instanceof Player p && p != mc.player && Stats.fighting(6.0)) {
-            show(p, 1.0);
-         } else if (this.always.value && now() == null) {
-            Player best = null;
+         watch(this.fight.value, this.always.value);
+      }
 
-            for (Player p : mc.level.players()) {
-               if (p != mc.player && p.isAlive() && !p.isSpectator() && p.distanceTo(mc.player) < 48.0F && (best == null || p.distanceTo(mc.player) < best.distanceTo(mc.player))) {
-                  best = p;
+      /** Das Wichtigste im Crystal-Kampf zuerst, alles andere so, wie es zuerst zu sehen war. So springt nichts herum. */
+      private static final List<Item> FIRST = List.of(Items.END_CRYSTAL, Items.TOTEM_OF_UNDYING), THEN = List.of(
+         Items.ENCHANTED_GOLDEN_APPLE, Items.GOLDEN_APPLE, Items.ENDER_PEARL, Items.OBSIDIAN, Items.COBWEB, Items.EXPERIENCE_BOTTLE, Items.RESPAWN_ANCHOR, Items.GLOWSTONE
+      );
+
+      private static void add(List<ItemStack> to, List<Seen.Entry> from, List<Item> what, int most) {
+         for (Item i : what) {
+            for (Seen.Entry e : from) {
+               if (e.stack.is(i) && to.size() < most) {
+                  to.add(e.stack);
                }
-            }
-
-            if (best != null) {
-               show(best, 1.0);
             }
          }
       }
 
       private static List<ItemStack> items(Player p, int most) {
          List<ItemStack> l = new ArrayList<>();
+         List<Seen.Entry> seen = Seen.first(p);
+         add(l, seen, FIRST, most);
 
          for (EquipmentSlot s : ARMOR) {
-            if (!p.getItemBySlot(s).isEmpty()) {
+            if (!p.getItemBySlot(s).isEmpty() && l.size() < most) {
                l.add(p.getItemBySlot(s));
             }
          }
 
-         for (Seen.Entry e : Seen.of(p, 0.0)) {
-            if (l.size() < most) {
+         add(l, seen, THEN, most);
+
+         for (Seen.Entry e : seen) {
+            // Was er gerade anhat, steht schon da
+            if (l.size() < most && !FIRST.contains(e.stack.getItem()) && !THEN.contains(e.stack.getItem()) && l.stream().noneMatch(s -> s.is(e.stack.getItem()))) {
                l.add(e.stack);
             }
          }
@@ -128,6 +155,15 @@ public final class Foe {
       public Card() {
          super("Gegner-Karte", "Zeigt Kopf, Name, Leben, Rüstung und verbrauchte Totems von deinem Gegner, zusammen mit der Gegner-Leiste.", 78.0, 55.0, true, true);
          this.words = "Leben Health Gegner Target HP";
+      }
+
+      @Override
+      public void onTick() {
+         // Ist die Leiste aus, schaut die Karte selbst, wer der Gegner ist
+         Bar b = allahclient.core.Modules.get(Bar.class);
+         if (b == null || !b.active()) {
+            watch(true, false);
+         }
       }
 
       @Override

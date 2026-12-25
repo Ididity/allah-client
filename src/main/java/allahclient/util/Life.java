@@ -14,6 +14,8 @@ public final class Life {
    /** Wie oft der Server etwas gemeldet hat, das nicht sein kann, und wie oft es gepasst hat. */
    private static float lies, truths;
    private static Object server;
+   /** Ab so vielen Widersprüchen gilt das Leben vom Server als erfunden. */
+   private static final float ENOUGH = 3.0F;
 
    private float told = -1.0F;
    private float hearts = 20.0F, gold;
@@ -40,7 +42,7 @@ public final class Life {
 
    /** Stimmt das Leben vom Server nicht, ist es ausgerechnet. */
    public static boolean counted(LivingEntity e) {
-      return e instanceof Player && e != mc.player && lies >= 3.0F && lies > truths * 0.5F;
+      return e instanceof Player && e != mc.player && lies >= ENOUGH && lies > truths * 0.5F;
    }
 
    static void hurt(LivingEntity e, float amount) {
@@ -97,6 +99,10 @@ public final class Life {
       for (Player p : mc.level.players()) {
          if (p != mc.player) {
             Life l = get(p);
+            if (now - l.seen > 3L) {
+               l.told = -1.0F;
+            }
+
             l.tick(p, now);
             l.seen = now;
          }
@@ -133,8 +139,8 @@ public final class Life {
          } else if (d > 2.5F) {
             // Von selbst heilt man nur in kleinen Schritten
             lies++;
-         } else if (this.silent > 8.0F && p.getAbsorptionAmount() <= 0.0F && now - this.hurtAt > 6L) {
-            // Mehrere sichere Treffer, und das Leben hat sich nicht gerührt
+         } else if (this.silent > 2.5F && p.getAbsorptionAmount() <= 0.0F && now - this.hurtAt > 6L) {
+            // Ein sicherer Treffer, und das Leben hat sich nicht gerührt
             lies++;
             this.silent = 0.0F;
          }

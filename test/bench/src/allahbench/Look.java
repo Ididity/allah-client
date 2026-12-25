@@ -120,6 +120,21 @@ final class Look {
       }
    }
 
+   private static void rich() {
+      Mods.give(0, Items.NETHERITE_SWORD, 1);
+      Mods.foe(0.5, 101, 3.2, 180.0F);
+      Mods.foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+   }
+
+   /** Er zeigt nacheinander, was er dabei hat, und bekommt ab und zu einen Schlag. */
+   private static void brawl(Minecraft mc, int t) {
+      net.minecraft.world.item.Item[] all = {Items.END_CRYSTAL, Items.OBSIDIAN, Items.ENDER_PEARL, Items.GOLDEN_APPLE, Items.COBWEB, Items.EXPERIENCE_BOTTLE, Items.NETHERITE_SWORD};
+      int[] many = {51, 64, 16, 63, 64, 64, 1};
+      int i = Math.min(all.length - 1, t / 5);
+      Mods.s.execute(() -> Mods.foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(all[i], many[i])));
+      Mods.click(mc, t == 14 || t == 30 || t == 44);
+   }
+
    private static void enemy() {
       Mods.foe(2.5, 101, 6.5, 160.0F);
    }
@@ -285,6 +300,8 @@ final class Look {
             if (t == 1 || t == n + 8) box.set(t == 1, false);
          });
       }
+      new Pic("Gegner-Leiste", "im Kampf").ticks(50).world(Look::rich).act(Look::brawl);
+      new Pic("Gegner-Karte", "im Kampf").ticks(50).world(Look::rich).act(Look::brawl);
       new Pic("Platzier-Anzeige", "Selbst-Box von innen").look(30, -20).ticks(16).world(() -> Mods.give(0, Items.OBSIDIAN, 64)).act((mc, t) -> {
          if (t == 1 || t == 16) module("Selbst-Box").set(t == 1, false);
       });

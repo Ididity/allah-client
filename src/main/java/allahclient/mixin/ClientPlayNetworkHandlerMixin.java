@@ -75,6 +75,24 @@ public class ClientPlayNetworkHandlerMixin {
       }
    }
 
+   /** Vorher, denn danach ist das Item schon weg. */
+   @Inject(method = "handleTakeItemEntity", at = @At("HEAD"))
+   private void allah$took(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket p, CallbackInfo ci) {
+      Minecraft mc = Minecraft.getInstance();
+      if (!mc.isSameThread() || mc.level == null) {
+         return;
+      }
+
+//#if >=26.4
+      int item = p.itemId(), by = p.playerId(), n = p.amount();
+//#else
+      int item = p.getItemId(), by = p.getPlayerId(), n = p.getAmount();
+//#endif
+      if (mc.level.getEntity(item) instanceof net.minecraft.world.entity.item.ItemEntity i && mc.level.getEntity(by) instanceof net.minecraft.world.entity.player.Player who) {
+         allahclient.util.Seen.picked(who, i.getItem(), n);
+      }
+   }
+
    @Inject(method = "handleTeleportEntity", at = @At("TAIL"))
    private void allah$jumped(net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket p, CallbackInfo ci) {
       Minecraft mc = Minecraft.getInstance();
