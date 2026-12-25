@@ -88,7 +88,36 @@ public final class Lang {
       return String.format(t(de), a);
    }
 
+   /** Zahl mit so vielen Stellen nach dem Komma. Das eingebaute format ist für jedes Bild viel zu langsam. */
    public static String num(double v, int digits) {
+      if (digits >= 0 && digits < 5 && Math.abs(v) < 1.0E9) {
+         long p = 1L;
+
+         for (int i = 0; i < digits; i++) {
+            p *= 10L;
+         }
+
+         long q = Math.round(Math.abs(v) * p);
+         StringBuilder b = new StringBuilder(12);
+         if (v < 0.0) {
+            b.append('-');
+         }
+
+         b.append(q / p);
+         if (digits > 0) {
+            b.append(german() ? ',' : '.');
+            String r = Long.toString(q % p);
+
+            for (int i = r.length(); i < digits; i++) {
+               b.append('0');
+            }
+
+            b.append(r);
+         }
+
+         return b.toString();
+      }
+
       return String.format(german() ? Locale.GERMANY : Locale.ROOT, "%." + digits + "f", v);
    }
 

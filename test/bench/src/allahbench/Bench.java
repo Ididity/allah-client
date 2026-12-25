@@ -376,6 +376,19 @@ public final class Bench implements FabricClientGameTest {
                   n++;
                }
             }
+         } else if (Boolean.getBoolean("bench.ruckler")) {
+            Lag.scene(c, w, s, l, me);
+            if (only.isEmpty()) {
+               for (int i = from; i < to; i += step) {
+                  Lag.round(c, i);
+                  n++;
+               }
+            } else {
+               for (String o : only.split(",")) {
+                  Lag.round(c, Integer.parseInt(o));
+                  n++;
+               }
+            }
          } else if (Boolean.getBoolean("bench.bild")) {
             if (only.isEmpty()) {
                for (int i = from; i < Math.min(to, Look.size()); i += step) {
@@ -415,6 +428,11 @@ public final class Bench implements FabricClientGameTest {
          summary();
          System.out.println(String.format(Locale.ROOT, "[BENCH] ENDE %d Varianten, %.1f s, %d Ticks, %.2f ms pro Tick", n, (System.nanoTime() - t0) / 1.0E9, Sync.cycle, (System.nanoTime() - t0) / 1.0E6 / Sync.cycle));
          System.out.flush();
+         if (jdk.jfr.FlightRecorder.isInitialized()) {
+            // Läuft ein Mitschnitt, muss er vorher auf die Platte
+            jdk.jfr.FlightRecorder.getFlightRecorder().getRecordings().forEach(jdk.jfr.Recording::stop);
+         }
+
          Runtime.getRuntime().halt(0);
       } catch (Throwable t) {
          t.printStackTrace(System.out);

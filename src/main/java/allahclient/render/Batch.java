@@ -2,6 +2,7 @@ package allahclient.render;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
@@ -9,21 +10,32 @@ import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import org.joml.Matrix3x2f;
-import org.joml.Matrix3x2fc;
 
 public final class Batch {
-   private float[] xy = new float[1024];
-   private int[] col = new int[512];
+   /** Leere Zwischenspeicher zum Weiterverwenden, sonst entstehen in jedem Bild neue. */
+   private static final ArrayDeque<Batch.Room> ROOMS = new ArrayDeque<>();
+   private Batch.Room room;
+   private float[] xy;
+   private int[] col;
    private int n;
+
+   private static final class Room {
+      private float[] xy = new float[8192];
+      private int[] col = new int[4096];
+   }
 
    public boolean isEmpty() {
       return this.n == 0;
    }
 
    private void v(float x, float y, int c) {
-      if (this.n * 2 + 2 > this.xy.length) {
-         this.xy = Arrays.copyOf(this.xy, this.xy.length * 2);
-         this.col = Arrays.copyOf(this.col, this.col.length * 2);
+      if (this.room == null) {
+         this.room = ROOMS.isEmpty() ? new Batch.Room() : ROOMS.pop();
+         this.xy = this.room.xy;
+         this.col = this.room.col;
+      } else if (this.n == this.col.length) {
+         this.xy = this.room.xy = Arrays.copyOf(this.xy, this.xy.length * 2);
+         this.col = this.room.col = Arrays.copyOf(this.col, this.col.length * 2);
       }
 
       this.xy[this.n * 2] = x;
@@ -50,17 +62,24 @@ public final class Batch {
 
    public void flush(GuiGraphicsExtractor ctx) {
       if (this.n != 0) {
-         Matrix3x2f pose = new Matrix3x2f(ctx.pose());
+         Matrix3x2f m = ctx.pose();
+         float[] p = new float[this.n * 2];
          float x0 = Float.MAX_VALUE;
          float y0 = Float.MAX_VALUE;
          float x1 = -Float.MAX_VALUE;
          float y1 = -Float.MAX_VALUE;
 
-         for (int i = 0; i < this.n; i++) {
-            x0 = Math.min(x0, this.xy[i * 2]);
-            x1 = Math.max(x1, this.xy[i * 2]);
-            y0 = Math.min(y0, this.xy[i * 2 + 1]);
-            y1 = Math.max(y1, this.xy[i * 2 + 1]);
+         for (int i = 0; i < p.length; i += 2) {
+            float x = this.xy[i];
+            float y = this.xy[i + 1];
+            float u = m.m00 * x + m.m10 * y + m.m20;
+            float v = m.m01 * x + m.m11 * y + m.m21;
+            p[i] = u;
+            p[i + 1] = v;
+            x0 = Math.min(x0, u);
+            x1 = Math.max(x1, u);
+            y0 = Math.min(y0, v);
+            y1 = Math.max(y1, v);
          }
 
          x0 = Math.max(x0, -20000.0F);
@@ -70,27 +89,28 @@ public final class Batch {
          if (x1 > x0 || y1 > y0) {
             int bx = (int)Math.floor(x0);
             int by = (int)Math.floor(y0);
-            ScreenRectangle b = new ScreenRectangle(bx, by, Math.max(1, (int)Math.ceil(x1) - bx), Math.max(1, (int)Math.ceil(y1) - by))
-               .transformMaxBounds(pose);
+            ScreenRectangle b = new ScreenRectangle(bx, by, Math.max(1, (int)Math.ceil(x1) - bx), Math.max(1, (int)Math.ceil(y1) - by));
             ScreenRectangle sc = ctx.scissorStack.peek();
             if (sc != null) {
                b = sc.intersection(b);
             }
 
             if (b != null) {
-               ctx.guiRenderState.addGuiElement(new Batch.Element(pose, Arrays.copyOf(this.xy, this.n * 2), Arrays.copyOf(this.col, this.n), sc, b));
+               ctx.guiRenderState.addGuiElement(new Batch.Element(p, Arrays.copyOf(this.col, this.n), sc, b));
             }
          }
 
          this.n = 0;
+         ROOMS.push(this.room);
+         this.room = null;
       }
    }
 
-   private record Element(Matrix3x2fc pose, float[] xy, int[] col, ScreenRectangle scissorArea, ScreenRectangle bounds) implements GuiElementRenderState {
+   private record Element(float[] xy, int[] col, ScreenRectangle scissorArea, ScreenRectangle bounds) implements GuiElementRenderState {
       @Override
       public void buildVertices(VertexConsumer vc) {
          for (int i = 0; i < this.col.length; i++) {
-            vc.addVertexWith2DPose(this.pose, this.xy[i * 2], this.xy[i * 2 + 1]).setColor(this.col[i]);
+            vc.addVertex(this.xy[i * 2], this.xy[i * 2 + 1], 0.0F).setColor(this.col[i]);
          }
       }
 

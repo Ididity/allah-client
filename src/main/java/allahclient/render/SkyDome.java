@@ -133,19 +133,31 @@ public final class SkyDome {
    }
 
    public static void draw(SkyDome.Look l, SkyDome.Sink o, SkyDome.Cache c) {
-      long now = System.nanoTime();
-      if (c.jumped(l) || now - c.at > 100000000L) {
-         c.n = 0;
-         build(l, c::add, false);
-         c.at = now;
-      }
+      draw(l, o, c, 0.0F, 0.0F, 1.0F, 4.0F);
+   }
 
-      float[] p = c.xyz;
-      int[] col = c.col;
-      int i = 0;
+   /** Blickrichtung und halber Öffnungswinkel vom Bild: Was sicher nicht zu sehen ist, bleibt weg. */
+   public static void draw(SkyDome.Look l, SkyDome.Sink o, SkyDome.Cache c, float x, float y, float z, float half) {
+      l.detail = detail;
+      c.step(l);
+      boolean all = half > 3.0F;
+      float ch = (float)Math.cos(half);
+      float sh = (float)Math.sin(half);
 
-      for (int n = c.n; i < n; i++) {
-         o.v(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], col[i]);
+      for (SkyDome.Part p : c.show) {
+         float[] v = p.xyz;
+         float[] m = p.mid;
+         int[] col = p.col;
+
+         for (int i = 0, k = 0; i < p.n; i += 4, k += 5) {
+            if (all || m[k] * x + m[k + 1] * y + m[k + 2] * z >= ch * m[k + 3] - sh * m[k + 4]) {
+               int a = i * 3;
+               o.v(v[a], v[a + 1], v[a + 2], col[i]);
+               o.v(v[a + 3], v[a + 4], v[a + 5], col[i + 1]);
+               o.v(v[a + 6], v[a + 7], v[a + 8], col[i + 2]);
+               o.v(v[a + 9], v[a + 10], v[a + 11], col[i + 3]);
+            }
+         }
       }
 
       float stars = l.night * (1.0F - l.rain) * l.stars;
@@ -155,10 +167,50 @@ public final class SkyDome {
    }
 
    public static void build(SkyDome.Look l, SkyDome.Sink o) {
-      build(l, o, true);
+      l.detail = detail;
+
+      for (int i = 0; i < PARTS; i++) {
+         build(l, o, i);
+         float stars = l.night * (1.0F - l.rain) * l.stars;
+         if (i == THINGS && l.meteors && stars > 0.02F) {
+            meteor(l, o, stars);
+         }
+      }
    }
 
-   private static void build(SkyDome.Look l, SkyDome.Sink o, boolean meteors) {
+   // Von hinten nach vorn gemalt. Was sich bewegt, liegt extra: So muss nicht jedes Mal alles neu gerechnet werden
+   private static final int DOME = 0;
+   private static final int THINGS = 1;
+   private static final int FAR = 2;
+   private static final int WALK = 3;
+   private static final int NEAR = 4;
+   private static final int PASS = 5;
+   private static final int PARTS = 6;
+
+   private static void build(SkyDome.Look l, SkyDome.Sink o, int part) {
+      switch (part) {
+         case DOME -> dome(l, o);
+         case THINGS -> things(l, o);
+         case FAR -> {
+            for (int k = 0; k < LAYERS.length - 1; k++) {
+               dunes(l, o, k);
+            }
+         }
+         case NEAR -> dunes(l, o, LAYERS.length - 1);
+         case WALK, PASS -> {
+            if (l.caravan && l.detail >= 2) {
+               int k = part == WALK ? 2 : 3;
+               float near = k / (LAYERS.length - 1.0F);
+               int ink = finish(l, mix(three(l, 7228974, 2758157, 461332), three(l, 15784879, 15311708, 2896720), (0.66F - 0.56F * near) * 0.4F));
+               caravan(l, o, k, part == WALK ? 5.5F : 3.2F, part == WALK ? 1 : -1, ink);
+            }
+         }
+         default -> {
+         }
+      }
+   }
+
+   private static void dome(SkyDome.Look l, SkyDome.Sink o) {
       int n = 64;
 
       for (int j = 0; j + 1 < EL.length; j++) {
@@ -174,29 +226,28 @@ public final class SkyDome {
             dome(l, o, a, e1, EL[j + 1]);
          }
       }
+   }
 
+   /** Sterne, Sonne, Mond und Wolken. */
+   private static void things(SkyDome.Look l, SkyDome.Sink o) {
       float clear = 1.0F - l.rain;
       float turn = (float)Math.atan2(l.sy, l.sx);
       float ct = (float)Math.cos(turn);
       float st = (float)Math.sin(turn);
       float stars = l.night * clear * l.stars;
       if (stars > 0.02F) {
-         if (detail > 0) {
+         if (l.detail > 0) {
             milky(l, o, stars, ct, st);
          }
 
-         for (int i = 0; i < STAR.length; i += detail == 0 ? 2 : 1) {
+         for (int i = 0; i < STAR.length; i += l.detail == 0 ? 2 : 1) {
             star(o, STAR[i], stars, ct, st, l.time);
          }
 
-         if (detail > 0) {
+         if (l.detail > 0) {
             for (float[] s : BAND) {
                star(o, s, stars, ct, st, l.time);
             }
-         }
-
-         if (meteors && l.meteors) {
-            meteor(l, o, stars);
          }
       }
 
@@ -211,8 +262,6 @@ public final class SkyDome {
       if (l.clouds > 0.0F && clear > 0.05F) {
          clouds(l, o, clear);
       }
-
-      dunes(l, o);
    }
 
    private static void dome(SkyDome.Look l, SkyDome.Sink o, int i, float e, float deg) {
@@ -417,12 +466,12 @@ public final class SkyDome {
       }
    }
 
-   private static void dunes(SkyDome.Look l, SkyDome.Sink o) {
+   private static void dunes(SkyDome.Look l, SkyDome.Sink o, int k) {
       float sunAz = (float)Math.atan2(l.sz, l.sx);
       float low = Math.max(0.0F, 1.0F - Math.abs(l.sy) * 1.15F);
       int haze = three(l, 15784879, 15311708, 2896720);
 
-      for (int k = 0; k < LAYERS.length; k++) {
+      {
          float near = k / (LAYERS.length - 1.0F);
          float fog = 0.66F - 0.56F * near;
          int lit = finish(l, mix(three(l, 15781779, 15574358, 4608636), haze, fog));
@@ -456,7 +505,7 @@ public final class SkyDome {
             waves(l, o, low);
          }
 
-         if (l.caravan && detail >= 2) {
+         if (l.caravan && l.detail >= 2) {
             int ink = finish(l, mix(three(l, 7228974, 2758157, 461332), haze, fog * 0.4F));
             if (k == 1) {
                fort(l, o, k, 0.9F, ink);
@@ -465,11 +514,6 @@ public final class SkyDome {
 
             if (k == 2) {
                oasis(l, o, k, 2.35F, ink);
-               caravan(l, o, k, 5.5F, 1, ink);
-            }
-
-            if (k == 3) {
-               caravan(l, o, k, 3.2F, -1, ink);
             }
          }
       }
@@ -497,7 +541,7 @@ public final class SkyDome {
       int light = finish(l, three(l, 16178344, 14852186, 4872326));
       int shadow = finish(l, three(l, 11569749, 6501661, 1053994));
       float k = (0.5F + 0.3F * low) * (1.0F - 0.7F * l.rain) * Math.min(1.0F, l.dunes);
-      if (detail >= 2) {
+      if (l.detail >= 2) {
          int n = 14;
 
          for (float[] w : WAVE) {
@@ -542,9 +586,9 @@ public final class SkyDome {
       float side = (float)Math.sin(sunAz - az);
       float front = (float)Math.cos(sunAz - az);
       float con = 0.3F + 0.7F * low;
-      int rows = detail == 0 ? 3 : (detail == 1 ? 4 : 6);
-      int cols = detail == 0 ? 5 : (detail == 1 ? 7 : 9);
-      int crest = detail == 0 ? 6 : (detail == 1 ? 8 : 12);
+      int rows = l.detail == 0 ? 3 : (l.detail == 1 ? 4 : 6);
+      int cols = l.detail == 0 ? 5 : (l.detail == 1 ? 7 : 9);
+      int crest = l.detail == 0 ? 6 : (l.detail == 1 ? 8 : 12);
       float w = (float)Math.toRadians(d[1]);
       float h = (float)Math.toRadians(d[2]) * l.dunes;
       float b = (float)Math.toRadians(d[3]);
@@ -626,10 +670,10 @@ public final class SkyDome {
          point(o, x0 + lw * 1.6F, e0, argb(a0 * 0.2F, rim));
       }
 
-      if (k >= 2 && detail != 0) {
+      if (k >= 2 && l.detail != 0) {
          boolean rightLit = right > left;
-         int rq = detail == 1 ? 3 : 5;
-         int rn = detail == 1 ? 8 : 14;
+         int rq = l.detail == 1 ? 3 : 5;
+         int rn = l.detail == 1 ? 8 : 14;
 
          for (int q = 1; q <= rq; q++) {
             for (int i = 0; i < rn; i++) {
@@ -1161,57 +1205,172 @@ public final class SkyDome {
       CAMEL_TRI = ears(CAMEL);
    }
 
-   public static final class Cache {
-      private float[] xyz = new float[98304];
-      private int[] col = new int[32768];
+   /** Fertige Flächen, dazu von jeder die Mitte am Himmel und wie weit sie reicht. */
+   private static final class Part {
+      private float[] xyz = new float[3072];
+      private int[] col = new int[1024];
+      private float[] mid = new float[1280];
       private int n;
-      private long at;
-      private final float[] key = new float[16];
-      private boolean ok;
 
       private void add(float x, float y, float z, int c) {
          if (this.n == this.col.length) {
             this.xyz = Arrays.copyOf(this.xyz, this.xyz.length * 2);
             this.col = Arrays.copyOf(this.col, this.col.length * 2);
+            this.mid = Arrays.copyOf(this.mid, this.mid.length * 2);
          }
 
          this.xyz[this.n * 3] = x;
          this.xyz[this.n * 3 + 1] = y;
          this.xyz[this.n * 3 + 2] = z;
          this.col[this.n++] = c;
+         if ((this.n & 3) == 0) {
+            this.measure((this.n - 4) * 3, (this.n / 4 - 1) * 5);
+         }
       }
 
-      private boolean jumped(SkyDome.Look l) {
-         float[] k = new float[]{
-            l.day,
-            l.dawn,
-            l.night,
-            l.sx,
-            l.sy,
-            l.sz,
-            l.bright,
-            l.rain,
-            l.dunes,
-            l.stars,
-            l.sun,
-            l.moon,
-            l.clouds,
-            l.turn,
-            l.px,
-            (l.caravan ? 1 : 0) + (l.meteors ? 2 : 0) + (l.mist ? 4 : 0)
-         };
-         boolean j = !this.ok;
+      private void measure(int a, int m) {
+         float[] p = this.xyz;
+         float x = p[a] + p[a + 3] + p[a + 6] + p[a + 9];
+         float y = p[a + 1] + p[a + 4] + p[a + 7] + p[a + 10];
+         float z = p[a + 2] + p[a + 5] + p[a + 8] + p[a + 11];
+         float len = (float)Math.sqrt(x * x + y * y + z * z);
+         float far = -1.0F;
+         if (len > 0.01F) {
+            x /= len;
+            y /= len;
+            z /= len;
+            far = 1.0F;
 
-         for (int i = 0; i < k.length; i++) {
-            if (Math.abs(this.key[i] - k[i]) > 2.0E-4F) {
-               j = true;
+            for (int i = a; i < a + 12; i += 3) {
+               float q = (float)Math.sqrt(p[i] * p[i] + p[i + 1] * p[i + 1] + p[i + 2] * p[i + 2]);
+               far = Math.min(far, q < 1.0E-4F ? -1.0F : (p[i] * x + p[i + 1] * y + p[i + 2] * z) / q);
             }
-
-            this.key[i] = k[i];
          }
 
-         this.ok = true;
-         return j;
+         this.mid[m] = x;
+         this.mid[m + 1] = y;
+         this.mid[m + 2] = z;
+         // Reicht sie zu weit herum, ist sie immer dabei
+         this.mid[m + 3] = far < 0.4F ? 0.0F : far;
+         this.mid[m + 4] = far < 0.4F ? 100.0F : (float)Math.sqrt(Math.max(0.0F, 1.0F - far * far));
+      }
+   }
+
+   private static java.util.concurrent.ExecutorService pool;
+
+   /** Ein Faden für alle Himmel, der von selbst verschwindet, wenn keiner mehr zu sehen ist. */
+   private static java.util.concurrent.ExecutorService pool() {
+      if (pool == null) {
+         java.util.concurrent.ThreadPoolExecutor p = new java.util.concurrent.ThreadPoolExecutor(1, 1, 5L, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
+            Thread t = new Thread(r, "Allah-Himmel");
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            return t;
+         });
+         p.allowCoreThreadTimeOut(true);
+         pool = p;
+      }
+
+      return pool;
+   }
+
+   /** Das Neurechnen dauert länger als ein Bild. Darum nebenher und nur, was sich wirklich geändert hat, und gezeichnet wird so lange das Fertige von vorher. */
+   public static final class Cache {
+      private final SkyDome.Part[] show = new SkyDome.Part[PARTS];
+      private final SkyDome.Part[] next = new SkyDome.Part[PARTS];
+      private final SkyDome.Look[] of = new SkyDome.Look[PARTS];
+      private final long[] at = new long[PARTS];
+      private final boolean[] due = new boolean[PARTS];
+      private java.util.concurrent.Future<?> job;
+
+      public Cache() {
+         for (int i = 0; i < PARTS; i++) {
+            this.show[i] = new SkyDome.Part();
+            this.next[i] = new SkyDome.Part();
+         }
+      }
+
+      private void step(SkyDome.Look l) {
+         if (this.job != null) {
+            if (!this.job.isDone()) {
+               return;
+            }
+
+            try {
+               this.job.get();
+               this.swap();
+            } catch (Exception e) {
+               allahclient.AllahClient.LOG.error("Himmel rechnen ging schief", e);
+            }
+
+            this.job = null;
+         }
+
+         long now = System.nanoTime();
+         boolean first = this.of[0] == null;
+         boolean any = false;
+
+         for (int i = 0; i < PARTS; i++) {
+            this.due[i] = first || this.old(i, l, now - this.at[i]);
+            any |= this.due[i];
+         }
+
+         if (any) {
+            SkyDome.Look k = l.copy();
+
+            for (int i = 0; i < PARTS; i++) {
+               if (this.due[i]) {
+                  this.of[i] = k;
+                  this.at[i] = now;
+               }
+            }
+
+            if (first) {
+               this.fill(k);
+               this.swap();
+            } else {
+               this.job = pool().submit(() -> this.fill(k));
+            }
+         }
+      }
+
+      private void fill(SkyDome.Look k) {
+         for (int i = 0; i < PARTS; i++) {
+            if (this.due[i]) {
+               SkyDome.Part p = this.next[i];
+               p.n = 0;
+               build(k, p::add, i);
+            }
+         }
+      }
+
+      private void swap() {
+         for (int i = 0; i < PARTS; i++) {
+            if (this.due[i]) {
+               SkyDome.Part p = this.show[i];
+               this.show[i] = this.next[i];
+               this.next[i] = p;
+            }
+         }
+      }
+
+      /** Was sich bewegt oder funkelt, zehnmal pro Sekunde. Das Licht auf den Dünen ändert sich so langsam, dass einmal pro Sekunde reicht. */
+      private boolean old(int i, SkyDome.Look l, long age) {
+         float d = l.differs(this.of[i]);
+         if (d > 0.006F) {
+            return true;
+         }
+
+         if (age < 100000000L) {
+            return false;
+         }
+
+         boolean move = switch (i) {
+            case THINGS -> d > 0.0F || l.night > 0.02F && l.stars > 0.0F;
+            case WALK, PASS -> l.caravan && l.detail >= 2;
+            default -> l.turn != this.of[i].turn;
+         };
+         return move || age > (i == THINGS ? 400000000L : 1000000000L) && (d > 0.0F || i == THINGS && l.clouds > 0.0F);
       }
    }
 
@@ -1235,6 +1394,52 @@ public final class SkyDome {
       public double time;
       public float turn;
       public float px = 0.0013F;
+      private int detail = 1;
+
+      private float[] values() {
+         return new float[]{
+            this.day, this.dawn, this.night, this.sx, this.sy, this.sz, this.bright, this.rain, this.dunes, this.stars, this.sun, this.moon, this.clouds, this.turn, this.px,
+            (this.caravan ? 1 : 0) + (this.meteors ? 2 : 0) + (this.mist ? 4 : 0) + this.detail * 8
+         };
+      }
+
+      /** Der größte Unterschied zu dem, womit zuletzt gerechnet wurde. Die Uhrzeit zählt nicht mit. */
+      private float differs(SkyDome.Look o) {
+         float[] a = this.values();
+         float[] b = o.values();
+         float d = 0.0F;
+
+         for (int i = 0; i < a.length; i++) {
+            d = Math.max(d, Math.abs(a[i] - b[i]));
+         }
+
+         return d;
+      }
+
+      private SkyDome.Look copy() {
+         SkyDome.Look l = new SkyDome.Look();
+         l.day = this.day;
+         l.dawn = this.dawn;
+         l.night = this.night;
+         l.sx = this.sx;
+         l.sy = this.sy;
+         l.sz = this.sz;
+         l.bright = this.bright;
+         l.rain = this.rain;
+         l.dunes = this.dunes;
+         l.stars = this.stars;
+         l.sun = this.sun;
+         l.moon = this.moon;
+         l.clouds = this.clouds;
+         l.caravan = this.caravan;
+         l.meteors = this.meteors;
+         l.mist = this.mist;
+         l.time = this.time;
+         l.turn = this.turn;
+         l.px = this.px;
+         l.detail = this.detail;
+         return l;
+      }
    }
 
    public interface Sink {

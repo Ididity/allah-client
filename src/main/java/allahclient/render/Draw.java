@@ -21,7 +21,6 @@ import org.joml.Matrix3x2fStack;
 
 public final class Draw {
    private static final Minecraft mc = Minecraft.getInstance();
-   private static final Map<String, Style> STYLES = new HashMap<>();
    private static final Map<String, Identifier> IMAGES = new HashMap<>();
    public final GuiGraphicsExtractor ctx;
    private final Batch batch = new Batch();
@@ -33,8 +32,7 @@ public final class Draw {
    public final float partial;
    private static final float[][] EDGE_N = new float[][]{{-1.0F, 0.0F}, {0.0F, -1.0F}, {1.0F, 0.0F}, {0.0F, 1.0F}};
    private float held;
-   private static final Map<String, Draw.Letter[]> LETTERS = new HashMap<>();
-   private static long lettersAt;
+   private final long now = System.currentTimeMillis();
    private static final int[][] EDGES = new int[][]{{0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7}, {7, 6}, {6, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
    private static final int[][] FACES = new int[][]{{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
 
@@ -133,7 +131,7 @@ public final class Draw {
    }
 
    public void round(float x, float y, float w, float h, float r, int c) {
-      this.form(x, y, w, h, r, (a, b) -> c, Theme.corners());
+      this.form(x, y, w, h, r, c, Theme.corners());
    }
 
    public void roundH(float x, float y, float w, float h, float r, int l, int rr) {
@@ -150,8 +148,92 @@ public final class Draw {
 
    public void form(float x, float y, float w, float h, float r, Draw.Paint p, int style) {
       if (!(w <= 0.0F) && !(h <= 0.0F)) {
-         this.fill(x + w / 2.0F, y + h / 2.0F, this.outline(x, y, w, h, r, style), p);
+         this.fill(this.shape(w, h, r, style, false), x, y, x + w / 2.0F, y + h / 2.0F, p);
       }
+   }
+
+   /** Einfarbig: der häufigste Fall. */
+   public void form(float x, float y, float w, float h, float r, int c, int style) {
+      int full = this.a(c);
+      if (!(w <= 0.0F) && !(h <= 0.0F) && full >>> 24 != 0) {
+         Draw.Shape s = this.shape(w, h, r, style, false);
+         int n = s.x.length;
+         float cx = x + w / 2.0F;
+         float cy = y + h / 2.0F;
+
+         for (int i = 0; i < n; i += 2) {
+            int j = (i + 1) % n;
+            int k = Math.min(i + 2, n) % n;
+            this.batch.quad(cx, cy, full, x + s.x[i], y + s.y[i], full, x + s.x[j], y + s.y[j], full, x + s.x[k], y + s.y[k], full);
+         }
+
+         int z = full & 16777215;
+
+         for (int i = 0; i < n; i++) {
+            int j = (i + 1) % n;
+            this.edge(s, x, y, i, j, full, full, z, z);
+         }
+      }
+   }
+
+   /** Der weiche Rand, einen Bildpunkt breit. */
+   private void edge(Draw.Shape s, float x, float y, int i, int j, int ci, int cj, int zi, int zj) {
+      float xi = x + s.x[i];
+      float yi = y + s.y[i];
+      float xj = x + s.x[j];
+      float yj = y + s.y[j];
+      this.batch
+         .quad(xi, yi, ci, xi + s.nx[i] * this.px, yi + s.ny[i] * this.px, zi, xj + s.nx[j] * this.px, yj + s.ny[j] * this.px, zj, xj, yj, cj);
+   }
+
+   private void fill(Draw.Shape s, float x, float y, float cx, float cy, Draw.Paint p) {
+      int mid = this.a(p.at(cx, cy));
+      int n = s.x.length;
+      int[] c = new int[n];
+
+      for (int i = 0; i < n; i++) {
+         c[i] = this.a(p.at(x + s.x[i], y + s.y[i]));
+      }
+
+      for (int i = 0; i < n; i += 2) {
+         int j = (i + 1) % n;
+         int k = Math.min(i + 2, n) % n;
+         this.batch.quad(cx, cy, mid, x + s.x[i], y + s.y[i], c[i], x + s.x[j], y + s.y[j], c[j], x + s.x[k], y + s.y[k], c[k]);
+      }
+
+      for (int i = 0; i < n; i++) {
+         int j = (i + 1) % n;
+         this.edge(s, x, y, i, j, c[i], c[j], c[i] & 16777215, c[j] & 16777215);
+      }
+   }
+
+   private static final HashMap<Draw.Size, Draw.Shape> SHAPES = new HashMap<>();
+   private static final HashMap<Draw.Icon, Draw.Line[]> ICONS = new HashMap<>();
+
+   /** Der Umriss für diese Größe. Gleiche Kästen kommen jedes Bild wieder, darum bleibt er liegen. coarse: für weiche Schatten reichen halb so viele Ecken. */
+   private Draw.Shape shape(float w, float h, float r, int style, boolean coarse) {
+      r = style == 3 ? 0.0F : Math.min(r, Math.min(w, h) / 2.0F);
+      int seg = this.steps(r, style);
+      if (coarse) {
+         seg = Math.max(Math.min(seg, 3), seg / 2);
+      }
+
+      Draw.Size k = new Draw.Size(w, h, r, style, seg);
+      Draw.Shape s = SHAPES.get(k);
+      if (s == null) {
+         if (SHAPES.size() > 900) {
+            SHAPES.clear();
+         }
+
+         s = new Draw.Shape(outline(0.0F, 0.0F, w, h, r, style, seg));
+         SHAPES.put(k, s);
+      }
+
+      return s;
+   }
+
+   private int steps(float r, int style) {
+      return style != 1 && !(r < 0.4F) ? Math.max(3, Math.min(16, Math.round((float)Math.sqrt(r * this.ratio) * 2.4F))) : 1;
    }
 
    public void fill(float cx, float cy, float[][] o, Draw.Paint p) {
@@ -187,13 +269,12 @@ public final class Draw {
    }
 
    public float[][] outline(float x, float y, float w, float h, float r, int style) {
-      r = Math.min(r, Math.min(w, h) / 2.0F);
-      if (style == 3) {
-         r = 0.0F;
-      }
+      r = style == 3 ? 0.0F : Math.min(r, Math.min(w, h) / 2.0F);
+      return outline(x, y, w, h, r, style, this.steps(r, style));
+   }
 
+   private static float[][] outline(float x, float y, float w, float h, float r, int style, int seg) {
       List<float[]> o = new ArrayList<>();
-      int seg = style != 1 && !(r < 0.4F) ? Math.max(3, Math.min(16, Math.round((float)Math.sqrt(r * this.ratio) * 2.4F))) : 1;
 
       for (int k = 0; k < 4; k++) {
          boolean right = k == 1 || k == 2;
@@ -233,41 +314,50 @@ public final class Draw {
    }
 
    public void border(float x, float y, float w, float h, float r, float t, int c, int style) {
-      this.stroke(this.outline(x, y, w, h, r, style), true, t, (a, b) -> c);
+      this.stroke(this.shape(w, h, r, style, false).line, x, y, t, c);
    }
 
    public void frame(float x, float y, float w, float h, float r, float t, float opacity) {
-      this.stroke(this.outline(x, y, w, h, r, Theme.corners()), true, t, (a, b) -> fade(Theme.metal((a - x + b - y) / (w + h)), opacity));
+      this.stroke(this.shape(w, h, r, Theme.corners(), false).line, x, y, t, (a, b) -> fade(Theme.metal((a - x + b - y) / (w + h)), opacity));
    }
 
+   private static final float[] FAR = new float[]{0.0F, 0.2F, 0.45F, 0.7F, 1.0F};
+   private static final float[] DIM = new float[]{1.0F, 0.58F, 0.26F, 0.08F, 0.0F};
+
    public void glow(float x, float y, float w, float h, float r, float size, int c) {
-      float[][] o = this.outline(x, y, w, h, Math.max(1.0F, r), 2);
       int full = this.a(c);
-      float[] d = new float[]{0.0F, 0.2F, 0.45F, 0.7F, 1.0F};
-      float[] s = new float[]{1.0F, 0.58F, 0.26F, 0.08F, 0.0F};
+      if (full >>> 24 == 0) {
+         return;
+      }
 
-      for (int i = 0; i < o.length; i++) {
-         float[] p = o[i];
-         float[] q = o[(i + 1) % o.length];
+      Draw.Shape s = this.shape(w, h, Math.max(1.0F, r), 2, true);
+      int n = s.x.length;
 
-         for (int k = 0; k < 4; k++) {
-            float f0 = d[k] * size;
-            float f1 = d[k + 1] * size;
-            int c0 = fade(full, s[k]);
-            int c1 = fade(full, s[k + 1]);
+      for (int k = 0; k < 4; k++) {
+         float f0 = FAR[k] * size;
+         float f1 = FAR[k + 1] * size;
+         int c0 = fade(full, DIM[k]);
+         int c1 = fade(full, DIM[k + 1]);
+
+         for (int i = 0; i < n; i++) {
+            int j = (i + 1) % n;
+            float px = x + s.x[i];
+            float py = y + s.y[i];
+            float qx = x + s.x[j];
+            float qy = y + s.y[j];
             this.batch
                .quad(
-                  p[0] + p[2] * f0,
-                  p[1] + p[3] * f0,
+                  px + s.nx[i] * f0,
+                  py + s.ny[i] * f0,
                   c0,
-                  p[0] + p[2] * f1,
-                  p[1] + p[3] * f1,
+                  px + s.nx[i] * f1,
+                  py + s.ny[i] * f1,
                   c1,
-                  q[0] + q[2] * f1,
-                  q[1] + q[3] * f1,
+                  qx + s.nx[j] * f1,
+                  qy + s.ny[j] * f1,
                   c1,
-                  q[0] + q[2] * f0,
-                  q[1] + q[3] * f0,
+                  qx + s.nx[j] * f0,
+                  qy + s.ny[j] * f0,
                   c0
                );
          }
@@ -275,7 +365,7 @@ public final class Draw {
    }
 
    public void circle(float cx, float cy, float r, int c) {
-      this.form(cx - r, cy - r, r * 2.0F, r * 2.0F, r, (a, b) -> c, 2);
+      this.form(cx - r, cy - r, r * 2.0F, r * 2.0F, r, c, 2);
    }
 
    public void orb(float cx, float cy, float r, int c) {
@@ -290,13 +380,13 @@ public final class Draw {
          c[i] = this.a(cols[i]);
       }
 
+      float[] turn = turn(n);
+
       for (int i = 0; i < n; i++) {
-         double t0 = i * Math.PI * 2.0 / n;
-         double t1 = (i + 1) * Math.PI * 2.0 / n;
-         float x0 = (float)Math.cos(t0) * rx;
-         float y0 = (float)Math.sin(t0) * ry;
-         float x1 = (float)Math.cos(t1) * rx;
-         float y1 = (float)Math.sin(t1) * ry;
+         float x0 = turn[i * 2] * rx;
+         float y0 = turn[i * 2 + 1] * ry;
+         float x1 = turn[i * 2 + 2] * rx;
+         float y1 = turn[i * 2 + 3] * ry;
 
          for (int k = 0; k + 1 < stops.length; k++) {
             float f = stops[k];
@@ -307,12 +397,31 @@ public final class Draw {
       }
    }
 
+   private static final float[][] TURNS = new float[73][];
+
+   /** Einmal im Kreis herum in n Schritten: Kosinus und Sinus. */
+   private static float[] turn(int n) {
+      float[] t = TURNS[n];
+      if (t == null) {
+         t = new float[n * 2 + 2];
+
+         for (int i = 0; i <= n; i++) {
+            t[i * 2] = (float)Math.cos(i * Math.PI * 2.0 / n);
+            t[i * 2 + 1] = (float)Math.sin(i * Math.PI * 2.0 / n);
+         }
+
+         TURNS[n] = t;
+      }
+
+      return t;
+   }
+
    public void pearl(float cx, float cy, float r, int c) {
       int light = mix(c, -1, 0.82F);
       int dark = mix(c, -16777216, 0.34F);
       float hx = cx - r * 0.3F;
       float hy = cy - r * 0.36F;
-      this.fill(hx, hy, this.outline(cx - r, cy - r, r * 2.0F, r * 2.0F, r, 2), (x, y) -> {
+      this.fill(this.shape(r * 2.0F, r * 2.0F, r, 2, false), cx - r, cy - r, hx, hy, (x, y) -> {
          if (x == hx && y == hy) {
             return light;
          }
@@ -323,7 +432,7 @@ public final class Draw {
    }
 
    public void ring(float cx, float cy, float r, float width, int c) {
-      this.stroke(this.outline(cx - r, cy - r, r * 2.0F, r * 2.0F, r, 2), true, width, (x, y) -> c);
+      this.stroke(this.shape(r * 2.0F, r * 2.0F, r, 2, false).line, cx - r, cy - r, width, c);
    }
 
    public void arc(float cx, float cy, float r, float from, float to, float width, int c) {
@@ -383,117 +492,75 @@ public final class Draw {
    }
 
    public void stroke(float[][] pts, boolean closed, float width, Draw.Paint p) {
-      List<float[]> l = new ArrayList<>();
+      this.stroke(new Draw.Line(pts, closed), 0.0F, 0.0F, width, p);
+   }
 
-      for (float[] q : pts) {
-         if (l.isEmpty() || Math.hypot(q[0] - l.getLast()[0], q[1] - l.getLast()[1]) > 0.001) {
-            l.add(q);
-         }
+   private void stroke(Draw.Line l, float x, float y, float width, Draw.Paint p) {
+      int[] c = new int[l.n];
+
+      for (int i = 0; i < l.n; i++) {
+         c[i] = this.a(p.at(x + l.x[i], y + l.y[i]));
       }
 
-      if (closed && l.size() > 2 && Math.hypot(l.getFirst()[0] - l.getLast()[0], l.getFirst()[1] - l.getLast()[1]) < 0.001) {
-         l.removeLast();
+      float in = Math.max(0.0F, width / 2.0F - this.px / 2.0F);
+
+      for (int i = 0; i < (l.closed ? l.n : l.n - 1) && l.n > 1; i++) {
+         int j = (i + 1) % l.n;
+         this.piece(l, x, y, i, j, in, c[i], c[j]);
       }
+   }
 
-      int n = l.size();
-      if (n >= 2) {
-         float[][] m = new float[n][];
-
-         for (int i = 0; i < n; i++) {
-            float[] a = !closed && i <= 0 ? null : l.get((i + n - 1) % n);
-            float[] b = l.get(i);
-            float[] c = !closed && i >= n - 1 ? null : l.get((i + 1) % n);
-            float[] u = a == null ? null : normal(a, b);
-            float[] v = c == null ? null : normal(b, c);
-            if (u == null) {
-               u = v;
-            }
-
-            if (v == null) {
-               v = u;
-            }
-
-            float mx = u[0] + v[0];
-            float my = u[1] + v[1];
-            float len = mx * mx + my * my;
-            float k = len < 0.2F ? 1.0F : Math.min(2.2F, 2.0F / len);
-            m[i] = len < 0.2F ? u : new float[]{mx * k, my * k};
-         }
-
+   private void stroke(Draw.Line l, float x, float y, float width, int c) {
+      int full = this.a(c);
+      if (full >>> 24 != 0) {
          float in = Math.max(0.0F, width / 2.0F - this.px / 2.0F);
-         float out = in + this.px;
 
-         for (int i = 0; i < (closed ? n : n - 1); i++) {
-            int j = (i + 1) % n;
-            float[] s = l.get(i);
-            float[] e = l.get(j);
-            float[] ns = m[i];
-            float[] ne = m[j];
-            int c1 = this.a(p.at(s[0], s[1]));
-            int c2 = this.a(p.at(e[0], e[1]));
-            int z1 = c1 & 16777215;
-            int z2 = c2 & 16777215;
-            this.batch
-               .quad(
-                  s[0] - ns[0] * in,
-                  s[1] - ns[1] * in,
-                  c1,
-                  s[0] + ns[0] * in,
-                  s[1] + ns[1] * in,
-                  c1,
-                  e[0] + ne[0] * in,
-                  e[1] + ne[1] * in,
-                  c2,
-                  e[0] - ne[0] * in,
-                  e[1] - ne[1] * in,
-                  c2
-               );
-            this.batch
-               .quad(
-                  s[0] + ns[0] * in,
-                  s[1] + ns[1] * in,
-                  c1,
-                  s[0] + ns[0] * out,
-                  s[1] + ns[1] * out,
-                  z1,
-                  e[0] + ne[0] * out,
-                  e[1] + ne[1] * out,
-                  z2,
-                  e[0] + ne[0] * in,
-                  e[1] + ne[1] * in,
-                  c2
-               );
-            this.batch
-               .quad(
-                  s[0] - ns[0] * in,
-                  s[1] - ns[1] * in,
-                  c1,
-                  s[0] - ns[0] * out,
-                  s[1] - ns[1] * out,
-                  z1,
-                  e[0] - ne[0] * out,
-                  e[1] - ne[1] * out,
-                  z2,
-                  e[0] - ne[0] * in,
-                  e[1] - ne[1] * in,
-                  c2
-               );
+         for (int i = 0; i < (l.closed ? l.n : l.n - 1) && l.n > 1; i++) {
+            this.piece(l, x, y, i, (i + 1) % l.n, in, full, full);
          }
       }
    }
 
-   private static float[] normal(float[] a, float[] b) {
-      float dx = b[0] - a[0];
-      float dy = b[1] - a[1];
-      float l = (float)Math.sqrt(dx * dx + dy * dy);
-      return new float[]{-dy / l, dx / l};
+   /** Ein Stück Linie: der Kern und auf beiden Seiten der weiche Rand. */
+   private void piece(Draw.Line l, float x, float y, int i, int j, float in, int c1, int c2) {
+      float out = in + this.px;
+      float sx = x + l.x[i];
+      float sy = y + l.y[i];
+      float ex = x + l.x[j];
+      float ey = y + l.y[j];
+      float ax = l.mx[i];
+      float ay = l.my[i];
+      float bx = l.mx[j];
+      float by = l.my[j];
+      int z1 = c1 & 16777215;
+      int z2 = c2 & 16777215;
+      this.batch
+         .quad(sx - ax * in, sy - ay * in, c1, sx + ax * in, sy + ay * in, c1, ex + bx * in, ey + by * in, c2, ex - bx * in, ey - by * in, c2);
+      this.batch
+         .quad(sx + ax * in, sy + ay * in, c1, sx + ax * out, sy + ay * out, z1, ex + bx * out, ey + by * out, z2, ex + bx * in, ey + by * in, c2);
+      this.batch
+         .quad(sx - ax * in, sy - ay * in, c1, sx - ax * out, sy - ay * out, z1, ex - bx * out, ey - by * out, z2, ex - bx * in, ey - by * in, c2);
    }
 
    public void icon(Path p, float x, float y, float size, float width, int c) {
-      float k = size / 24.0F;
+      Draw.Icon k = new Draw.Icon(p, size / 24.0F);
+      Draw.Line[] l = ICONS.get(k);
+      if (l == null) {
+         if (ICONS.size() > 400) {
+            ICONS.clear();
+         }
 
-      for (float[][] l : p.lines) {
-         this.stroke(Path.at(l, x, y, k, k), false, width, (a, b) -> c);
+         l = new Draw.Line[p.lines.size()];
+
+         for (int i = 0; i < l.length; i++) {
+            l[i] = new Draw.Line(Path.at(p.lines.get(i), 0.0F, 0.0F, k.k, k.k), false);
+         }
+
+         ICONS.put(k, l);
+      }
+
+      for (Draw.Line q : l) {
+         this.stroke(q, x, y, width, c);
       }
    }
 
@@ -570,16 +637,52 @@ public final class Draw {
       return step(r) * whole(r) / r;
    }
 
-   private Style style(Draw.Font f) {
-      int r = Math.round(step(this.held > 0.0F ? this.held : this.ratio) * 100.0F);
-      return STYLES.computeIfAbsent(f.id + "_" + r, k -> Style.EMPTY.withFont(new Resource(Identifier.fromNamespaceAndPath("allahclient", k))));
+   /** Welche der fertigen Schriftgrößen passt, in Vierteln: 2 bis 16. */
+   private int grade() {
+      return Math.round(step(this.held > 0.0F ? this.held : this.ratio) * 4.0F);
+   }
+
+   private static Style style(Draw.Font f, int g) {
+      Style s = f.styles[g];
+      if (s == null) {
+         s = f.styles[g] = Style.EMPTY.withFont(new Resource(Identifier.fromNamespaceAndPath("allahclient", f.id + "_" + g * 25)));
+      }
+
+      return s;
    }
 
    public Component styled(String s, Draw.Font f) {
-      return Component.literal(s).setStyle(this.style(f));
+      return Component.literal(s).setStyle(style(f, this.grade()));
+   }
+
+   /** Dieselben Texte kommen jedes Bild wieder: fertig samt Breite aufheben. Ab und zu neu, falls die Schrift erst später geladen war. */
+   private Draw.Word word(String s, Draw.Font f) {
+      int g = this.grade();
+      HashMap<String, Draw.Word> m = f.words[g];
+      if (m == null) {
+         m = f.words[g] = new HashMap<>();
+      }
+
+      Draw.Word w = m.get(s);
+      if (w == null || w.until < this.now || w.until > this.now + 5000L) {
+         if (m.size() > 800) {
+            m.clear();
+         }
+
+         Component t = Component.literal(s).setStyle(style(f, g));
+         w = new Draw.Word(t, mc.font.width(t), this.now + 3000L + (s.hashCode() & 1023));
+         m.put(s, w);
+      }
+
+      return w;
    }
 
    public float width(String s, Draw.Font f) {
+      return this.word(s, f).width * this.fit();
+   }
+
+   /** Wie width(), aber ohne es sich zu merken: für alles, was nur zum Kürzen und Umbrechen ausprobiert wird. */
+   private float measure(String s, Draw.Font f) {
       return mc.font.width(this.styled(s, f)) * this.fit();
    }
 
@@ -601,19 +704,19 @@ public final class Draw {
    }
 
    private Draw.Letter letter(char ch, Draw.Font f) {
-      long now = System.currentTimeMillis();
-      if (now - lettersAt > 3000L) {
-         LETTERS.clear();
-         lettersAt = now;
+      int g = this.grade();
+      Draw.Letter[] l = f.letters[g];
+      if (l == null) {
+         l = f.letters[g] = new Draw.Letter[384];
       }
 
-      Draw.Letter[] l = LETTERS.computeIfAbsent(f.id + step(this.ratio), k -> new Draw.Letter[384]);
-      if (ch < l.length && l[ch] != null) {
-         return l[ch];
+      Draw.Letter o = ch < l.length ? l[ch] : null;
+      if (o != null && o.until >= this.now && o.until <= this.now + 5000L) {
+         return o;
       }
 
       FormattedCharSequence t = this.styled(String.valueOf(ch), f).getVisualOrderText();
-      Draw.Letter n = new Draw.Letter(t, mc.font.getSplitter().stringWidth(t));
+      Draw.Letter n = new Draw.Letter(t, mc.font.getSplitter().stringWidth(t), this.now + 3000L + ch * 3L);
       if (ch < l.length) {
          l[ch] = n;
       }
@@ -658,7 +761,7 @@ public final class Draw {
          m.scale(k, k);
       }
 
-      this.ctx.text(mc.font, this.styled(s, f), 0, 0, c, false);
+      this.ctx.text(mc.font, this.word(s, f).text, 0, 0, c, false);
       m.popMatrix();
    }
 
@@ -693,7 +796,7 @@ public final class Draw {
          return s;
       }
 
-      while (s.length() > 1 && this.width(s.stripTrailing() + "…", f) > max) {
+      while (s.length() > 1 && this.measure(s.stripTrailing() + "…", f) > max) {
          s = s.substring(0, s.length() - 1);
       }
 
@@ -706,7 +809,7 @@ public final class Draw {
 
       for (String word : s.split(" ")) {
          String next = line.isEmpty() ? word : line + " " + word;
-         if (!line.isEmpty() && this.width(next, f) > max) {
+         if (!line.isEmpty() && this.measure(next, f) > max) {
             out.add(line.toString());
             line = new StringBuilder(word);
          } else {
@@ -763,14 +866,15 @@ public final class Draw {
       return Projector.cam;
    }
 
+   private static final float[] ENDS = new float[4], CORNERS = new float[16];
+
    public void line3d(Vec3 a, Vec3 b, float width, int c) {
       this.line3d(a.x, a.y, a.z, b.x, b.y, b.z, width, c);
    }
 
    public void line3d(double x1, double y1, double z1, double x2, double y2, double z2, float width, int c) {
-      float[] l = Projector.line(x1, y1, z1, x2, y2, z2, this.w, this.h);
-      if (l != null) {
-         this.line(l[0], l[1], l[2], l[3], width, c);
+      if (Projector.line(x1, y1, z1, x2, y2, z2, this.w, this.h, ENDS)) {
+         this.line(ENDS[0], ENDS[1], ENDS[2], ENDS[3], width, c);
       }
    }
 
@@ -785,36 +889,30 @@ public final class Draw {
    }
 
    public void box3d(AABB b, float width, int line, int fill) {
-      double[][] p = new double[8][];
-
-      for (int i = 0; i < 8; i++) {
-         p[i] = new double[]{(i & 1) == 0 ? b.minX : b.maxX, (i & 4) == 0 ? b.minY : b.maxY, (i & 2) == 0 ? b.minZ : b.maxZ};
-      }
-
       if (fill >>> 24 > 0) {
-         float[][] s = new float[8][];
+         float[] s = CORNERS;
          boolean ok = true;
 
          for (int i = 0; i < 8 && ok; i++) {
-            ok = (s[i] = this.project(p[i][0], p[i][1], p[i][2])) != null;
+            ok = Projector.project((i & 1) == 0 ? b.minX : b.maxX, (i & 4) == 0 ? b.minY : b.maxY, (i & 2) == 0 ? b.minZ : b.maxZ, this.w, this.h, s, i * 2);
          }
 
          Vec3 cam = Projector.cam;
-         boolean[] vis = new boolean[]{cam.y < b.minY, cam.y > b.maxY, cam.z < b.minZ, cam.z > b.maxZ, cam.x < b.minX, cam.x > b.maxX};
-         if (ok) {
-            for (int i = 0; i < 6; i++) {
-               if (vis[i]) {
-                  int[] f = FACES[i];
-                  int c = this.a(fill);
-                  this.batch.quad(s[f[0]][0], s[f[0]][1], c, s[f[1]][0], s[f[1]][1], c, s[f[2]][0], s[f[2]][1], c, s[f[3]][0], s[f[3]][1], c);
-               }
+         int c = this.a(fill);
+
+         for (int i = 0; i < 6 && ok; i++) {
+            // Nur die Seiten, die ich von hier aus sehe
+            if (i == 0 ? cam.y < b.minY : i == 1 ? cam.y > b.maxY : i == 2 ? cam.z < b.minZ : i == 3 ? cam.z > b.maxZ : i == 4 ? cam.x < b.minX : cam.x > b.maxX) {
+               int f = FACES[i][0] * 2, g = FACES[i][1] * 2, k = FACES[i][2] * 2, m = FACES[i][3] * 2;
+               this.batch.quad(s[f], s[f + 1], c, s[g], s[g + 1], c, s[k], s[k + 1], c, s[m], s[m + 1], c);
             }
          }
       }
 
       if (line >>> 24 > 0) {
          for (int[] e : EDGES) {
-            this.line3d(p[e[0]][0], p[e[0]][1], p[e[0]][2], p[e[1]][0], p[e[1]][1], p[e[1]][2], width, line);
+            int i = e[0], j = e[1];
+            this.line3d((i & 1) == 0 ? b.minX : b.maxX, (i & 4) == 0 ? b.minY : b.maxY, (i & 2) == 0 ? b.minZ : b.maxZ, (j & 1) == 0 ? b.minX : b.maxX, (j & 4) == 0 ? b.minY : b.maxY, (j & 2) == 0 ? b.minZ : b.maxZ, width, line);
          }
       }
    }
@@ -852,6 +950,10 @@ public final class Draw {
       final String id;
       public final float size;
       final float half;
+      final Style[] styles = new Style[17];
+      @SuppressWarnings("unchecked")
+      final HashMap<String, Draw.Word>[] words = new HashMap[17];
+      final Draw.Letter[][] letters = new Draw.Letter[17][];
 
       Font(String id, float size, float cap) {
          this.id = id;
@@ -860,7 +962,105 @@ public final class Draw {
       }
    }
 
-   private record Letter(FormattedCharSequence text, float width) {
+   private record Letter(FormattedCharSequence text, float width, long until) {
+   }
+
+   private record Word(Component text, int width, long until) {
+   }
+
+   private record Size(float w, float h, float r, int style, int seg) {
+   }
+
+   private record Icon(Path path, float k) {
+   }
+
+   /** Ein Umriss, von der linken oberen Ecke aus: die Punkte und wo es dort nach außen geht. */
+   private static final class Shape {
+      final float[] x;
+      final float[] y;
+      final float[] nx;
+      final float[] ny;
+      final Draw.Line line;
+
+      Shape(float[][] o) {
+         int n = o.length;
+         this.x = new float[n];
+         this.y = new float[n];
+         this.nx = new float[n];
+         this.ny = new float[n];
+
+         for (int i = 0; i < n; i++) {
+            this.x[i] = o[i][0];
+            this.y[i] = o[i][1];
+            this.nx[i] = o[i][2];
+            this.ny[i] = o[i][3];
+         }
+
+         this.line = new Draw.Line(o, true);
+      }
+   }
+
+   /** Ein Linienzug ohne doppelte Punkte, mit der Richtung, in der die Linie überall gleich dick wird. */
+   private static final class Line {
+      final int n;
+      final boolean closed;
+      final float[] x;
+      final float[] y;
+      final float[] mx;
+      final float[] my;
+
+      Line(float[][] pts, boolean closed) {
+         float[] x = new float[pts.length];
+         float[] y = new float[pts.length];
+         int n = 0;
+
+         for (float[] q : pts) {
+            if (n == 0 || Math.hypot(q[0] - x[n - 1], q[1] - y[n - 1]) > 0.001) {
+               x[n] = q[0];
+               y[n++] = q[1];
+            }
+         }
+
+         if (closed && n > 2 && Math.hypot(x[0] - x[n - 1], y[0] - y[n - 1]) < 0.001) {
+            n--;
+         }
+
+         this.n = n;
+         this.closed = closed;
+         this.x = x;
+         this.y = y;
+         this.mx = new float[n];
+         this.my = new float[n];
+
+         for (int i = 0; i < n && n > 1; i++) {
+            boolean a = closed || i > 0;
+            boolean c = closed || i < n - 1;
+            int p = (i + n - 1) % n;
+            int q = (i + 1) % n;
+            float ux = a ? normalX(x, y, p, i) : normalX(x, y, i, q);
+            float uy = a ? normalY(x, y, p, i) : normalY(x, y, i, q);
+            float vx = c ? normalX(x, y, i, q) : ux;
+            float vy = c ? normalY(x, y, i, q) : uy;
+            float sx = ux + vx;
+            float sy = uy + vy;
+            float len = sx * sx + sy * sy;
+            float k = len < 0.2F ? 1.0F : Math.min(2.2F, 2.0F / len);
+            this.mx[i] = len < 0.2F ? ux : sx * k;
+            this.my[i] = len < 0.2F ? uy : sy * k;
+         }
+      }
+
+      private static float normalX(float[] x, float[] y, int a, int b) {
+         float dx = x[b] - x[a];
+         float dy = y[b] - y[a];
+         return -dy / (float)Math.sqrt(dx * dx + dy * dy);
+      }
+
+      private static float normalY(float[] x, float[] y, int a, int b) {
+         float dx = x[b] - x[a];
+         float dy = y[b] - y[a];
+         return dx / (float)Math.sqrt(dx * dx + dy * dy);
+      }
    }
 
    public interface Paint {

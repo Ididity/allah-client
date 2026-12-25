@@ -18,6 +18,7 @@ import allahclient.util.Hurt;
 import allahclient.util.Inv;
 import allahclient.util.Seen;
 import allahclient.util.Spots;
+import allahclient.util.Sweep;
 import allahclient.util.Tally;
 import allahclient.util.Targets;
 import allahclient.util.Rot;
@@ -265,7 +266,10 @@ public final class Render {
             }
          }
 
-         for (int i = 0; i < this.speed.i() && !this.queue.isEmpty(); i++) {
+         long t0 = System.nanoTime();
+
+         // Höchstens anderthalb Millisekunden pro Tick, sonst ruckelt es
+         for (int i = 0; i < this.speed.i() && !this.queue.isEmpty() && System.nanoTime() - t0 < 1500000L; i++) {
             long[] c = this.queue.poll();
             this.scan((int)c[0], (int)c[1]);
          }
@@ -822,8 +826,8 @@ public final class Render {
       private final Setting.Color bad;
       private final Setting.Color maybe;
       private final Setting.Bool sky;
-      private final List<long[]> found = new ArrayList<>();
-      private int timer;
+      private List<long[]> found = new ArrayList<>(), next = new ArrayList<>();
+      private final Sweep sweep = new Sweep();
 
       public LightOverlay() {
          super("Licht-Anzeige", Category.RENDER, true, "Markiert Stellen, an denen Monster spawnen können.");
@@ -836,37 +840,45 @@ public final class Render {
 
       @Override
       public void onTick() {
-         if (this.timer-- <= 0) {
-            this.timer = 10;
-            this.found.clear();
-            BlockPos me = mc.player.blockPosition();
-            int r = this.radius.i();
-            int h = this.height.i();
+         if (this.sweep.step(mc.player.blockPosition(), this.radius.i(), this.height.i(), 10, this::look)) {
+            List<long[]> old = this.found;
+            this.found = this.next;
+            this.next = old;
+            old.clear();
+         }
+      }
 
-            for (BlockPos p : BlockPos.betweenClosed(me.offset(-r, -h, -r), me.offset(r, h, r))) {
-               BlockState s = mc.level.getBlockState(p);
-               BlockState below = mc.level.getBlockState(p.below());
-               if (s.getCollisionShape(mc.level, p).isEmpty()
-                  && s.getFluidState().isEmpty()
-                  && below.isFaceSturdy(mc.level, p.below(), Direction.UP)
-                  && mc.level.getBrightness(LightLayer.BLOCK, p) <= 0) {
-                  boolean night = mc.level.getBrightness(LightLayer.SKY, p) > 7;
-                  if ((!night || this.sky.value) && this.found.size() <= 1500) {
-                     this.found.add(new long[]{p.asLong(), night ? 1L : 0L});
-                  }
+      private void look(BlockPos p) {
+         BlockState s = mc.level.getBlockState(p);
+         if ((s.isAir() || s.getCollisionShape(mc.level, p).isEmpty() && s.getFluidState().isEmpty()) && this.next.size() <= 1500) {
+            this.under.setWithOffset(p, Direction.DOWN);
+            if (mc.level.getBlockState(this.under).isFaceSturdy(mc.level, this.under, Direction.UP) && mc.level.getBrightness(LightLayer.BLOCK, p) <= 0) {
+               boolean night = mc.level.getBrightness(LightLayer.SKY, p) > 7;
+               if (!night || this.sky.value) {
+                  this.next.add(new long[]{p.asLong(), night ? 1L : 0L});
                }
             }
          }
       }
 
+      private final BlockPos.MutableBlockPos under = new BlockPos.MutableBlockPos();
+
+      @Override
+      public void onDisable() {
+         this.found.clear();
+         this.next.clear();
+         this.sweep.reset();
+      }
+
       @Override
       public void onWorldDraw(Draw d) {
+         int always = Draw.fade(this.bad.get(), 0.8F), night = Draw.fade(this.maybe.get(), 0.8F);
+
          for (long[] f : this.found) {
-            BlockPos p = BlockPos.of(f[0]);
-            int c = Draw.fade(f[1] == 0L ? this.bad.get() : this.maybe.get(), 0.8F);
-            double x = p.getX();
-            double y = p.getY() + 0.02;
-            double z = p.getZ();
+            int c = f[1] == 0L ? always : night;
+            double x = BlockPos.getX(f[0]);
+            double y = BlockPos.getY(f[0]) + 0.02;
+            double z = BlockPos.getZ(f[0]);
             d.line3d(x + 0.2, y, z + 0.2, x + 0.8, y, z + 0.8, 1.1F, c);
             d.line3d(x + 0.8, y, z + 0.2, x + 0.2, y, z + 0.8, 1.1F, c);
          }

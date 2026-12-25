@@ -936,6 +936,10 @@ final class Mods {
          me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
          mark = q.module.equals("Auto Fish") ? me.getStats().getValue(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.FISH_CAUGHT)) : 0;
          Land.apply(l);
+         // Was aus der Kiste vom letzten Durchgang gefallen ist, zählte sonst mit
+         for (Entity e : l.getAllEntities()) if (e instanceof net.minecraft.world.entity.item.ItemEntity) e.discard();
+         me.getInventory().clearContent();
+         me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
          FILL.clear();
          LATER.clear();
          me.stopRiding();
@@ -1023,7 +1027,8 @@ final class Mods {
          Minecraft mc = Minecraft.getInstance();
          System.out.println(String.format(Locale.ROOT, "[BENCH] MODSPUR %s t%d ich %.2f %.2f %.2f Blick %.1f %.1f %s Hand %s benutzt %s Ziel %s", q.module, t, mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.getYRot(), mc.player.getXRot(),
             mc.player.onGround() ? "Boden" : "Luft", mc.player.getMainHandItem().getItem(), mc.player.isUsingItem(), mc.hitResult == null ? "nichts" : mc.hitResult.getType())
-            + (mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult b ? " " + b.getBlockPos().toShortString() : "") + " Abbau-Pause " + ((allahclient.mixin.InteractionManagerAccessor)mc.gameMode).allah$breakCooldown());
+            + (mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult b ? " " + b.getBlockPos().toShortString() : "") + " Abbau-Pause " + ((allahclient.mixin.InteractionManagerAccessor)mc.gameMode).allah$breakCooldown()
+            + (mc.gui.screen() == null ? "" : " Bild " + mc.gui.screen().getClass().getSimpleName()) + " Nutzen " + mc.options.keyUse.isDown() + " Pause " + ((allahclient.mixin.MinecraftClientAccessor)mc).allah$useCooldown());
       }
    }
 

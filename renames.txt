@@ -60,6 +60,10 @@
 <26.0 | Screens\.getWidgets | Screens.getButtons
 <26.0 | net\.minecraft\.client\.renderer\.state\.level\.CameraRenderState | net.minecraft.client.renderer.state.CameraRenderState
 <26.0 | net\.minecraft\.client\.renderer\.state\.gui\.GuiElementRenderState | net.minecraft.client.gui.render.state.GuiElementRenderState
+<26.0 | net\.minecraft\.client\.renderer\.state\.gui\.GuiItemRenderState\b | net.minecraft.client.gui.render.state.GuiItemRenderState
+<26.0 | net\.minecraft\.client\.renderer\.state\.gui\.GuiRenderState\b | net.minecraft.client.gui.render.state.GuiRenderState
+<26.0 | net\.minecraft\.client\.renderer\.state\.gui\.GuiTextRenderState\b | net.minecraft.client.gui.render.state.GuiTextRenderState
+<26.0 | net\.minecraft\.client\.renderer\.state\.gui\.pip\.PictureInPictureRenderState\b | net.minecraft.client.gui.render.state.pip.PictureInPictureRenderState
 <26.0 | net\.minecraft\.client\.multiplayer\.chat\.GuiMessageTag | net.minecraft.client.GuiMessageTag
 <26.0 | net\.minecraft\.client\.gui\.Hud; | net.minecraft.client.gui.Gui;
 <26.0 | \.chunkPosition\(\)\.([xz])\(\) | .chunkPosition().$1

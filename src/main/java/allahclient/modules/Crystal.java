@@ -21,6 +21,7 @@ import allahclient.util.Grid;
 import allahclient.util.Planner;
 import allahclient.util.Rot;
 import allahclient.util.Spots;
+import allahclient.util.Sweep;
 import allahclient.util.Targets;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.InputConstants.Key;
@@ -725,6 +726,10 @@ public final class Crystal {
       }
 
       private void begin(LivingEntity var1) {
+         if (this.coach != null) {
+            this.coach.halt();
+         }
+
          this.held = 0;
          this.enemy = var1;
          this.life = 0;
@@ -1121,6 +1126,10 @@ public final class Crystal {
       private long seenAt = -1L;
 
       /** Ist eine Perle unterwegs, plant alles schon von der Landung aus. */
+      private final java.util.Set<Integer> strays = new java.util.HashSet<>();
+      /** So oft hintereinander sah es schon so aus, als flöge die Perle an ihm vorbei und weit weg. */
+      private int lostAt;
+
       private void flying(Planner b, long now) {
          Vec3 p = mc.player.position();
          if (this.tossAt >= 0L) {
@@ -1134,10 +1143,19 @@ public final class Crystal {
                this.tossAt = -1L;
             } else {
                for (Entity e : mc.level.entitiesForRendering()) {
-                  if (e instanceof ThrownEnderpearl t && t.getOwner() == mc.player) {
+                  if (e instanceof ThrownEnderpearl t && t.getOwner() == mc.player && !this.strays.contains(t.getId())) {
                      double[] q = b.glide(t.position(), t.getDeltaMovement(), t.tickCount);
                      if (TRACE) {
                         log(String.format(Locale.ROOT, "Perle %d bei %.2f %.2f %.2f: %s, gerechnet in %d", t.tickCount, t.getX(), t.getY(), t.getZ(), q == null ? "weg" : String.format(Locale.ROOT, "noch %.0f, dann %.2f %.2f %.2f", q[0], q[1], q[2], q[3]), this.tossAt - now));
+                     }
+
+                     // Vorbei: Darauf warten bringt nichts mehr
+                     boolean off = q == null || q[0] > 12.0 && this.tossTo.distanceTo(new Vec3(q[1], q[2], q[3])) > 6.0;
+                     this.lostAt = off ? this.lostAt + 1 : 0;
+                     if (this.lostAt >= 2) {
+                        log("Perle fliegt an ihm vorbei");
+                        this.tossAt = -1L;
+                        break;
                      }
 
                      if (q != null) {
@@ -1224,6 +1242,16 @@ public final class Crystal {
 
       /** Wirft die Perle jetzt, und merkt sich, wann und wo ich lande. */
       private void fling(Planner.Toss q, long now) {
+         // Was jetzt schon fliegt, ist an ihm vorbei und hat mit diesem Wurf nichts zu tun
+         this.strays.clear();
+         this.lostAt = 0;
+
+         for (Entity e : mc.level.entitiesForRendering()) {
+            if (e instanceof ThrownEnderpearl t && t.getOwner() == mc.player) {
+               this.strays.add(t.getId());
+            }
+         }
+
          Act.useItem(InteractionHand.MAIN_HAND);
          this.tossed = now;
          this.tossAt = now + q.at;
@@ -1370,11 +1398,15 @@ public final class Crystal {
          // Auf längeren Strecken springe ich mit, das ist schneller
          double run = (mc.player.distanceTo(this.enemy) > 5.0F ? 0.33 : 0.27) * mc.player.getAttributeValue(Attributes.MOVEMENT_SPEED) / (mc.player.isSprinting() ? 0.13 : 0.1);
 
+         Flight s = Spots.ahead(this.enemy, 0);
+
          for (int k = 0; k <= 44; k++) {
             Flight f = Spots.ahead(this.enemy, k);
             if (f.ground) {
+               // Noch steht er oben an der Kante: Ob er wirklich hinuntergeht, weiß keiner
+               double y = s.ground && f.y < s.y - 1.05 ? s.y : f.y;
                // Zwei Blöcke höher reicht mein Arm noch, drei tiefer kann ich ohne Schaden hinterher
-               if (f.y - mc.player.getY() > 2.05 || mc.player.getY() - f.y > 3.05) {
+               if (y - mc.player.getY() > 2.05 || mc.player.getY() - y > 3.05) {
                   return 99;
                }
 
@@ -1529,9 +1561,10 @@ public final class Crystal {
 
       private static final int WARM = 160;
       private static int warm;
+      private Planner coach;
 
       /**
-       * Rechnet nach dem Beitreten ein paar gedachte Kämpfe an meiner Stelle durch, jeden Tick ein kleines Stück.
+       * Rechnet nach dem Beitreten ein paar gedachte Kämpfe an meiner Stelle durch, möglichst nebenher auf einem zweiten Kern.
        * Neuen Code führt Java am Anfang sehr langsam aus, sonst würde das Spiel beim ersten echten Schlag kurz hängen.
        */
       private void warm() {
@@ -1539,9 +1572,17 @@ public final class Crystal {
             return;
          }
 
+         boolean aside = Planner.helped();
+         if (this.coach == null) {
+            this.coach = aside ? Planner.coach() : this.scout;
+         }
+
+         Planner b = this.coach;
+         if (b.busy()) {
+            return;
+         }
+
          int n = warm++;
-         long t0 = System.nanoTime();
-         Planner b = this.scout;
          double a = n * 2.4, x = mc.player.getX(), y = mc.player.getY(), z = mc.player.getZ();
          Flight him = new Flight().at(x, y, z);
          him.ground = true;
@@ -1561,18 +1602,23 @@ public final class Crystal {
          b.rested = 0;
          b.block = 4.5;
          b.reach = 3.0;
+         Vec3 from = new Vec3(x + Math.cos(a) * 2.7, y, z + Math.sin(a) * 2.7);
 
          try {
-            double v = b.imagine(him, new Vec3(x + Math.cos(a) * 2.7, y, z + Math.sin(a) * 2.7), 0.5, null);
-            if (TRACE) {
-               log(String.format(Locale.ROOT, "Warm %d: %.1f ms, Wert %.2f", n, (System.nanoTime() - t0) / 1.0E6, v));
+            if (aside) {
+               b.train(him, from, 0.5);
+            } else {
+               b.imagine(him, from, 0.5, null);
+               b.reset();
             }
          } catch (RuntimeException e) {
             AllahClient.LOG.error("T-Tap rechnet falsch", e);
             warm = WARM;
          }
 
-         b.reset();
+         if (warm >= WARM) {
+            this.coach = null;
+         }
       }
 
       // ---- Vor dem ersten Schlag: die beste Seite
@@ -2319,9 +2365,14 @@ public final class Crystal {
       private double goalY = Double.NaN;
 
       public void run() {
+         long t0 = System.nanoTime();
+         boolean on = this.step >= 0;
          this.goalY = Double.NaN;
          this.move();
          this.brake();
+         if (TRACE && on) {
+            log(String.format(Locale.ROOT, "Rechenzeit %.1f ms", (System.nanoTime() - t0) / 1.0E6));
+         }
       }
 
       /** Rutsche ich beim Stehenbleiben über eine tiefe Kante, ducke ich mich kurz, wie es jeder Spieler macht. */
@@ -2717,15 +2768,11 @@ public final class Crystal {
             this.walker.stop();
          }
 
-         if (Planner.edge(mc.player.getX(), mc.player.getY(), mc.player.getZ(), wx / far, wz / far, this.enemy.getY())) {
-            this.stopWalk();
-         } else {
-            this.onward();
-            Press.hold(mc.options.keyUp, true);
-            this.walking = true;
-            this.dash(true);
-         }
-
+         // An der Kante weiter nach vorn drücken und nur schleichen: Lasse ich los, ist der Sprint weg, bevor der Blick bei ihm ist
+         this.onward();
+         Press.hold(mc.options.keyUp, true);
+         this.walking = true;
+         this.dash(true);
          return true;
       }
 
@@ -3558,8 +3605,8 @@ public final class Crystal {
       private final Setting.Bool self;
       private final Setting.Bool doubles;
       private final Setting.Bool grid;
-      private final List<Crystal.HoleEsp.Hole> holes = new ArrayList<>();
-      private int timer;
+      private List<Crystal.HoleEsp.Hole> holes = new ArrayList<>(), next = new ArrayList<>();
+      private final Sweep sweep = new Sweep();
 
       public HoleEsp() {
          super("Hole ESP", Category.CRYSTAL, false, "Zeigt sichere Löcher aus Bedrock und Obsidian.");
@@ -3623,41 +3670,29 @@ public final class Crystal {
       @Override
       public void onDisable() {
          this.holes.clear();
+         this.next.clear();
+         this.sweep.reset();
       }
 
       @Override
       public void onTick() {
-         if (this.timer-- <= 0) {
-            this.timer = 8;
-            this.holes.clear();
-            int var1 = this.radius.i();
-            int var2 = this.depth.i();
-            BlockPos var3 = mc.player.blockPosition();
+         if (this.sweep.step(mc.player.blockPosition(), this.radius.i(), this.depth.i(), 8, this::look)) {
+            List<Crystal.HoleEsp.Hole> old = this.holes;
+            this.holes = this.next;
+            this.next = old;
+            old.clear();
+         }
+      }
 
-            for (BlockPos var5 : BlockPos.betweenClosed(var3.offset(-var1, -var2, -var1), var3.offset(var1, var2, var1))) {
-               int var6 = Crystal.hole(var5);
-               if (var6 > 0) {
-                  this.holes
-                     .add(new Crystal.HoleEsp.Hole(new AABB(var5.getX(), var5.getY(), var5.getZ(), var5.getX() + 1, var5.getY() + 1, var5.getZ() + 1), var6));
-               } else if (this.doubles.value) {
-                  for (Direction var10 : new Direction[]{Direction.EAST, Direction.SOUTH}) {
-                     if (this.pair(var5, var10)) {
-                        this.holes
-                           .add(
-                              new Crystal.HoleEsp.Hole(
-                                 new AABB(
-                                    var5.getX(),
-                                    var5.getY(),
-                                    var5.getZ(),
-                                    var5.getX() + 1 + var10.getStepX(),
-                                    var5.getY() + 1,
-                                    var5.getZ() + 1 + var10.getStepZ()
-                                 ),
-                                 3
-                              )
-                           );
-                     }
-                  }
+      private void look(BlockPos p) {
+         int kind = Crystal.hole(p);
+         if (kind > 0) {
+            this.next.add(new Crystal.HoleEsp.Hole(new AABB(p.getX(), p.getY(), p.getZ(), p.getX() + 1, p.getY() + 1, p.getZ() + 1), kind));
+         } else if (this.doubles.value && Act.state(p).isAir()) {
+            for (int i = 0; i < 2; i++) {
+               Direction d = i == 0 ? Direction.EAST : Direction.SOUTH;
+               if (this.pair(p, d)) {
+                  this.next.add(new Crystal.HoleEsp.Hole(new AABB(p.getX(), p.getY(), p.getZ(), p.getX() + 1 + d.getStepX(), p.getY() + 1, p.getZ() + 1 + d.getStepZ()), 3));
                }
             }
          }

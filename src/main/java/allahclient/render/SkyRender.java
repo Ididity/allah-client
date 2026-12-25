@@ -330,7 +330,16 @@ public final class SkyRender {
             // Ganz zuerst, sonst liegt der Himmel über Namensschildern, Texten und Schatten
             out.order(-100000).submitCustomGeometry(stack, layer, (pose, vc) -> {
                long t = Perf.start();
-               SkyDome.draw(look, (x, y, z, c) -> vc.addVertex(pose, x * r, y * r, z * r).setColor(c), CACHE);
+               Matrix4f m = pose.pose();
+               float ax = m.m00() * r, ay = m.m01() * r, az = m.m02() * r;
+               float bx = m.m10() * r, by = m.m11() * r, bz = m.m12() * r;
+               float cx = m.m20() * r, cy = m.m21() * r, cz = m.m22() * r;
+               float dx = m.m30(), dy = m.m31(), dz = m.m32();
+               org.joml.Vector3fc f = mc.gameRenderer.mainCamera().forwardVector();
+               SkyDome.draw(
+                  look, (x, y, z, c) -> vc.addVertex(x * ax + y * bx + z * cx + dx, x * ay + y * by + z * cy + dy, x * az + y * bz + z * cz + dz).setColor(c), CACHE,
+                  f.x(), f.y(), f.z(), Projector.half() + 0.17F
+               );
                Perf.end(0, t);
             });
          }

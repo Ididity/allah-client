@@ -382,6 +382,19 @@ public final class Planner {
          from = new Vec3(from.x, mine, from.z);
       }
 
+      this.picture(him, from, extra);
+      if (blast != null) {
+         this.holes.add(new double[]{Inv.now() + 99.0, blast.x, blast.y, blast.z});
+      }
+
+      try {
+         return this.think() ? this.value : 0.0;
+      } finally {
+         this.dream = false;
+      }
+   }
+
+   private void picture(Flight him, Vec3 from, double extra) {
       double dx = from.x - him.x, dz = from.z - him.z, l = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
       this.dreamHis.from(him).hit(dx, dz, extra, (float)Math.toDegrees(Math.atan2(dx, -dz)), Spots.kbRes(this.enemy), true);
       Flight m = this.dreamOwn.from(this.self()).at(from.x, from.y, from.z);
@@ -393,15 +406,45 @@ public final class Planner {
       this.reset();
       this.bound = false;
       this.dream = true;
-      if (blast != null) {
-         this.holes.add(new double[]{Inv.now() + 99.0, blast.x, blast.y, blast.z});
-      }
+   }
 
-      try {
-         return this.think() ? this.value : 0.0;
-      } finally {
-         this.dream = false;
-      }
+   /** Einer, der auf dem zweiten Kern üben darf. */
+   public static Planner coach() {
+      return new Planner(new Grid());
+   }
+
+   /** Rechnet er noch? Dann nichts an ihm ändern. */
+   public boolean busy() {
+      return this.job != null && !this.job.isDone();
+   }
+
+   /** Sofort aufhören, der zweite Kern wird gebraucht. */
+   public void halt() {
+      this.halt = true;
+   }
+
+   /** Rechnet nebenher einen gedachten Schlag durch. Das Ergebnis ist egal: Java macht den Code dabei schon schnell. Alles muss wie für imagine() gesetzt sein. */
+   public void train(Flight him, Vec3 from, double extra) {
+      this.picture(him, from, extra);
+      this.read(Inv.now());
+      this.halt = false;
+      this.job = pool().submit(() -> {
+         this.until = System.nanoTime() + 200000000L;
+
+         try {
+            this.grid.next();
+            this.fresh();
+            this.base(this.time);
+            this.open();
+            this.take(this.all(this.width * 2));
+         } catch (RuntimeException e) {
+            allahclient.AllahClient.LOG.error("T-Tap: Aufwärmen ging schief", e);
+         } finally {
+            this.until = 0L;
+            this.dream = false;
+            this.close();
+         }
+      });
    }
 
    public Planner() {
@@ -436,6 +479,8 @@ public final class Planner {
    }
 
    public void reset() {
+      this.cap = 0L;
+      this.slid = 0;
       this.bound = false;
       this.kicks.clear();
       this.holes.clear();
@@ -590,15 +635,18 @@ public final class Planner {
 
    /** more: Fehlt noch ein Totem im Plan, gleich noch einmal viel gründlicher suchen, aber nur ein paar Millisekunden lang. */
    private boolean think(boolean more) {
+      long now = Inv.now(), t0 = System.nanoTime();
       if (!this.dream) {
-         if (this.time != Inv.now()) {
+         if (this.time != now) {
             this.mores = 0;
+            this.spent = 0L;
          }
 
          this.fetch();
+         // Der Rest kommt vom zweiten Kern, sonst ruckelt es im wichtigsten Moment
+         this.cap = HELP && TAKT > 0L ? t0 + Math.max(TAKT / 4L, TAKT - this.spent) : 0L;
       }
 
-      long now = Inv.now();
       this.read(now);
       this.fresh();
       this.base(now);
@@ -613,6 +661,15 @@ public final class Planner {
       }
 
       this.take(v);
+      if (!this.dream) {
+         Shot q = this.shots > 0 && !this.plan[0].hit ? this.plan[0] : null;
+         if (q == null || q.spot.live < 0 || this.oldFrom >= this.olds || this.oldHit[this.oldFrom] || this.oldPos[this.oldFrom] != q.spot.pos().asLong()) {
+            this.slid = 0;
+         } else if (q.at > this.time(this.oldFrom)) {
+            this.slid++;
+         }
+      }
+
       this.olds = this.shots;
       this.oldFrom = 0;
 
@@ -622,8 +679,19 @@ public final class Planner {
 
       this.patient = LATE && !this.dream && this.shots > 0 && this.later(v);
       this.close();
+      this.cap = 0L;
+      if (!this.dream) {
+         this.spent += System.nanoTime() - t0;
+      }
+
       return this.shots > 0;
    }
+
+   /** So lange darf die Suche in jedem Tick im Spiel selbst dauern, in Nanosekunden. */
+   private static final long TAKT = (long)(Double.parseDouble(System.getProperty("allahclient.takt", "6")) * 1.0E6);
+   private long cap, spent;
+   /** So oft hintereinander wurde das Sprengen schon aufgeschoben. */
+   private int slid;
 
    /** Liest ein, wie es gerade steht: er, ich, der Ping und was gleich noch ankommt. */
    private void read(long now) {
@@ -702,7 +770,7 @@ public final class Planner {
             }
 
             Flight m = this.own(0, t), e = this.foe(0, t);
-            int add = this.grid.added();
+            int add = this.grid.dug();
             if (!s.lies) {
                this.grid.add(s.pos());
             }
@@ -732,7 +800,7 @@ public final class Planner {
                q.won = 3.0 - far - 0.1 * t - 0.15 * q.mine + (s.lies ? 0.5 : 0.0);
                out.add(q);
             } finally {
-               this.grid.drop(add);
+               this.grid.fill(add);
             }
          }
 
@@ -756,7 +824,7 @@ public final class Planner {
             // Den Krater nur für die nächsten ausrechnen, das dauert
             double free = 0.0;
             if (i < 14) {
-               int add = this.grid.added(), dug = this.grid.dug();
+               int dug = this.grid.dug();
                if (!s.lies) {
                   this.grid.add(s.pos());
                }
@@ -764,7 +832,6 @@ public final class Planner {
                this.grid.dig(this.grid.crater(s.cx, s.cy, s.cz));
                free = full - this.cramped(h.x, h.y, h.z);
                this.grid.fill(dug);
-               this.grid.drop(add);
             }
 
             q.won = free < 2.0 ? -1.0 : free - 0.3 * q.mine - 0.15 * q.at;
@@ -912,7 +979,6 @@ public final class Planner {
 
    private void close() {
       this.grid.fill(0);
-      this.grid.clear();
    }
 
    // ---- Nebenher auf einem zweiten Kern viel gründlicher suchen
@@ -1122,6 +1188,7 @@ public final class Planner {
       this.end[0] = o.end[0];
       this.olds = o.olds;
       this.oldFrom = o.oldFrom;
+      this.slid = o.slid;
       this.mores = 0;
       System.arraycopy(o.oldPos, 0, this.oldPos, 0, DEEP);
       System.arraycopy(o.oldAt, 0, this.oldAt, 0, DEEP);
@@ -1388,25 +1455,13 @@ public final class Planner {
                }
 
                for (int y = lo; y <= hi && n < list.length; y++) {
-                  if ((this.grid.mark(x, y + 1, z) & Grid.AIR) == 0) {
+                  int f = this.grid.spot(x, y, z);
+                  if (f == 0) {
                      continue;
                   }
 
-                  int f = this.grid.mark(x, y, z);
-                  boolean lies = (f & Grid.BASE) != 0;
-                  int sides = 0;
-                  if (!lies) {
-                     if ((f & Grid.SOFT) == 0) {
-                        continue;
-                     }
-
-                     sides = ((this.grid.mark(x, y - 1, z) & Grid.CLICK) != 0 ? 1 : 0) | ((this.grid.mark(x - 1, y, z) & Grid.CLICK) != 0 ? 2 : 0) | ((this.grid.mark(x + 1, y, z) & Grid.CLICK) != 0 ? 4 : 0)
-                        | ((this.grid.mark(x, y, z - 1) & Grid.CLICK) != 0 ? 8 : 0) | ((this.grid.mark(x, y, z + 1) & Grid.CLICK) != 0 ? 16 : 0);
-                     if (sides == 0) {
-                        continue;
-                     }
-                  }
-
+                  boolean lies = (f & Grid.LIES) != 0;
+                  int sides = f >> 2 & 31;
                   Spot s = new Spot();
                   s.x = x;
                   s.y = y;
@@ -1416,7 +1471,7 @@ public final class Planner {
                   s.cz = z + 0.5;
                   s.lies = lies;
                   s.sides = sides;
-                  if (!lies && (f & Grid.VEIL) != 0) {
+                  if ((f & Grid.GRASS) != 0) {
                      double[] t = this.grid.tuft(x, y, z);
                      s.tuft = true;
                      s.tx = t[0];
@@ -1881,6 +1936,10 @@ public final class Planner {
             break;
          }
 
+         if (this.cap != 0L && this.tried > 5 && System.nanoTime() - this.cap > 0L) {
+            break;
+         }
+
          int top = look;
 
          for (int i = look + 1; i < n; i++) {
@@ -1901,7 +1960,9 @@ public final class Planner {
             continue;
          }
 
-         double got = this.shoot(l, left, c / 64, c % 64, bar);
+         // Der Crystal steht schon: Lieber jetzt sprengen, als es von Tick zu Tick weiter aufzuschieben, weil es später immer etwas besser aussieht
+         double more = l == 0 && old >= 0 && !this.oldHit[old] && c % 64 > this.time(old) && this.spots[0][c / 64].live >= 0 && this.spots[0][c / 64].pos().asLong() == this.oldPos[old] ? 0.05 + 0.1 * this.slid : 0.0;
+         double got = this.shoot(l, left, c / 64, c % 64, bar + more);
          this.used[l][c / 64]++;
          if (l == 0 && !this.tossing) {
             (this.until != 0L ? this.seen : this.tries).put(this.spots[0][c / 64].pos().asLong(), this.time);
@@ -1916,7 +1977,7 @@ public final class Planner {
          }
 
          done++;
-         if (got > bar) {
+         if (got > bar + more) {
             best = bar = got;
             this.line[l][0].rank = done;
          }
@@ -1963,19 +2024,32 @@ public final class Planner {
       return v;
    }
 
+   private int time(int old) {
+      return (int)(this.oldAt[old] - this.time);
+   }
+
    private double redo(int l, int left, int old, double bar) {
       Spot[] list = this.spots[l];
       this.cause = -1;
 
       for (int i = 0; i < this.spotN[l]; i++) {
          if (BlockPos.asLong(list[i].x, list[i].y, list[i].z) == this.oldPos[old]) {
-            int t = Math.max((int)(this.oldAt[old] - this.time), this.ready(l, i));
+            int t = Math.max(this.time(old), this.ready(l, i));
+
+            int why = -1;
 
             for (int k = 0; k < 3 && t + k <= this.end[l]; k++) {
+               this.cause = -1;
                double got = this.shoot(l, left, i, t + k, bar);
                if (got > bar) {
+                  if (TRACE && l == 0 && time(old) < t + k) {
+                     this.broke[0] = "verschoben von @" + this.time(old) + " auf @" + (t + k) + (k == 0 ? ": noch nicht so weit" : why < 0 ? ": lohnt nicht" : ": " + MISS[why]);
+                  }
+
                   return got;
                }
+
+               why = k == 0 ? this.cause : why;
             }
 
             return 0.0;
@@ -1995,7 +2069,7 @@ public final class Planner {
    private double shoot(int l, int left, int i, int t, double best) {
       Spot s = this.spots[l][i];
       Flight e = this.foe(l, t), m = this.own(l, t);
-      int add = this.grid.added();
+      int add = this.grid.dug();
       if (!s.lies) {
          this.grid.add(s.pos());
       }
@@ -2130,7 +2204,7 @@ public final class Planner {
 
          return v;
       } finally {
-         this.grid.drop(add);
+         this.grid.fill(add);
       }
    }
 
@@ -2367,6 +2441,8 @@ public final class Planner {
       /** Der erste Schritt nach der Landung. */
       public String then = "";
       double rough;
+      /** Sie bleibt an ihm selbst hängen. Fliegt sie vorbei, lande ich so weit weg von hier. */
+      double past;
 
       private boolean like(Toss o) {
          return Math.abs(this.at - o.at) < 2 && Math.abs(this.x - o.x) + Math.abs(this.y - o.y) + Math.abs(this.z - o.z) < 1.4;
@@ -2374,7 +2450,7 @@ public final class Planner {
 
       @Override
       public String toString() {
-         return String.format(java.util.Locale.ROOT, "Wurf %.1f %.1f, da in %d bei %.2f %.2f %.2f, Wert %.2f:%s%s", this.yaw, this.pitch, this.at, this.x, this.y, this.z, this.value, this.then, this.hit > 0 ? " Schlag in " + this.hit : "");
+         return String.format(java.util.Locale.ROOT, "Wurf %.1f %.1f, da in %d bei %.2f %.2f %.2f, Wert %.2f:%s%s", this.yaw, this.pitch, this.at, this.x, this.y, this.z, this.value, this.then, this.hit > 0 ? " Schlag in " + this.hit : "") + (this.past > 0.0 ? String.format(java.util.Locale.ROOT, " an ihm, sonst %.1f weiter", this.past) : "");
       }
    }
 
@@ -2452,7 +2528,7 @@ public final class Planner {
             }
 
             if (q.value > 0.0) {
-               q.value *= this.sure(q, mine, in);
+               q.value *= this.sure(q, mine, in) * this.risk(q);
             }
 
             if (top == null || q.value > top.value) {
@@ -2487,7 +2563,7 @@ public final class Planner {
          q.pitch = mc.player.getXRot();
          boolean fine = this.soar(q, mine, in);
          if (fine) {
-            q.rough = worth.applyAsDouble(q);
+            q.rough = worth.applyAsDouble(q) * this.risk(q);
             best[0] = q.rough > 0.0 ? q : null;
          }
 
@@ -2532,7 +2608,7 @@ public final class Planner {
       q.yaw = yaw;
       q.pitch = pitch;
       if (this.soar(q, mine, in)) {
-         q.rough = worth.applyAsDouble(q);
+         q.rough = worth.applyAsDouble(q) * this.risk(q);
          if (q.rough > 0.0) {
             rank(best, q);
          }
@@ -2673,10 +2749,12 @@ public final class Planner {
             return false;
          }
 
-         if (!this.grid.sees(x, y, z, nx, ny, nz) || cuts(this.foe[0][in + n], Math.max(0.0, Math.min(0.3, (n - 2) / 20.0)), x, y, z, nx, ny, nz)) {
+         boolean wall = !this.grid.sees(x, y, z, nx, ny, nz);
+         if (wall || cuts(this.foe[0][in + n], Math.max(0.0, Math.min(0.3, (n - 2) / 20.0)), x, y, z, nx, ny, nz)) {
             q.x = x;
             q.y = y;
             q.z = z;
+            q.past = wall ? 0.0 : this.past(x, y, z, vx, vy, vz);
             q.at = in + n - 1 + this.lag;
             // Nicht in eine Wand, und nicht dahin, wo es tief runtergeht
             return q.at < N - 4 && (x - x0) * (x - x0) + (z - z0) * (z - z0) > 6.0 && this.grid.free(x - 0.3, y, z - 0.3, x + 0.3, y + 1.8, z + 0.3);
@@ -2688,6 +2766,38 @@ public final class Planner {
       }
 
       return false;
+   }
+
+   /** Sie sollte ihn treffen, aber er ist nicht da: So viel weiter weg lande ich dann. */
+   private double past(double x, double y, double z, double vx, double vy, double vz) {
+      double x0 = x, y0 = y, z0 = z;
+
+      for (int n = 0; n < 40; n++) {
+         double nx = x + vx, ny = y + vy, nz = z + vz;
+         if (!this.grid.sees(x, y, z, nx, ny, nz)) {
+            return Math.sqrt((x - x0) * (x - x0) + (y - y0) * (y - y0) + (z - z0) * (z - z0)) + 0.01;
+         }
+
+         x = nx;
+         y = ny;
+         z = nz;
+         vx *= 0.99F;
+         vy = (vy - 0.03) * 0.99F;
+         vz *= 0.99F;
+      }
+
+      return 99.0;
+   }
+
+   /** Wie sicher sie ihn trifft, wenn es darauf ankommt: Steht er, immer. Läuft er, kann er bis dahin abbiegen. */
+   private double risk(Toss q) {
+      if (q.past < 3.0) {
+         return 1.0;
+      }
+
+      Flight a = this.foe[0][0], b = this.foe[0][Math.min(N, Math.max(0, q.at - this.lag))];
+      double move = Math.hypot(b.x - a.x, b.z - a.z);
+      return a.ground && b.ground ? 1.0 - Math.min(0.4, 0.25 * Math.max(0.0, move - 0.2)) : 0.9;
    }
 
    /** Lande ich dort in Lava, Feuer, Wasser oder einem Netz? floor: Höhe vom Boden darunter. */
@@ -2972,18 +3082,7 @@ public final class Planner {
 
    /** Beim Setzen vom Obsidian ist er selbst noch nicht da und darf den Blick nicht stören. */
    private boolean clear(Spot s, boolean inner, double ox, double oy, double oz, double px, double py, double pz) {
-      int n = this.grid.added();
-      if (inner && !s.lies && n > 0) {
-         this.grid.drop(n - 1);
-
-         try {
-            return this.grid.looks(ox, oy, oz, px, py, pz);
-         } finally {
-            this.grid.add(s.pos());
-         }
-      }
-
-      return this.grid.looks(ox, oy, oz, px, py, pz);
+      return inner && !s.lies ? this.grid.looks(ox, oy, oz, px, py, pz, s.pos()) : this.grid.looks(ox, oy, oz, px, py, pz);
    }
 
    /** Nur für Tests: woran der Plan vom letzten Tick jetzt scheitert. */

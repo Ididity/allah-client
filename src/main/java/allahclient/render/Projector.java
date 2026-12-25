@@ -8,6 +8,7 @@ public final class Projector {
    private static final float NEAR = 0.05F;
    private static final Matrix4f VP = new Matrix4f();
    public static Vec3 cam = Vec3.ZERO;
+   private static float half = 1.4F;
 
    private Projector() {
    }
@@ -15,10 +16,23 @@ public final class Projector {
    public static void capture(Vec3 camera, Matrix4f view, Matrix4f projection) {
       cam = camera;
       VP.set(projection).mul(view);
+      // Von der Bildmitte bis in die Ecke
+      float x = 1.0F / Math.max(0.05F, Math.abs(projection.m00()));
+      float y = 1.0F / Math.max(0.05F, Math.abs(projection.m11()));
+      half = (float)Math.atan(Math.sqrt(x * x + y * y));
+   }
+
+   /** Halber Öffnungswinkel vom letzten Bild, von der Mitte bis in die Ecke. */
+   public static float half() {
+      return half;
    }
 
    private static Vector4f clip(double x, double y, double z) {
-      return VP.transform(new Vector4f((float)(x - cam.x), (float)(y - cam.y), (float)(z - cam.z), 1.0F));
+      return clip(new Vector4f(), x, y, z);
+   }
+
+   private static Vector4f clip(Vector4f into, double x, double y, double z) {
+      return VP.transform(into.set((float)(x - cam.x), (float)(y - cam.y), (float)(z - cam.z), 1.0F));
    }
 
    private static float[] screen(Vector4f v, float w, float h) {
@@ -30,11 +44,26 @@ public final class Projector {
       return v.w < 0.05F ? null : screen(v, w, h);
    }
 
-   public static float[] line(double x1, double y1, double z1, double x2, double y2, double z2, float w, float h) {
-      Vector4f a = clip(x1, y1, z1);
-      Vector4f b = clip(x2, y2, z2);
+   private static final Vector4f A = new Vector4f(), B = new Vector4f();
+
+   /** Wie project(), schreibt aber ab at in out. Falsch: hinter mir. Nur auf dem Zeichen-Thread. */
+   public static boolean project(double x, double y, double z, float w, float h, float[] out, int at) {
+      Vector4f v = clip(A, x, y, z);
+      if (v.w < 0.05F) {
+         return false;
+      }
+
+      out[at] = (v.x / v.w + 1.0F) / 2.0F * w;
+      out[at + 1] = (1.0F - v.y / v.w) / 2.0F * h;
+      return true;
+   }
+
+   /** Eine Linie auf dem Bildschirm: x1, y1, x2, y2 in out. Falsch: nichts davon zu sehen. Nur auf dem Zeichen-Thread. */
+   public static boolean line(double x1, double y1, double z1, double x2, double y2, double z2, float w, float h, float[] out) {
+      Vector4f a = clip(A, x1, y1, z1);
+      Vector4f b = clip(B, x2, y2, z2);
       if (a.w < 0.05F && b.w < 0.05F) {
-         return null;
+         return false;
       }
 
       if (a.w < 0.05F) {
@@ -43,10 +72,12 @@ public final class Projector {
          b.lerp(a, (0.05F - b.w) / (a.w - b.w));
       }
 
-      float[] p = screen(a, w, h);
-      float[] q = screen(b, w, h);
-      return !(Math.max(p[0], q[0]) < 0.0F) && !(Math.max(p[1], q[1]) < 0.0F) && !(Math.min(p[0], q[0]) > w) && !(Math.min(p[1], q[1]) > h)
-         ? new float[]{p[0], p[1], q[0], q[1]}
-         : null;
+      float px = (a.x / a.w + 1.0F) / 2.0F * w, py = (1.0F - a.y / a.w) / 2.0F * h;
+      float qx = (b.x / b.w + 1.0F) / 2.0F * w, qy = (1.0F - b.y / b.w) / 2.0F * h;
+      out[0] = px;
+      out[1] = py;
+      out[2] = qx;
+      out[3] = qy;
+      return !(Math.max(px, qx) < 0.0F) && !(Math.max(py, qy) < 0.0F) && !(Math.min(px, qx) > w) && !(Math.min(py, qy) > h);
    }
 }

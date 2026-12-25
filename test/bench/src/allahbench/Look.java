@@ -266,6 +266,15 @@ final class Look {
          Mods.put(2, 101, 11, Blocks.WATER);
          Mods.put(0, 101, 11, Blocks.ANCIENT_DEBRIS);
       });
+      new Pic("Rüstung", "alle Anzeigen").ticks(40).world(() -> {
+         enemy();
+         Mods.give(0, Items.NETHERITE_SWORD, 1);
+         Mods.give(1, Items.TOTEM_OF_UNDYING, 1);
+         Mods.give(2, Items.ENDER_PEARL, 16);
+         Mods.me.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
+      }).act((mc, t) -> {
+         if (t == 0) for (Module x : Modules.ALL) if (x instanceof allahclient.modules.Hud.Element) x.set(module("Rüstung").enabled(), false);
+      });
    }
 
    static int size() {
@@ -358,6 +367,7 @@ final class Look {
       if (q.key != 0) c.getInput().releaseKey(Compat.keyOut(q.key));
       c.runOnClient(mc -> {
          m.set(false, false);
+         for (Module x : Modules.ALL) if (x instanceof allahclient.modules.Hud.Element && x.enabled()) x.set(false, false);
          Mods.free(mc);
          mc.gui.setScreen(null);
          mc.options.setCameraType(CameraType.FIRST_PERSON);
