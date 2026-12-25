@@ -903,9 +903,10 @@ final class Mods {
          });
          if (who.equals("Crystal Aura")) q.set("Aktiv", 1);
          else q.key(8, 190);
-         // cool: So lange war er beim Treffer noch geschützt, über 10 zählt nur der Rest
-         q.value(() -> foe.hurts.stream().filter(h -> h.blast() && h.cool() > 10).count())
-            .end(() -> foe.hurts.stream().filter(h -> h.blast() && h.cool() <= 10).count() >= 4 && foe.hurts.stream().noneMatch(h -> h.blast() && h.cool() > 10));
+         // cool: So lange war er beim Treffer noch geschützt, über 10 zählt nur der Rest.
+         // Ab 19 kam der Schlag hier vom Server im selben Moment, das konnte der Client noch nicht wissen
+         q.value(() -> foe.hurts.stream().filter(h -> h.blast() && h.cool() > 10 && h.cool() < 19).count())
+            .end(() -> foe.hurts.stream().filter(h -> h.blast() && h.cool() <= 10).count() >= 4 && foe.hurts.stream().noneMatch(h -> h.blast() && h.cool() > 10 && h.cool() < 19));
       }
 
       new Task("Gegner-Karte", "Heiltränke sind keine Lüge").ticks(260).look(0, 5).build(() -> {
@@ -915,7 +916,8 @@ final class Mods {
          for (EquipmentSlot e : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) foe.setItemSlot(e, ItemStack.EMPTY);
          off = new double[2];
       }).server(t -> {
-         if (t % 45 == 40) {
+         // Schlag und Trank im Wechsel, sonst ist er tot
+         if (t % 40 == 30) {
             ItemStack potion = new ItemStack(Items.SPLASH_POTION);
             potion.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS, new net.minecraft.world.item.alchemy.PotionContents(net.minecraft.world.item.alchemy.Potions.STRONG_HEALING));
             var x = new net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion(l, 0.5, 103.6, 3.9, potion);
@@ -929,7 +931,7 @@ final class Mods {
          }
       }).client((mc, t) -> {
          if (t == 1) lied = allahclient.util.Life.score().split(" ")[0];
-         click(mc, t > 10 && t % 14 == 0);
+         click(mc, t % 40 == 12);
       }).value(() -> off[1]).end(() -> off[1] < 0.8 && lied.equals(allahclient.util.Life.score().split(" ")[0]));
 
       String[] lies = {"Server würfelt das Leben", "Server sagt immer 20", "Server lügt manchmal"};
