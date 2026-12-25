@@ -47,6 +47,7 @@ public final class Tally {
       if (e instanceof Player) {
          Tally t = ALL.computeIfAbsent(e.getUUID(), k -> new Tally());
          t.pops++;
+         Life.pop(e);
          t.hurt = Inv.now();
       }
    }
@@ -56,6 +57,7 @@ public final class Tally {
       if (e instanceof Player) {
          Tally t = ALL.computeIfAbsent(e.getUUID(), k -> new Tally());
          t.damage += amount;
+         Life.hurt(e, amount);
          t.hurt = Inv.now();
       }
    }
@@ -94,6 +96,7 @@ public final class Tally {
             if (count(p, t.meal) < t.left && t.chewed >= t.meal.getUseDuration(p) - 6) {
                t.food++;
                float w = worth(t.meal);
+               Life.ate(p, w);
                if (w > 0.0F) {
                   t.heal += w;
                   allahclient.modules.Render.DamageNumbers.healed(p, w);

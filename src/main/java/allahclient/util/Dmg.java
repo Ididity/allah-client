@@ -502,7 +502,7 @@ public final class Dmg {
    }
 
    public static float health(LivingEntity var0) {
-      return var0.getHealth() + var0.getAbsorptionAmount();
+      return Life.of(var0);
    }
 
    public static boolean holdsTotem(LivingEntity var0) {

@@ -225,6 +225,7 @@ public class AllahClient {
       Stats.tick();
       allahclient.util.Hits.tick();
       allahclient.util.Tally.tick();
+      allahclient.util.Life.tick();
       Seen.tick();
       allahclient.util.Marks.tick();
       Modules.get(Client.AutoReconnect.class).always();
