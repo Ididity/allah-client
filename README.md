@@ -36,6 +36,19 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.18
+
+- T-Tap läuft jetzt so ab: Schlag, Obsidian, Crystal, Pop, Schlag in der Luft, Obsidian, Crystal, Pop, noch ein Crystal auf denselben Obsidian, Pop. Der Client sucht zuerst nur nach Wegen, die mit zwei Obsidian auskommen. Einen dritten nimmt er erst, wenn es anders nicht für alle drei Totems reicht
+- Der Schlag in der Luft kommt ohne den Schub vom Sprinten, und das weiß auch der Server rechtzeitig. Bisher flog der Gegner manchmal weiter weg als ausgerechnet, und der nächste Crystal kam nicht mehr hin
+- Der Client rechnet jetzt genau mit, wohin dich die eigenen Explosionen schieben. Für die kurze Zeit vom T-Tap steuert er auch W, A, S und D, selbst wenn du sie noch festhältst
+- Er sieht auch richtig voraus, wohin der Gegner fliegt, wenn die Explosion ihm gerade Blöcke aus dem Weg sprengt
+- Fehlt im Plan gleich nach dem Schlag noch etwas, rechnet er bis zu zwei Ticks weiter, bevor er den ersten Obsidian setzt. So muss er seltener umbauen
+- Nach dem Schlag suchen je nach Rechner bis zu drei Kerne gleichzeitig nach dem besten Ablauf
+- Nach dem letzten Crystal schaut die Kamera kurz zum Gegner hoch, statt auf dem Boden zu bleiben
+- Totem-Geist: Platzt ein Totem, bleibt dort eine durchsichtige lila Figur stehen und verblasst. Farbe und Dauer sind einstellbar, auf Wunsch auch bei dir selbst
+- Platzier-Anzeige: Leuchtende Kästen gibt es nur noch bei dem, was der Client setzt. Setzt du selbst Obsidian oder Crystals, sieht alles ganz normal aus
+- Selbst-Box: Stehst du genau auf einer Blockkante, geht jetzt auch der letzte Deckel zu
+
 ## Neu in 1.9.17
 
 - T-Tap: Der Schlag in der Luft gehört jetzt fest dazu. Nach dem ersten Totem schlägt er den Gegner im ersten Moment, in dem ein Treffer wieder zählt, und nicht früher. Danach kommen die beiden letzten Crystals direkt hintereinander. Ist der Gegner dann weiter als drei Blöcke weg, geht es ohne Schlag genauso schnell weiter. Willst du ihn nur, wenn er keine Zeit kostet, schaltest du „Schlag in der Luft immer, wenn er geht“ aus

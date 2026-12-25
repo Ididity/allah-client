@@ -319,6 +319,11 @@ public final class Life {
          this.open(now);
       }
 
+      if (now - Dmg.blastTick(p) <= 1L && Dmg.lastBlast(p) > 0.0F) {
+         // Eben ist an ihm etwas explodiert. Das neue Leben ist schon da, ausgerechnet ist der Schaden erst im nächsten Tick
+         this.open(now);
+      }
+
       this.hurtTime = p.hurtTime;
       float d = this.told < 0.0F ? 0.0F : h - this.told;
       boolean step = Math.abs(d) > 0.01F && now - this.harmed > 1L && now - this.popAt > 3L;
