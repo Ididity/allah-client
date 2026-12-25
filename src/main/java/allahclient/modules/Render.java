@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Act;
 import allahclient.util.Bones;
 import allahclient.util.Compat;
 import allahclient.core.Category;
@@ -1615,6 +1616,80 @@ public final class Render {
 
                t.fell = 0;
             }
+         }
+      }
+   }
+
+   /** Bei jedem Totem bleibt kurz eine Figur in der Haltung stehen, in der er war. */
+   public static class PopGhost extends Module {
+      private final Setting.Color color = this.color("Farbe", 0xE09A58FA);
+      private final Setting.Num time = this.num("Bleibt sichtbar", 1.5, 0.3, 5.0, 0.1, "Sekunden");
+      private final Setting.Bool self = this.bool("Auch bei mir", false);
+      private final List<LivingEntity> fresh = new ArrayList<>();
+      private final List<Ghost> ghosts = new ArrayList<>();
+
+      private static final class Ghost {
+         private final allahclient.render.Figure figure;
+         private final LivingEntity of;
+         /** In Ticks: Ruckelt das Spiel, verpasst man die Figur trotzdem nicht. */
+         private final double born;
+         /** Eine Wand ist davor: dann nur ganz schwach. */
+         private boolean hidden;
+
+         private Ghost(allahclient.render.Figure figure, LivingEntity of, double born) {
+            this.figure = figure;
+            this.of = of;
+            this.born = born;
+         }
+      }
+
+      public PopGhost() {
+         super("Totem-Geist", Category.RENDER, true, "Wenn ein Totem platzt, bleibt dort kurz eine farbige Figur vom Spieler stehen.");
+         this.words = "Pop Chams Ghost Geist Figur Totem Pops Schatten";
+         this.defaultOn();
+      }
+
+      @Override
+      public void onDisable() {
+         this.fresh.clear();
+         this.ghosts.clear();
+      }
+
+      @Override
+      public void onTotemPop(LivingEntity e) {
+         if (e instanceof Player && (e != mc.player || this.self.value)) {
+            this.fresh.add(e);
+         }
+      }
+
+      @Override
+      public void onTick() {
+         for (Ghost g : this.ghosts) {
+            g.hidden = Act.blocked(g.figure.middle);
+         }
+      }
+
+      @Override
+      public void onWorldDraw(Draw d) {
+         double now = Inv.now() + d.partial, stay = this.time.value * 20.0;
+
+         // Erst beim Zeichnen: So steht die Figur genau da, wo er in diesem Bild zu sehen ist
+         for (LivingEntity e : this.fresh) {
+            allahclient.render.Figure f = e.level() == mc.level ? allahclient.util.Bones.figure(e, d.partial, 0.6F) : null;
+            if (f != null) {
+               this.ghosts.add(new Ghost(f, e, now));
+            }
+         }
+
+         this.fresh.clear();
+         this.ghosts.removeIf(g -> g.of.level() != mc.level || now - g.born > stay);
+
+         for (Ghost g : this.ghosts) {
+            // Die letzten vier Zehntel blendet sie aus
+            float left = 1.0F - (float)((now - g.born) / stay), k = Math.min(1.0F, left / 0.4F) * (g.hidden ? 0.3F : 1.0F);
+            // Steht er selbst näher an mir, bleibt er davor gut zu sehen
+            boolean before = g.of.isAlive() && !g.of.isRemoved() && g.of.getBoundingBox().getCenter().distanceTo(allahclient.render.Projector.cam) < g.figure.middle.distanceTo(allahclient.render.Projector.cam);
+            g.figure.draw(d, Draw.fade(this.color.get(), k), before ? allahclient.util.Bones.figure(g.of, d.partial, 0.6F) : null);
          }
       }
    }

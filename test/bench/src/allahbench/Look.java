@@ -341,6 +341,49 @@ final class Look {
       new Pic("Platzier-Anzeige", "Selbst-Box von innen").look(30, -20).ticks(16).world(() -> Mods.give(0, Items.OBSIDIAN, 64)).act((mc, t) -> {
          if (t == 1 || t == 16) module("Selbst-Box").set(t == 1, false);
       });
+      for (int n : new int[]{1, 12, 24}) {
+         new Pic("Totem-Geist", "Totem platzt, er fliegt weg, " + n + " Ticks danach").ticks(14 + n).world(() -> {
+            Mods.foe(1.5, 101, 4.5, 160.0F);
+            Mods.foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         }).server(t -> {
+            if (t == 12) Mods.foe.hurtServer(Mods.l, Mods.l.damageSources().generic(), 500.0F);
+            if (t >= 12 && t < 20) Mods.foe.setPos(Mods.foe.position().add(-0.3, 0.2, 0.15));
+         });
+      }
+
+      // Alles so wie beim Triple vom Nutzer: Schlag mit dem Totem, dann macht der Client den Rest
+      for (int n : new int[]{8, 12, 16, 19, 22, 25, 28, 31, 34, 40}) {
+         new Pic("Totem-Geist", "T-Tap nach " + n + " Ticks").look(0, 8).ticks(n + 8).world(() -> {
+            Mods.give(0, Items.NETHERITE_SWORD, 1);
+            Mods.give(1, Items.OBSIDIAN, 64);
+            Mods.give(2, Items.END_CRYSTAL, 64);
+            Mods.give(6, Items.TOTEM_OF_UNDYING, 1);
+            Mods.foe(0.5, 101, 3.3, 180.0F);
+            Mods.foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            Mods.foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            Bench.armor(Mods.me, 4);
+            Mods.me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         }).act((mc, t) -> {
+            var tap = allahclient.core.Modules.get(allahclient.modules.Crystal.AutoTTap.class);
+            module("Platzier-Anzeige").set(t < n + 7, false);
+            if (t == 4 || t == n + 7) tap.set(t == 4, false);
+            if (t == 7) tap.trigger(false);
+         });
+      }
+
+      // Von Hand gesetzt sieht alles normal aus: Hier darf kein Unterschied sein
+      new Pic("Platzier-Anzeige", "Obsidian und Crystal von Hand").look(0, 40).ticks(22).world(() -> {
+         Mods.give(0, Items.OBSIDIAN, 64);
+         Mods.give(1, Items.END_CRYSTAL, 64);
+      }).act((mc, t) -> {
+         mc.options.keyUse.setDown(t > 8 && t < 10 || t > 15 && t < 17);
+         if (t == 12) mc.player.getInventory().setSelectedSlot(1);
+         if (t == 21) {
+            StringBuilder all = new StringBuilder();
+            for (Entity e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal) all.append(' ').append(e.position());
+            System.out.println("[BENCH] CRYSTALS" + all + " ich " + mc.player.position() + " Blick " + mc.hitResult.getLocation());
+         }
+      });
    }
 
    static int size() {

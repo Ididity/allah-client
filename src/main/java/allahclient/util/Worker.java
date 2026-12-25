@@ -12,12 +12,17 @@ public final class Worker {
    private static final List<Worker> ALL = new ArrayList<>();
    private static boolean closed;
    private final String name;
-   private final int priority;
+   private final int priority, threads;
    private ThreadPoolExecutor pool;
 
    public Worker(String name, int priority) {
+      this(name, priority, 1);
+   }
+
+   public Worker(String name, int priority, int threads) {
       this.name = name;
       this.priority = priority;
+      this.threads = threads;
 
       synchronized (ALL) {
          ALL.add(this);
@@ -32,7 +37,7 @@ public final class Worker {
          }
 
          if (this.pool == null) {
-            this.pool = new ThreadPoolExecutor(1, 1, 5L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), x -> {
+            this.pool = new ThreadPoolExecutor(this.threads, this.threads, 5L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), x -> {
                Thread t = new Thread(x, this.name);
                t.setDaemon(true);
                t.setPriority(this.priority);

@@ -107,6 +107,10 @@ public final class Trail {
       this.wayTick = -1L;
    }
 
+   void afresh() {
+      this.wayTick = -1L;
+   }
+
    void blast(Vec3 center, double seen, double resist, boolean full) {
       this.deeds.add(new Deed(Inv.now(), true, center.x, center.y, center.z, 0.0, 0.0F, resist, seen, full));
       this.wayTick = -1L;
@@ -689,11 +693,13 @@ public final class Trail {
       return Inv.now() - this.at;
    }
 
-   //#if >=26.3
-   /** So viele Ticks braucht das Bild, um zu einer Meldung vom Server hinzugleiten. */
+   /** So viele Ticks hinkt das Bild einer Meldung vom Server hinterher. */
    private static final int GLIDE = 2;
+   //#if >=26.3
+   /** Bis 26.2 gleitet er auf jede Meldung einzeln zu, seitdem läuft er den gemeldeten Weg genau nach. */
+   private static final boolean OLD = Boolean.getBoolean("allahclient.altgleit");
    //#else
-   private static final int GLIDE = 3;
+   private static final boolean OLD = true;
    //#endif
 
    /** In so vielen Ticks zeigt mein Bildschirm ihn so, wie ahead(0) ihn rechnet. */
@@ -702,8 +708,28 @@ public final class Trail {
    }
 
    /** Wo er in m Ticks auf meinem Bildschirm steht, solange dafür noch reicht, was schon gemeldet ist. from: wo er jetzt gerade steht. */
-   net.minecraft.world.phys.Vec3 shown(int m, net.minecraft.world.phys.Vec3 from) {
-      int left = GLIDE - (int)Math.min(GLIDE, Inv.now() - this.at);
-      return m >= left ? this.known(m - GLIDE).pos() : from.lerp(this.known(0 - (int)Math.min(GLIDE, Inv.now() - this.at)).pos(), m / (double)left);
+   Vec3 shown(int m, Vec3 from) {
+      int gone = (int)Math.min(FAR, Inv.now() - this.at);
+      if (OLD) {
+         // Jede Meldung ist ein neues Ziel, und zu dem geht es in drei Schritten
+         int every = this.f.mob ? 3 : 2, steps = Math.max(0, 2 - gone);
+         Vec3 p = from, to = this.known(-gone).pos();
+
+         for (int i = 1; i <= m; i++) {
+            if ((gone + i) % every == 0) {
+               to = this.known(i).pos();
+               steps = 3;
+            }
+
+            if (steps > 0) {
+               p = p.lerp(to, 1.0 / steps--);
+            }
+         }
+
+         return p;
+      }
+
+      int left = GLIDE - Math.min(GLIDE, gone);
+      return m >= left ? this.known(m - GLIDE).pos() : from.lerp(this.known(-gone).pos(), m / (double)left);
    }
 }

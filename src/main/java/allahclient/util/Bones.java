@@ -1,6 +1,7 @@
 package allahclient.util;
 
 import allahclient.render.Draw;
+import allahclient.render.Figure;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.List;
@@ -177,6 +178,32 @@ public final class Bones {
       Vec3 joint = at(m, x, 0.0F, 0.0F);
       d.line3d(from, joint, width, c);
       d.line3d(joint, at(m, x, len, 0.0F), width, c);
+   }
+
+   /** Seine Haltung von jetzt, fest an dieser Stelle in der Welt und um grow Pixel dicker. null, wenn er kein normales Modell hat. */
+   public static Figure figure(LivingEntity e, float partial, float grow) {
+      Matrix4f m = new Matrix4f();
+      EntityModel<?> model = pose(e, partial, m);
+      if (model == null) {
+         return null;
+      }
+
+      List<double[]> boxes = new ArrayList<>();
+
+      for (Piece p : pieces(model, m)) {
+         double[] b = new double[24];
+
+         for (int i = 0; i < 8; i++) {
+            Vec3 v = at(p.m, (i & 1) == 0 ? p.x0 - grow : p.x1 + grow, (i & 2) == 0 ? p.y0 - grow : p.y1 + grow, (i & 4) == 0 ? p.z0 - grow : p.z1 + grow);
+            b[i * 3] = v.x;
+            b[i * 3 + 1] = v.y;
+            b[i * 3 + 2] = v.z;
+         }
+
+         boxes.add(b);
+      }
+
+      return boxes.isEmpty() ? null : new Figure(boxes);
    }
 
    /** Füllt jedes Körperteil als Fläche mit Rand. */

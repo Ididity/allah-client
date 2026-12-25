@@ -266,8 +266,22 @@ public final class Life {
       ALL.values().removeIf(l -> now - l.seen > 1200L || now < l.seen);
    }
 
+   /** Nur die letzten Meldungen zählen, sonst dauert es ewig, bis auffällt, dass der Server jetzt anders antwortet. */
+   private static void judge(boolean lie) {
+      if (lies + truths > 40.0F) {
+         lies *= 0.5F;
+         truths *= 0.5F;
+      }
+
+      if (lie) {
+         lies++;
+      } else {
+         truths++;
+      }
+   }
+
    private void lie() {
-      lies++;
+      judge(true);
       this.fits = 0;
       this.silent = 0.0F;
       if (!this.odd) {
@@ -280,7 +294,7 @@ public final class Life {
    }
 
    private void truth() {
-      truths++;
+      judge(false);
       this.fits++;
       this.known++;
    }
@@ -358,7 +372,9 @@ public final class Life {
       }
 
       // Hat sonst immer alles gepasst, war es wohl doch keine Lüge, sondern etwas, das ich nicht kenne
-      if (this.odd && (quiet && fits || this.fits >= (truths > lies * 5.0F + 5.0F ? 1 : 3))) {
+      // Passt der Wert zu allem, seit er zu sehen ist, war der Wert davor die Lüge, auf die ich hereingefallen bin
+      boolean right = fits || Math.abs(h - this.whole.hearts) <= NEAR;
+      if (this.odd && (quiet && right || this.fits >= (truths > lies * 5.0F + 5.0F ? 1 : 3))) {
          this.odd = false;
       }
 

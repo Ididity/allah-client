@@ -118,7 +118,9 @@ public class Probe implements FabricClientGameTest {
          c.waitTicks(100);
          c.takeScreenshot("5-alle-module");
          c.runOnClient(mc -> LiveTest.hooks());
-         c.waitTicks(30);
+         c.waitTicks(10);
+         c.runOnClient(mc -> LiveTest.ghost());
+         c.waitTicks(20);
          c.runOnClient(mc -> LiveTest.heard());
          bad += LiveTest.bad;
          c.runOnClient(mc -> mc.gui.setScreen(new ClickGui()));

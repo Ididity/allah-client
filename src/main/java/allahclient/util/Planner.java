@@ -354,6 +354,9 @@ public final class Planner {
    public int blocks = 64;
    /** So viele Crystals habe ich noch. */
    public int gems = 64;
+   /** So viele Obsidian habe ich in diesem Ablauf schon gesetzt, so viele sollen reichen, und so viel an Aussicht kostet jeder weitere. */
+   public int stones, enough = 99;
+   public double stone;
    private final byte[][] used = new byte[DEEP][400];
    private final int[] near = new int[400];
    /** Welche ersten Plätze zuletzt wann ganz durchgerechnet wurden. Jeden Tick kommen andere dran. */
@@ -375,7 +378,6 @@ public final class Planner {
    private final Flight ghost;
    private final java.util.Map<Long, int[]> craters = new java.util.HashMap<>();
    private final java.util.Map<Long, Spot[]> after = new java.util.HashMap<>();
-   private final java.util.List<double[]> kicks = new java.util.ArrayList<>();
    private final java.util.List<double[]> holes = new java.util.ArrayList<>();
    private long time;
    /** Wohin ich beim Laufen schaue, im Bogenmaß von +x nach +z. */
@@ -447,7 +449,7 @@ public final class Planner {
       this.read(Inv.now());
       this.halt = false;
       this.job = POOL.submit(() -> {
-         this.until = System.nanoTime() + 200000000L;
+         this.until = nano() + 200000000L;
 
          try {
             this.grid.next();
@@ -478,6 +480,7 @@ public final class Planner {
       for (int i = 0; i < DEEP; i++) {
          this.plan[i] = new Shot();
          this.spare[i] = new Shot();
+         this.rest[i] = new Shot();
 
          for (int k = 0; k <= N; k++) {
             this.foe[i][k] = this.body();
@@ -500,7 +503,6 @@ public final class Planner {
       this.cap = 0L;
       this.slid = 0;
       this.bound = false;
-      this.kicks.clear();
       this.holes.clear();
       this.shots = 0;
       this.value = 0.0;
@@ -561,15 +563,17 @@ public final class Planner {
       float seen = m.seen(c.x, c.y, c.z);
       double free = 1.0 - Compat.clamp(mc.player.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE), 0.0, 1.0);
       double[] k = kick(m, c.x, c.y, c.z, seen, free);
-      this.kicks.add(new double[]{now + Spots.lag(), k[0], k[1], k[2]});
+      Spots.shove(k[0], k[1], k[2], this.myProt <= this.brave);
       this.holes.add(new double[]{now + Spots.lag(), c.x, c.y, c.z});
       if (Spots.lag() <= 1) {
          // Ohne Ping schiebt es mich schon im nächsten Tick
-         this.own[0][1].x += k[0];
-         this.own[0][1].y += k[1];
-         this.own[0][1].z += k[2];
+         Flight n = this.own[0][1];
+         double ix = n.ix, iz = n.iz;
+         n.from(this.self());
+         n.ix = ix;
+         n.iz = iz;
+         n.step();
       }
-
    }
 
    private static double[] kick(Flight f, double cx, double cy, double cz, double seen, double free) {
@@ -590,6 +594,8 @@ public final class Planner {
       m.vy = v.y;
       m.vz = v.z;
       m.ground = mc.player.onGround();
+      // Dann springe ich schon im nächsten Tick
+      m.stuck = mc.player.horizontalCollision;
       m.half = mc.player.getBbWidth() / 2.0;
       m.tall = mc.player.getBbHeight();
       m.eye = mc.player.getEyeHeight();
@@ -597,7 +603,7 @@ public final class Planner {
       m.gravity = mc.player.getAttributeValue(Attributes.GRAVITY);
       m.floats = Dmg.level(mc.player, MobEffects.SLOW_FALLING) > 0;
       m.jump = mc.player.getAttributeValue(Attributes.JUMP_STRENGTH);
-      return m;
+      return m.mind(Spots.mine());
    }
 
    /** Soll ich auf dem Weg zu einer Stelle, die noch so weit weg ist, springen? */
@@ -659,7 +665,7 @@ public final class Planner {
 
    /** more: Fehlt noch ein Totem im Plan, gleich noch einmal viel gründlicher suchen, aber nur ein paar Millisekunden lang. */
    private boolean think(boolean more) {
-      long now = Inv.now(), t0 = System.nanoTime();
+      long now = Inv.now(), t0 = nano();
       if (!this.dream) {
          if (this.time != now) {
             this.mores = 0;
@@ -705,7 +711,7 @@ public final class Planner {
       this.close();
       this.cap = 0L;
       if (!this.dream) {
-         this.spent += System.nanoTime() - t0;
+         this.spent += nano() - t0;
       }
 
       return this.shots > 0;
@@ -740,7 +746,6 @@ public final class Planner {
       this.kbRes = Spots.kbRes(this.enemy);
       this.held = mc.player.getMainHandItem().is(net.minecraft.world.item.Items.END_CRYSTAL);
       this.full = mc.player.getAttackStrengthScale(0.5F);
-      this.kicks.removeIf(k -> k[0] <= now);
       this.holes.removeIf(k -> k[0] <= now);
       this.avoid.values().removeIf(t -> t <= now);
       this.time = now;
@@ -812,7 +817,7 @@ public final class Planner {
 
                Shot q = new Shot();
                float blow = this.me.raw(m.far(s.cx, s.cy, s.cz), m.seen(s.cx, s.cy, s.cz));
-               q.mine = this.me.reduce(t >= this.myProt ? blow : Math.max(0.0F, blow - this.myLast));
+               q.mine = this.me.reduce(t >= this.myProt - this.brave ? blow : Math.max(0.0F, blow - this.myLast));
                if (this.mine0 >= 0.0F && q.mine > this.mine0 - 2.0F && this.saves <= 0) {
                   continue;
                }
@@ -894,7 +899,8 @@ public final class Planner {
       // Denselben Plan noch einmal, aber setzen geht erst später
       int o = this.obs0[0], c = this.cry0[0];
       double got = 0.0;
-      int by = 1 + SPARE + Spots.shaky();
+      boolean scant = this.scant();
+      int by = scant ? 1 : 1 + SPARE + Spots.shaky();
       if (s.obs < 0 && s.cry < 0 && s.at <= by) {
          // Sein Crystal steht schon: Mit jedem Warten käme auch das Sprengen einen Tick später
          return false;
@@ -908,8 +914,9 @@ public final class Planner {
 
       for (int i = 0; i < this.spotN[0]; i++) {
          if (this.spots[0][i].is(s.spot.pos())) {
-            if (this.ready(0, i) <= s.at) {
-               got = this.shoot(0, Math.min(this.goal, 3), i, s.at, 0.0);
+            int r = this.ready(0, i);
+            if (r <= s.at || scant && r < N) {
+               got = this.shoot(0, Math.min(this.goal, 3), i, Math.max(r, s.at), 0.0);
             }
 
             break;
@@ -919,7 +926,30 @@ public final class Planner {
       this.soft = false;
       this.obs0[0] = o;
       this.cry0[0] = c;
-      return got > v - 0.02;
+      return got > v - (scant ? 0.12 : 0.02);
+   }
+
+   /** So viele Ticks nach dem Schlag darf der erste Obsidian warten, solange im Plan noch etwas fehlt. */
+   private static final int HOLD = Integer.getInteger("allahclient.warten", 2);
+
+   /**
+    * Fehlt dem Plan gleich nach dem Schlag noch ein Totem oder der Schlag in der Luft? Dann erst weiterrechnen und dann bauen:
+    * Bis der Schlag in der Luft zählt, ist noch Zeit. Wer mit einem halben Plan anfängt, muss meistens umbauen und braucht einen Obsidian mehr.
+    */
+   private boolean scant() {
+      if (!HELP || this.popped || this.goal < 3 || this.like <= 0.0 || this.strike <= 0.0F || this.prot < this.gap - HOLD) {
+         return false;
+      }
+
+      boolean hit = false;
+      double pops = 0.0;
+
+      for (int i = 0; i < this.shots; i++) {
+         hit |= this.plan[i].hit;
+         pops += this.plan[i].hit || this.plan[i].soft ? 0.0 : this.plan[i].sure;
+      }
+
+      return !hit || pops < 2.55;
    }
 
    /** Merkt sich diesen Schritt an der Stelle, in festen Ticks. */
@@ -943,6 +973,11 @@ public final class Planner {
       for (double[] h : this.holes) {
          this.grid.dig(this.grid.crater(h[1], h[2], h[3]));
       }
+
+      if (this.grid == Grid.MAIN && this.grid.dug() > 0) {
+         // An dem, was der Knall gerade wegsprengt, bleibt er nicht mehr hängen
+         Spots.afresh(this.enemy);
+      }
    }
 
    /** Wie es gerade steht: der Anfang für die Suche. */
@@ -964,7 +999,7 @@ public final class Planner {
       this.wasFrom[0] = 999;
       this.myLife[0] = this.mine0;
       this.mySaves[0] = this.saves;
-      this.mySafe[0] = this.myProt;
+      this.mySafe[0] = Math.max(0, this.myProt - this.brave);
       this.myHurt[0] = this.myLast;
       this.trail[0] = this.oldFrom < this.olds ? this.oldFrom : -1;
       this.laid[0][0] = this.laid[0][1] = this.laid[0][2] = -1;
@@ -975,7 +1010,7 @@ public final class Planner {
 
    /** Der beste Plan. Reicht einer allein nicht, darf vorher einer kommen, der ihn nur schwächt. */
    private double all(int wide) {
-      double v = this.search(0, Math.min(this.goal, 3), wide, 0.0);
+      double v = this.stages(Math.min(this.goal, 3), wide, 0.0);
       if (v < 0.9 && (this.first || this.weaken) && this.goal > 1) {
          for (int i = 0; i < this.lines[0]; i++) {
             this.spare[i].set(this.line[0][i]);
@@ -1000,7 +1035,110 @@ public final class Planner {
       return v;
    }
 
-   /** Der beste Plan aus der Suche wird der Plan. */
+   /** Nur Pläne, die mit so vielen Obsidian auskommen, wie es sein sollen. */
+   private boolean strict;
+
+   /** Erst nur nach Plänen suchen, die mit so vielen Obsidian auskommen, wie es sein sollen: Davon gibt es viel weniger, also kommt die Suche viel weiter. Erst wenn das nicht für alle reicht, darf es einer mehr sein. */
+   private double stages(int left, int wide, double floor) {
+      if (!STRICT || this.stone <= 0.0 || left < 2) {
+         return this.search(0, left, wide, floor);
+      }
+
+      long until = this.until, cap = this.cap, now = nano();
+      int most = this.most, tried = this.tried;
+      if (until != 0L) {
+         this.until = now + (until - now) * 7L / 10L;
+         this.most = tried + (most - tried) * 7 / 10;
+      }
+
+      if (cap != 0L) {
+         this.cap = now + (cap - now) * 7L / 10L;
+      }
+
+      this.strict = true;
+      double v = this.search(0, left, wide, floor);
+      this.strict = false;
+      this.until = until;
+      this.most = most;
+      this.cap = cap;
+      // Fehlt darin nichts, wird auch mit einem mehr nichts besser
+      if (v > floor && this.whole(left) || until != 0L && this.halt) {
+         return v;
+      }
+
+      int n = this.lines[0];
+
+      for (int i = 0; i < n; i++) {
+         this.spare[i].set(this.line[0][i]);
+      }
+
+      this.missed = 0;
+      double w = this.search(0, left, wide, Math.max(floor, v));
+      if (w > v) {
+         return w;
+      }
+
+      for (int i = 0; i < n; i++) {
+         this.line[0][i].set(this.spare[i]);
+      }
+
+      this.lines[0] = n;
+      return v;
+   }
+
+   private final Shot[] rest = new Shot[DEEP];
+   private static final boolean WIDE = !Boolean.getBoolean("allahclient.schmal");
+
+   /** Fehlt dem Plan noch etwas und ist noch Zeit, kommen auch die Stellen dran, die auf den ersten Blick schlechter aussehen. */
+   private double wider(double v) {
+      int left = Math.min(this.goal, 3), a = this.then, b = this.last3, wide = 40;
+
+      for (int k = 0; k < 2 && WIDE && left > 1 && !this.halt && !this.whole(left) && this.until - nano() > 5000000L; k++) {
+         wide *= 3;
+         this.then *= 2;
+         this.last3 *= 2;
+         int n = this.lines[0];
+
+         for (int i = 0; i < n; i++) {
+            this.rest[i].set(this.line[0][i]);
+         }
+
+         this.missed = 0;
+         double w = this.stages(left, wide, v);
+         if (w > v) {
+            v = w;
+         } else {
+            for (int i = 0; i < n; i++) {
+               this.line[0][i].set(this.rest[i]);
+            }
+
+            this.lines[0] = n;
+         }
+      }
+
+      this.then = a;
+      this.last3 = b;
+      return v;
+   }
+
+   private static final boolean STRICT = !Boolean.getBoolean("allahclient.locker");
+
+   /** Fehlt in dem gefundenen Plan nichts: alle Totems, der Schlag in der Luft, und kein Obsidian zu viel? */
+   private boolean whole(int left) {
+      boolean hit = this.like <= 0.0 || this.strike <= 0.0F || left < (this.popped ? 2 : 3);
+      int more = this.stones;
+      double pops = 0.0;
+
+      for (int i = 0; i < this.lines[0]; i++) {
+         Shot q = this.line[0][i];
+         hit |= q.hit;
+         more += q.obs >= 0 ? 1 : 0;
+         pops += q.hit || q.soft ? 0.0 : q.sure;
+      }
+
+      return hit && more <= this.enough && pops > left - 0.45;
+   }
+
    /** So viele Totems platzen mit diesem Plan im Schnitt, ohne den Zuschlag für einen Schlag in der Luft und für Tempo. */
    public double worth() {
       double v = this.value;
@@ -1012,6 +1150,7 @@ public final class Planner {
       return v;
    }
 
+   /** Der beste Plan aus der Suche wird der Plan. */
    private void take(double v) {
       this.value = v;
       this.shots = v > 0.0 ? this.lines[0] : 0;
@@ -1031,12 +1170,25 @@ public final class Planner {
    private static final boolean HELP = !Boolean.getBoolean("allahclient.allein") && Runtime.getRuntime().availableProcessors() > 1;
    /** Nur für Tests: Dort vergeht die Zeit viel schneller, darum bis zum Ende warten statt nach einem Tick abzubrechen. */
    private static final boolean WAIT = Boolean.getBoolean("allahclient.wait");
+   /** Nur im Test: Der Zeitraffer lässt der Suche nebenher sonst kaum Zeit. So bekommt sie, was sie in einem echten Tick hätte, auch wenn sich mehrere Spiele den Rechner teilen. */
+   private static final boolean FAIR = Boolean.getBoolean("allahclient.fair");
+   private static final java.lang.management.ThreadMXBean CPU = FAIR ? java.lang.management.ManagementFactory.getThreadMXBean() : null;
+
+   private static long nano() {
+      return FAIR ? CPU.getCurrentThreadCpuTime() : System.nanoTime();
+   }
+
    /** So viele Pläne darf sie pro Tick höchstens prüfen, und so viele Millisekunden darf das dauern. */
    private static final int NODES = Integer.getInteger("allahclient.mehr", 1500);
    private static final int WHILE = 42;
-   private static final Worker POOL = new Worker("Allah-Plan", Thread.MIN_PRIORITY);
-   private Planner back;
+   /** So viele Kerne suchen nebenher, jeder an anderen Stellen. Die Hälfte vom Rechner bleibt für das Spiel frei. */
+   private static final int HELPERS = Integer.getInteger("allahclient.helfer", Math.max(1, Math.min(3, Runtime.getRuntime().availableProcessors() / 2 - 1)));
+   private static final Worker POOL = new Worker("Allah-Plan", Thread.MIN_PRIORITY, HELPERS);
+   private Planner[] back;
+   private java.util.concurrent.Future<?>[] jobs;
    private java.util.concurrent.Future<?> job;
+   /** Dieser hier probiert nur jede wievielte Stelle, und ab welchem Schritt. Nach einem Schlag als erstem Schritt teilen sie sich, was danach kommt. */
+   private int part, parts = 1, split;
    private volatile boolean halt;
    private int most = Integer.MAX_VALUE;
    /** Lohnt sich nach der Suche auch noch die nach einem Wurf? Und was dabei herauskam. */
@@ -1046,58 +1198,110 @@ public final class Planner {
 
    /** Lohnt es sich, bis zum nächsten Tick nebenher weiterzusuchen? */
    public boolean eager() {
-      return HELP && this.time == Inv.now() && this.oldFrom == 0 && this.job == null && this.worth() < Math.min(this.goal, 3) - 0.08;
+      return HELP && this.time == Inv.now() && this.oldFrom == 0 && this.jobs == null && (this.worth() < Math.min(this.goal, 3) - 0.08 || !this.neat());
+   }
+
+   /** Läuft der Plan genau so, wie er soll: mit dem Schlag in der Luft und ohne einen Obsidian zu viel? */
+   private boolean neat() {
+      boolean hit = this.like <= 0.0 || this.strike <= 0.0F || Math.min(this.goal, 3) < (this.popped ? 2 : 3);
+      int more = this.stones;
+
+      for (int i = 0; i < this.shots; i++) {
+         hit |= this.plan[i].hit;
+         more += this.plan[i].obs >= 0 ? 1 : 0;
+      }
+
+      return hit && (this.stone <= 0.0 || more <= this.enough);
    }
 
    /** Sucht bis zum nächsten Tick nebenher weiter. Erst aufrufen, wenn für diesen Tick alles getan ist. */
    public void more() {
       if (this.back == null) {
-         this.back = new Planner(new Grid());
+         this.back = new Planner[HELPERS];
+
+         for (int i = 0; i < HELPERS; i++) {
+            this.back[i] = new Planner(new Grid());
+            this.back[i].part = i;
+            this.back[i].parts = HELPERS;
+         }
       }
 
-      this.back.like(this);
-      this.job = POOL.submit(this.back::dig);
+      this.jobs = new java.util.concurrent.Future<?>[HELPERS];
+
+      for (int i = 0; i < HELPERS; i++) {
+         this.back[i].like(this);
+         this.jobs[i] = POOL.submit(this.back[i]::dig);
+      }
+   }
+
+   /** Ist diese Stelle meine? Immer dieselben, dann weiß jeder, was er schon probiert hat. */
+   private boolean mine(Spot s) {
+      return this.parts < 2 || (int)((s.pos().asLong() * -7046029254386353131L >>> 33) % this.parts) == this.part;
    }
 
    /** Holt, was die Suche nebenher gefunden hat. Ist es klar besser, rechnet think() es mit dem neuen Stand noch einmal genau nach. */
    private void fetch() {
-      if (this.job == null) {
+      if (this.jobs == null) {
          return;
       }
 
-      Planner b = this.back;
+      long end = nano() + 4000000L;
 
-      try {
-         if (WAIT) {
-            this.job.get();
-         } else {
-            b.halt = true;
-            this.job.get(4L, java.util.concurrent.TimeUnit.MILLISECONDS);
+      for (Planner b : this.back) {
+         b.halt |= !WAIT && !FAIR;
+      }
+
+      Planner best = null;
+      boolean all = true;
+
+      for (int i = 0; i < this.jobs.length; i++) {
+         Planner b = this.back[i];
+         if (this.jobs[i] == null) {
+            continue;
          }
-      } catch (java.util.concurrent.TimeoutException e) {
-         return;
-      } catch (Exception e) {
-         b.shots = 0;
-         allahclient.AllahClient.LOG.error("T-Tap: Suche nebenher ging schief", e);
+
+         try {
+            if (WAIT || FAIR) {
+               this.jobs[i].get();
+            } else {
+               this.jobs[i].get(Math.max(0L, end - nano()), java.util.concurrent.TimeUnit.NANOSECONDS);
+            }
+         } catch (java.util.concurrent.TimeoutException e) {
+            all = false;
+            continue;
+         } catch (Exception e) {
+            b.shots = 0;
+            allahclient.AllahClient.LOG.error("T-Tap: Suche nebenher ging schief", e);
+         }
+
+         this.jobs[i] = null;
+         if (TRACE) {
+            allahclient.AllahClient.LOG.info("[Auto T-Tap] Nebenher {} geprüft, {} nicht, in {} ms", b.tried, b.missed, b.spent / 100000L / 10.0);
+         }
+
+         if (b.time == this.time) {
+            if (b.found != null) {
+               this.hint = b.found;
+               this.hintAt = Inv.now();
+            }
+
+            if (b.shots > 0 && (best == null || b.value > best.value)) {
+               best = b;
+            }
+         }
       }
 
-      this.job = null;
-      if (TRACE) {
-         allahclient.AllahClient.LOG.info("[Auto T-Tap] Nebenher {} geprüft, {} nicht, in {} ms", b.tried, b.missed, b.spent / 100000L / 10.0);
+      if (all) {
+         this.jobs = null;
       }
 
-      if (b.time == this.time && b.found != null) {
-         this.hint = b.found;
-         this.hintAt = Inv.now();
-      }
+      if (best != null && best.value > this.value + 0.03) {
+         this.mores = best.shots;
 
-      if (b.shots > 0 && b.time == this.time && b.value > this.value + 0.03) {
-         this.mores = b.shots;
-
-         for (int i = 0; i < b.shots; i++) {
-            Shot q = b.plan[i];
+         for (int i = 0; i < best.shots; i++) {
+            Shot q = best.plan[i];
             this.oldHit[DEEP + i] = q.hit;
-            this.oldAt[DEEP + i] = b.time + q.at;
+            this.oldAt[DEEP + i] = best.time + q.at;
             this.oldPos[DEEP + i] = q.hit ? 0L : q.spot.pos().asLong();
          }
       }
@@ -1105,21 +1309,21 @@ public final class Planner {
 
    /** Läuft auf dem zweiten Kern. Hier darf nichts mehr aus dem Spiel gelesen werden außer Blöcken. */
    private void dig() {
-      long t0 = System.nanoTime();
-      this.until = System.nanoTime() + (WAIT ? 60000 : WHILE) * 1000000L;
+      long t0 = nano();
+      this.until = nano() + (WAIT ? 60000 : WHILE) * 1000000L;
 
       try {
          this.grid.next();
          this.fresh();
          this.open();
-         this.take(this.all(40));
+         this.take(this.wider(this.all(40)));
       } finally {
          this.until = 0L;
          this.close();
       }
 
-      this.spent = System.nanoTime() - t0;
-      if (this.pearl && this.tossIn <= 1 && !this.halt && this.worth() < Math.min(this.goal, 3) - 0.4) {
+      this.spent = nano() - t0;
+      if (this.part == 0 && this.pearl && this.tossIn <= 1 && !this.halt && this.worth() < Math.min(this.goal, 3) - 0.4) {
          this.found = this.toss(1, false, null, WAIT ? 60000 : 30);
       }
    }
@@ -1184,6 +1388,9 @@ public final class Planner {
       this.avoid.putAll(o.avoid);
       this.blocks = o.blocks;
       this.gems = o.gems;
+      this.stones = o.stones;
+      this.enough = o.enough;
+      this.stone = o.stone;
       this.block = o.block;
       this.reach = o.reach;
       this.stop = o.stop;
@@ -1292,7 +1499,7 @@ public final class Planner {
          this.spare[i].set(this.line[0][i]);
       }
 
-      this.until = System.nanoTime() + most * 1000000L;
+      this.until = nano() + most * 1000000L;
       this.then = 14;
       this.last3 = 9;
       this.trail[0] = this.oldFrom < this.olds ? this.oldFrom : -1;
@@ -1349,14 +1556,6 @@ public final class Planner {
 
       for (int k = 0; k < N; k++) {
          Flight m = this.own[0][k + 1].from(this.own[0][k]);
-
-         for (double[] q : this.kicks) {
-            if (q[0] - now - 1 == k) {
-               m.vx += q[1];
-               m.vy += q[2];
-               m.vz += q[3];
-            }
-         }
 
          if (k + 1 == this.jumpAt) {
             drop(m, this.jumpX, this.jumpY, this.jumpZ);
@@ -1427,7 +1626,7 @@ public final class Planner {
    private void steer(Flight m, Flight g, double stop) {
       double dx = g.x - m.x, dz = g.z - m.z, l = Math.sqrt(dx * dx + dz * dz);
       if (!this.walk || l <= stop || m.ground && edge(this.grid, m.x, m.y, m.z, dx / l, dz / l, g.y)) {
-         m.ix = m.iz = 0.0;
+         m.ix = m.iz = m.jx = m.jz = 0.0;
          m.run = false;
          return;
       }
@@ -1448,6 +1647,9 @@ public final class Planner {
          }
 
          m.leap();
+      } else {
+         m.jx = m.run ? Math.cos(this.face) * 0.2 : 0.0;
+         m.jz = m.run ? Math.sin(this.face) * 0.2 : 0.0;
       }
    }
 
@@ -1924,15 +2126,22 @@ public final class Planner {
                continue;
             }
 
+            // Selbst wenn alles klappt, wäre ein Obsidian mehr nicht besser
+            double more = this.extra(l, i);
+            if (more > 0.0 && (this.strict || floor > 0.0 && this.roof(l, t, left) - more <= floor)) {
+               continue;
+            }
+
             d = Math.sqrt(d);
             double v = 0.6 + Math.min(1.0, (r - d) / 0.6) * 0.4 - this.hurry * t - (full && t < this.protAt[l] ? 0.03 + this.hasty : 0.0);
             if (left > 1) {
-               v *= 1.0 + this.hope(e, m, s, d, wait, next, left == 3 && this.strike > 0.0F && this.like > 0.0);
+               v *= 1.0 + this.hope(e, m, s, d, wait, next, left == 3 && this.strike > 0.0F && this.like > 0.0, this.stones + this.stock[0] - this.stock[l] + (this.obsAt[l][i] >= 0 ? 1 : 0) >= this.enough, t >= this.mySafe[l]);
             }
 
+            v -= more;
             if (l == 0 && !this.tossing) {
                Long was = (this.until != 0L ? this.seen : this.tries).get(BlockPos.asLong(s.x, s.y, s.z));
-               if (was != null && this.time - was < (this.until != 0L ? 6L : 4L)) {
+               if (was != null && was < this.time && this.time - was < (this.until != 0L ? 6L : 4L)) {
                   v -= 0.35;
                }
             }
@@ -1947,15 +2156,20 @@ public final class Planner {
       return n;
    }
 
-   /** Grob: Kommt nach diesem Crystal noch einer nah genug an ihn heran? */
-   private double hope(Flight e, Flight m, Spot s, double d, int wait, double range, boolean strike) {
+   /** Bräuchte diese Stelle einen Obsidian mehr, als reichen sollen? Dann das, was er kostet. */
+   private double extra(int l, int i) {
+      return this.obsAt[l][i] >= 0 && this.stones + this.stock[0] - this.stock[l] >= this.enough ? this.stone : 0.0;
+   }
+
+   /** Grob: Kommt nach diesem Crystal noch einer nah genug an ihn heran? scarce: Dafür sollte es derselbe Obsidian noch einmal sein. */
+   private double hope(Flight e, Flight m, Spot s, double d, int wait, double range, boolean strike, boolean scarce, boolean jolt) {
       double k = (1.0 - d / 12.0) * this.hisFree;
       double ax = e.x - s.cx, ay = e.y + e.eye - s.cy, az = e.z - s.cz, l = Math.sqrt(ax * ax + ay * ay + az * az);
       double vx = e.vx + ax / l * k, vy = e.vy + ay / l * k, vz = e.vz + az / l * k;
       double bx = m.x - s.cx, by = m.y + m.eye - s.cy, bz = m.z - s.cz, q = Math.sqrt(bx * bx + by * by + bz * bz);
       double far = Math.sqrt(bx * bx + (m.y - s.cy) * (m.y - s.cy) + bz * bz);
       double p = (1.0 - far / 12.0) * this.myFree / q;
-      double ux = m.vx + bx * p, uy = m.vy + by * p, uz = m.vz + bz * p;
+      double ux = (jolt ? m.sx : m.vx) + bx * p, uy = (jolt ? m.sy : m.vy) + by * p, uz = (jolt ? m.sz : m.vz) + bz * p;
       int air = 1;
 
       while (air < 24 && uy * RISE[air] > DROP[air]) air++;
@@ -1987,7 +2201,13 @@ public final class Planner {
          }
 
          double flat = Math.max(0.0, Math.sqrt(dx * dx + dz * dz) - 3.5 - (this.walk ? 0.2 * Math.max(0, jm - air) : 0.0));
-         best = Math.max(best, Math.min(1.0, 0.45 + (range - Math.sqrt(flat * flat + (ey - s.cy) * (ey - s.cy))) * 0.4) - this.hurry * (j - wait));
+         double up = (ey - s.cy) * (ey - s.cy), next = range - Math.sqrt(flat * flat + up);
+         if (scarce) {
+            double hx = e.x + vx * SIDE[j] - s.cx, hz = e.z + vz * SIDE[j] - s.cz;
+            next = Math.max(next - this.stone * 2.5, range - Math.sqrt(hx * hx + hz * hz + up));
+         }
+
+         best = Math.max(best, Math.min(1.0, 0.45 + next * 0.4) - this.hurry * (j - wait));
          if (this.tossIn < 900 && !this.tossing && ey > floor + 0.6 && j >= 3 + 2 * this.lag + Math.max(3.0, (Math.sqrt(dx * dx + dz * dz) - 4.0) / 1.4)) {
             // Zu Fuß zu weit, aber mit einer Perle hinterher ginge es
             fly = Math.max(fly, Math.min(0.8, 0.35 + (range - Math.abs(ey - s.cy)) * 0.3) - this.hurry * (j - wait));
@@ -2024,6 +2244,24 @@ public final class Planner {
          }
       }
 
+      boolean hit = left >= 2 && this.strikes(l), soon = hit && this.like > 0.3;
+      if (soon) {
+         // Der Schlag kommt fast immer dazu: Steht der Ablauf damit schon, fällt das meiste andere gleich weg
+         double got = this.hits(l, left, bar, -1);
+         if (got > bar) {
+            best = bar = got;
+            this.line[l][0].rank = 0;
+         }
+      }
+
+      if (l > 0 && left == 1 && this.stone > 0.0) {
+         double got = this.same(l, bar);
+         if (got > bar) {
+            best = bar = got;
+            this.line[l][0].rank = 0;
+         }
+      }
+
       int n = this.gather(l, left, bar);
       float[] r = this.rough[l];
       int[] p = this.pick[l];
@@ -2031,11 +2269,11 @@ public final class Planner {
       int done = 0, look = 0, each = l == 0 ? 3 : 2;
 
       while (done < wide && look < n) {
-         if (this.until != 0L && (this.halt || this.tried > this.most || System.nanoTime() - this.until > 0L)) {
+         if (this.until != 0L && (this.halt || this.tried > this.most || nano() - this.until > 0L)) {
             break;
          }
 
-         if (this.cap != 0L && this.tried > 5 && System.nanoTime() - this.cap > 0L) {
+         if (this.cap != 0L && this.tried > 5 && nano() - this.cap > 0L) {
             break;
          }
 
@@ -2055,7 +2293,7 @@ public final class Planner {
             break;
          }
 
-         if (this.used[l][c / 64] >= each) {
+         if (this.used[l][c / 64] >= each || l == this.split && !this.mine(this.spots[l][c / 64])) {
             continue;
          }
 
@@ -2101,9 +2339,28 @@ public final class Planner {
          }
       }
 
-      if (left >= 2 && this.strikes(l)) {
+      if (hit && !soon) {
          double got = this.hits(l, left, bar, -1);
          best = got > bar ? got : best;
+      }
+
+      return best;
+   }
+
+   /** Der letzte Crystal zuerst auf die Obsidian aus diesem Plan: Reicht einer davon noch einmal, sind die anderen Stellen meistens egal. */
+   private double same(int l, double bar) {
+      double best = bar;
+
+      for (int i : this.laid[l]) {
+         if (i < 0) {
+            continue;
+         }
+
+         int from = Math.max(this.ready(l, i), this.protAt[l] - this.brave);
+
+         for (int t = from; t < from + 3 && t <= this.end[l] && this.roof(l, t, 1) > best; t++) {
+            best = Math.max(best, this.shoot(l, 1, i, t, best));
+         }
       }
 
       return best;
@@ -2140,7 +2397,7 @@ public final class Planner {
    private double again(int l, int left, int old, double bar) {
       double v = this.redo(l, left, old, bar);
       if (TRACE && v <= 0.0 && bar <= 0.0 && this.broke[l] == null) {
-         this.broke[l] = "Stufe " + l + " bei " + BlockPos.of(this.oldPos[old]).toShortString() + " @" + (this.oldAt[old] - this.time) + (this.cause < 0 ? " ?" : ": " + MISS[this.cause]);
+         this.broke[l] = "Stufe " + l + " bei " + BlockPos.of(this.oldPos[old]).toShortString() + " @" + (this.oldAt[old] - this.time) + (this.cause < 0 ? " ?" : ": " + MISS[this.cause] + (this.cause == 3 ? String.format(java.util.Locale.ROOT, " (roh %.1f, frei %.2f, vorher %.1f, %.1f von %.1f, er %.2f %.2f %.2f)", this.tell[0], this.tell[1], this.tell[2], this.tell[3], this.tell[4], this.tell[5], this.tell[6], this.tell[7]) : ""));
       }
 
       return v;
@@ -2209,11 +2466,22 @@ public final class Planner {
 
          boolean wear = this.soft && l == 0 && sure < 0.05 && dmg > need * 0.3F;
          if (sure < 0.05 && !wear) {
+            if (TRACE) {
+               this.tell[0] = raw;
+               this.tell[1] = seen;
+               this.tell[2] = full ? 0.0F : this.lastRaw[l];
+               this.tell[3] = dmg;
+               this.tell[4] = need;
+               this.tell[5] = e.x;
+               this.tell[6] = e.y;
+               this.tell[7] = e.z;
+            }
+
             return this.no(l, 3);
          }
 
          // Selbst wenn danach alles klappt, wäre es nicht besser
-         double top = sure + 0.016 - this.hurry * t;
+         double stone = this.extra(l, i), top = sure + 0.016 - this.hurry * t - stone;
          if (!wear && best > 0.0 && (left > 1 ? top + sure * this.roofs(this.after(l, t), left - 1, this.strike > 0.0F) : top) <= best) {
             this.cause = -1;
             return SKIP;
@@ -2261,7 +2529,7 @@ public final class Planner {
          }
 
          this.tried++;
-         double bend = this.bend(l, s);
+         double bend = this.bend(l, s) + stone;
          double v = (wear ? -0.05 : sure + 0.004 * Math.min(4.0, dmg - need)) - this.hurry * t - bend;
          if (left > 1 || wear) {
             int dug = this.grid.dug();
@@ -2348,6 +2616,8 @@ public final class Planner {
       }
    }
 
+   private final double[] tell = new double[8];
+
    private double no(int l, int why) {
       this.cause = why;
       if (l == 0) {
@@ -2383,17 +2653,13 @@ public final class Planner {
          o[t].vz *= 0.6;
       }
 
+      // Trifft es mich voll, ist mein Tempo von vorher weg
+      o[t].push(k[0], k[1], k[2], t >= this.mySafe[l]);
       Flight goal = f[Math.min(this.end[to], Math.min(this.down[to], t + 16))];
       this.face = Math.atan2(goal.z - o[t].z, goal.x - o[t].x);
 
       for (int j = t; j < this.end[to]; j++) {
          Flight m = o[j + 1].from(o[j]);
-         if (j == t + this.lag - 1) {
-            m.vx += k[0];
-            m.vy += k[1];
-            m.vz += k[2];
-         }
-
          if (j + 1 == this.jumpAt) {
             drop(m, this.jumpX, this.jumpY, this.jumpZ);
          }
@@ -2498,6 +2764,8 @@ public final class Planner {
    }
 
    private static final boolean BLIND = Boolean.getBoolean("allahclient.blind");
+   /** So viele Ticks bleibt der Blick nach dem Schlag in der Luft noch auf ihm. */
+   private static final int LINGER = Integer.getInteger("allahclient.blick", 0);
 
    /** Ein Schlag in der Luft: bremst ihn, und danach zählen zwei Crystals kurz hintereinander. */
    private final StringBuilder blow = new StringBuilder();
@@ -2539,8 +2807,10 @@ public final class Planner {
          boolean pop = dmg >= need;
          this.life[to] = pop ? 10.0F : Math.max(0.5F, need - dmg);
          this.popAt[to] = t;
-         this.obs0[to] = t + 1;
-         this.cry0[to] = t + 1;
+         // Der dritte Crystal muss ohnehin auf das Ende vom Schutz warten: So lange kann der Blick beim Schlag bleiben
+         int calm = this.lag < 3 ? LINGER : 0;
+         this.obs0[to] = t + 1 + calm;
+         this.cry0[to] = t + 1 + calm;
          this.pre[to] = l > 0 ? this.start[l] : -9;
          this.lookX[to] = e.x;
          this.lookY[to] = e.y + 1.0;
@@ -2560,7 +2830,10 @@ public final class Planner {
          this.myHurt[to] = this.myHurt[l];
          this.trail[to] = this.follow(l, true, 0L);
          double like = left == 2 && !pop && (this.popped || left < Math.min(this.goal, 3)) ? this.like : -0.02, v = (pop ? 1.0 : 0.0) + like - (t < this.protAt[l] ? 0.01 + this.hasty : 0.0);
+         int cut = this.split;
+         this.split = l == 0 && cut == 0 ? 1 : cut;
          double more = this.search(to, pop ? left - 1 : left, l < 2 && !pop ? this.then : this.last3, Math.max(0.0, best - v));
+         this.split = cut;
          // Der Schlag gehört nur dazu, wenn danach auch noch etwas kommt
          double less = like > 0.0 ? like * (1.0 - Math.min(1.0, more)) : 0.0;
          v += more - less;
@@ -2659,7 +2932,8 @@ public final class Planner {
       }
 
       this.tossing = true;
-      this.until = System.nanoTime() + ms * 1000000L;
+      this.split = -1;
+      this.until = nano() + ms * 1000000L;
 
       try {
          Toss[] best = new Toss[TOSSES];
@@ -2675,7 +2949,7 @@ public final class Planner {
          this.failed = best[0] == null ? "kein Wurf landet nah genug, ab " + from + " bis " + most : "";
 
          for (Toss q : best) {
-            if (q == null || top != null && System.nanoTime() - this.until > 0L) {
+            if (q == null || top != null && nano() - this.until > 0L) {
                break;
             }
 
@@ -2700,6 +2974,7 @@ public final class Planner {
       } finally {
          this.own[0] = mine;
          this.tossing = false;
+         this.split = 0;
          this.until = 0L;
          this.jumpAt = 0;
          this.close();
@@ -3294,8 +3569,8 @@ public final class Planner {
    /** Nur für Tests: wo ich und er gerade sind und wo die Rechnung beide in ein paar Ticks sieht. */
    public String trace() {
       Vec3 p = mc.player.position(), v = mc.player.getDeltaMovement();
-      StringBuilder b = new StringBuilder(String.format(java.util.Locale.ROOT, "Spur ich %.3f %.3f %.3f v %.3f %.3f %.3f %s%s%s w %.0f a %.0f", p.x, p.y, p.z, v.x, v.y, v.z, mc.player.isSprinting() ? "s" : "", mc.player.onGround() ? "b" : "",
-         mc.player.horizontalCollision ? "w" : "", mc.player.getYRot(), Math.toDegrees(this.face) - 90.0));
+      StringBuilder b = new StringBuilder(String.format(java.util.Locale.ROOT, "Spur ich %.3f %.3f %.3f v %.3f %.3f %.3f %s%s%s w %.0f a %.0f s %.3f %.3f %.3f", p.x, p.y, p.z, v.x, v.y, v.z, mc.player.isSprinting() ? "s" : "", mc.player.onGround() ? "b" : "",
+         mc.player.horizontalCollision ? "w" : "", mc.player.getYRot(), Math.toDegrees(this.face) - 90.0, Spots.mine().sx, Spots.mine().sy, Spots.mine().sz));
 
       for (int k : new int[]{1, 2, 3, 5, 8, 12}) {
          Flight m = this.own[0][k];

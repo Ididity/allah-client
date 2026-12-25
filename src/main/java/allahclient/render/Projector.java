@@ -58,6 +58,14 @@ public final class Projector {
       return true;
    }
 
+   /** Vor dem Teilen: x, y und w in out ab at. Unter 0.05 ist w hinter mir. Nur auf dem Zeichen-Thread. */
+   static void raw(double x, double y, double z, float[] out, int at) {
+      Vector4f v = clip(A, x, y, z);
+      out[at] = v.x;
+      out[at + 1] = v.y;
+      out[at + 2] = v.w;
+   }
+
    /** Eine Linie auf dem Bildschirm: x1, y1, x2, y2 in out. Falsch: nichts davon zu sehen. Nur auf dem Zeichen-Thread. */
    public static boolean line(double x1, double y1, double z1, double x2, double y2, double z2, float w, float h, float[] out) {
       Vector4f a = clip(A, x1, y1, z1);

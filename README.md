@@ -39,11 +39,12 @@ Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nich
 ## Neu in 1.9.17
 
 - T-Tap: Der Schlag in der Luft gehört jetzt fest dazu. Nach dem ersten Totem schlägt er den Gegner im ersten Moment, in dem ein Treffer wieder zählt, und nicht früher. Danach kommen die beiden letzten Crystals direkt hintereinander. Ist der Gegner dann weiter als drei Blöcke weg, geht es ohne Schlag genauso schnell weiter. Willst du ihn nur, wenn er keine Zeit kostet, schaltest du „Schlag in der Luft immer, wenn er geht“ aus
-- T-Tap ist schneller: Bisher zählte beim Rechnen fast nur, ob alle drei Totems kommen. Jetzt gewinnt der Weg, der auch am schnellsten ist
+- T-Tap ist schneller: Bisher zählte beim Rechnen fast nur, ob alle drei Totems kommen. Jetzt gewinnt der Weg, der auch am schnellsten ist. Im Test platzt das dritte Totem meistens nach 1,15 statt 1,55 Sekunden
 - Nach dem Schlag in der Luft wartet er nicht mehr auf eine Schutzzeit, die gar nicht mehr gilt
 - Beim Schlag in der Luft zielt die Kamera dahin, wo der Gegner in diesem Moment sein wird, und nicht mehr dahin, wo er gerade war. Der Client rechnet dafür mit, wie weit sein Bild dem Server hinterherhinkt
 - Sind zwei Plätze für den nächsten Crystal ähnlich gut, nimmt er den, für den sich die Kamera weniger drehen muss
 - Der Client misst mit, wie schnell der Server wirklich läuft. Schafft der nur 18 statt 20 Ticks, lädt deine Waffe dort langsamer und der Gegner ist länger geschützt. T-Tap, Dtap, Stun Slam, Kill Aura, TriggerBot, Auto-Clicker und Crystal-Timing schlagen deshalb erst, wenn es beim Server wirklich zählt
+- Schickt der Server nur manchmal ein falsches Leben, merkt der Client jetzt genauer, welcher Wert gelogen war
 
 ## Neu in 1.9.16
 
