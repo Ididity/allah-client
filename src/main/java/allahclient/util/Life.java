@@ -45,6 +45,8 @@ public final class Life {
 
    /** Hier ist seit dem letzten Tick ein Wurftrank mit Heilung zerplatzt. */
    private static final List<Vec3> SPLASHES = new ArrayList<>();
+   /** Wie viele Heiltränke ich schon zerplatzen sah. */
+   public static int splashes;
 
    private static final class Sum {
       float hearts = 20.0F, gold, fast = 10.0F;
@@ -116,6 +118,7 @@ public final class Life {
    public static void splash(BlockPos at, int color) {
       if (mc.level != null && (color & 0xFFFFFF) == (MobEffects.INSTANT_HEALTH.value().getColor() & 0xFFFFFF)) {
          SPLASHES.add(Vec3.atCenterOf(at));
+         splashes++;
       }
    }
 

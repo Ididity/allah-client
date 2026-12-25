@@ -73,6 +73,10 @@ public class LiveTest {
       }
 
       check("sieht, wo ich etwas hinsetze", set);
+      int seen = allahclient.util.Life.splashes;
+      mc.getConnection().handleLevelEvent(new net.minecraft.network.protocol.game.ClientboundLevelEventPacket(
+         2007, feet, net.minecraft.world.effect.MobEffects.INSTANT_HEALTH.value().getColor(), false));
+      check("bemerkt Heiltränke", allahclient.util.Life.splashes > seen);
       booms = Dmg.others;
       var server = mc.getSingleplayerServer();
       server.execute(() -> {
