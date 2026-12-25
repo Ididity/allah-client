@@ -140,6 +140,9 @@ public final class Act {
       }
    }
 
+   /** Der Klick kommt gerade vom Client, nicht von der Maus. */
+   static boolean clicking;
+
    public static boolean use(BlockHitResult var0, InteractionHand var1) {
       if (Eat.keepsHand()) {
          return false;
@@ -150,7 +153,15 @@ public final class Act {
          return true;
       } else {
          boolean crystal = mc.player.getItemInHand(var1).is(net.minecraft.world.item.Items.END_CRYSTAL);
-         InteractionResult var2 = mc.gameMode.useItemOn(mc.player, var1, var0);
+         clicking = true;
+         InteractionResult var2;
+
+         try {
+            var2 = mc.gameMode.useItemOn(mc.player, var1, var0);
+         } finally {
+            clicking = false;
+         }
+
          Inv.used();
          if (var2.consumesAction()) {
             if (crystal) {

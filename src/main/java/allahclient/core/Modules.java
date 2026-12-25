@@ -267,6 +267,7 @@ public final class Modules {
          new Render.LightOverlay(),
          new Render.DamageNumbers(),
          new Render.PopCounter(),
+         new allahclient.modules.PlaceView(),
          new Render.HealthIndicator(),
          new Render.Fullbright(),
          new Render.Zoom(),

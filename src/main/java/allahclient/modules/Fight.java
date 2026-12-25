@@ -812,7 +812,10 @@ public final class Fight {
 
                ArrayList<BlockPos> var26 = new ArrayList<>();
 
-               for (BlockPos var13 : this.plan(var6)) {
+               List<BlockPos> whole = this.plan(var6);
+               allahclient.util.Marks.plan(this, allahclient.util.Marks.OBSIDIAN, 0, whole.stream().filter(p -> p.getY() >= var6.get(0).getY()).toList());
+
+               for (BlockPos var13 : whole) {
                   if (Act.state(var13).canBeReplaced() && !var26.contains(var13)) {
                      var26.add(var13);
                   }
@@ -945,6 +948,8 @@ public final class Fight {
                      }
 
                      this.told = true;
+                     // Kurz stehen lassen, damit man sieht, dass sie zu ist
+                     allahclient.util.Marks.keep(this, 40);
                      if (this.off.value) {
                         this.set(false, false);
                      }
@@ -1287,6 +1292,7 @@ public final class Fight {
             }
          }
 
+         allahclient.util.Marks.plan(this, allahclient.util.Marks.OBSIDIAN, 0, todo);
          if (TRACE) {
             System.out.println(String.format(java.util.Locale.ROOT, "[BENCH] DECKEL ich %.2f %.2f %.2f boden %b oben %s, Deckel %s, zu tun %s, nie %b, haengt %d", mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.onGround(), top == null ? "nein" : "ja", roofs, todo, never, this.stuck));
          }

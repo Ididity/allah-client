@@ -275,6 +275,19 @@ final class Look {
       }).act((mc, t) -> {
          if (t == 0) for (Module x : Modules.ALL) if (x instanceof allahclient.modules.Hud.Element) x.set(module("Rüstung").enabled(), false);
       });
+      int[] when = {10, 22, 70};
+      for (int n : when) {
+         new Pic("Platzier-Anzeige", "Auto Fullbox nach " + n + " Ticks").look(0, 14).ticks(n + 8).world(() -> {
+            Mods.give(0, Items.OBSIDIAN, 64);
+            Mods.foe(0.5, 101, 4.2, 180.0F);
+         }).act((mc, t) -> {
+            Module box = module("Auto Fullbox");
+            if (t == 1 || t == n + 8) box.set(t == 1, false);
+         });
+      }
+      new Pic("Platzier-Anzeige", "Selbst-Box von innen").look(30, -20).ticks(16).world(() -> Mods.give(0, Items.OBSIDIAN, 64)).act((mc, t) -> {
+         if (t == 1 || t == 16) module("Selbst-Box").set(t == 1, false);
+      });
    }
 
    static int size() {

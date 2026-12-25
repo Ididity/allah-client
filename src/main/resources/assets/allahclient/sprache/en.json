@@ -2634,5 +2634,19 @@
   "Gewonnen: %s   Verloren: %s": "Won: %s   Lost: %s",
   "Bestes: %s": "Best: %s",
   "Rad drehen": "Spin",
-  "Punkte: %s": "Score: %s"
+  "Punkte: %s": "Score: %s",
+  "Platzier-Anzeige": "Placement Display",
+  "Zeigt mit leuchtenden Kästen, wo Obsidian, Crystals und andere Blöcke hinkommen, zum Beispiel bei Auto Fullbox, T-Tap und Dtap.": "Shows with glowing boxes where obsidian, crystals and other blocks will go, for example with Auto Fullbox, T-Tap and Dtap.",
+  "Farbe für Obsidian": "Obsidian color",
+  "Farbe für Crystals": "Crystal color",
+  "Farbe für andere Blöcke": "Color for other blocks",
+  "Leuchtend": "Glowing",
+  "Nur Linien": "Lines only",
+  "Nur Flächen": "Faces only",
+  "Leuchten": "Glow",
+  "Geplante Stellen zeigen": "Show planned spots",
+  "Reihenfolge als Zahl": "Order as number",
+  "Gesetztes leuchtet nach": "Placed ones keep glowing",
+  "Von Hand gesetzt": "Placed by hand",
+  "Obsidian und Crystals": "Obsidian and crystals"
 }

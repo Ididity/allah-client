@@ -1,5 +1,6 @@
 package allahclient.modules;
 
+import allahclient.util.Marks;
 import allahclient.util.Press;
 import allahclient.util.Human;
 import allahclient.util.Compat;
@@ -2013,6 +2014,7 @@ public final class Crystal {
 
       /** Den nächsten Schritt machen, oder wenn er noch nicht dran ist, schon hinschauen und das Richtige in die Hand nehmen. */
       private void play(Planner b, Planner.Shot s) {
+         this.mark(b);
          if (s.hit) {
             this.step = AIR;
             this.swing(b, s.at);
@@ -2034,6 +2036,21 @@ public final class Crystal {
                this.lay(b, n.spot.pos(), n.obs);
             } else {
                this.burst(b, s, p);
+            }
+         }
+      }
+
+      /** Für die Platzier-Anzeige: alle Stellen aus dem Plan, in der Reihenfolge, in der es knallt. */
+      private void mark(Planner b) {
+         for (int i = 0, n = this.blown; i < b.shots; i++) {
+            if (!b.plan[i].hit) {
+               BlockPos p = b.plan[i].spot.pos();
+               n++;
+               if (!Act.crystalBase(p)) {
+                  Marks.plan(this, Marks.OBSIDIAN, n, p);
+               }
+
+               Marks.plan(this, Marks.CRYSTAL, n, p.above());
             }
          }
       }
@@ -3309,6 +3326,7 @@ public final class Crystal {
                }
             } else {
                this.shown = var6;
+               Marks.plan(this, Marks.CRYSTAL, 0, var6);
                this.shownDmg = var7;
                this.shownAt = System.currentTimeMillis();
                if (this.aimed(Act.top(var6).getLocation())) {
@@ -3358,6 +3376,7 @@ public final class Crystal {
                if (var13 != Builder.Result.NO) {
                   if (var13 != Builder.Result.WAIT) {
                      this.shown = var12.p();
+                     Marks.plan(this, Marks.CRYSTAL, 0, var12.p());
                      this.shownDmg = var12.d();
                      this.shownAt = System.currentTimeMillis();
                      this.pt = Human.pause(Math.max(1, this.placeDelay.i()));
@@ -3393,7 +3412,10 @@ public final class Crystal {
          float var2 = 1.0F - (float)(System.currentTimeMillis() - this.shownAt) / 600.0F;
          if (this.draw.value && this.shown != null && !(var2 <= 0.0F)) {
             int var3 = Draw.fade(this.color.get(), var2);
-            var1.box3d(new AABB(this.shown), 1.4F, var3, Draw.fade(var3, 0.25F));
+            if (!Marks.on) {
+               var1.box3d(new AABB(this.shown), 1.4F, var3, Draw.fade(var3, 0.25F));
+            }
+
             float[] var4 = this.showDmg.value ? var1.project(Vec3.atCenterOf(this.shown)) : null;
             if (var4 != null) {
                var1.shadow(Lang.num(this.shownDmg, 1), var4[0], var4[1], Draw.Font.BOLD, Draw.fade(-1, var2), 0.5F);
