@@ -60,6 +60,12 @@ public class LiveTest {
             on(() -> { ServerGate.pretend = false; mc.gui.setScreen(null); return 0; });
          }
          case "menu" -> on(() -> { mc.gui.setScreen(new ClickGui()); return 0; });
+         case "cyber" -> on(() -> {
+            Modules.get(allahclient.modules.Client.Menu.class).style.value = 1;
+            mc.gui.setScreen(new ClickGui());
+            return 0;
+         });
+         case "karten" -> on(() -> { mc.gui.setScreen(new allahclient.gui.Minigame.Blackjack(null)); return 0; });
          case "pause" -> { on(() -> { mc.gui.setScreen(new PauseScreen(true)); return 0; }); }
          case "zu" -> { on(() -> { mc.gui.setScreen(null); return 0; }); }
          case "off" -> {
@@ -69,13 +75,16 @@ public class LiveTest {
             if (java.nio.file.Files.exists(log)) {
                for (String line : java.nio.file.Files.readAllLines(log, java.nio.charset.StandardCharsets.UTF_8)) {
                   String low = line.toLowerCase(java.util.Locale.ROOT);
-                  if (low.contains("allahclient") || low.contains("itemmixer") || low.contains("allah client") || low.contains("[auto t-tap]")) {
+                  if (low.contains("allahclient") || low.contains("itemmixer") || low.contains("allah client") || low.contains("cyber client") || low.contains("[auto t-tap]")) {
                      spuren++;
                      if (spuren <= 3) System.out.println("[PROBE] Rest-Spur: " + line);
                   }
                }
             }
             check("keine Client-Spuren mehr in latest.log (" + spuren + ")", spuren == 0);
+            java.util.List<String> threads = Thread.getAllStackTraces().keySet().stream().map(Thread::getName).filter(n -> n.startsWith("Allah")).sorted().toList();
+            System.out.println("[PROBE] Threads danach: " + threads);
+            check("Rechen-Threads sind weg", !threads.contains("Allah-Plan") && !threads.contains("Allah-Himmel"));
          }
          case "leave" -> { mc.execute(Live::remove); Thread.sleep(3000); }
          case "again" -> {

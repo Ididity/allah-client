@@ -777,8 +777,8 @@ public final class Minigame {
       protected void paint() {
          float[] o = this.frame(450.0F, 350.0F);
          float cx = o[0] + 212.0F;
-         float up = o[1] + 98.0F;
-         float low = o[1] + 222.0F;
+         float up = o[1] + 104.0F;
+         float low = o[1] + 248.0F;
          float px = o[0] + 402.0F;
 
          while (!this.plan.isEmpty() && this.time >= this.next) {
@@ -805,7 +805,7 @@ public final class Minigame {
 
          this.count(0, Lang.t("Dealer"), this.dealer, o[0] + 42.0F, up, this.phase == DEALER);
          this.count(1, Lang.t("Du"), this.me, o[0] + 42.0F, low, this.phase == MINE);
-         float my = o[1] + 160.0F;
+         float my = o[1] + 176.0F;
          if (this.phase == OVER) {
             this.pop(this.msg, cx, my, Draw.Font.HEAD, Theme.head(), this.told);
             this.button(o[0] + 165.0F, o[1] + 308.0F, 120.0F, Lang.t("Neu"), true, this::deal);

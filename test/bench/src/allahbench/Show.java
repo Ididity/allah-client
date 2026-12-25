@@ -63,14 +63,14 @@ final class Show {
       new Pic("himmel-auswahl", mc -> mc.gui.setScreen(new SkyScreen(null))),
       new Pic("mixer", mc -> mc.gui.setScreen(new MixerScreen(null)), 60, null, -1),
       new Pic("laden", mc -> mc.gui.setScreen(new Loading())),
-      game("Blackjack", 36, ""), game("Snake", 14, ""), game("Coinflip", 14, "toss"), game("Glücksrad", 30, "spin"),
+      game("Blackjack", 14, ""), game("Snake", 160, "lenken"), game("Coinflip", 14, "toss"), game("Glücksrad", 30, "spin"),
       new Pic("welt-tag", mc -> mc.gui.setScreen(null), 40, null, 6000),
       new Pic("welt-morgen", mc -> mc.gui.setScreen(null), 40, null, 23300),
       new Pic("welt-abend", mc -> mc.gui.setScreen(null), 40, null, 12700),
       new Pic("welt-nacht", mc -> mc.gui.setScreen(null), 40, null, 18000),
       new Pic("welt-anzeigen", mc -> { mc.gui.setScreen(null); shows(true); }, 40, null, 6000),
       new Pic("welt-anzeigen-nacht", mc -> { mc.gui.setScreen(null); shows(true); }, 40, null, 18000),
-      game("Blackjack", 44, ""), game("Blackjack", 52, ""), game("Blackjack", 90, ""), game("Blackjack", 110, "hit"), game("Blackjack", 100, "reveal"), game("Blackjack", 125, "reveal"), game("Blackjack", 170, "hit,reveal"),
+      game("Blackjack", 19, ""), game("Blackjack", 24, ""), game("Blackjack", 90, ""), game("Blackjack", 110, "hit"), game("Blackjack", 100, "reveal"), game("Blackjack", 125, "reveal"), game("Blackjack", 170, "hit,reveal"),
       game("Coinflip", 45, "toss"), game("Glücksrad", 150, "spin"), game("Giveaway", 24, "name,draw"), game("Giveaway", 120, "name,draw"), game("Duell", 20, "")
    );
 
@@ -120,6 +120,11 @@ final class Show {
             return;
          }
 
+         if (k.equals("lenken")) {
+            steer(s);
+            return;
+         }
+
          if (s.getClass().getSimpleName().equals("Blackjack")) {
             java.lang.reflect.Field f = s.getClass().getDeclaredField("phase");
             f.setAccessible(true);
@@ -134,6 +139,37 @@ final class Show {
       } catch (ReflectiveOperationException e) {
          System.out.println("[BENCH] STIL Klick geht nicht: " + e);
          todo.clear();
+      }
+   }
+
+   /** Lenkt die Schlange zum Futter, ohne in Wand oder Körper zu laufen. */
+   private static void steer(Screen s) throws ReflectiveOperationException {
+      Class<?> k = s.getClass();
+      java.util.function.Function<String, Object> get = n -> {
+         try {
+            java.lang.reflect.Field f = k.getDeclaredField(n);
+            f.setAccessible(true);
+            return f.get(s);
+         } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+         }
+      };
+      @SuppressWarnings("unchecked") List<int[]> body = (List<int[]>)get.apply("body");
+      int[] food = (int[])get.apply("food");
+      int dx = (int)get.apply("dx"), dy = (int)get.apply("dy");
+      int[] h = body.get(0);
+      int best = 9999, bx = dx, by = dy;
+      for (int[] w : new int[][]{{dx, dy}, {dy, -dx}, {-dy, dx}}) {
+         int x = h[0] + w[0], y = h[1] + w[1];
+         boolean free = x >= 0 && y >= 0 && x < 15 && y < 15;
+         for (int[] b : body) free &= b[0] != x || b[1] != y;
+         int far = Math.abs(food[0] - x) + Math.abs(food[1] - y);
+         if (free && far < best) { best = far; bx = w[0]; by = w[1]; }
+      }
+      for (String n : new String[]{"ndx", "ndy"}) {
+         java.lang.reflect.Field f = k.getDeclaredField(n);
+         f.setAccessible(true);
+         f.setInt(s, n.equals("ndx") ? bx : by);
       }
    }
 

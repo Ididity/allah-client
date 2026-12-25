@@ -135,8 +135,9 @@ final class Cards {
             d.turn(cx, cy, (float)Math.PI, 1.0F, 1.0F);
          }
 
-         d.text(name(rank), x + 7.6F, y + 9.0F, Draw.Font.BOLD, c, 0.5F);
-         suit(d, suit, x + 7.6F, y + 19.0F, 6.6F, c);
+         float in = neon ? 0.8F : 0.0F;
+         d.text(name(rank), x + 7.0F + in, y + 8.6F + in, Draw.Font.BOLD, c, 0.5F);
+         suit(d, suit, x + 7.0F + in, y + 17.8F + in, 5.8F, c);
          if (i == 1) {
             d.back();
          }
@@ -154,14 +155,14 @@ final class Cards {
          float[] p = PIPS[rank];
 
          for (int i = 0; i < p.length; i += 2) {
-            float px = cx + p[i] * 9.0F;
-            float py = cy + p[i + 1] * 22.0F;
+            float px = cx + p[i] * 7.6F;
+            float py = cy + p[i + 1] * 21.5F;
             boolean over = p[i + 1] > 0.01F;
             if (over) {
                d.turn(px, py, (float)Math.PI, 1.0F, 1.0F);
             }
 
-            suit(d, suit, px, py, 9.6F, c);
+            suit(d, suit, px, py, 8.6F, c);
             if (over) {
                d.back();
             }

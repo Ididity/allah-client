@@ -90,6 +90,11 @@ public class AllahClient {
          : null;
    }
 
+   /** Öffnet dieser Befehl das Menü? /cyber geht nur im Cyber-Stil. */
+   public static boolean opens(String command) {
+      return command.equals("allah") || command.equals("cyber") && Theme.cyber();
+   }
+
    public static void openMenu() {
       openMenu = true;
    }

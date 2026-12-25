@@ -3,13 +3,13 @@ v=sys.argv[1]; strict=len(sys.argv)<3 or sys.argv[2]!='lax'
 S='@ABLAGE@'; P='/home/user/allah-client'; G=os.path.expanduser('~/.gradle/caches/modules-2/files-2.1')
 d=f'{S}/run/{v}'+os.environ.get('D',''); shutil.rmtree(d,ignore_errors=True); os.makedirs(d+'/mods'); os.makedirs(d+'/assets/indexes'); os.makedirs(d+'/natives')
 j=json.load(open(f'{S}/mc/{v}/version.json')); ai=j['assetIndex']['id']; open(f'{d}/assets/indexes/{ai}.json','w').write('{"objects":{}}')
-src=f'{P}/dist/mods/allah-client-1.9.14+{v}.jar'; dst=f'{d}/mods/allah.jar'
+src=f'{P}/dist/mods/allah-client-1.9.15+{v}.jar'; dst=f'{d}/mods/allah.jar'
 with zipfile.ZipFile(src) as a, zipfile.ZipFile(dst,'w') as b:
     for n in a.namelist():
         x=a.read(n)
         if n=='allahclient.mixins.json' and strict: x=x.replace(b'"defaultRequire": 0',b'"defaultRequire": 1').replace(b'"required": false',b'"required": true')
         b.writestr(n,x)
-shutil.copy(f'{P}/versions/{v}/build/probe/allah-client-1.9.14+{v}-probe.jar',d+'/mods/probe.jar'); shutil.copy(f'{S}/mc/{v}/fabric-api.jar',d+'/mods/')
+shutil.copy(f'{P}/versions/{v}/build/probe/allah-client-1.9.15+{v}-probe.jar',d+'/mods/probe.jar'); shutil.copy(f'{S}/mc/{v}/fabric-api.jar',d+'/mods/')
 gv={'1.21.11':'4.3.5','26.2':'6.0.4','26.3':'6.0.17','26.4':'6.0.26','26.4.1':'6.0.27'}[v]
 g=[x for x in glob.glob(f'{G}/net.fabricmc.fabric-api/fabric-client-gametest-api-v1/{gv}+*/*/*.jar') if 'sources' not in x][0]; shutil.copy(g,d+'/mods/')
 cp=[]
