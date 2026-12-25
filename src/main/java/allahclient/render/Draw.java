@@ -632,6 +632,20 @@ public final class Draw {
       m.popMatrix();
    }
 
+   /** Der Kopf eines Spielers von vorne, mit Haar- und Helmschicht vom Skin. */
+   public void face(net.minecraft.world.entity.player.Player p, float x, float y, float size) {
+      if (p instanceof net.minecraft.client.player.AbstractClientPlayer c) {
+         Identifier id = c.getSkin().body().texturePath();
+         this.batch.flush(this.ctx);
+         Matrix3x2fStack m = this.ctx.pose();
+         m.pushMatrix();
+         m.translate(x, y).scale(size / 8.0F, size / 8.0F);
+         this.ctx.blit(RenderPipelines.GUI_TEXTURED, id, 0, 0, 8.0F, 8.0F, 8, 8, 64, 64, this.a(-1));
+         this.ctx.blit(RenderPipelines.GUI_TEXTURED, id, 0, 0, 40.0F, 8.0F, 8, 8, 64, 64, this.a(-1));
+         m.popMatrix();
+      }
+   }
+
    /** Ganzes Bild (tw x th Pixel) in das Rechteck gelegt. */
    public void picture(Identifier id, float x, float y, float w, float h, int tw, int th) {
       this.batch.flush(this.ctx);

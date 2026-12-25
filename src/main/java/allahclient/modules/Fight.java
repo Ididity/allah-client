@@ -812,6 +812,7 @@ public final class Fight {
 
                ArrayList<BlockPos> var26 = new ArrayList<>();
 
+               Foe.boxed(this.target);
                List<BlockPos> whole = this.plan(var6);
                allahclient.util.Marks.plan(this, allahclient.util.Marks.OBSIDIAN, 0, whole.stream().filter(p -> p.getY() >= var6.get(0).getY()).toList());
 

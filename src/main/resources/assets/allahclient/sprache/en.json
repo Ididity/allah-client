@@ -2654,5 +2654,13 @@
   "Auch bei deinen eigenen Klicks": "Also for your own clicks",
   "Höchstens warten": "Wait at most",
   "Nur ab diesem Schaden": "Only from this damage",
-  "Macht der Crystal beim Gegner weniger Schaden, wird nicht gewartet": "If the crystal does less damage to the enemy, there is no waiting"
+  "Macht der Crystal beim Gegner weniger Schaden, wird nicht gewartet": "If the crystal does less damage to the enemy, there is no waiting",
+  "Gegner-Leiste": "Enemy Bar",
+  "Zeigt oben alle Items, die dein Gegner schon in der Hand hatte oder anhat, mit Anzahl.": "Shows all items your enemy has held or is wearing at the top, with counts.",
+  "Bei Auto Fullbox kurz Inventar zeigen": "Show inventory briefly with Auto Fullbox",
+  "So lange": "For this long",
+  "Im Kampf zeigen": "Show in fights",
+  "Gegner-Karte": "Enemy Card",
+  "Zeigt Kopf, Name, Leben, Rüstung und verbrauchte Totems von deinem Gegner, zusammen mit der Gegner-Leiste.": "Shows head, name, health, armor and used totems of your enemy, together with the enemy bar.",
+  "Kopf zeigen": "Show head"
 }

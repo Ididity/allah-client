@@ -67,10 +67,10 @@ import org.joml.Matrix3x2fStack;
 import org.joml.Vector2f;
 
 public final class Hud {
-   private static final Draw.Font S = Draw.Font.SMALL;
+   static final Draw.Font S = Draw.Font.SMALL;
    private static final Draw.Font B = Draw.Font.BODY;
-   private static final Draw.Font F = Draw.Font.BOLD;
-   private static final Draw.Font N = Draw.Font.NAME;
+   static final Draw.Font F = Draw.Font.BOLD;
+   static final Draw.Font N = Draw.Font.NAME;
    static final EquipmentSlot[] ARMOR = new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
    private static final List<float[]> TAKEN = new ArrayList<>();
    private static final ArrayDeque<long[]> CHAT = new ArrayDeque<>();

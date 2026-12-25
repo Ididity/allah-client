@@ -296,6 +296,8 @@ public final class Modules {
          new Hud.Info(),
          new Hud.TargetHud(),
          new Hud.InvScanner(),
+         new allahclient.modules.Foe.Bar(),
+         new allahclient.modules.Foe.Card(),
          new Hud.ArmorHud(),
          new Hud.ItemCounter(),
          new Hud.InventoryHud(),
