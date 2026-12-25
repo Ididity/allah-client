@@ -69,6 +69,7 @@ public final class Live {
       }
 
       main(() -> {
+         allahclient.util.Worker.open();
          if (loaded) {
             Config.load();
          } else {
@@ -122,6 +123,8 @@ public final class Live {
          if (s != null && (s.getClass().getName().startsWith("allahclient.") || s.getClass().getName().startsWith("de.itemmixer."))) {
             mc.gui.setScreen(mc.level == null ? new TitleScreen() : null);
          }
+
+         allahclient.util.Worker.stop();
       });
    }
 

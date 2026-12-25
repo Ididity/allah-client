@@ -428,7 +428,7 @@ public final class Planner {
       this.picture(him, from, extra);
       this.read(Inv.now());
       this.halt = false;
-      this.job = pool().submit(() -> {
+      this.job = POOL.submit(() -> {
          this.until = System.nanoTime() + 200000000L;
 
          try {
@@ -990,7 +990,7 @@ public final class Planner {
    /** So viele Pläne darf sie pro Tick höchstens prüfen, und so viele Millisekunden darf das dauern. */
    private static final int NODES = Integer.getInteger("allahclient.mehr", 1500);
    private static final int WHILE = 42;
-   private static java.util.concurrent.ExecutorService pool;
+   private static final Worker POOL = new Worker("Allah-Plan", Thread.MIN_PRIORITY);
    private Planner back;
    private java.util.concurrent.Future<?> job;
    private volatile boolean halt;
@@ -999,22 +999,6 @@ public final class Planner {
    public boolean pearl;
    private Toss found, hint;
    private long hintAt = -1L;
-
-   /** Ein einzelner Faden, der von selbst verschwindet, wenn eine Weile nichts zu tun ist. */
-   private static java.util.concurrent.ExecutorService pool() {
-      if (pool == null) {
-         java.util.concurrent.ThreadPoolExecutor p = new java.util.concurrent.ThreadPoolExecutor(1, 1, 5L, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
-            Thread t = new Thread(r, "Allah-Plan");
-            t.setDaemon(true);
-            t.setPriority(Thread.MIN_PRIORITY);
-            return t;
-         });
-         p.allowCoreThreadTimeOut(true);
-         pool = p;
-      }
-
-      return pool;
-   }
 
    /** Lohnt es sich, bis zum nächsten Tick nebenher weiterzusuchen? */
    public boolean eager() {
@@ -1028,7 +1012,7 @@ public final class Planner {
       }
 
       this.back.like(this);
-      this.job = pool().submit(this.back::dig);
+      this.job = POOL.submit(this.back::dig);
    }
 
    /** Holt, was die Suche nebenher gefunden hat. Ist es klar besser, rechnet think() es mit dem neuen Stand noch einmal genau nach. */

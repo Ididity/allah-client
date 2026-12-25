@@ -84,7 +84,7 @@ public class LiveTest {
             check("keine Client-Spuren mehr in latest.log (" + spuren + ")", spuren == 0);
             java.util.List<String> threads = Thread.getAllStackTraces().keySet().stream().map(Thread::getName).filter(n -> n.startsWith("Allah")).sorted().toList();
             System.out.println("[PROBE] Threads danach: " + threads);
-            check("Rechen-Threads sind weg", !threads.contains("Allah-Plan") && !threads.contains("Allah-Himmel"));
+            check("Rechen-Threads sind weg", threads.isEmpty());
          }
          case "leave" -> { mc.execute(Live::remove); Thread.sleep(3000); }
          case "again" -> {

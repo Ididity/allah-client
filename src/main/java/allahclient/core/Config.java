@@ -102,15 +102,17 @@ public final class Config {
       writeAsync(var0, var2);
    }
 
-   private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
-      Thread t = new Thread(r, "Allah-Config");
-      t.setDaemon(true);
-      return t;
-   });
+   private static final allahclient.util.Worker WRITER = new allahclient.util.Worker("Allah-Config", Thread.NORM_PRIORITY);
+
+   private static void write(Runnable r) {
+      if (WRITER.submit(r) == null) {
+         r.run();
+      }
+   }
 
    private static void writeAsync(Path file, JsonObject data) {
       String json = GSON.toJson(data);
-      WRITER.submit(() -> {
+      write(() -> {
          try {
             Files.createDirectories(file.getParent());
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
@@ -201,7 +203,7 @@ public final class Config {
       String s = allahclient.render.Theme.cyber() ? "cyber" : "wueste";
       if (!s.equals(told)) {
          told = s;
-         WRITER.submit(() -> {
+         write(() -> {
             try {
                Path f = allahclient.util.Favorites.FILE.resolveSibling("stil.txt");
                Files.createDirectories(f.getParent());

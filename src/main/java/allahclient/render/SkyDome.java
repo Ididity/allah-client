@@ -1276,23 +1276,8 @@ public final class SkyDome {
       }
    }
 
-   private static java.util.concurrent.ExecutorService pool;
-
-   /** Ein Faden für alle Himmel, der von selbst verschwindet, wenn keiner mehr zu sehen ist. */
-   private static java.util.concurrent.ExecutorService pool() {
-      if (pool == null) {
-         java.util.concurrent.ThreadPoolExecutor p = new java.util.concurrent.ThreadPoolExecutor(1, 1, 5L, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
-            Thread t = new Thread(r, "Allah-Himmel");
-            t.setDaemon(true);
-            t.setPriority(Thread.MIN_PRIORITY);
-            return t;
-         });
-         p.allowCoreThreadTimeOut(true);
-         pool = p;
-      }
-
-      return pool;
-   }
+   /** Ein Faden für alle Himmel. */
+   private static final allahclient.util.Worker POOL = new allahclient.util.Worker("Allah-Himmel", Thread.MIN_PRIORITY);
 
    /** Das Neurechnen dauert länger als ein Bild. Darum nebenher und nur, was sich wirklich geändert hat, und gezeichnet wird so lange das Fertige von vorher. */
    public static final class Cache {
@@ -1349,7 +1334,7 @@ public final class SkyDome {
                this.fill(k);
                this.swap();
             } else {
-               this.job = pool().submit(() -> this.fill(k));
+               this.job = POOL.submit(() -> this.fill(k));
             }
          }
       }
