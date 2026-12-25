@@ -36,7 +36,7 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
-## Neu in 1.9.15 (kommt als Nächstes, noch nicht im Download)
+## Neu in 1.9.15
 
 - Zweiter Stil „Cyber“: Unter Menü und Design, unten rechts im großen Menü oder in der `#`-Übersicht stellst du den ganzen Client um, von der Wüste auf Dunkelblau, Hellblau und Lila. Startbild, Ladebilder, Menüs, Schrift, Anzeigen und Himmel ziehen mit (nachts Polarlicht über einer Neon-Stadt), aus „Allah Client“ wird „Cyber Client“. Die Windows-App sieht dann auch so aus
 - Minispiele mit Animationen: Bei Blackjack fliegen die Karten einzeln vom Stapel und drehen sich um. Der Dealer deckt seine verdeckte Karte auf und zieht dann sichtbar eine nach der anderen. Dazu wirbelt die Münze, das Glücksrad bremst Feld für Feld, das Giveaway läuft wie eine Rolle auf den Gewinner zu, und Snake gleitet
