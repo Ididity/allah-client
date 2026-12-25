@@ -218,7 +218,10 @@ public class Convert {
                   case "HEAD" -> { k = cut ? "CUT" : "HEAD"; if (cut) wr = Type.getObjectType("java/lang/Object"); }
                   case "RETURN", "TAIL" -> {
                      k = where.equals("TAIL") ? "TAIL" : "RET";
-                     if (cut) { if (tr.getSort() == Type.VOID || !k.equals("RET")) { bad("Abbruch am Ende: " + m.name); continue; } k = "VAL"; wa.add(0, tr); wr = tr; }
+                     // Fragt der Haken nach dem Ergebnis, muss er es auch bekommen
+                     boolean asks = false;
+                     for (AbstractInsnNode i : m.instructions) asks |= i instanceof MethodInsnNode x && x.name.startsWith("getReturnValue");
+                     if (cut || asks) { if (tr.getSort() == Type.VOID || !k.equals("RET")) { bad("Abbruch oder Ergebnis am Ende: " + m.name); continue; } k = "VAL"; wa.add(0, tr); wr = tr; }
                   }
                   case "FIELD" -> { k = "BEFORE"; Integer op = val(at, "opcode", -1); String tg = val(at, "target", ""); extra = op + tg; }
                   default -> { bad("Stelle " + where); continue; }
