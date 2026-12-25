@@ -1,6 +1,7 @@
 package allahclient.util;
 
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -450,9 +451,71 @@ public final class Dmg {
       }
    }
 
+   /** Meine Explosionen, die der Server noch nicht gemeldet hat. */
+   private static final java.util.List<Boom> mine = new java.util.ArrayList<>();
+   /** Für den Test: so viele Explosionen waren nicht von mir. */
+   public static int others;
+
+   private record Boom(Vec3 at, long tick) {
+   }
+
+   /**
+    * Der Server meldet eine Explosion: jetzt ausrechnen, wie viel jeder davon abbekommt. Auch bei denen, die andere
+    * ausgelöst haben, die schützen genauso vor dem nächsten Treffer.
+    */
+   public static void heard(Vec3 at, float power) {
+      if (mc.level == null) {
+         return;
+      }
+
+      long n = Inv.now();
+      boolean own = false;
+
+      for (Iterator<Boom> it = mine.iterator(); it.hasNext();) {
+         Boom b = it.next();
+         if (n - b.tick > 40L) {
+            it.remove();
+         } else if (!own && b.at.distanceToSqr(at) < 0.25) {
+            own = true;
+            it.remove();
+         }
+      }
+
+      others += own ? 0 : 1;
+      blasts.values().removeIf(b -> n - b.tick > 10L);
+
+      for (Entity e : mc.level.entitiesForRendering()) {
+         if (e instanceof LivingEntity l && l.isAlive() && l.distanceToSqr(at) < power * power * 4.0F + 16.0F) {
+            float raw;
+            if (l == mc.player) {
+               raw = explosionRaw(l, at, power);
+            } else {
+               Flight f = Spots.ahead(l, -Spots.lag());
+               raw = raw(l, f.far(at.x, at.y, at.z), f.seen(at.x, at.y, at.z), power);
+            }
+
+            if (raw > 0.0F) {
+               blasts.put(l.getId(), new Blast(raw, n));
+               if (!own) {
+                  foreign(l, raw, n);
+               }
+            }
+         }
+      }
+   }
+
+   private static void foreign(LivingEntity l, float raw, long n) {
+      Dmg.Frame f = frames.get(l.getId());
+      if (l.hurtTime >= 9) {
+         frames.put(l.getId(), new Dmg.Frame(raw, n - Spots.lag(), true));
+      } else if (f != null && raw > f.raw && protectedFor(l) > 0) {
+         frames.put(l.getId(), new Dmg.Frame(raw, f.start, f.seen));
+      }
+   }
+
    public static void exploded(Vec3 var0, float var1) {
       if (mc.level != null) {
-         blasts.values().removeIf(b -> Inv.now() - b.tick > 10L);
+         mine.add(new Boom(var0, Inv.now()));
 
          for (Entity var3 : mc.level.entitiesForRendering()) {
             if (var3 instanceof LivingEntity var4 && var4.isAlive() && var4.distanceToSqr(var0) < var1 * var1 * 4.0F) {
@@ -466,7 +529,6 @@ public final class Dmg {
                   Spots.blast(var4, var0, seen, protectedFor(var4) <= 0);
                }
 
-               blasts.put(var4.getId(), new Blast(raw, Inv.now()));
                dealt(var4, raw);
             }
          }

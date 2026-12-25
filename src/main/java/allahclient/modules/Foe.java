@@ -73,7 +73,7 @@ public final class Foe {
       private float open;
 
       public Bar() {
-         super("Gegner-Leiste", "Zeigt oben alle Items, die dein Gegner schon in der Hand hatte oder anhat, mit Anzahl.", 50.0, 3.0, true, true);
+         super("Gegner-Leiste", "Zeigt oben alle Items, die dein Gegner schon in der Hand hatte, aufgehoben hat oder trägt, mit Anzahl. Ausführlicher: „Inv erkennen“.", 50.0, 3.0, true, true);
          this.words = "Inventar Inventory Gegner Items lesen Fullbox";
       }
 
@@ -153,7 +153,7 @@ public final class Foe {
       private float open, bar = 1.0F;
 
       public Card() {
-         super("Gegner-Karte", "Zeigt Kopf, Name, Leben, Rüstung und verbrauchte Totems von deinem Gegner, zusammen mit der Gegner-Leiste.", 78.0, 55.0, true, true);
+         super("Gegner-Karte", "Zeigt Kopf, Name, Leben, Rüstung und verbrauchte Totems von deinem Gegner. ≈ vor dem Leben heißt: Der Server schickt falsche Werte, darum ist es ausgerechnet.", 78.0, 55.0, true, true);
          this.words = "Leben Health Gegner Target HP";
       }
 

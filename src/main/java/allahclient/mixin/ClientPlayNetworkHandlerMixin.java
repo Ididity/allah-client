@@ -75,6 +75,19 @@ public class ClientPlayNetworkHandlerMixin {
       }
    }
 
+   @Inject(method = "handleExplosion", at = @At("TAIL"))
+   private void allah$boom(net.minecraft.network.protocol.game.ClientboundExplodePacket p, CallbackInfo ci) {
+//#if >=26.4
+      net.minecraft.sounds.SoundEvent s = p.explosionSound().map(h -> h.value()).orElse(null);
+//#else
+      net.minecraft.sounds.SoundEvent s = p.explosionSound().value();
+//#endif
+      // Windkugeln melden sich genauso, machen aber keinen Schaden
+      if (s == null || s == net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE.value()) {
+         allahclient.util.Dmg.heard(p.center(), p.radius());
+      }
+   }
+
    /** Vorher, denn danach ist das Item schon weg. */
    @Inject(method = "handleTakeItemEntity", at = @At("HEAD"))
    private void allah$took(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket p, CallbackInfo ci) {

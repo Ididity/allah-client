@@ -32,6 +32,9 @@ public final class Life {
    /** In dieser Zeit ausgerechnet und wirklich verloren, und was sich seit der letzten Änderung angesammelt hat. */
    private float due, lost, silent;
    private boolean vague;
+   /** Wann zuletzt Schaden kam, und ob sich der Wert auch ohne Schaden ändert. */
+   private long harmed = -100L;
+   private boolean lively;
 
    private static final class Sum {
       float hearts = 20.0F, gold, fast = 10.0F;
@@ -61,10 +64,21 @@ public final class Life {
          }
       }
 
-      /** Heilung durch Effekt und durch Sattsein. */
-      void tick(long now, float most) {
+      /**
+       * Heilung durch Effekt und durch Sattsein. steps: Der Server meldet jede Änderung, nur mit falschem Wert. Dann heißt
+       * eine Meldung ohne Schaden genau ein halbes Herz mehr.
+       */
+      void tick(long now, float most, boolean steps, boolean step) {
          if (now >= this.goldEnd) {
             this.gold = 0.0F;
+         }
+
+         if (steps) {
+            if (step) {
+               this.hearts = Math.min(this.hearts + 1.0F, most);
+            }
+
+            return;
          }
 
          if (now < this.regenEnd && now % 25L == 0L) {
@@ -128,14 +142,22 @@ public final class Life {
       return Math.round(lies) + " falsch, " + Math.round(truths) + " richtig";
    }
 
-   /** Ausgerechneter Schaden. sure: Es war mein Schlag oder eine Explosion, dann stimmt er ziemlich genau. */
-   static void hurt(LivingEntity e, float amount, boolean sure) {
+   /** Ausgerechneter Schaden. sure: Es war mein Schlag oder eine Explosion, dann stimmt er ziemlich genau. at: seit wann er da ist. */
+   static void hurt(LivingEntity e, float amount, boolean sure, long at) {
       if (e instanceof Player && e != mc.player) {
          Life l = get(e);
+         if (l.popAt >= at) {
+            // Genau dieser Treffer hat das Totem gekostet, danach hat er wieder ein halbes Herz
+            l.open(Inv.now());
+            l.harmed = Inv.now();
+            return;
+         }
+
          l.near.hurt(amount);
          l.whole.hurt(amount);
          l.open(Inv.now());
          l.due += amount;
+         l.harmed = Inv.now();
          l.silent += amount;
          l.vague |= !sure;
       }
@@ -224,6 +246,7 @@ public final class Life {
          this.told = -1.0F;
          this.odd = false;
          this.known = this.fits = 0;
+         this.lively = false;
          this.due = this.lost = this.silent = 0.0F;
          this.busy = -100L;
          this.near.set(most, 0.0F);
@@ -233,14 +256,16 @@ public final class Life {
       }
 
       if (p.hurtTime > this.hurtTime) {
-         this.hurtAt = now;
+         this.hurtAt = this.harmed = now;
          this.open(now);
       }
 
       this.hurtTime = p.hurtTime;
-      this.near.tick(now, most);
-      this.whole.tick(now, most);
       float d = this.told < 0.0F ? 0.0F : h - this.told;
+      boolean step = Math.abs(d) > 0.01F && now - this.harmed > 1L && now - this.popAt > 3L;
+      this.lively |= step;
+      this.near.tick(now, most, this.lively, step);
+      this.whole.tick(now, most, this.lively, step);
       boolean fits = Math.abs(h - this.near.hearts) <= NEAR, popped = now - this.popAt <= 3L;
       if (Math.abs(d) > 0.01F) {
          this.silent = 0.0F;
@@ -258,6 +283,11 @@ public final class Life {
                this.lie();
             }
          }
+      }
+
+      // Nach einem Totem hat er genau ein halbes Herz. Steht da etwas anderes, ist es erfunden
+      if (now - this.popAt == 4L && h > this.near.hearts + 2.5F) {
+         this.lie();
       }
 
       boolean quiet = now > this.busy;

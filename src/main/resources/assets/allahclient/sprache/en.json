@@ -2657,13 +2657,14 @@
   "Nur ab diesem Schaden": "Only from this damage",
   "Macht der Crystal beim Gegner weniger Schaden, wird nicht gewartet": "If the crystal does less damage to the enemy, there is no waiting",
   "Gegner-Leiste": "Enemy Bar",
-  "Zeigt oben alle Items, die dein Gegner schon in der Hand hatte oder anhat, mit Anzahl.": "Shows all items your enemy has held or is wearing at the top, with counts.",
+  "Zeigt oben alle Items, die dein Gegner schon in der Hand hatte, aufgehoben hat oder trägt, mit Anzahl. Ausführlicher: „Inv erkennen“.": "Shows every item your enemy has held, picked up or is wearing at the top, with counts. For more detail use \"Inventory Scanner\".",
   "Bei Auto Fullbox kurz Inventar zeigen": "Show inventory briefly with Auto Fullbox",
   "So lange": "For this long",
   "Im Kampf zeigen": "Show in fights",
   "Gegner-Karte": "Enemy Card",
-  "Zeigt Kopf, Name, Leben, Rüstung und verbrauchte Totems von deinem Gegner, zusammen mit der Gegner-Leiste.": "Shows head, name, health, armor and used totems of your enemy, together with the enemy bar.",
+  "Zeigt Kopf, Name, Leben, Rüstung und verbrauchte Totems von deinem Gegner. ≈ vor dem Leben heißt: Der Server schickt falsche Werte, darum ist es ausgerechnet.": "Shows head, name, health, armor and used totems of your enemy. ≈ before the health means the server sends wrong values, so it is calculated.",
   "Kopf zeigen": "Show head",
   "Text, wenn die Fullbox zu ist": "Text when the full box is closed",
-  "Farbe vom Text": "Text color"
+  "Farbe vom Text": "Text color",
+  "Große Kacheln": "Big tiles"
 }

@@ -297,7 +297,8 @@ final class Look {
             Mods.foe(0.5, 101, 4.2, 180.0F);
          }).act((mc, t) -> {
             Module box = module("Auto Fullbox");
-            if (t == 1 || t == n + 8) box.set(t == 1, false);
+            // Vor dem Umsetzen aus, sonst klickt sie noch, während der Server auf meine neue Stelle wartet
+            if (t == 1 || t == n + 7) box.set(t == 1, false);
          });
       }
       new Pic("Gegner-Leiste", "im Kampf").ticks(50).world(Look::rich).act(Look::brawl);
@@ -313,6 +314,29 @@ final class Look {
          brawl(mc, t < 14 ? t * 2 : 60);
          if (t == 1) for (Module m : Modules.ALL) if (m.name.equals("Gegner-Karte") || m.name.equals("Platzier-Anzeige")) m.set(true, false);
          if (t == 16) for (Module m : Modules.ALL) if (m.name.equals("Auto Fullbox")) m.set(true, false);
+      });
+      for (int n : new int[]{12, 20, 22, 24, 26, 28, 30, 32, 34, 36}) {
+         new Pic("Platzier-Anzeige", "T-Tap nach " + n + " Ticks").look(0, 8).ticks(n + 8).world(() -> {
+            Mods.give(0, Items.NETHERITE_SWORD, 1);
+            Mods.give(1, Items.OBSIDIAN, 64);
+            Mods.give(2, Items.END_CRYSTAL, 64);
+            Mods.give(4, Items.TOTEM_OF_UNDYING, 1);
+            Mods.foe(0.5, 101, 3.8, 180.0F);
+            Mods.foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            Mods.foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            Bench.armor(Mods.me, 4);
+         }).act((mc, t) -> {
+            var tap = allahclient.core.Modules.get(allahclient.modules.Crystal.AutoTTap.class);
+            if (t == 4 || t == n + 7) tap.set(t == 4, false);
+            if (t == 7) tap.trigger(false);
+         });
+      }
+
+      new Pic("Item-Zähler", "große Kacheln").ticks(30).set("Anordnung", 2).world(() -> {
+         Mods.give(0, Items.TOTEM_OF_UNDYING, 1);
+         Mods.give(1, Items.END_CRYSTAL, 64);
+         Mods.give(2, Items.OBSIDIAN, 64);
+         Mods.give(3, Items.GOLDEN_APPLE, 40);
       });
       new Pic("Platzier-Anzeige", "Selbst-Box von innen").look(30, -20).ticks(16).world(() -> Mods.give(0, Items.OBSIDIAN, 64)).act((mc, t) -> {
          if (t == 1 || t == 16) module("Selbst-Box").set(t == 1, false);

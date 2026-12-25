@@ -1646,13 +1646,29 @@ public final class Hud {
          "minecraft:experience_bottle"
       );
       private final Setting.Bool zero;
-      private final Setting.Mode way = this.mode("Anordnung", 0, "Nebeneinander", "Untereinander");
+      private final Setting.Mode way = this.mode("Anordnung", 0, "Nebeneinander", "Untereinander", "Große Kacheln");
       private final Setting.Num few;
 
       public ItemCounter() {
          super("Item-Zähler", "Zählt Totems, Crystals und andere Items im Inventar.", 11.0, 98.6, false);
          this.zero = this.bool("Auch bei 0 anzeigen", true);
          this.few = this.num("Rot ab", 1.0, 0.0, 64.0, 1.0, "Stück");
+      }
+
+      /** Für jedes Item eine eigene Kachel, großes Bild und darunter die Zahl. */
+      private void tiles(Draw d, List<Item> what, List<Integer> many) {
+         float left = this.x;
+
+         for (int i = 0; i < what.size(); i++) {
+            this.x = left + i * 45.0F;
+            this.panel(d, 40.0F, 48.0F);
+            d.item(new ItemStack((ItemLike)what.get(i)), this.x + 9.0F, this.y + 7.0F, 22.0F);
+            this.txt(d, String.valueOf(many.get(i)), this.x + 20.0F, this.y + 38.0F, Hud.N, many.get(i) <= this.few.get() ? -685462 : this.ink(), 0.5F);
+         }
+
+         this.x = left;
+         this.w = Math.max(40.0F, what.size() * 45.0F - 5.0F);
+         this.h = 48.0F;
       }
 
       @Override
@@ -1673,6 +1689,11 @@ public final class Hud {
          }
 
          boolean var10 = this.way.is(1);
+         if (this.way.is(2)) {
+            this.tiles(var1, var3, var4);
+            return;
+         }
+
          if (var10) {
             this.panel(var1, 48.0F, Math.max(1, var3.size()) * 18 + 8);
          } else {

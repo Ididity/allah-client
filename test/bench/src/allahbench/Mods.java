@@ -55,6 +55,9 @@ import net.minecraft.world.phys.Vec3;
 final class Mods {
    private static final int G = 71;
    private static final List<Task> ALL = new ArrayList<>();
+   /** Größter und mittlerer Fehler vom angezeigten Leben. */
+   private static double[] off = new double[2];
+
    /** Kommt erst dran, wenn das Gelände steht. */
    static final List<Runnable> FILL = new ArrayList<>();
    /** Kommt dran, wenn ich dort stehe. */
@@ -878,14 +881,59 @@ final class Mods {
          else aim(mc, 2.5, 101.6, 2.5);
          click(mc, t == 20 || t == 24);
       }).value(() -> foe.hurts.stream().filter(Dummy.Hurt::blast).mapToDouble(h -> h.before() - h.after()).max().orElse(0.0)).end(() -> foe.hurts.stream().anyMatch(h -> h.blast() && h.before() - h.after() > 13.5F));
-      new Task("Gegner-Karte", "Server schickt erfundenes Leben").ticks(150).look(0, 5).build(() -> {
-         give(0, Items.NETHERITE_SWORD, 1);
-         foe(0.5, 101, 3.0, 180.0F);
-         foe.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1.0);
-      }).server(t -> {
-         if (t % 7 == 3) lie(1.0F + l.getRandom().nextInt(19));
-         if (t % 10 == 0) life(t);
-      }).client((mc, t) -> click(mc, t > 10 && t % 14 == 0)).value(() -> life(-1)).end(() -> life(-1) < 3.0);
+      // Schlägt ein Modul von allein auf Crystals, muss trotzdem jeder voll zählen
+      for (String who : new String[]{"Crystal Aura", "Crystal Makro"}) {
+         Task q = new Task(who, "mit Crystal-Timing, dazu mein Schwert").ticks(200).look(0, 29).build(() -> {
+            firm();
+            give(0, Items.NETHERITE_SWORD, 1);
+            give(1, Items.END_CRYSTAL, 64);
+            give(2, Items.OBSIDIAN, 64);
+            foe.snapTo(0.5, 101, 4.9, 180.0F, 0.0F);
+         }).server(t -> {
+            // Sonst ist er nach drei Crystals tot, und meins genauso
+            foe.setHealth(20.0F);
+            me.setHealth(20.0F);
+            foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            if (t % 45 == 20) foe.hurtServer(l, l.damageSources().playerAttack(me), 17.0F);
+            if (t == 198) loose();
+         });
+         if (who.equals("Crystal Aura")) q.set("Aktiv", 1);
+         else q.key(8, 190);
+         q.value(() -> foe.hurts.stream().filter(Dummy.Hurt::blast).filter(h -> h.before() - h.after() < 9.0F && !h.pop()).count())
+            .end(() -> foe.hurts.stream().filter(h -> h.blast() && (h.pop() || h.before() - h.after() >= 9.0F)).count() >= 4
+               && foe.hurts.stream().filter(h -> h.blast() && !h.pop() && h.before() - h.after() < 9.0F).count() == 0);
+      }
+
+      String[] lies = {"Server würfelt das Leben", "Server sagt immer 20", "Server lügt manchmal"};
+      for (int k = 1; k <= 3; k++) {
+         final int how = k;
+         new Task("Gegner-Karte", lies[k - 1]).ticks(260).look(0, 5).build(() -> {
+            give(0, Items.NETHERITE_SWORD, 1);
+            Liar.install(me);
+            foe(0.5, 101, 3.0, 180.0F);
+            Liar.about(foe, how);
+            foe.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+            foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            foe.getFoodData().setSaturation(20.0F);
+            Bench.armor(me, 4);
+            me.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+            foe.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+            off = new double[2];
+         }).server(t -> {
+            // Ab und zu etwas Größeres als mein Schwert
+            if (t == 60 || t == 150) l.explode(null, 3.2, 101.0, 3.0, 6.0F, false, net.minecraft.world.level.Level.ExplosionInteraction.NONE);
+            if (t > 20) {
+               double d = life(t);
+               off[0] = Math.max(off[0], d);
+               off[1] += d / 239.0;
+            }
+            if (t == 258) {
+               Liar.mode = 0;
+               loose();
+            }
+         }).client((mc, t) -> click(mc, t > 10 && t % 14 == 0)).value(() -> off[1]).end(() -> off[1] < 1.5);
+      }
    }
 
    private static void firm() {
@@ -901,7 +949,7 @@ final class Mods {
       me.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.EXPLOSION_KNOCKBACK_RESISTANCE).setBaseValue(0.0);
    }
 
-   /** Meldet mir ein falsches Leben vom Gegner, so wie es manche Server machen. */
+   /** Meldet mir ein falsches Leben vom Gegner. */
    @SuppressWarnings({"unchecked", "rawtypes"})
    static void lie(float hp) {
       var all = foe.getEntityData().getNonDefaultValues();
@@ -919,7 +967,7 @@ final class Mods {
       Minecraft mc = Minecraft.getInstance();
       if (foe == null || mc.level == null || !(mc.level.getEntity(foe.getId()) instanceof net.minecraft.world.entity.LivingEntity e)) return 99.0;
       double shown = allahclient.util.Life.of(e), real = foe.getHealth() + foe.getAbsorptionAmount();
-      if (t >= 0) System.out.println(String.format(Locale.ROOT, "[BENCH] LEBEN %d echt %.1f gemeldet %.1f gezeigt %.1f %s", t, real, e.getHealth(), shown, (allahclient.util.Life.counted(e) ? "gerechnet " : "vom Server ") + allahclient.util.Life.score()));
+      if (t % 10 == 0) System.out.println(String.format(Locale.ROOT, "[BENCH] LEBEN %d echt %.1f gemeldet %.1f gezeigt %.1f %s", t, real, e.getHealth(), shown, (allahclient.util.Life.counted(e) ? "gerechnet " : "vom Server ") + allahclient.util.Life.score()));
       return Math.abs(shown - real);
    }
 

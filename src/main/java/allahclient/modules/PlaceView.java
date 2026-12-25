@@ -86,7 +86,10 @@ public class PlaceView extends Module {
          if (this.numbers.value && m.kind == Marks.CRYSTAL && m.number > 0) {
             float[] at = d.project(m.hull().middle);
             if (at != null) {
-               d.shadow(String.valueOf(m.number), at[0], at[1], Draw.Font.BOLD, Draw.fade(-1, k), 0.5F);
+               float s = Compat.clamp(5.0F / (float)Math.max(1.0, m.hull().middle.distanceTo(Projector.cam)), 0.5F, 1.4F);
+               d.zoom(at[0], at[1], s);
+               d.shadow(String.valueOf(m.number), at[0], at[1], Draw.Font.TITLE, Draw.fade(-1, k), 0.5F);
+               d.unzoom(s);
             }
          }
 

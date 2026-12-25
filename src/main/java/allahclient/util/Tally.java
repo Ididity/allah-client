@@ -56,11 +56,11 @@ public final class Tally {
    }
 
    /** Ausgerechneter Schaden, siehe Hits. */
-   static void hurt(LivingEntity e, float amount, boolean sure) {
+   static void hurt(LivingEntity e, float amount, boolean sure, long at) {
       if (e instanceof Player) {
          Tally t = ALL.computeIfAbsent(e.getUUID(), k -> new Tally());
          t.damage += amount;
-         Life.hurt(e, amount, sure);
+         Life.hurt(e, amount, sure, at);
          t.hurt = Inv.now();
       }
    }

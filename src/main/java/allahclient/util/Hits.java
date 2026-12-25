@@ -17,9 +17,10 @@ public final class Hits {
    private Hits() {
    }
 
-   private static void show(LivingEntity e, float amount, boolean sure) {
+   /** at: seit wann der Treffer da ist. */
+   private static void show(LivingEntity e, float amount, boolean sure, long at) {
       if (amount > 0.04F) {
-         Tally.hurt(e, amount, sure);
+         Tally.hurt(e, amount, sure, at);
          Render.DamageNumbers.hurt(e, amount);
       }
    }
@@ -36,10 +37,10 @@ public final class Hits {
    }
 
    /** Der Treffer kam in der Schutzzeit an: dann zählt nur, was über dem letzten liegt. */
-   private static void extra(LivingEntity l, Track t, float raw, DamageSource s, boolean mine, long n) {
+   private static void extra(LivingEntity l, Track t, float raw, DamageSource s, boolean mine, long n, long at) {
       // War schon der Treffer davor unbekannt, ist auch der Rest nicht sicher
       if (n - t.tick <= 10L && t.raw > 0.0F && raw > t.raw + 0.01F) {
-         show(l, Hurt.real(l, raw - t.raw, s, mine), true);
+         show(l, Hurt.real(l, raw - t.raw, s, mine), true, at);
          t.raw = raw;
       }
    }
@@ -93,13 +94,13 @@ public final class Hits {
 
                t.raw = raw;
                t.tick = n;
-               show(l, real, sure);
+               show(l, real, sure, n);
             } else if (blast > 0.0F && boom != t.boom && Inv.now() - boom >= 1L) {
                t.boom = boom;
-               extra(l, t, blast, mc.level.damageSources().explosion(null), false, n);
+               extra(l, t, blast, mc.level.damageSources().explosion(null), false, n, boom);
             } else if (t.open && n - t.at > lag + 2) {
                t.open = false;
-               extra(l, t, t.mine, mc.level.damageSources().playerAttack(mc.player), true, n);
+               extra(l, t, t.mine, mc.level.damageSources().playerAttack(mc.player), true, n, t.at);
             }
          }
       }
