@@ -1,0 +1,105 @@
+package allahclient.modules;
+
+import allahclient.core.Category;
+import allahclient.core.Module;
+import allahclient.core.Modules;
+import allahclient.core.Setting;
+import allahclient.util.Act;
+import allahclient.util.Dmg;
+import allahclient.util.Inv;
+import allahclient.util.Targets;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.player.Player;
+
+/** Nach einem Treffer nimmt der Gegner eine halbe Sekunde lang kaum Schaden. So lange hält das hier den Schlag auf den Crystal zurück. */
+public class CrystalTiming extends Module {
+   private final Setting.Bool mine = this.bool("Auch bei deinen eigenen Klicks", true);
+   private final Setting.Num most = this.num("Höchstens warten", 11.0, 1.0, 20.0, 1.0, "Ticks");
+   private final Setting.Num least = this.num("Nur ab diesem Schaden", 3.0, 0.0, 20.0, 0.5, "").tip("Macht der Crystal beim Gegner weniger Schaden, wird nicht gewartet");
+   private Entity crystal;
+   private LivingEntity prey;
+   private long until;
+
+   public CrystalTiming() {
+      super("Crystal-Timing", Category.CRYSTAL, false, "Sprengt Crystals erst, wenn der Gegner nach einem Treffer wieder vollen Schaden nimmt. Schlägst du zu früh drauf, wartet der Client den kurzen Rest ab.");
+      this.words = "Hit Protection Schutzzeit Iframes Hurttime Crystal warten";
+      this.defaultOn();
+   }
+
+   @Override
+   public void onDisable() {
+      this.crystal = null;
+   }
+
+   /** Wer von diesem Crystal am meisten abbekommt. */
+   private LivingEntity best(Entity c) {
+      LivingEntity best = null;
+      float top = this.least.f();
+
+      for (Player p : mc.level.players()) {
+         if (p != mc.player && p.isAlive() && Targets.enemy(p) && p.distanceToSqr(c) < 144.0) {
+            float d = Dmg.explosion(p, c.position(), 6.0F);
+            if (d >= top) {
+               top = d;
+               best = p;
+            }
+         }
+      }
+
+      return best;
+   }
+
+   /** true: Dieser Schlag kommt erst gleich, wenn der Schaden wieder voll zählt. */
+   public static boolean later(Entity e) {
+      CrystalTiming m = Modules.get(CrystalTiming.class);
+      if (m == null || !m.active() || !(e instanceof EndCrystal)) {
+         return false;
+      }
+
+      Module by = Modules.current;
+      // T-Tap und Dtap haben das schon in ihrem Plan
+      if (by instanceof Crystal.AutoTTap || by instanceof Crystal.AutoDtap || by == null && !m.mine.value) {
+         return false;
+      }
+
+      long now = Inv.now();
+      if (m.crystal == e) {
+         return now < m.until && Dmg.protectedFor(m.prey) > 0;
+      }
+
+      LivingEntity p = m.best(e);
+      int left = p == null ? 0 : Dmg.protectedFor(p);
+      if (left <= 0 || left > m.most.i()) {
+         return false;
+      }
+
+      // Reicht der Rest schon für ein Totem, dann sofort
+      float raw = Dmg.explosionRaw(p, e.position(), 6.0F), rest = Dmg.counts(p, raw);
+      if (rest > 0.0F && Dmg.reduce(p, rest) >= Dmg.health(p)) {
+         return false;
+      }
+
+      m.crystal = e;
+      m.prey = p;
+      m.until = now + left + 2L;
+      return true;
+   }
+
+   @Override
+   public void onTick() {
+      Entity c = this.crystal;
+      if (c == null) {
+         return;
+      }
+
+      if (c.isRemoved() || c.level() != mc.level || Act.distance(c) > mc.player.entityInteractionRange()) {
+         this.crystal = null;
+      } else if (Inv.now() >= this.until || Dmg.protectedFor(this.prey) <= 0) {
+         this.crystal = null;
+         this.until = 0L;
+         Act.attackNow(c);
+      }
+   }
+}

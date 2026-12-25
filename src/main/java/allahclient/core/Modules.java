@@ -119,6 +119,7 @@ public final class Modules {
          new Fight.Extinguish()
       );
       add(
+         new allahclient.modules.CrystalTiming(),
          new Crystal.CrystalAura(),
          new Crystal.CrystalMacro(),
          new Crystal.CrystalBreaker(),

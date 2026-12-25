@@ -50,6 +50,12 @@ public class InteractionManagerMixin {
                return;
             }
 
+            if (allahclient.modules.CrystalTiming.later(var2)) {
+               Act.hold();
+               var3.cancel();
+               return;
+            }
+
 //#if >=26.3
             if (allahclient.modules.Pvp.MaceDamage.later(var2)) {
                Act.hold();

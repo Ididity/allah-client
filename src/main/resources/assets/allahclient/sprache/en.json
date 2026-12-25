@@ -2648,5 +2648,11 @@
   "Reihenfolge als Zahl": "Order as number",
   "Gesetztes leuchtet nach": "Placed ones keep glowing",
   "Von Hand gesetzt": "Placed by hand",
-  "Obsidian und Crystals": "Obsidian and crystals"
+  "Obsidian und Crystals": "Obsidian and crystals",
+  "Crystal-Timing": "Crystal Timing",
+  "Sprengt Crystals erst, wenn der Gegner nach einem Treffer wieder vollen Schaden nimmt. Schlägst du zu früh drauf, wartet der Client den kurzen Rest ab.": "Blows up crystals only when the enemy takes full damage again after a hit. If you hit too early, the client waits out the short rest.",
+  "Auch bei deinen eigenen Klicks": "Also for your own clicks",
+  "Höchstens warten": "Wait at most",
+  "Nur ab diesem Schaden": "Only from this damage",
+  "Macht der Crystal beim Gegner weniger Schaden, wird nicht gewartet": "If the crystal does less damage to the enemy, there is no waiting"
 }
