@@ -66,6 +66,11 @@ final class Chat {
                String f = Facts.find(q);
                System.out.println("[BENCH] KI FRAGE " + q + "  (" + (System.nanoTime() - t) / 1000L + " us, " + f.length() + " Zeichen)");
                f.lines().forEach(l -> System.out.println("[BENCH] KI   " + l));
+               Boolean de = Talk.german(q);
+               String r = Facts.recipe(q, de == null || de);
+               if (r != null) {
+                  System.out.println("[BENCH] KI   REZEPT " + r);
+               }
             }
          }
       } else if (id == 1) {
