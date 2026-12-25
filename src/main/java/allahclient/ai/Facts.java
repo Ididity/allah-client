@@ -267,6 +267,42 @@ public final class Facts {
       return b.toString();
    }
 
+   /** Wörter um den Namen herum, wenn jemand nur nach einem Rezept fragt. */
+   private static final Set<String> ASK = Set.copyOf(stems("wie was baue bau bauen baut baust man ich du wir crafte craften craftet craftest crafting mache machen macht machst mach stelle stellt stellen her hin herstellen herstellt "
+      + "ein eine einen einem eines der die das den dem rezept rezepte rezeptur für fuer von vom brauche brauchst braucht brauchen brauch kann kannst können bitte mal mir sag sage zeig zeige erklär erkläre eigentlich nochmal noch jetzt "
+      + "in minecraft und denn zum zur geht bekomme kriege how do does you i to craft make build create a an the recipe for of what is whats need please can me tell show"));
+   /** Eins davon muss dabei sein, sonst ging es um etwas anderes. */
+   private static final Set<String> CRAFT = Set.copyOf(stems("baue bau bauen baut baust crafte craften craftet craftest crafting craft mache machen macht machst make build create herstellen herstellt stelle stellt rezept rezepte rezeptur recipe"));
+
+   /** Wollte jemand nur wissen, wie man eine Sache baut? Dann genau das Rezept, zum Vorlesen. Sonst null. */
+   public static String recipe(String question, boolean german) {
+      List<String> w = stems(question);
+      if (w.size() > 14 || w.stream().noneMatch(CRAFT::contains)) {
+         return null;
+      }
+
+      Index i = index();
+      for (int n = Math.min(WORDS, w.size()); n > 0; n--) {
+         for (int a = 0; a + n <= w.size(); a++) {
+            Hit h = i.names.get(String.join("", w.subList(a, a + n)));
+            if (h == null || !i.recipes.containsKey(h.id)) {
+               continue;
+            }
+
+            List<String> rest = new ArrayList<>(w.subList(0, a));
+            rest.addAll(w.subList(a + n, w.size()));
+            if (rest.stream().noneMatch(CRAFT::contains) || !ASK.containsAll(rest)) {
+               continue;
+            }
+
+            JsonObject o = i.recipes.get(h.id).get(0);
+            return name(i, h.id, german) + ": " + recipe(i, o, german);
+         }
+      }
+
+      return null;
+   }
+
    private static boolean free(boolean[] used, int a, int n) {
       for (int k = a; k < a + n; k++) {
          if (used[k]) {
@@ -363,7 +399,7 @@ public final class Facts {
       if (t.equals("crafting_shaped")) {
          JsonObject key = o.getAsJsonObject("key");
          Map<String, Integer> count = new LinkedHashMap<>();
-         List<String> rows = new ArrayList<>();
+         List<List<String>> rows = new ArrayList<>();
          for (JsonElement r : o.getAsJsonArray("pattern")) {
             List<String> row = new ArrayList<>();
             for (char c : r.getAsString().toCharArray()) {
@@ -375,11 +411,11 @@ public final class Facts {
                }
             }
 
-            rows.add(String.join(", ", row));
+            rows.add(row);
          }
 
          sum(b, count, german);
-         b.append(german ? ". Reihen von oben nach unten: " : ". Rows from top to bottom: ").append(String.join(" / ", rows));
+         b.append(". ").append(rows(rows, count.size(), german));
       } else if (t.equals("crafting_shapeless")) {
          Map<String, Integer> count = new LinkedHashMap<>();
          for (JsonElement e : o.getAsJsonArray("ingredients")) {
@@ -404,10 +440,34 @@ public final class Facts {
       return b + (n > 1 ? (german ? ". Ergibt " : ". Makes ") + n : "") + ".";
    }
 
+   /** Wo was hinkommt, so wie man es sagen würde. */
+   private static String rows(List<List<String>> rows, int kinds, boolean german) {
+      String none = german ? "leer" : "empty";
+      if (kinds == 1 && rows.stream().noneMatch(r -> r.contains(none))) {
+         int h = rows.size(), w = rows.get(0).size();
+         return h * w == 1 ? (german ? "Einfach hineinlegen" : "Just put it in") : h == 3 && w == 3 ? (german ? "Alle neun Felder voll" : "Fill all nine slots")
+            : (german ? w + " nebeneinander" + (h > 1 ? " und " + h + " übereinander" : "") : w + " wide" + (h > 1 ? " and " + h + " high" : ""));
+      }
+
+      String[] at = rows.size() == 1 ? new String[]{german ? "Nebeneinander" : "Side by side"} : rows.size() == 2 ? new String[]{german ? "Oben" : "Top", german ? "darunter" : "below"}
+         : new String[]{german ? "Oben" : "Top", german ? "in der Mitte" : "middle", german ? "unten" : "bottom"};
+      List<String> l = new ArrayList<>();
+      for (int i = 0; i < rows.size(); i++) {
+         List<String> r = rows.get(i);
+         String first = r.get(0);
+         boolean same = r.stream().allMatch(first::equals);
+         String s = r.size() == 1 ? first : same ? r.size() + (german ? " mal " : " times ") + first
+            : r.size() == 3 && first.equals(none) && r.get(2).equals(none) ? (german ? "nur im mittleren Feld " : "only the center slot ") + r.get(1) : String.join(", ", r);
+         l.add(at[Math.min(i, at.length - 1)] + (rows.size() == 1 ? ": " : " ") + s);
+      }
+
+      return String.join("; ", l);
+   }
+
    private static void sum(StringBuilder b, Map<String, Integer> count, boolean german) {
       int k = 0;
       for (Map.Entry<String, Integer> e : count.entrySet()) {
-         b.append(k == 0 ? "" : (k == count.size() - 1 ? (german ? " und " : " and ") : ", ")).append(e.getValue()).append("x ").append(e.getKey());
+         b.append(k == 0 ? "" : (k == count.size() - 1 ? (german ? " und " : " and ") : ", ")).append(e.getValue()).append(german ? " mal " : " ").append(e.getKey());
          k++;
       }
    }

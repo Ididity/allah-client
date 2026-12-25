@@ -160,8 +160,14 @@ public final class Talk {
    private static final java.util.Set<String> ENGLISH = java.util.Set.of(("i you he she it we they me my your how what where who when why which is are was am do does did have has the a an and or but not no yes can could should will "
       + "on off with for from to at in please hello hi thanks there turn make tell say get craft build best").split(" "));
 
-   /** Die sicheren Angaben sind auf Deutsch. Wer in einer anderen Sprache fragt, soll trotzdem in seiner eigenen eine Antwort bekommen. */
-   static String language(String q) {
+   /** Ist das Deutsch oder Englisch? null: lässt sich nicht sagen. */
+   public static Boolean german(String q) {
+      int[] n = count(q);
+      return n[0] == n[1] ? null : (Boolean)(n[0] > n[1]);
+   }
+
+   /** Wie viele deutsche, englische und überhaupt wie viele Wörter das sind. */
+   private static int[] count(String q) {
       int de = 0, en = 0, n = 0;
       for (String w : q.toLowerCase(java.util.Locale.ROOT).split("[^\\p{L}']+")) {
          if (!w.isEmpty()) {
@@ -171,6 +177,13 @@ public final class Talk {
          }
       }
 
+      return new int[]{de, en, n};
+   }
+
+   /** Die sicheren Angaben sind auf Deutsch. Wer in einer anderen Sprache fragt, soll trotzdem in seiner eigenen eine Antwort bekommen. */
+   static String language(String q) {
+      int[] c = count(q);
+      int de = c[0], en = c[1], n = c[2];
       return en > de ? "\n\n[Answer in English.]" : de == 0 && n > 3 ? "\n\n[Answer in the language of this question: " + q + "]" : "";
    }
 

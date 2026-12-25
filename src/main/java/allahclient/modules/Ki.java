@@ -226,6 +226,16 @@ public final class Ki extends Module {
 
    /** Schaltet Module, wenn das gerade gewünscht war, und sagt, was passiert ist. null: Das war etwas anderes. */
    private String act(String s) {
+      Boolean de = Talk.german(s);
+      this.german = de == null ? this.german : de;
+      if (this.role.value.isBlank()) {
+         // Ein Rezept liest der Client lieber selbst vor, dann stimmt es immer
+         String r = Facts.recipe(s, this.speaksGerman());
+         if (r != null) {
+            return r;
+         }
+      }
+
       if (!this.switches.value) {
          return null;
       }
@@ -263,7 +273,15 @@ public final class Ki extends Module {
 
       this.meant = g;
       this.askedAt = System.currentTimeMillis();
-      return Lang.f("Meinst du %s?", names.get(g.keySet().iterator().next()).title());
+      return Lang.in(this.speaksGerman(), "Meinst du %s?", names.get(g.keySet().iterator().next()).title());
+   }
+
+   /** So wurde zuletzt mit ihr geredet. null: war noch nicht klar. */
+   private volatile Boolean german;
+
+   private boolean speaksGerman() {
+      Boolean g = this.german;
+      return g == null ? Lang.german() : g;
    }
 
    /** Danach habe ich gerade gefragt, ein Ja schaltet es. */
@@ -271,6 +289,7 @@ public final class Ki extends Module {
    private volatile long askedAt;
 
    private String flip(Map<String, Boolean> w, Map<String, Module> names) {
+      boolean de = this.speaksGerman();
       if (w.containsKey(Wish.ALL)) {
          int n = 0;
          for (Module m : Modules.ALL) {
@@ -280,7 +299,7 @@ public final class Ki extends Module {
             }
          }
 
-         return n == 0 ? Lang.t("Es war schon alles aus.") : Lang.f("%s Module sind jetzt aus.", n);
+         return n == 0 ? Lang.in(de, "Es war schon alles aus.") : Lang.in(de, "%s Module sind jetzt aus.", n);
       }
 
       Map<Module, Boolean> todo = new LinkedHashMap<>();
@@ -288,10 +307,10 @@ public final class Ki extends Module {
       List<String> l = new ArrayList<>();
       todo.forEach((m, on) -> {
          if (m.enabled() == on) {
-            l.add(Lang.f(on ? "%s war schon an" : "%s war schon aus", m.title()));
+            l.add(Lang.in(de, on ? "%s war schon an" : "%s war schon aus", m.title()));
          } else {
             m.set(on, false);
-            l.add(Lang.f(m.enabled() != on ? "%s lässt sich gerade nicht schalten" : on ? "%s ist jetzt an" : "%s ist jetzt aus", m.title()));
+            l.add(Lang.in(de, m.enabled() != on ? "%s lässt sich gerade nicht schalten" : on ? "%s ist jetzt an" : "%s ist jetzt aus", m.title()));
          }
       });
       return String.join(", ", l) + ".";
