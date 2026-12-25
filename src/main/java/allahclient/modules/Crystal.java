@@ -602,8 +602,9 @@ public final class Crystal {
             this.hitExtra = mc.player.getAttackStrengthScale(0.5F) > 0.9F ? Spots.extraKnock() : 0.0;
             this.weak = var1 instanceof LivingEntity e && Spots.lift(e, 0, this.hitExtra) < this.liftNeeded(e);
             this.firstHit = var1 instanceof LivingEntity var2 ? Dmg.meleeRaw(mc.player, var2) : 0.0F;
-            this.hurt = var1 instanceof LivingEntity e && Dmg.open(e) ? Dmg.melee(mc.player, e) : 0.0F;
-            this.hurtTick = Inv.now();
+            if (var1 instanceof LivingEntity e) {
+               this.dealt(e, Dmg.open(e) ? Dmg.melee(mc.player, e) : 0.0F);
+            }
          }
       }
 
@@ -843,6 +844,8 @@ public final class Crystal {
       private long lastAttack;
       private float hurt;
       private long hurtTick;
+      /** So viel Leben hatte er vor meinem letzten Treffer. */
+      private float before;
       private int idle;
       private int standing;
       /** Wie standing, aber seine eigenen Hüpfer zählen nicht als Flug: alle Ticks am Boden seit dem letzten Crystal. */
@@ -958,7 +961,8 @@ public final class Crystal {
          float life = this.effHealth(this.enemy);
          if (!this.hopes.isEmpty()) {
             life = 10.0F;
-         } else if (now - this.hurtTick < lag) {
+         } else if (now - this.hurtTick < lag + 3L && life > this.before - this.hurt * 0.5F) {
+            // Die Antwort vom Server ist noch unterwegs. Kommt sie später als sonst, gilt so lange, was ich ausgerechnet habe
             life -= this.hurt;
          }
 
@@ -2322,8 +2326,7 @@ public final class Crystal {
                this.tries = Math.max(0, this.tries - 1);
             }
 
-            this.hurt = s.dmg;
-            this.hurtTick = Inv.now();
+            this.dealt(this.enemy, s.dmg);
          } else if (s.sure > 0.4) {
             this.hopes.add(Inv.now());
             this.proofs.add(new double[]{Inv.now(), s.dmg - s.need});
@@ -2419,8 +2422,7 @@ public final class Crystal {
          this.lame = 0;
          this.stall = 0;
          this.swings++;
-         this.hurt = Dmg.melee(mc.player, this.enemy);
-         this.hurtTick = Inv.now();
+         this.dealt(this.enemy, Dmg.melee(mc.player, this.enemy));
          this.ours = true;
          Act.jog();
 
@@ -2965,8 +2967,8 @@ public final class Crystal {
          }
 
          this.hitExtra = Spots.extraKnock();
-         this.hurt = Dmg.open(this.enemy) ? Dmg.melee(mc.player, this.enemy) : 0.0F;
-         this.hurtTick = this.lastAttack = this.hitAt = Inv.now();
+         this.dealt(this.enemy, Dmg.open(this.enemy) ? Dmg.melee(mc.player, this.enemy) : 0.0F);
+         this.lastAttack = this.hitAt = Inv.now();
          this.ours = true;
 
          try {
@@ -3085,6 +3087,13 @@ public final class Crystal {
       }
 
       /** Nach diesem Platz käme auch der dritte Crystal noch hin. */
+      /** Mein Treffer geht gerade raus und kostet ihn so viel. */
+      private void dealt(LivingEntity e, float amount) {
+         this.hurt = amount;
+         this.hurtTick = Inv.now();
+         this.before = this.effHealth(e);
+      }
+
       private float effHealth(LivingEntity var1) {
          float var2 = Dmg.health(var1);
          if (!(var1 instanceof Player) && this.pops > 0 && var1.getAbsorptionAmount() <= 0.0F) {
