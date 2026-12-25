@@ -2615,5 +2615,8 @@
   "%s ist jetzt an": "%s is now on",
   "%s ist jetzt aus": "%s is now off",
   "%s lässt sich gerade nicht schalten": "%s can't be switched right now",
-  "Meinst du %s?": "Do you mean %s?"
+  "Meinst du %s?": "Do you mean %s?",
+  "Mikrofon": "Microphone",
+  "Gewähltes Mikrofon": "Chosen microphone",
+  "Standard ist das, was in Windows eingestellt ist": "Default is the one set in Windows"
 }

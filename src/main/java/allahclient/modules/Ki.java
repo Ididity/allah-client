@@ -37,6 +37,8 @@ public final class Ki extends Module {
    private final Setting.Bool switches;
    private final Setting.Mode show;
    private final Setting.Str role;
+   private final Setting.Str mic;
+   private final Setting.Pick mics;
    private boolean listening;
    private Talk.Line shown;
    private long since;
@@ -51,6 +53,10 @@ public final class Ki extends Module {
       this.show = this.mode("Antwort im Spiel zeigen", 0, "Unten in der Mitte", "Oben in der Mitte", "Gar nicht");
       this.switches = this.bool("Darf Module schalten", true).tip("Zum Beispiel: Mach Fullbright an");
       this.role = this.str("So soll sie sein", "", 200).tip("Zum Beispiel: Rede wie ein Pirat");
+      this.mic = this.str("Gewähltes Mikrofon", "", 200);
+      this.mic.when(() -> false);
+      this.mics = this.add(new Setting.Pick("Mikrofon", Ki::mics, s -> this.mic.value = s.equals(Lang.t(MAIN)) ? "" : s));
+      this.mics.tip("Standard ist das, was in Windows eingestellt ist").more();
       this.size = this.mode("Modell", 0, "Automatisch", "Klein", "Groß").tip("Das große ist schlauer, braucht aber mindestens 24 GB Arbeitsspeicher oder eine starke Grafikkarte").more();
       this.gpu = this.bool("Grafikkarte benutzen", true).tip("Viel schneller. Ruckelt das Spiel beim Antworten, schalte es aus").more();
       this.action("Von der Festplatte löschen", "Löschen", Ki::remove).more();
@@ -65,6 +71,25 @@ public final class Ki extends Module {
       Talk.act = this::act;
       Talk.facts = Facts::find;
       Talk.scene = () -> later(Ki::now, "");
+   }
+
+   private static final String MAIN = "Standard";
+   private static volatile List<String> found = List.of();
+   private static long searched;
+
+   /** Alle Mikrofone. Das Suchen kann haken, darum nebenbei. */
+   private static List<String> mics() {
+      if (System.currentTimeMillis() - searched > 8000L) {
+         searched = System.currentTimeMillis();
+         Thread t = new Thread(() -> found = Mic.names(), "Allah-KI-Mikrofone");
+         t.setDaemon(true);
+         t.start();
+      }
+
+      List<String> l = new ArrayList<>();
+      l.add(Lang.t(MAIN));
+      l.addAll(found);
+      return l;
    }
 
    private static void remove() {
@@ -113,6 +138,7 @@ public final class Ki extends Module {
 
    @Override
    public void onTick() {
+      this.mics.last = this.mic.value.isEmpty() ? Lang.t(MAIN) : this.mic.value;
       boolean down = this.talk.down();
       if (down && !this.listening) {
          this.listening = true;
@@ -135,7 +161,7 @@ public final class Ki extends Module {
       Talk.stop();
       Voice.quiet();
       this.wake();
-      if (!Mic.start("")) {
+      if (!Mic.start(this.mic.value)) {
          Notify.warn("KI", Mic.why());
       }
    }

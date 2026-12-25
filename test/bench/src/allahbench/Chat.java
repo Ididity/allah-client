@@ -116,7 +116,7 @@ final class Chat {
             Talk.clear();
             mc.gui.setScreen(new AiScreen(null));
          });
-         for (String q : new String[]{"Mach Fullbright an", "Wie baue ich einen Seelenanker?", "Auf welcher Höhe finde ich Diamanten?", "Was macht der Stun Slam?", "Mach Fullbright aus und Kill Aura an", "Ist Kill Aura gerade an?", "How do I craft a torch?", "Erzähl mir einen kurzen Witz über Creeper"}) {
+         for (String q : new String[]{"Mach Fullbright an", "Wie baue ich einen Seelenanker?", "Auf welcher Höhe finde ich Diamanten?", "Was macht der Stun Slam?", "Mach Fullbright aus und Kill Aura an", "Ist Kill Aura gerade an?", "How do I craft a torch?", "Turn on kill alarm please", "ja", "What is the best sword enchantment?", "Welche Module sind gerade an?", "Erzähl mir einen kurzen Witz über Creeper"}) {
             long t = System.currentTimeMillis();
             c.runOnClient(mc -> k.write(q));
             String a = wait(c, 2400);
