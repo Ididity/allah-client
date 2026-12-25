@@ -444,10 +444,36 @@ public final class Grid {
 
    /** Anteil der Explosion, der bei dieser Kiste ankommt. Dieselben Strahlen wie im Server. */
    public float exposure(double cx, double cy, double cz, double x0, double y0, double z0, double x1, double y1, double z1) {
-      if (y0 >= cy && open(cx, cy, cz, x0, y0, z0, x1, y1, z1)) {
-         return 1.0F;
+      double sy = 1.0 / ((y1 - y0) * 2.0 + 1.0);
+      if ((y0 >= cy || sits(cx, cy, cz)) && open(cx, cy, cz, x0, y0, z0, x1, y1, z1)) {
+         if (y0 >= cy) {
+            return 1.0F;
+         }
+
+         // Alles unter der Oberkante verdeckt der Block, auf dem der Crystal steht. Alles darüber ist frei
+         int free = 0, rows = 0;
+
+         for (double b = 0.0; b <= 1.0; b += sy) {
+            if (y0 + b * (y1 - y0) >= cy) {
+               free++;
+            }
+
+            rows++;
+         }
+
+         return (float)free / rows;
       }
 
+      return this.rays(cx, cy, cz, x0, y0, z0, x1, y1, z1);
+   }
+
+   /** Steht der Crystal genau auf einem vollen Block? */
+   private boolean sits(double cx, double cy, double cz) {
+      int x = Mth.floor(cx), y = Mth.floor(cy), z = Mth.floor(cz);
+      return cy == y && Math.abs(cx - x - 0.5) < 0.4 && Math.abs(cz - z - 0.5) < 0.4 && kind(x, y - 1, z, index(x, y - 1, z)) == FULL;
+   }
+
+   private float rays(double cx, double cy, double cz, double x0, double y0, double z0, double x1, double y1, double z1) {
       double sx = 1.0 / ((x1 - x0) * 2.0 + 1.0);
       double sy = 1.0 / ((y1 - y0) * 2.0 + 1.0);
       double sz = 1.0 / ((z1 - z0) * 2.0 + 1.0);

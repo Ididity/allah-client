@@ -22,13 +22,12 @@ public class PlaceView extends Module {
    private final Setting.Bool planned = this.bool("Geplante Stellen zeigen", true);
    private final Setting.Bool numbers = this.bool("Reihenfolge als Zahl", true).when(() -> this.planned.value);
    private final Setting.Num after = this.num("Gesetztes leuchtet nach", 0.6, 0.0, 5.0, 0.1, "Sekunden").zero("Aus");
-   private final Setting.Mode hand = this.mode("Von Hand gesetzt", 0, "Obsidian und Crystals", "Alles", "Nichts").when(() -> this.after.value > 0.0);
    private final Setting.Str text = this.str("Text, wenn die Fullbox zu ist", "FULL BOXED", 32);
    private final Setting.Color red = this.color("Farbe vom Text", 0xFFFF3D4F).when(() -> !this.text.value.isBlank());
    private long last;
 
    public PlaceView() {
-      super("Platzier-Anzeige", Category.RENDER, true, "Zeigt mit leuchtenden Kästen, wo Obsidian, Crystals und andere Blöcke hinkommen, zum Beispiel bei Auto Fullbox, T-Tap und Dtap.");
+      super("Platzier-Anzeige", Category.RENDER, true, "Zeigt mit leuchtenden Kästen, wo der Client Obsidian, Crystals und andere Blöcke hinsetzt, zum Beispiel bei Auto Fullbox, T-Tap und Dtap. Was du selbst setzt, sieht normal aus.");
       this.words = "Obsidian Crystal Fullbox Visuals Box Glow Leuchten Place ESP Kasten";
       this.defaultOn();
    }
@@ -53,7 +52,7 @@ public class PlaceView extends Module {
          return this.planned.value;
       }
 
-      return this.after.value > 0.0 && (!m.own || this.hand.is(1) || this.hand.is(0) && m.kind != Marks.BLOCK);
+      return this.after.value > 0.0;
    }
 
    @Override

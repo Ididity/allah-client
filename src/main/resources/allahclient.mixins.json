@@ -10,6 +10,7 @@
         "CameraMixin",
         "ChatHudMixin",
         "ClientPlayNetworkHandlerMixin",
+        "ClientPlayerAccessor",
         "ClientPlayerEntityMixin",
         "ClockMixin",
         "ConnectScreenMixin",

@@ -839,9 +839,8 @@ public final class Pvp {
             this.yaw = mc.player.getYRot();
             this.pitch = mc.player.getXRot();
             this.turned = true;
-            if (this.sprint.value && !mc.player.isSprinting()) {
-               mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, Action.START_SPRINTING));
-               mc.player.setSprinting(true);
+            if (this.sprint.value) {
+               Act.dash();
             }
 
             Vec3 p = Act.closest(t.getBoundingBox().deflate(0.1));

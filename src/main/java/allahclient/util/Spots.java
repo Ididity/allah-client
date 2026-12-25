@@ -109,8 +109,10 @@ public final class Spots {
 
    public static void tick() {
       if (mc.level != null && mc.player != null) {
+         Act.sprintTick();
          Grid.MAIN.next();
          measure();
+         sent();
 
          for (Entity e : mc.level.entitiesForRendering()) {
             if (e instanceof LivingEntity l && l != mc.player) {
@@ -148,6 +150,10 @@ public final class Spots {
 
    /** Der Server hat seinen Schwung gemeldet. */
    public static void pushed(Entity e, Vec3 vel) {
+      if (e != null && e == mc.player && !mine.expected(vel)) {
+         mine.heard(vel.x, vel.y, vel.z, lag());
+      }
+
       Trail t = e == null ? null : trails.get(e.getId());
       if (t != null) {
          t.pushed(e.getPositionCodec().getBase(), e.onGround(), vel);
@@ -168,7 +174,12 @@ public final class Spots {
       float raw = Dmg.counts(e, Dmg.meleeRaw(mc.player, e));
       if (t != null && raw > 0.0F) {
          boolean full = Dmg.open(e);
-         double extra = Inv.enchant(mc.player.getMainHandItem(), Enchantments.KNOCKBACK) * 0.5 + (mc.player.isSprinting() && mc.player.getAttackStrengthScale(0.5F) > 0.9F ? 0.5 : 0.0);
+         boolean sprint = Act.sprints() && mc.player.getAttackStrengthScale(0.5F) > 0.9F;
+         double extra = Inv.enchant(mc.player.getMainHandItem(), Enchantments.KNOCKBACK) * 0.5 + (sprint ? 0.5 : 0.0);
+         if (sprint) {
+            Act.sprintUsed();
+         }
+
          if (full || extra > 0.0) {
             t.hit(mc.player.position(), extra, mc.player.getYRot(), kbRes(e), full);
          }
@@ -183,7 +194,50 @@ public final class Spots {
       }
    }
 
+   private static final Flight mine = new Flight();
+   private static Object mineOf;
+   private static float mineYaw;
+
+   /** Ich selbst, mit dem Schwung, den sich der Server von mir merkt. Nur ablesen oder kopieren. */
+   public static Flight mine() {
+      return mine;
+   }
+
+   /** Meine Stelle ist gerade zum Server gegangen. */
+   private static void sent() {
+      net.minecraft.client.player.LocalPlayer p = mc.player;
+      if (mineOf != p) {
+         mineOf = p;
+         mine.from(new Flight()).at(p.getX(), p.getY(), p.getZ());
+         mine.ground = p.onGround();
+         mine.human = mine.first = true;
+      }
+
+      mine.grid = Grid.MAIN;
+      mine.half = p.getBbWidth() / 2.0;
+      mine.tall = p.getBbHeight();
+      mine.gravity = p.getAttributeValue(Attributes.GRAVITY);
+      mine.floats = Dmg.level(p, net.minecraft.world.effect.MobEffects.SLOW_FALLING) > 0;
+      mine.jump = p.getAttributeValue(Attributes.JUMP_STRENGTH);
+      mine.delay = lag() - 1;
+      mine.sent(p.getX(), p.getY(), p.getZ(), p.onGround(), Act.sprints(), mineYaw);
+      mineYaw = p.getYRot();
+   }
+
+   /** Eine Explosion, die ich gerade auslöse, schiebt mich gleich weg. full: Ich nehme dabei vollen Schaden. */
+   static void shove(double x, double y, double z, boolean full) {
+      mine.push(x, y, z, full);
+   }
+
    private static final Flight NONE = new Flight();
+
+   /** Die Blöcke sind anders als gedacht: seinen Weg noch einmal rechnen. */
+   static void afresh(LivingEntity e) {
+      Trail t = e == null ? null : trails.get(e.getId());
+      if (t != null) {
+         t.afresh();
+      }
+   }
 
    /** Wie er auf dem Server ist, wenn dort etwas ankommt, das ich in k Ticks abschicke. Nur ablesen oder kopieren. */
    public static Flight ahead(LivingEntity e, int k) {

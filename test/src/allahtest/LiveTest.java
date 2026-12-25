@@ -5,8 +5,10 @@ import allahclient.core.Modules;
 import allahclient.core.ServerGate;
 import allahclient.gui.ClickGui;
 import allahclient.live.Live;
+import allahclient.util.Act;
 import allahclient.util.Dmg;
 import allahclient.util.Marks;
+import allahclient.util.Press;
 import allahclient.util.Seen;
 import java.util.concurrent.Callable;
 import net.minecraft.client.Minecraft;
@@ -57,24 +59,29 @@ public class LiveTest {
       mc.level.addEntity(item);
       mc.getConnection().handleTakeItemEntity(new net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket(-4712, -4711, 5));
       check("sieht, was andere aufheben", Seen.first(who).stream().anyMatch(e -> e.stack.is(Items.END_CRYSTAL) && e.stack.getCount() >= 5));
+      mc.getConnection().handleEntityEvent(new net.minecraft.network.protocol.game.ClientboundEntityEventPacket(who, (byte)35));
+      check("sieht, wenn ein Totem platzt", ghosts("fresh") > 0);
       mc.level.removeEntity(-4711, Entity.RemovalReason.DISCARDED);
       mc.level.removeEntity(-4712, Entity.RemovalReason.DISCARDED);
 
-      boolean set = false;
       // Mit allen Modulen an schwebt er manchmal ein Stück über dem Boden
       BlockPos feet = mc.player.blockPosition();
       for (int k = 0; k < 40 && mc.level.getBlockState(feet.below()).isAir(); k++) feet = feet.below();
       mc.player.getInventory().setItem(mc.player.getInventory().getSelectedSlot(), new ItemStack(Items.OBSIDIAN, 64));
 
-      for (BlockPos q : BlockPos.betweenClosed(feet.offset(-3, -2, -3), feet.offset(3, 0, 3))) {
-         if (!set && !mc.level.getBlockState(q).canBeReplaced() && mc.level.getBlockState(q.above()).isAir()) {
-            BlockPos on = q.immutable();
-            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(on).add(0.0, 0.5, 0.0), Direction.UP, on, false));
-            set = Marks.ALL.stream().anyMatch(m -> m.by == null && m.done && m.cells.contains(on.above()));
-         }
-      }
-
-      check("sieht, wo ich etwas hinsetze", set);
+      check("zeigt, wo der Client etwas hinsetzt", place(feet, true));
+      check("von Hand gesetzt leuchtet nichts", !place(feet, false));
+      Press.go(false, false, true, false);
+      mc.player.input.tick();
+      boolean left = mc.player.input.keyPresses.left();
+      Press.go(false, false, false, false);
+      mc.player.input.tick();
+      check("steuert die Lauftasten", left && !mc.player.input.keyPresses.left());
+      Press.stay();
+      Act.dash();
+      boolean fast = Act.sprints();
+      Act.jog();
+      check("sagt dem Server den Sprint vor dem Schlag", fast && !Act.sprints());
       int seen = allahclient.util.Life.splashes;
       mc.getConnection().handleLevelEvent(new net.minecraft.network.protocol.game.ClientboundLevelEventPacket(
          2007, feet, net.minecraft.world.effect.MobEffects.INSTANT_HEALTH.value().getColor(), false));
@@ -85,6 +92,54 @@ public class LiveTest {
          var p = server.getPlayerList().getPlayers().get(0);
          p.level().explode(null, p.getX() + 6.0, p.getY() + 12.0, p.getZ(), 1.0F, Level.ExplosionInteraction.NONE);
       });
+   }
+
+   /** Setzt einen Block neben mir. Leuchtet er danach? client: als käme der Klick vom Client und nicht von der Maus. */
+   private static boolean place(BlockPos feet, boolean client) {
+      Minecraft mc = Minecraft.getInstance();
+
+      for (BlockPos q : BlockPos.betweenClosed(feet.offset(-3, -2, -3), feet.offset(3, 0, 3))) {
+         if (!mc.level.getBlockState(q).canBeReplaced() && mc.level.getBlockState(q.above()).isAir()) {
+            BlockPos on = q.immutable();
+            field(Act.class, "clicking", null, client);
+            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(on).add(0.0, 0.5, 0.0), Direction.UP, on, false));
+            field(Act.class, "clicking", null, false);
+            if (Marks.ALL.stream().anyMatch(m -> m.by == null && m.done && m.cells.contains(on.above()))) {
+               return true;
+            }
+
+            if (!client && mc.level.getBlockState(on.above()).is(net.minecraft.world.level.block.Blocks.OBSIDIAN)) {
+               return false;
+            }
+         }
+      }
+
+      // Es ging nirgends: Beides ist dann falsch
+      return !client;
+   }
+
+   /** Liest ein verstecktes Feld. Mit value wird es vorher gesetzt. */
+   private static Object field(Class<?> c, String name, Object of, Object... value) {
+      try {
+         var f = c.getDeclaredField(name);
+         f.setAccessible(true);
+         if (value.length > 0) {
+            f.set(of, value[0]);
+         }
+
+         return f.get(of);
+      } catch (ReflectiveOperationException e) {
+         throw new RuntimeException(e);
+      }
+   }
+
+   private static int ghosts(String list) {
+      return ((java.util.List<?>)field(allahclient.modules.Render.PopGhost.class, list, Modules.get(allahclient.modules.Render.PopGhost.class))).size();
+   }
+
+   /** Eine halbe Sekunde nach hooks. */
+   static void ghost() {
+      check("zeichnet die Figur, wo das Totem geplatzt ist", ghosts("ghosts") > 0);
    }
 
    static void heard() {
@@ -120,7 +175,9 @@ public class LiveTest {
          }
          case "haken" -> {
             on(() -> { hooks(); return 0; });
-            Thread.sleep(1500);
+            Thread.sleep(500);
+            on(() -> { ghost(); return 0; });
+            Thread.sleep(1000);
             on(() -> { heard(); return 0; });
          }
          case "menu" -> on(() -> { mc.gui.setScreen(new ClickGui()); return 0; });
@@ -155,7 +212,9 @@ public class LiveTest {
             Thread.sleep(500);
             check("erneut injiziert, Einstellungen noch da", Live.on && active() > 20);
             on(() -> { hooks(); return 0; });
-            Thread.sleep(1500);
+            Thread.sleep(500);
+            on(() -> { ghost(); return 0; });
+            Thread.sleep(1000);
             on(() -> { heard(); return 0; });
          }
          default -> check("unbekannt " + phase, false);

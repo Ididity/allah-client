@@ -1,6 +1,7 @@
 package allahclient.util;
 
 import allahclient.AllahClient;
+import allahclient.mixin.ClientPlayerAccessor;
 import allahclient.modules.Combat;
 import java.util.ArrayList;
 import java.util.List;
@@ -8,6 +9,7 @@ import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -137,6 +139,45 @@ public final class Act {
          attack(e);
       } finally {
          replaying = was;
+      }
+   }
+
+   /** Nach einem Schlag mit Sprint nimmt der Server ihn mir weg, bis ich ihm sage, dass ich neu lossprinte. */
+   private static boolean spent;
+
+   /** Sprinte ich auch für den Server? Davon hängt ab, wie weit der nächste Schlag schiebt, und nicht davon, was mein Spiel gerade meint. */
+   public static boolean sprints() {
+      return ((ClientPlayerAccessor)mc.player).allah$toldSprint() && !spent;
+   }
+
+   /** Einmal pro Tick: Hat der Server gehört, dass ich aufgehört habe, zählt der nächste Sprint wieder. */
+   static void sprintTick() {
+      spent &= ((ClientPlayerAccessor)mc.player).allah$toldSprint();
+   }
+
+   /** Der Schlag eben hat mit Sprint geschoben. */
+   static void sprintUsed() {
+      spent = true;
+   }
+
+   /** Der nächste Schlag soll ihn nur treffen und nicht noch weiter wegschieben: Das muss der Server vor dem Schlag wissen, sonst erfährt er es erst im nächsten Tick. */
+   public static void jog() {
+      mc.player.setSprinting(false);
+      ClientPlayerAccessor p = (ClientPlayerAccessor)mc.player;
+      if (p.allah$toldSprint()) {
+         mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.STOP_SPRINTING));
+         p.allah$setToldSprint(false);
+         spent = false;
+      }
+   }
+
+   /** Der nächste Schlag soll ihn wegschieben: Auch das muss der Server vorher wissen. */
+   public static void dash() {
+      mc.player.setSprinting(true);
+      if (!sprints()) {
+         mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.START_SPRINTING));
+         ((ClientPlayerAccessor)mc.player).allah$setToldSprint(true);
+         spent = false;
       }
    }
 

@@ -12,7 +12,8 @@
     "SwingMixin",
     "TotemMixin",
     "LevelMixin",
-    "GlideMixin"
+    "GlideMixin",
+    "KeyMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -52,6 +52,7 @@ public final class Movement {
    }
 
    public static Input modify(Input i) {
+      i = allahclient.util.Press.way(i);
       if (hop) {
          hop = false;
          i = new Input(i.forward(), i.backward(), i.left(), i.right(), true, i.shift(), i.sprint());

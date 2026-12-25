@@ -1195,6 +1195,39 @@ public final class Fight {
          return h != null || top == null ? h : Act.legitHit(p, false, top);
       }
 
+      /**
+       * Kommt dieser Deckel jetzt schon drauf, kann ich nicht mehr springen. Bleibt dann einer der anderen für immer offen?
+       * An einen Deckel daneben kann ich ihn nur klicken, wenn meine Augen auf seiner Seite sind. Genau auf der Kante sind sie das nicht.
+       */
+      private boolean shuts(BlockPos first, List<BlockPos> roofs) {
+         Vec3 eye = mc.player.getEyePosition();
+         LinkedHashSet<BlockPos> done = new LinkedHashSet<>();
+
+         for (BlockPos r : roofs) {
+            if (r.equals(first) || !Act.state(r).canBeReplaced() || this.click(r, null) != null) {
+               done.add(r);
+            }
+         }
+
+         for (boolean more = true; more; ) {
+            more = false;
+
+            for (BlockPos r : roofs) {
+               if (!done.contains(r)) {
+                  for (BlockPos o : Builder.around(r)) {
+                     double over = (eye.x - (r.getX() + o.getX() + 1) / 2.0) * (r.getX() - o.getX()) + (eye.z - (r.getZ() + o.getZ() + 1) / 2.0) * (r.getZ() - o.getZ());
+                     if (done.contains(o) && over > 0.02) {
+                        more = done.add(r);
+                        break;
+                     }
+                  }
+               }
+            }
+         }
+
+         return done.size() < roofs.size();
+      }
+
       /** Was für diesen Deckel der Reihe nach fehlt, der Deckel selbst zuletzt. null: Hier hält keiner. */
       private List<BlockPos> plan(BlockPos roof, List<BlockPos> roofs, Vec3 top) {
          if (this.click(roof, null) != null) {
@@ -1260,7 +1293,7 @@ public final class Fight {
 
          List<BlockPos> roofs = this.roofs();
          Vec3 top = this.top();
-         LinkedHashSet<BlockPos> todo = new LinkedHashSet<>();
+         LinkedHashSet<BlockPos> todo = new LinkedHashSet<>(), last = new LinkedHashSet<>();
          boolean open = false, never = false;
 
          for (BlockPos r : roofs) {
@@ -1269,6 +1302,8 @@ public final class Fight {
                List<BlockPos> need = this.plan(r, roofs, top);
                if (need == null) {
                   never = true;
+               } else if (need.size() == 1 && top != null && this.shuts(r, roofs)) {
+                  last.add(r);
                } else {
                   todo.addAll(need);
                   if (need.size() > 1) {
@@ -1277,6 +1312,10 @@ public final class Fight {
                   }
                }
             }
+         }
+
+         if (todo.isEmpty()) {
+            todo.addAll(last);
          }
 
          if (this.head.value) {

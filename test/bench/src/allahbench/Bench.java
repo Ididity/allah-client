@@ -53,6 +53,8 @@ public final class Bench implements FabricClientGameTest {
    private static final boolean PEARLS = !"false".equals(System.getProperty("bench.perle"));
    /** Wie im echten Spiel: Meine Totems füllt niemand auf, nur Auto Totem aus dem Inventar. */
    private static final boolean REAL = Boolean.getBoolean("bench.echt");
+   /** Tasten, die der Spieler im Test gerade wirklich festhält. */
+   public static final java.util.Set<Integer> HELD = java.util.concurrent.ConcurrentHashMap.newKeySet();
    /** Wie oft mich ein Totem gerettet hat, wie oft ich gestorben wäre und was ich bei jedem Sprengen in der Hand hatte. */
    private static int saved, killed;
    private static String hands = "";
@@ -373,7 +375,7 @@ public final class Bench implements FabricClientGameTest {
          });
          System.out.println("[BENCH] An: " + on);
          // Für Bilder muss das Spiel wirklich zeichnen, im Zeitraffer tut es das nicht
-         if (!Boolean.getBoolean("bench.bild") && !Boolean.getBoolean("bench.stil")) Sync.start();
+         if (!Boolean.getBoolean("bench.bild") && !Boolean.getBoolean("bench.stil") && FILM == null) Sync.start();
          ctx.waitTicks(3);
          int from = Integer.getInteger("bench.from", 0), to = Integer.getInteger("bench.to", 20), step = Integer.getInteger("bench.step", 1);
          String only = System.getProperty("bench.only", "");
@@ -471,9 +473,14 @@ public final class Bench implements FabricClientGameTest {
                }
             }
          } else if (only.isEmpty()) {
+            // Nur ein Gelände (-Dbench.nurland=13) oder nur ohne schwer (-Dbench.nurnormal=true)
+            int land = Integer.getInteger("bench.nurland", -1);
             for (int i = from; i < to; i += step) {
-               round(w, new Variant(i));
-               n++;
+               Variant v = new Variant(i);
+               if ((land < 0 || v.land == land) && (!v.hard || !Boolean.getBoolean("bench.nurnormal"))) {
+                  round(w, v);
+                  n++;
+               }
             }
          } else {
             for (String o : only.split(",")) {
@@ -606,11 +613,19 @@ public final class Bench implements FabricClientGameTest {
             item(Items.NETHERITE_SWORD, Enchantments.SHARPNESS, 5), new ItemStack(Items.OBSIDIAN, 64), new ItemStack(Items.END_CRYSTAL, 64), item(Items.NETHERITE_AXE, Enchantments.SHARPNESS, 5),
             new ItemStack(Items.TOTEM_OF_UNDYING), new ItemStack(Items.MACE), new ItemStack(Items.TOTEM_OF_UNDYING), PEARLS ? new ItemStack(Items.ENDER_PEARL, 16) : new ItemStack(Items.COBWEB, 16), new ItemStack(Items.GOLDEN_APPLE, 64)
          };
+         if (Variant.YOU) {
+            bar[3] = item(Items.NETHERITE_PICKAXE, Enchantments.EFFICIENCY, 5);
+            bar[4] = new ItemStack(Items.GOLDEN_APPLE, 64);
+            bar[5] = new ItemStack(Items.GLOWSTONE, 64);
+            bar[7] = new ItemStack(Items.RESPAWN_ANCHOR, 16);
+            bar[8] = new ItemStack(Items.ENDER_PEARL, 13);
+         }
+
          for (int i = 0; i < bar.length; i++) me.getInventory().setItem(i, bar[i]);
          armor(me, 4);
          me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
-         if (REAL) {
-            for (int i = 9; i < 12; i++) me.getInventory().setItem(i, new ItemStack(Items.TOTEM_OF_UNDYING));
+         if (REAL || Variant.YOU) {
+            for (int i = 9; i < (Variant.YOU ? 24 : 12); i++) me.getInventory().setItem(i, new ItemStack(Items.TOTEM_OF_UNDYING));
          }
 
          if (v.is("wenig Crystals")) {
@@ -655,6 +670,7 @@ public final class Bench implements FabricClientGameTest {
          }
 
          armor(foe, v.prot);
+         if (v.exact) foe.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.NETHERITE_LEGGINGS));
          foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
          foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
          foe.setHealth(v.life);
@@ -667,7 +683,7 @@ public final class Bench implements FabricClientGameTest {
       });
       Crystal.AutoTTap tap = Modules.get(Crystal.AutoTTap.class);
       c.runOnClient(mc -> {
-         mc.player.getInventory().setSelectedSlot(0);
+         mc.player.getInventory().setSelectedSlot(Variant.YOU ? 6 : 0);
          tap.set(true, false);
          Modules.get(allahclient.modules.Combat.AutoTotem.class).set(true, false);
          mc.options.keyUp.setDown(false);
@@ -734,8 +750,13 @@ public final class Bench implements FabricClientGameTest {
                   Act.attack(e);
                }
 
-               mc.options.keyUp.setDown(false);
-               mc.options.keySprint.setDown(false);
+               if (v.hold > 0) {
+                  hold(mc, true);
+               } else {
+                  mc.options.keyUp.setDown(false);
+                  mc.options.keySprint.setDown(false);
+               }
+
                return true;
             }
 
@@ -754,16 +775,29 @@ public final class Bench implements FabricClientGameTest {
       int k = 0;
 
       while (k++ < 170 && c.computeOnClient(mc -> tap.running())) {
+         final int n = k;
+         if (v.hold > 0 && n <= v.hold) {
+            c.runOnClient(mc -> {
+               if (n == v.hold) {
+                  hold(mc, false);
+               } else if (v.id % 2 == 0 && n > 3) {
+                  // Eine festgehaltene Taste meldet das Betriebssystem immer wieder neu
+                  mc.options.keyUp.setDown(true);
+               }
+            });
+         }
+
          tick(w, v, at[0], t++);
+         if (FILM != null) film(v.id, k);
       }
 
-      for (int i = 0; i < 3 + Sync.up + Sync.down; i++) {
+      for (int i = 0; i < (FILM != null ? 25 : 3) + Sync.up + Sync.down; i++) {
          tick(w, v, at[0], t++);
+         if (FILM != null) film(v.id, k + i);
       }
 
       c.runOnClient(mc -> {
-         mc.options.keyUp.setDown(false);
-         mc.options.keySprint.setDown(false);
+         hold(mc, false);
          tap.set(false, false);
       });
       Sync.up = 0;
@@ -802,6 +836,32 @@ public final class Bench implements FabricClientGameTest {
             )
          );
       });
+   }
+
+   /** In diesen Ordner kommt von jedem Tick eines Kampfes ein Bild. */
+   private static final String FILM = System.getProperty("bench.film");
+
+   private static void film(int id, int tick) {
+      try {
+         java.nio.file.Path p = c.takeScreenshot(String.format(Locale.ROOT, "film-%d-%03d", id, tick)), to = java.nio.file.Path.of(FILM, String.format(Locale.ROOT, "%d-%03d.png", id, tick));
+         java.nio.file.Files.createDirectories(to.getParent());
+         java.nio.file.Files.copy(p, to, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      } catch (java.io.IOException e) {
+         System.out.println("[BENCH] FILM " + e);
+      }
+   }
+
+   /** Der Spieler hält W und Sprint fest oder lässt beides los. */
+   private static void hold(Minecraft mc, boolean on) {
+      for (net.minecraft.client.KeyMapping k : new net.minecraft.client.KeyMapping[]{mc.options.keyUp, mc.options.keySprint}) {
+         k.setDown(on);
+         int code = com.mojang.blaze3d.platform.InputConstants.getKey(k.saveString()).getValue();
+         if (on) {
+            HELD.add(code);
+         } else {
+            HELD.remove(code);
+         }
+      }
    }
 
    /** Ein Tick: erst sein Spiel, dann meins und der Server. */

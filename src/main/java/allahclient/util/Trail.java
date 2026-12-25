@@ -107,6 +107,10 @@ public final class Trail {
       this.wayTick = -1L;
    }
 
+   void afresh() {
+      this.wayTick = -1L;
+   }
+
    void blast(Vec3 center, double seen, double resist, boolean full) {
       this.deeds.add(new Deed(Inv.now(), true, center.x, center.y, center.z, 0.0, 0.0F, resist, seen, full));
       this.wayTick = -1L;

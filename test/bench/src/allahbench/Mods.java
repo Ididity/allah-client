@@ -1049,7 +1049,7 @@ final class Mods {
       double first = worth;
       int with = run(c, w, q, m, true);
       String more = q.value == null ? "" : String.format(Locale.ROOT, " Wert %.2f statt %.2f", worth, first);
-      if (foe != null) more += " Treffer " + foe.hurts.stream().map(h -> (h.blast() ? "C" : "S") + String.format(Locale.ROOT, "%.1f:%.1f>%.1f %s", h.raw(), h.before(), h.after(), h.with())).toList();
+      if (foe != null) more += " Treffer " + foe.hurts.stream().map(h -> (h.blast() ? "C" : "S") + String.format(Locale.ROOT, "%.1f:%.1f>%.1f~%d@%d %s", h.raw(), h.before(), h.after(), h.cool(), h.tick(), h.with())).toList();
       System.out.println(String.format(Locale.ROOT, "[BENCH] MODUL %d|%s|%s|%s|%d|%d|%s", id, q.module, q.what, with < 0 ? "GEHT NICHT" : bare >= 0 ? "geht auch ohne" : "ok", with, bare, String.format(Locale.ROOT, "ich %.2f %.2f %.2f Blick %.0f %.0f Hand %s%s", me.getX(), me.getY(), me.getZ(), me.getYRot(), me.getXRot(), me.getMainHandItem().getItem(), more)));
    }
 

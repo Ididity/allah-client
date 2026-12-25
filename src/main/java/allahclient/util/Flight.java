@@ -240,6 +240,11 @@ public final class Flight {
    }
 
    private void arrive() {
+      this.arrive(true);
+   }
+
+   /** real: Was jetzt ankommt, wirkt auch. Sonst steckt es schon im echten Tempo. */
+   private void arrive(boolean real) {
       int keep = 0;
 
       for (int i = 0; i < this.n; i++) {
@@ -254,6 +259,8 @@ public final class Flight {
             this.ay[keep] = this.ay[i];
             this.az[keep] = this.az[i];
             keep++;
+         } else if (!real) {
+            continue;
          } else if (this.set[i]) {
             boolean b = this.swap && this.two[i];
             this.told |= this.two[i];
@@ -470,6 +477,73 @@ public final class Flight {
       }
    }
 
+   /** Nur für mich selbst: Meine Stelle ist gerade zum Server gegangen. Der merkt sich meinen Schwung für sich, und trifft mich eine Explosion voll, gilt nur noch der. sprint: Der Server glaubt, ich sprinte. */
+   void sent(double x, double y, double z, boolean ground, boolean sprint, float yaw) {
+      if (this.n > 0) {
+         this.arrive(false);
+      }
+
+      boolean up = this.ground && !ground && y > this.y;
+      this.at(x, y, z);
+      this.ground = ground;
+      if (up) {
+         this.sy = Math.max(this.jump, this.sy);
+         if (sprint) {
+            float r = yaw * (float)(Math.PI / 180.0);
+            this.sx -= Mth.sin(r) * 0.2F;
+            this.sz += Mth.cos(r) * 0.2F;
+         }
+      }
+
+      this.keep();
+   }
+
+   /** Nur für mich selbst: Der Server hat meinen Schwung gemeldet, so war er dort vor so vielen Ticks. */
+   void heard(double x, double y, double z, int ago) {
+      this.sx = x;
+      this.sy = y;
+      this.sz = z;
+
+      for (int i = 0; i < ago; i++) {
+         this.keep();
+      }
+   }
+
+   /** Nur für mich selbst: Ist es genau der Schwung, der jetzt ankommen sollte? Dann stimmt schon alles. */
+   boolean expected(Vec3 v) {
+      for (int i = 0; i < this.n; i++) {
+         if (this.set[i] && Math.abs(this.ex[i] - v.x) + Math.abs(this.ey[i] - v.y) + Math.abs(this.ez[i] - v.z) < 0.02) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   /** Übernimmt den Schwung, den der Server sich gemerkt hat, und alles, was noch unterwegs ist. */
+   Flight mind(Flight o) {
+      this.human = this.first = true;
+      this.delay = o.delay;
+      this.sx = o.sx;
+      this.sy = o.sy;
+      this.sz = o.sz;
+      this.qx = o.qx;
+      this.qy = o.qy;
+      this.qz = o.qz;
+      this.n = o.n;
+
+      for (int i = 0; i < o.n; i++) {
+         this.due[i] = o.due[i];
+         this.set[i] = o.set[i];
+         this.ex[i] = o.ex[i];
+         this.ey[i] = o.ey[i];
+         this.ez[i] = o.ez[i];
+         this.two[i] = false;
+      }
+
+      return this;
+   }
+
    /** So stark zieht es ihn in diesem Tick nach unten. */
    private double pull(double v) {
       return this.floats && v <= 0.0 ? Math.min(this.gravity, 0.01) : this.gravity;
@@ -496,6 +570,11 @@ public final class Flight {
 
    /** Der Schwung, den sich der Server vom Menschen merkt, läuft dort für sich weiter und stößt auch an. */
    public void remember() {
+      if (this.ground && this.sx == 0.0 && this.sz == 0.0 && this.sy <= 0.0) {
+         this.sy = -this.pull(0.0) * 0.98F;
+         return;
+      }
+
       if (this.sx * this.sx + this.sz * this.sz < 9.0E-6) {
          this.sx = 0.0;
          this.sz = 0.0;

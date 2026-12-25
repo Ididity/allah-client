@@ -84,10 +84,10 @@ public final class Marks {
       return null;
    }
 
+   /** Was der Spieler selbst setzt, bleibt ganz normal: Nur Klicks vom Client leuchten nach. */
    public static void placed(Mark m) {
       // Mit dem Block in der Hand kann man auch nur eine Truhe geöffnet haben
-      if (m != null && (m.block == null || m.cells.stream().anyMatch(p -> Act.state(p).is(m.block)))) {
-         m.own = !Act.clicking;
+      if (m != null && Act.clicking && (m.block == null || m.cells.stream().anyMatch(p -> Act.state(p).is(m.block)))) {
          ALL.removeIf(o -> o.by == null && o.kind == m.kind && o.cells.equals(m.cells));
          m.seen = Inv.now();
          m.done = true;
@@ -129,8 +129,6 @@ public final class Marks {
       public final Set<BlockPos> cells;
       public float shown;
       public boolean done;
-      /** Von Hand gesetzt, nicht vom Client. */
-      public boolean own;
       /** Seit wann alles steht, 0: noch nicht. */
       public long closed;
       Block block;
