@@ -9,9 +9,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(MinecraftServer.class)
 public class ServerMixin {
-   @Inject(method = "processPacketsAndTick", at = @At("HEAD"))
+   @Inject(method = "processPacketsAndTick", at = @At("HEAD"), cancellable = true)
    private void bench$receive(boolean s, CallbackInfo ci) {
-      Sync.serverReceive();
+      if (Sync.serverReceive((MinecraftServer)(Object)this)) {
+         ci.cancel();
+      }
    }
 
    @Inject(method = "processPacketsAndTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/MinecraftServer;tickServer(Ljava/util/function/BooleanSupplier;)V"))

@@ -86,7 +86,7 @@ public final class Pvp {
    }
 
    private static float charge() {
-      return MC.player.getAttackStrengthScale(0.5F) * 100.0F;
+      return allahclient.util.Pace.charge(false) * 100.0F;
    }
 
    private static boolean onGcd(ItemStack var0) {
@@ -1068,7 +1068,7 @@ public final class Pvp {
                                  0.0,
                                  20,
                                  Math.max(
-                                    0.0, (this.cooldown.get() / 100.0 - mc.player.getAttackStrengthScale(0.5F)) * mc.player.getCurrentItemAttackStrengthDelay()
+                                    0.0, (this.cooldown.get() / 100.0 - allahclient.util.Pace.charge(false)) * mc.player.getCurrentItemAttackStrengthDelay()
                                  )
                               );
                               if (Rot.angleTo(Rot.body(var1x)) > 6.0) {
@@ -2055,7 +2055,7 @@ public final class Pvp {
          if (p[0] == 0) {
             // Mit Schild braucht es danach noch einen Tick für den zweiten Schlag
             boolean late = p[1] <= (stun ? this.delay.i() : 0);
-            boolean ready = stun || this.falling.value || mc.player.getAttackStrengthScale(0.5F) >= 0.9F;
+            boolean ready = stun || this.falling.value || allahclient.util.Pace.charge(true) >= 0.9F;
             if (ready && this.aimed(e, late) && this.gate.go(p[1] - (stun ? this.delay.i() : 0))) {
                this.remember();
                this.target = e;

@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -70,6 +72,18 @@ public final class Tally {
       return s.is(Items.GOLDEN_APPLE) ? 8.0F : s.is(Items.ENCHANTED_GOLDEN_APPLE) ? 32.0F : 0.0F;
    }
 
+   /** So viel Leben macht dieser Trank sofort. */
+   private static float cures(ItemStack s) {
+      float n = 0.0F;
+      if (s.is(Items.POTION) && s.has(DataComponents.POTION_CONTENTS)) {
+         for (MobEffectInstance m : s.get(DataComponents.POTION_CONTENTS).getAllEffects()) {
+            n += m.getEffect().is(MobEffects.INSTANT_HEALTH) ? 4 << m.getAmplifier() : 0;
+         }
+      }
+
+      return n;
+   }
+
    public static void tick() {
       if (mc.level == null || mc.player == null) {
          ALL.clear();
@@ -94,7 +108,7 @@ public final class Tally {
          t.fell = 0;
 
          ItemStack s = p.isUsingItem() ? p.getUseItem() : ItemStack.EMPTY;
-         if (s.has(DataComponents.FOOD) && s.has(DataComponents.CONSUMABLE)) {
+         if (s.has(DataComponents.FOOD) && s.has(DataComponents.CONSUMABLE) || cures(s) > 0.0F) {
             if (t.chewed++ == 0) {
                t.meal = s.copy();
                t.left = count(p, s);
@@ -104,6 +118,13 @@ public final class Tally {
          } else if (t.chewed > 0) {
             // Gegessen erst, wenn wirklich eins weniger da ist. Abgebrochen zählt nicht
             if (count(p, t.meal) < t.left && t.chewed >= t.meal.getUseDuration(p) - 6) {
+               float cure = cures(t.meal);
+               if (cure > 0.0F) {
+                  Life.healed(p, cure);
+                  t.chewed = 0;
+                  continue;
+               }
+
                t.food++;
                float w = worth(t.meal);
                Life.ate(p, w);

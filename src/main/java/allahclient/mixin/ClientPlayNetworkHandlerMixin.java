@@ -88,6 +88,13 @@ public class ClientPlayNetworkHandlerMixin {
       }
    }
 
+   @Inject(method = "handleLevelEvent", at = @At("TAIL"))
+   private void allah$splash(net.minecraft.network.protocol.game.ClientboundLevelEventPacket p, CallbackInfo ci) {
+      if (p.getType() == 2007) {
+         allahclient.util.Life.splash(p.getPos(), p.getData());
+      }
+   }
+
    /** Vorher, denn danach ist das Item schon weg. */
    @Inject(method = "handleTakeItemEntity", at = @At("HEAD"))
    private void allah$took(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket p, CallbackInfo ci) {
@@ -117,11 +124,13 @@ public class ClientPlayNetworkHandlerMixin {
    @Inject(method = "handleSetTime", at = @At("TAIL"))
    private void allah$time(ClientboundSetTimePacket p, CallbackInfo ci) {
       Hud.Info.timePacket();
+      allahclient.util.Pace.heard(p.gameTime());
    }
 
    @Inject(method = "handleLogin", at = @At("TAIL"))
    private void allah$join(ClientboundLoginPacket p, CallbackInfo ci) {
       Hud.Info.lastTime = 0L;
+      allahclient.util.Pace.reset();
       Client.Profiles c = Modules.get(Client.Profiles.class);
       if (c != null) {
          c.join();

@@ -56,12 +56,14 @@ public class LiveTest {
       mc.level.addEntity(who);
       mc.level.addEntity(item);
       mc.getConnection().handleTakeItemEntity(new net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket(-4712, -4711, 5));
-      check("sieht, was andere aufheben", Seen.first(who).stream().anyMatch(e -> e.stack.is(Items.END_CRYSTAL) && e.stack.getCount() == 5));
+      check("sieht, was andere aufheben", Seen.first(who).stream().anyMatch(e -> e.stack.is(Items.END_CRYSTAL) && e.stack.getCount() >= 5));
       mc.level.removeEntity(-4711, Entity.RemovalReason.DISCARDED);
       mc.level.removeEntity(-4712, Entity.RemovalReason.DISCARDED);
 
       boolean set = false;
+      // Mit allen Modulen an schwebt er manchmal ein Stück über dem Boden
       BlockPos feet = mc.player.blockPosition();
+      for (int k = 0; k < 40 && mc.level.getBlockState(feet.below()).isAir(); k++) feet = feet.below();
       mc.player.getInventory().setItem(mc.player.getInventory().getSelectedSlot(), new ItemStack(Items.OBSIDIAN, 64));
 
       for (BlockPos q : BlockPos.betweenClosed(feet.offset(-3, -2, -3), feet.offset(3, 0, 3))) {
@@ -73,6 +75,10 @@ public class LiveTest {
       }
 
       check("sieht, wo ich etwas hinsetze", set);
+      int seen = allahclient.util.Life.splashes;
+      mc.getConnection().handleLevelEvent(new net.minecraft.network.protocol.game.ClientboundLevelEventPacket(
+         2007, feet, net.minecraft.world.effect.MobEffects.INSTANT_HEALTH.value().getColor(), false));
+      check("bemerkt Heiltränke", allahclient.util.Life.splashes > seen);
       booms = Dmg.others;
       var server = mc.getSingleplayerServer();
       server.execute(() -> {

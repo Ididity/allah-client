@@ -8,7 +8,10 @@
     "ConnectionMixin",
     "ServerMixin",
     "UseMixin",
-    "TotemMixin"
+    "AttackMixin",
+    "SwingMixin",
+    "TotemMixin",
+    "LevelMixin"
   ],
   "injectors": {
     "defaultRequire": 1

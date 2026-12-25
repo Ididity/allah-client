@@ -96,21 +96,21 @@ final class Dummy extends ServerPlayer {
 
    void received(Packet<?> p) {
       if (p instanceof ClientboundPlayerPositionPacket || p instanceof ClientboundKeepAlivePacket) {
-         this.inbox.add(new Mail(p instanceof ClientboundPlayerPositionPacket ? -1L : Sync.cycle, p));
+         this.inbox.add(new Mail(p instanceof ClientboundPlayerPositionPacket ? -1L : Sync.time, p));
       } else if (p instanceof ClientboundSetEntityMotionPacket m && m.id() == this.getId()) {
          if (this.human) {
-            this.inbox.add(new Mail(Sync.cycle, m));
+            this.inbox.add(new Mail(Sync.time, m));
          } else if (this.syncVelocity) {
             // Wie bei Übungs-Bots: der Rückstoß bleibt beim Server, statt nur an sein Spiel zu gehen
             this.knocked = m.movement();
          }
       } else if (p instanceof ClientboundAddEntityMotionPacket m && m.id() == this.getId() && this.human) {
-         this.inbox.add(new Mail(Sync.cycle, m));
+         this.inbox.add(new Mail(Sync.time, m));
       }
    }
 
    private void deliver() {
-      for (int n = this.inbox.size(); n > 0 && this.inbox.peek().at() + (this.human ? this.in : 0) <= Sync.cycle; n--) {
+      for (int n = this.inbox.size(); n > 0 && this.inbox.peek().at() + (this.human ? this.in : 0) <= Sync.time; n--) {
          Object p = this.inbox.poll().what();
          if (p instanceof ClientboundPlayerPositionPacket t) {
             Vec3 at = t.change().position();
@@ -142,9 +142,9 @@ final class Dummy extends ServerPlayer {
       this.deliver();
       if (this.ghost != null && this.isAlive()) {
          this.ghost.step(this.forward, this.side, this.jump, this.run, this.getYRot());
-         this.outbox.add(new Mail(Sync.cycle, new ServerboundMovePlayerPacket.PosRot(this.ghost.position(), this.getYRot(), this.getXRot(), this.ghost.onGround(), this.ghost.horizontalCollision)));
+         this.outbox.add(new Mail(Sync.time, new ServerboundMovePlayerPacket.PosRot(this.ghost.position(), this.getYRot(), this.getXRot(), this.ghost.onGround(), this.ghost.horizontalCollision)));
          this.setSprinting(this.run && this.forward > 0.0F);
-         if (!this.late) {
+         if (!this.late && !Sync.lame) {
             this.report();
          }
       }
@@ -152,7 +152,7 @@ final class Dummy extends ServerPlayer {
 
    /** Der Server bekommt die Meldungen, die jetzt da sind. */
    void report() {
-      while (!this.outbox.isEmpty() && this.outbox.peek().at() + this.out <= Sync.cycle) {
+      while (!this.outbox.isEmpty() && this.outbox.peek().at() + this.out <= Sync.time) {
          this.connection.handleMovePlayer((ServerboundMovePlayerPacket)this.outbox.poll().what());
          this.connection.handleClientTickEnd(ServerboundClientTickEndPacket.INSTANCE);
       }

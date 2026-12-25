@@ -57,6 +57,48 @@ public final class Bench implements FabricClientGameTest {
    private static int saved, killed;
    private static String hands = "";
 
+   /** Was mein Spiel beim Losschicken eines Schlags dachte. */
+   private record Swing(float charge, boolean sprint, int cool, double far) {
+   }
+
+   private static final java.util.ArrayDeque<Swing> swings = new java.util.ArrayDeque<>();
+   /** Schläge in diesem Kampf: alle, und wie viele davon nichts gebracht haben. */
+   private static int blows, duds;
+
+   /** Mein Spiel schickt gerade einen Schlag los. */
+   public static void swung(Minecraft mc, Entity e) {
+      LivingEntity f = foe;
+      if (f != null && e.getId() == f.getId() && e instanceof LivingEntity x) {
+         synchronized (swings) {
+            swings.add(new Swing(mc.player.getAttackStrengthScale(0.5F), mc.player.isSprinting(), allahclient.util.Dmg.protectedFor(x), Act.distance(e)));
+         }
+      }
+   }
+
+   /** Jetzt kommt er beim Server an: Zählt er dort auch, und gibt es den Schub vom Sprint? */
+   public static void arrived(ServerPlayer p, Entity e) {
+      if (p != me || e != foe) {
+         return;
+      }
+
+      Swing w;
+      synchronized (swings) {
+         w = swings.poll();
+      }
+
+      if (w == null) {
+         return;
+      }
+
+      float q = p.getAttackStrengthScale(0.5F);
+      int cool = foe.damageCooldownTime;
+      String why = cool > 10 ? "geschützt" : !w.sprint ? "ok" : q <= 0.9F ? "zu schwach" : !p.isSprinting() ? "ohne Sprint" : !foe.onGround() ? "Luft" : "ok";
+      blows++;
+      duds += why.equals("ok") ? 0 : 1;
+      System.out.println(String.format(Locale.ROOT, "[BENCH] SCHLAG %d|t%d|%s|%s|Ladung %.2f>%.2f|Sprint %b>%b|Schutz %d>%d|Abstand %.2f", current == null ? -1 : current.id, Sync.cycle, why,
+         net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(p.getMainHandItem().getItem()).getPath(), w.charge, q, w.sprint, p.isSprinting(), w.cool, Math.max(0, cool - 10), w.far));
+   }
+
    /** true: Ich wäre jetzt tot. */
    public static boolean mine(LivingEntity e, boolean totem, String by) {
       if (e != me || phase < 1) {
@@ -541,6 +583,11 @@ public final class Bench implements FabricClientGameTest {
 
    private static void round(TestSingleplayerContext w, Variant v) throws Exception {
       current = v;
+      blows = duds = 0;
+      synchronized (swings) {
+         swings.clear();
+      }
+
       System.out.println("[BENCH] START " + v.text());
       Land.Place[] at = new Land.Place[1];
       Sync.up = 0;
@@ -742,6 +789,16 @@ public final class Bench implements FabricClientGameTest {
             }
          }
 
+         if (dummy != null && !dummy.hurts.isEmpty()) {
+            // Wann was kam, in Server-Ticks ab dem ersten Treffer
+            StringBuilder q = new StringBuilder();
+            for (Dummy.Hurt h : dummy.hurts) {
+               q.append(h.blast() ? " C" : " S").append(h.tick() - dummy.hurts.get(0).tick()).append(h.pop() ? "P" : h.dead() ? "T" : h.before() == h.after() ? "~" : "");
+            }
+
+            System.out.println("[BENCH] ZEITEN " + v.id + "|" + q.toString().trim());
+         }
+
          int used = (v.is("wenig Crystals") ? 4 : 64) - me.getInventory().getItem(2).getCount(), obs = (v.is("wenig Crystals") ? 3 : 64) - me.getInventory().getItem(1).getCount();
          System.out.println(
             String.format(
@@ -754,6 +811,7 @@ public final class Bench implements FabricClientGameTest {
 
    /** Ein Tick: erst sein Spiel, dann meins und der Server. */
    private static void tick(TestSingleplayerContext w, Variant v, Land.Place at, int t) {
+      Sync.plan();
       w.getServer().runOnServer(x -> {
          if (dummy != null) {
             drive(v, at, t);

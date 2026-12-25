@@ -1,11 +1,16 @@
 package allahclient.util;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 
 /** Das Leben anderer Spieler. Passt ein Wert vom Server nicht zu dem, was passiert ist, wird es aus Treffern, Heilung und Totems ausgerechnet. */
 public final class Life {
@@ -32,9 +37,16 @@ public final class Life {
    /** In dieser Zeit ausgerechnet und wirklich verloren, und was sich seit der letzten Änderung angesammelt hat. */
    private float due, lost, silent;
    private boolean vague;
+   /** Wann er zuletzt einen Heiltrank abbekommen hat. Der macht auf einen Schlag viel Leben. */
+   private long healedAt = -100L;
    /** Wann zuletzt Schaden kam, und ob sich der Wert auch ohne Schaden ändert. */
    private long harmed = -100L;
    private boolean lively;
+
+   /** Hier ist seit dem letzten Tick ein Wurftrank mit Heilung zerplatzt. */
+   private static final List<Vec3> SPLASHES = new ArrayList<>();
+   /** Wie viele Heiltränke ich schon zerplatzen sah. */
+   public static int splashes;
 
    private static final class Sum {
       float hearts = 20.0F, gold, fast = 10.0F;
@@ -100,6 +112,24 @@ public final class Life {
    }
 
    private Life() {
+   }
+
+   /** Ein Wurftrank, der sofort wirkt, ist zerplatzt. */
+   public static void splash(BlockPos at, int color) {
+      if (mc.level != null && (color & 0xFFFFFF) == (MobEffects.INSTANT_HEALTH.value().getColor() & 0xFFFFFF)) {
+         SPLASHES.add(Vec3.atCenterOf(at));
+         splashes++;
+      }
+   }
+
+   /** So viel Leben hat er gerade auf einen Schlag bekommen. */
+   static void healed(LivingEntity e, float amount) {
+      if (e instanceof Player && e != mc.player) {
+         Life l = get(e);
+         l.healedAt = Inv.now();
+         l.near.hearts = Math.min(e.getMaxHealth(), l.near.hearts + amount);
+         l.whole.hearts = Math.min(e.getMaxHealth(), l.whole.hearts + amount);
+      }
    }
 
    private static Life get(LivingEntity e) {
@@ -189,6 +219,12 @@ public final class Life {
       this.busy = now + 6L;
    }
 
+   public static void clear() {
+      ALL.clear();
+      SPLASHES.clear();
+      lies = truths = 0.0F;
+   }
+
    public static void tick() {
       if (mc.level == null || mc.player == null) {
          ALL.clear();
@@ -205,6 +241,14 @@ public final class Life {
 
       for (Player p : mc.level.players()) {
          if (p != mc.player) {
+            for (Vec3 s : SPLASHES) {
+               double far = Math.sqrt(p.getBoundingBox().distanceToSqr(s));
+               if (far < 4.5) {
+                  // Meistens ist es Heilung II: acht Leben, weiter weg weniger
+                  healed(p, (float)(8.0 * Math.max(0.1, 1.0 - far / 4.0)));
+               }
+            }
+
             Life l = get(p);
             long away = now - l.seen;
             if (away > 3L) {
@@ -218,6 +262,7 @@ public final class Life {
          }
       }
 
+      SPLASHES.clear();
       ALL.values().removeIf(l -> now - l.seen > 1200L || now < l.seen);
    }
 
@@ -278,6 +323,11 @@ public final class Life {
                }
             } else if (d <= 1.01F) {
                this.truth();
+            } else if (d > 2.5F && now - this.healedAt <= 3L) {
+               // Der Trank. Wie stark er war, weiß der Server besser
+               if (!this.odd) {
+                  this.near.set(h, gold);
+               }
             } else if (d > 2.5F && !fits) {
                // Von selbst heilt man nur in kleinen Schritten
                this.lie();
@@ -307,7 +357,8 @@ public final class Life {
          }
       }
 
-      if (this.odd && (quiet && fits || this.fits >= 3)) {
+      // Hat sonst immer alles gepasst, war es wohl doch keine Lüge, sondern etwas, das ich nicht kenne
+      if (this.odd && (quiet && fits || this.fits >= (truths > lies * 5.0F + 5.0F ? 1 : 3))) {
          this.odd = false;
       }
 

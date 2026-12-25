@@ -688,4 +688,22 @@ public final class Trail {
    long age() {
       return Inv.now() - this.at;
    }
+
+   //#if >=26.3
+   /** So viele Ticks braucht das Bild, um zu einer Meldung vom Server hinzugleiten. */
+   private static final int GLIDE = 2;
+   //#else
+   private static final int GLIDE = 3;
+   //#endif
+
+   /** In so vielen Ticks zeigt mein Bildschirm ihn so, wie ahead(0) ihn rechnet. */
+   int behind() {
+      return Spots.ping() + GLIDE + (this.early() ? 0 : 1);
+   }
+
+   /** Wo er in m Ticks auf meinem Bildschirm steht, solange dafür noch reicht, was schon gemeldet ist. from: wo er jetzt gerade steht. */
+   net.minecraft.world.phys.Vec3 shown(int m, net.minecraft.world.phys.Vec3 from) {
+      int left = GLIDE - (int)Math.min(GLIDE, Inv.now() - this.at);
+      return m >= left ? this.known(m - GLIDE).pos() : from.lerp(this.known(0 - (int)Math.min(GLIDE, Inv.now() - this.at)).pos(), m / (double)left);
+   }
 }

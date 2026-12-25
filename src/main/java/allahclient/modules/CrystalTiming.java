@@ -78,7 +78,7 @@ public class CrystalTiming extends Module {
 
       LivingEntity p = m.best(e);
       int left = p == null ? 0 : Dmg.protectedFor(p);
-      if (left <= 0 || left > m.most.i()) {
+      if (left <= 0 || left > Math.ceil(m.most.get() * allahclient.util.Pace.slow() - 0.01)) {
          return false;
       }
 

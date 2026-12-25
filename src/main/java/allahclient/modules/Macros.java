@@ -92,7 +92,7 @@ public final class Macros {
 
                while (this.l >= 1.0) {
                   this.l--;
-                  if (!this.full.value || mc.player.getAttackStrengthScale(0.5F) >= 1.0F && (!(mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult h) ? this.gate.go(Human.FREE) : this.gate.aimed(h.getEntity(), Human.FREE))) {
+                  if (!this.full.value || allahclient.util.Pace.charge(false) >= 1.0F && (!(mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult h) ? this.gate.go(Human.FREE) : this.gate.aimed(h.getEntity(), Human.FREE))) {
                      a.allah$setAttackCooldown(0);
                      a.allah$attack();
                   }
@@ -1026,7 +1026,7 @@ public final class Macros {
          } else if (this.auto.value
             && mc.gui.screen() == null
             && (mc.player.fallDistance >= this.fall.get() || this.done >= this.hits.i())
-            && !(mc.player.getAttackStrengthScale(0.5F) < 0.9F)) {
+            && !(allahclient.util.Pace.charge(true) < 0.9F)) {
             LivingEntity l = seen();
             if (l != null && l.isBlocking() && (!this.players.value || l instanceof Player)) {
                int slack = Human.slack(l, mc.player.entityInteractionRange(), !mc.player.onGround());

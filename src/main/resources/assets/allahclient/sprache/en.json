@@ -2744,5 +2744,7 @@
   "Kopf zeigen": "Show head",
   "Text, wenn die Fullbox zu ist": "Text when the full box is closed",
   "Farbe vom Text": "Text color",
-  "Große Kacheln": "Big tiles"
+  "Große Kacheln": "Big tiles",
+  "Schlag in der Luft immer, wenn er geht": "Always hit in the air when possible",
+  "Nach dem ersten Pop kommt ein Schlag, genau dann, wenn er wieder zählt. Die beiden letzten Crystals kommen danach schnell hintereinander. Aus: nur, wenn es ohne ihn schlechter ginge": "After the first pop comes a hit, exactly when it counts again. The last two crystals then follow quickly one after the other. Off: only if it would work out worse without it"
 }

@@ -167,7 +167,7 @@ public final class Spots {
       Trail t = trails.get(e.getId());
       float raw = Dmg.counts(e, Dmg.meleeRaw(mc.player, e));
       if (t != null && raw > 0.0F) {
-         boolean full = Dmg.protectedFor(e) <= 0;
+         boolean full = Dmg.open(e);
          double extra = Inv.enchant(mc.player.getMainHandItem(), Enchantments.KNOCKBACK) * 0.5 + (mc.player.isSprinting() && mc.player.getAttackStrengthScale(0.5F) > 0.9F ? 0.5 : 0.0);
          if (full || extra > 0.0) {
             t.hit(mc.player.position(), extra, mc.player.getYRot(), kbRes(e), full);
@@ -202,6 +202,18 @@ public final class Spots {
       NONE.tall = e.getBbHeight();
       NONE.eye = e.getEyeHeight();
       return NONE;
+   }
+
+   /** In so vielen Ticks zeigt mein Bildschirm ihn so, wie ahead(e, 0) ihn rechnet. */
+   public static int behind(LivingEntity e) {
+      Trail t = trails.get(e.getId());
+      return t == null ? lag() + 1 : t.behind();
+   }
+
+   /** Wo er in m Ticks auf meinem Bildschirm steht. Nur für m kleiner als behind(e). */
+   public static Vec3 shown(LivingEntity e, int m) {
+      Trail t = trails.get(e.getId());
+      return t == null ? e.position().lerp(target(e), m / (double)behind(e)) : t.shown(m, e.position());
    }
 
    /** Ein Mensch, dessen eigenes Spiel ihn bewegt? */

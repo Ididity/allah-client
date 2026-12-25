@@ -36,6 +36,15 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.17
+
+- T-Tap: Der Schlag in der Luft gehört jetzt fest dazu. Nach dem ersten Totem schlägt er den Gegner im ersten Moment, in dem ein Treffer wieder zählt, und nicht früher. Danach kommen die beiden letzten Crystals direkt hintereinander. Ist der Gegner dann weiter als drei Blöcke weg, geht es ohne Schlag genauso schnell weiter. Willst du ihn nur, wenn er keine Zeit kostet, schaltest du „Schlag in der Luft immer, wenn er geht“ aus
+- T-Tap ist schneller: Bisher zählte beim Rechnen fast nur, ob alle drei Totems kommen. Jetzt gewinnt der Weg, der auch am schnellsten ist
+- Nach dem Schlag in der Luft wartet er nicht mehr auf eine Schutzzeit, die gar nicht mehr gilt
+- Beim Schlag in der Luft zielt die Kamera dahin, wo der Gegner in diesem Moment sein wird, und nicht mehr dahin, wo er gerade war. Der Client rechnet dafür mit, wie weit sein Bild dem Server hinterherhinkt
+- Sind zwei Plätze für den nächsten Crystal ähnlich gut, nimmt er den, für den sich die Kamera weniger drehen muss
+- Der Client misst mit, wie schnell der Server wirklich läuft. Schafft der nur 18 statt 20 Ticks, lädt deine Waffe dort langsamer und der Gegner ist länger geschützt. T-Tap, Dtap, Stun Slam, Kill Aura, TriggerBot, Auto-Clicker und Crystal-Timing schlagen deshalb erst, wenn es beim Server wirklich zählt
+
 ## Neu in 1.9.16
 
 - Platzier-Anzeige: Leuchtende Kästen zeigen, wo gleich Obsidian und Crystals hinkommen. Bei T-Tap und Dtap steht die Reihenfolge als Zahl darin, bei Auto Fullbox leuchtet die ganze Box um den Gegner, und ist sie zu, steht „FULL BOXED“ darin. Farben für Obsidian, Crystals, andere Blöcke und den Text stellst du einzeln ein, dazu Stil, Linienbreite, Leuchten und Füllung

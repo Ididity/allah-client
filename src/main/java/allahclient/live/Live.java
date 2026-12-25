@@ -71,6 +71,12 @@ public final class Live {
       main(() -> {
          allahclient.util.Worker.open();
          if (loaded) {
+            // In der Zwischenzeit hat niemand mitgezählt
+            allahclient.util.Seen.clear();
+            allahclient.util.Tally.clear();
+            allahclient.util.Life.clear();
+            allahclient.util.Marks.ALL.clear();
+            allahclient.util.Pace.reset();
             Config.load();
          } else {
             AllahClient.init();
