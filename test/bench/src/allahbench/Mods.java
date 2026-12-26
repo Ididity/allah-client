@@ -73,6 +73,8 @@ final class Mods {
    private static int tick;
    private static double worth;
    private static String lied = "";
+   /** Was die Gegner-Leiste zuletzt als Anzahl gezeigt hat. */
+   private static String told = "";
    private static Vec3 before = Vec3.ZERO;
 
    private Mods() {
@@ -1012,6 +1014,95 @@ final class Mods {
          foe(0.5, 101, 3.5, 180.0F);
          fake(0.5, 101, -1.5, false);
       }).end(() -> at(0, 101, 3).is(Blocks.COBWEB) && !at(0, 101, -2).is(Blocks.COBWEB));
+      // ---- Wie viele Totems hat er noch?
+      new Task("Gegner-Leiste", "eigene Welt: 1 in der Hand, 6 im Inventar, 2 geplatzt").build(() -> stock(6)).server(t -> pops(t, 10, 22)).until(() -> left("5", false));
+      new Task("Gegner-Leiste", "fremder Server: 2 gezeigt, 1 geplatzt").build(() -> {
+         stock(6);
+         foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+      }).server(t -> pops(t, 14)).until(() -> left("1+", true));
+      new Task("Gegner-Leiste", "fremder Server: legt nach dem Pop eins nach").build(() -> stock(6)).server(t -> {
+         pops(t, 14);
+         if (t == 16) foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+      }).ticks(40).end(() -> left("1+", true));
+      new Task("Gegner-Leiste", "fremder Server: beide bekommen dasselbe Kit, 2 geplatzt").ticks(60).build(() -> {
+         stock(0);
+         foe.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+      }).server(t -> {
+         kits(t, 8, true);
+         pops(t, 30, 44);
+      }).end(() -> left("≈6", true));
+      new Task("Gegner-Leiste", "fremder Server: er hat ein anderes Kit").ticks(60).build(() -> {
+         stock(0);
+         foe.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+      }).server(t -> {
+         kits(t, 8, false);
+         pops(t, 30);
+         if (t == 32) foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+      }).end(() -> left("1+", true));
+      new Task("Gegner-Leiste", "fremder Server: hebt 2 auf, wirft eins weg").ticks(70).build(() -> stock(0)).server(t -> {
+         if (t == 5) {
+            var i = new net.minecraft.world.entity.item.ItemEntity(l, foe.getX(), foe.getY(), foe.getZ(), new ItemStack(Items.TOTEM_OF_UNDYING, 2));
+            i.setNoPickUpDelay();
+            l.addFreshEntity(i);
+         }
+         if (t == 30) {
+            for (int i = 0; i < 36; i++) if (foe.getInventory().getItem(i).is(Items.TOTEM_OF_UNDYING)) {
+               l.addFreshEntity(foe.createItemStackToDrop(foe.getInventory().removeItem(i, 1), false, true));
+               break;
+            }
+         }
+      }).end(() -> left("2+", true));
+      new Task("Gegner-Leiste", "fremder Server: nie ein Totem gesehen").ticks(30).build(() -> {
+         stock(6);
+         foe.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+      }).end(() -> left("?", true));
+   }
+
+   /** Ein Gegner mit einem Totem in der Nebenhand und so vielen im Inventar, wo sie auf Servern niemand sieht. */
+   static void stock(int n) {
+      foe(0.5, 101, 5.0, 180.0F);
+      foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+      for (int i = 0; i < n; i++) foe.getInventory().setItem(10 + i, new ItemStack(Items.TOTEM_OF_UNDYING));
+   }
+
+   /** In diesen Ticks platzt ihm ein Totem. Liegt keins in der Hand, holt er sich vorher eins aus dem Inventar. */
+   static void pops(int t, int... when) {
+      for (int w : when) {
+         if (t == w - 4 && !foe.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
+            for (int i = 0; i < 36; i++) if (foe.getInventory().getItem(i).is(Items.TOTEM_OF_UNDYING)) {
+               foe.setItemSlot(EquipmentSlot.OFFHAND, foe.getInventory().removeItem(i, 1));
+               break;
+            }
+         }
+         if (t == w) {
+            foe.setAbsorptionAmount(0.0F);
+            foe.hurtServer(l, l.damageSources().magic(), 1000.0F);
+         }
+      }
+   }
+
+   /** Bei Tick 10 gibt der Server uns beiden ein Kit mit so vielen Totems. same: Seins ist dasselbe wie meins. */
+   static void kits(int t, int n, boolean same) {
+      if (t != 10) return;
+      for (ServerPlayer p : new ServerPlayer[]{me, foe}) {
+         p.getInventory().clearContent();
+         Bench.armor(p, p == me || same ? 4 : 2);
+         p.getInventory().setItem(0, new ItemStack(Items.NETHERITE_SWORD));
+         p.getInventory().setItem(1, new ItemStack(Items.OBSIDIAN, 64));
+         p.getInventory().setItem(2, new ItemStack(Items.END_CRYSTAL, 64));
+         p.getInventory().setItem(3, new ItemStack(Items.GOLDEN_APPLE, 64));
+         p.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         for (int i = 1; i < n; i++) p.getInventory().setItem(10 + i, new ItemStack(Items.TOTEM_OF_UNDYING));
+      }
+   }
+
+   /** Steht in der Leiste genau das? blind: wie auf einem fremden Server, wo mein Rechner sein Inventar nicht kennt. */
+   private static boolean left(String want, boolean blind) {
+      allahclient.util.Totems.blind = blind;
+      Minecraft mc = Minecraft.getInstance();
+      if (mc.level == null || !(mc.level.getEntity(foe.getId()) instanceof Player p)) return false;
+      told = allahclient.util.Totems.left(p);
+      return told.equals(want);
    }
 
    private static void firm() {
@@ -1098,6 +1189,7 @@ final class Mods {
       double first = worth;
       int with = run(c, w, q, m, true);
       String more = q.value == null ? "" : String.format(Locale.ROOT, " Wert %.2f statt %.2f", worth, first);
+      if (q.module.equals("Gegner-Leiste")) more += " gezeigt " + told;
       if (foe != null) more += " Treffer " + foe.hurts.stream().map(h -> (h.blast() ? "C" : "S") + String.format(Locale.ROOT, "%.1f:%.1f>%.1f~%d@%d %s", h.raw(), h.before(), h.after(), h.cool(), h.tick(), h.with())).toList();
       System.out.println(String.format(Locale.ROOT, "[BENCH] MODUL %d|%s|%s|%s|%d|%d|%s", id, q.module, q.what, with < 0 ? "GEHT NICHT" : bare >= 0 ? "geht auch ohne" : "ok", with, bare, String.format(Locale.ROOT, "ich %.2f %.2f %.2f Blick %.0f %.0f Hand %s%s", me.getX(), me.getY(), me.getZ(), me.getYRot(), me.getXRot(), me.getMainHandItem().getItem(), more)));
    }

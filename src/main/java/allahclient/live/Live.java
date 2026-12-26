@@ -75,6 +75,7 @@ public final class Live {
             allahclient.util.Seen.clear();
             allahclient.util.Tally.clear();
             allahclient.util.Life.clear();
+            allahclient.util.Totems.clear();
             allahclient.util.Marks.ALL.clear();
             allahclient.util.Pace.reset();
             Config.load();

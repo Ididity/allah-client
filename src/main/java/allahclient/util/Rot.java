@@ -149,6 +149,16 @@ public final class Rot {
       glideTime = 0.05 + 0.0009 * Math.hypot(glideYaw, glidePitch);
    }
 
+   /** Der Blick springt sofort dorthin und bleibt da, das Bild gleitet hinterher. Für Schläge, bei denen es auf genau diesen Tick ankommt. */
+   public static void snap(float yaw, float pitch) {
+      float y = mc.player.getYRot(), p = mc.player.getXRot();
+      mc.player.setYRot(y + Mth.wrapDegrees(yaw - y));
+      mc.player.setXRot(Compat.clamp(pitch, -90.0F, 90.0F));
+      glide(y, p);
+      ttl = 0;
+      vy = vp = ay = ap = 0.0;
+   }
+
    public static float[] offset() {
       double x = glideTime <= 0.0 ? 1.0 : (clock.getAsLong() - glideFrom) / 1.0E9 / glideTime;
       if (x >= 1.0) {
@@ -160,10 +170,27 @@ public final class Rot {
       return new float[]{glideYaw * k, glidePitch * k};
    }
 
+   /** Wohin ich nach links und rechts schaue: so, wie es in diesem und im letzten Tick zum Server ging. */
+   private static float sent, before;
+
    public static void tick() {
+      if (mc.player != null) {
+         before = sent;
+         sent = mc.player.getYRot();
+      }
+
       if (ttl > 0) {
          ttl--;
       }
+   }
+
+   public static float sent() {
+      return sent;
+   }
+
+   /** So schaut mein Kopf gerade auf dem Server: hoch und runter sofort, nach links und rechts erst einen Tick später. Danach richtet sich der Speer. */
+   public static Vec3 head() {
+      return Vec3.directionFromRotation(mc.player.getXRot(), before);
    }
 
    public static void stop() {

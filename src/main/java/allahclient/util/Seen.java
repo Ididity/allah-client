@@ -160,6 +160,7 @@ public final class Seen {
 
    /** Er hat etwas vom Boden aufgehoben. Wie viel, sagt der Server. */
    public static void picked(Player p, ItemStack s, int amount) {
+      Totems.picked(p, s, amount);
       if (s.isEmpty() || p == Minecraft.getInstance().player) {
          return;
       }

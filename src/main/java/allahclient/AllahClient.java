@@ -229,6 +229,7 @@ public class AllahClient {
 
       allahclient.util.Eat.before();
       Rot.tick();
+      allahclient.util.Fallen.tick();
       Act.flush();
       if (Pvp.busy > 0) {
          Pvp.busy--;
@@ -238,6 +239,7 @@ public class AllahClient {
       allahclient.util.Hits.tick();
       allahclient.util.Tally.tick();
       allahclient.util.Life.tick();
+      allahclient.util.Totems.tick();
       Seen.tick();
       allahclient.util.Marks.tick();
       Modules.get(Client.AutoReconnect.class).always();

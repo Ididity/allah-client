@@ -384,6 +384,32 @@ final class Look {
             System.out.println("[BENCH] CRYSTALS" + all + " ich " + mc.player.position() + " Blick " + mc.hitResult.getLocation());
          }
       });
+      // ---- Der Slot mit seinen Totems: genau, gleiches Kit, nur gesehen, keins gesehen
+      new Pic("Gegner-Leiste", "Totem-Slot in der eigenen Welt, 2 geplatzt").ticks(56).world(() -> {
+         rich();
+         for (int k = 0; k < 7; k++) Mods.foe.getInventory().setItem(10 + k, new ItemStack(Items.TOTEM_OF_UNDYING));
+      }).server(t -> Mods.pops(t, 16, 34)).act(Look::brawl);
+      new Pic("Gegner-Leiste", "Totem-Slot auf einem Server, gleiches Kit").ticks(60).world(() -> {
+         rich();
+         Mods.foe.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+      }).server(t -> {
+         Mods.kits(t, 9, true);
+         Mods.pops(t, 24, 40, 54);
+      }).act((mc, t) -> {
+         allahclient.util.Totems.blind = true;
+         Mods.click(mc, t == 28 || t == 44);
+      });
+      new Pic("Gegner-Leiste", "Totem-Slot auf einem Server, nur gesehen").ticks(50).world(Look::rich).act((mc, t) -> {
+         allahclient.util.Totems.blind = true;
+         brawl(mc, t);
+      });
+      new Pic("Gegner-Leiste", "Totem-Slot auf einem Server, keins gesehen").ticks(50).world(() -> {
+         rich();
+         Mods.foe.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+      }).act((mc, t) -> {
+         allahclient.util.Totems.blind = true;
+         brawl(mc, t);
+      });
    }
 
    static int size() {

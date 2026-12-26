@@ -14,6 +14,8 @@ import allahclient.util.Builder;
 import allahclient.util.Dmg;
 import allahclient.util.Inv;
 import allahclient.util.Rot;
+import allahclient.util.Spear;
+import allahclient.util.Spots;
 import allahclient.util.Targets;
 import java.util.ArrayList;
 import java.util.List;
@@ -552,6 +554,9 @@ public final class Explosive {
       private int hits;
       public String text = "";
       private long shown;
+      /** Wen mein angelegter Speer und wen mein Streitkolben zuletzt getroffen hat, und wem dabei schon ein Totem geplatzt ist. */
+      private int speared = -1, maced = -1, popped = -1;
+      private long spearAt = -1000L, maceAt = -1000L, popAt = -1000L;
 
       public TapText() {
          super("Tap Anzeige", Category.CRYSTAL, true, "Schreibt nach einem D-Tap oder T-Tap groß D-TAP oder T-TAP unter das Fadenkreuz, auch wenn du ihn selbst gemacht hast.");
@@ -576,8 +581,7 @@ public final class Explosive {
          this.id = e.getId();
          this.last = now;
          if (this.hits == 2 && this.dtap.value || this.hits == 3 && this.ttap.value) {
-            this.text = this.hits == 2 ? "D-TAP" : "T-TAP";
-            this.shown = System.currentTimeMillis();
+            this.show(this.hits == 2 ? "D-TAP" : "T-TAP");
          }
 
          if (this.hits >= 3) {
@@ -586,9 +590,63 @@ public final class Explosive {
          }
       }
 
+      private void show(String text) {
+         this.text = text;
+         this.shown = System.currentTimeMillis();
+      }
+
+      /** Auch erst Speer, dann Streitkolben ist ein D-Tap, wenn beide ein Totem gekostet haben oder der zweite ihn umgebracht hat. */
+      @Override
+      public void onTotemPop(LivingEntity e) {
+         long now = Inv.now(), late = Spots.lag() + 3L;
+         if (e.getId() == this.popped && e.getId() == this.maced && now - this.popAt <= 12L && now - this.maceAt <= late) {
+            this.tapped();
+         } else if (e.getId() == this.speared && now - this.spearAt <= late) {
+            this.popped = e.getId();
+            this.popAt = now;
+         }
+      }
+
+      private void tapped() {
+         this.popped = -1;
+         if (this.dtap.value) {
+            this.show("D-TAP");
+         }
+      }
+
+      @Override
+      public void onAttack(Entity e) {
+         if (mc.player.getMainHandItem().is(Items.MACE)) {
+            this.maced = e.getId();
+            this.maceAt = Inv.now();
+         }
+      }
+
+      @Override
+      public void onTick() {
+         ItemStack s = mc.player.getMainHandItem();
+         if (Spear.is(s) && mc.player.isUsingItem() && mc.player.getTicksUsingItem() >= Spear.delay(s)) {
+            for (Entity e : mc.level.entitiesForRendering()) {
+               if (e instanceof LivingEntity l && l != mc.player && l.isAlive() && l.distanceToSqr(mc.player) < 120.0 && Spear.passes(l, s)) {
+                  this.speared = l.getId();
+                  this.spearAt = Inv.now();
+               }
+            }
+         }
+
+         if (this.popped >= 0) {
+            if (Inv.now() - this.popAt > 12L) {
+               this.popped = -1;
+            } else if (this.maced == this.popped && mc.level.getEntity(this.popped) instanceof LivingEntity l && l.isDeadOrDying()) {
+               this.tapped();
+            }
+         }
+      }
+
       @Override
       public void onDisable() {
          this.id = -1;
+         this.popped = -1;
          this.text = "";
       }
 

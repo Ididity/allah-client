@@ -8,7 +8,9 @@ import net.minecraft.world.item.component.AttackRange;
 import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.item.component.PiercingWeapon;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** Speer: größere Reichweite als andere Waffen, sticht entlang vom Blick statt auf ein angeklicktes Ziel. */
@@ -36,20 +38,33 @@ public final class Spear {
       return held() ? Math.max(set, max(mc.player.getMainHandItem())) : set;
    }
 
-   /** Trifft der Speer mit dem jetzigen Blick? Rechnet wie der Server: ab 2 Blöcken, dazu der Weg, den ich in einem Tick mache. */
+   /** Trifft der Speer mit dem jetzigen Blick? */
    public static boolean reaches(Entity e, ItemStack s) {
+      return reaches(mc.player.getEyePosition(), Rot.head(), step(), e.getBoundingBox(), s);
+   }
+
+   /** Dasselbe, aber großzügig: Mein Bildschirm zeigt ihn etwas später, als ihn der Server hat. */
+   public static boolean passes(Entity e, ItemStack s) {
+      return reaches(mc.player.getEyePosition(), Rot.head(), step(), e.getBoundingBox().inflate(0.5, 0.2, 0.5), s);
+   }
+
+   /** Mein Weg im letzten Tick. */
+   public static Vec3 step() {
+      return new Vec3(mc.player.getX() - mc.player.xo, mc.player.getY() - mc.player.yo, mc.player.getZ() - mc.player.zo);
+   }
+
+   /** Rechnet wie der Server: ab 2 Blöcken, dazu der Weg, den ich in einem Tick mache. Blöcke dazwischen halten den Speer auf. */
+   public static boolean reaches(Vec3 eye, Vec3 look, Vec3 step, AABB his, ItemStack s) {
       AttackRange r = s.get(DataComponents.ATTACK_RANGE);
       if (r == null) {
          return false;
       }
 
-      Vec3 look = Rot.look();
-      Vec3 eye = mc.player.getEyePosition();
-      double move = look.dot(new Vec3(mc.player.getX() - mc.player.xo, mc.player.getY() - mc.player.yo, mc.player.getZ() - mc.player.zo));
       Vec3 from = eye.add(look.scale(r.effectiveMinRange(mc.player)));
-      Vec3 to = eye.add(look.scale(r.effectiveMaxRange(mc.player) + Math.max(0.0, move)));
-      AABB b = e.getBoundingBox().inflate(r.hitboxMargin());
-      return b.contains(from) ? !Act.blockedLook(from) : b.clip(from, to).filter(x -> !Act.blockedLook(x)).isPresent();
+      Vec3 to = eye.add(look.scale(r.effectiveMaxRange(mc.player) + Math.max(0.0, look.dot(step))));
+      AABB b = his.inflate(r.hitboxMargin());
+      Vec3 at = b.contains(from) ? from : b.clip(from, to).orElse(null);
+      return at != null && mc.level.clip(new ClipContext(eye, at, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player)).getType() != HitResult.Type.BLOCK;
    }
 
    /** Ein Stich, wie ein Klick mit dem Speer. Normale Schläge ignoriert der Server beim Speer. */

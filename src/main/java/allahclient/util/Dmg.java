@@ -302,7 +302,7 @@ public final class Dmg {
    }
 
    /** Was nach Rüstung, Härte, Breach, Resistenz und Schutz übrig bleibt. */
-   private static float soak(float var16, LivingEntity var1, ItemStack var2) {
+   public static float soak(float var16, LivingEntity var1, ItemStack var2) {
       {
          if (var16 <= 0.0F) {
             return 0.0F;

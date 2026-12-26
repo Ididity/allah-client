@@ -1604,11 +1604,16 @@ public final class Pvp {
       private final Setting.Bool steer;
       private boolean steering;
       private static final int AHEAD = 14;
+      private static final int BRACE = 22;
       /** So viele Ticks Fallen rechnet das Hinlenken voraus. */
       private static final int DEEP = 80;
       private static final int IDLE = 0;
       private static final int AXE = 1;
       private static final int SLAM = 2;
+      /** Nach einem Totem hat er noch ein halbes Herz und vier gelbe. */
+      private static final float POPPED = 9.0F;
+      /** Um so viel muss der Schaden mindestens reichen, damit ein Totem sicher platzt. */
+      private static final float SURE = 0.4F;
       private static final int BACK = 3;
       private LivingEntity target;
       private int state;
@@ -1617,6 +1622,12 @@ public final class Pvp {
       private int armed;
       private int stabs;
       private boolean stabbed;
+      /** Schaden vom Speer vor der Rüstung. Vom Streitkolben zählt danach nur, was er mehr macht. 0: kein Speer vorher. */
+      private float first;
+      /** Schreibt zum Testen jeden Tick mit, was für und gegen den Speer spricht. */
+      private static final boolean LOG = Boolean.getBoolean("allahclient.slamtrace");
+      /** So viel muss der Streitkolben danach nach der Rüstung noch schaffen, damit ein Totem platzt. */
+      private float need;
       private boolean pressed;
       private double vy;
       private double peak = Double.NaN;
@@ -1639,7 +1650,7 @@ public final class Pvp {
          this.then = this.mode("Zweiter Schlag mit", 0, "Streitkolben", "Schwert", "Vorherige Waffe");
          this.range = this.num("Reichweite", 3.0, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(3.0).lv(3.0, 6.0);
          this.spear = this.bool("Speer in der Hand: erst Speer, dann Streitkolben", true)
-            .tip("Nur ohne Schild beim Gegner. Der Speer trifft schon ab 4,5 Blöcken, danach sofort der Streitkolben");
+            .tip("Nur wenn beide ein Totem kosten, also ein echter D-Tap. Reicht dein Tempo für den Speer noch nicht, schlägt gleich der Streitkolben zu, sonst nähme ihm der Speer nur Schaden weg");
          this.back = this.bool("Danach zurück auf den Speer", false).tip("Nach dem Schlag mit dem Streitkolben kommt der Speer wieder in die Hand");
          this.backWait = this.num("Zurück auf den Speer nach", 4.0, 1.0, 40.0, 1.0, "Ticks").when(() -> this.back.value);
          this.players = this.bool("Nur gegen Spieler", false);
@@ -1750,8 +1761,26 @@ public final class Pvp {
          return Inv.hotbar(x -> x.is(ItemTags.AXES));
       }
 
+      /** Der Streitkolben, der nach dem Speer noch am meisten macht. least: So viel muss es mindestens sein. -1: keiner. */
+      private int second(LivingEntity e, float stab, double fallen, float least) {
+         int slot = -1;
+
+         for (int i = 0; i < 9; i++) {
+            if (Pvp.mace(Inv.get(i))) {
+               float d = Dmg.soak((float)Spear.mace(Inv.get(i), fallen) - stab, e, Inv.get(i));
+               if (d >= least) {
+                  least = d + 0.01F;
+                  slot = i;
+               }
+            }
+         }
+
+         return slot;
+      }
+
       private int weapon(LivingEntity e) {
-         return this.then.is(0) ? Pvp.bestMace(e, 0) : (this.then.is(1) ? Inv.hotbar(x -> x.is(ItemTags.SWORDS)) : (this.old >= 0 ? this.old : Inv.selected()));
+         int mace = this.first > 0.0F ? this.second(e, this.first, mc.player.fallDistance, 0.01F) : -1;
+         return mace >= 0 ? mace : this.then.is(0) ? Pvp.bestMace(e, 0) : (this.then.is(1) ? Inv.hotbar(x -> x.is(ItemTags.SWORDS)) : (this.old >= 0 ? this.old : Inv.selected()));
       }
 
       private void remember() {
@@ -1762,16 +1791,112 @@ public final class Pvp {
 
       /** Rechnet den Fall voraus: {in wie vielen Ticks der erste Schlag geht, in wie vielen der letzte}. Beides -1: gar nicht. */
       private int[] plan(LivingEntity e) {
-         Fall f = this.fall(e, this.range.get(), 0.0, 0, this.falling.value ? this.fall.get() : -1.0);
+         Fall f = this.slam(e, this.falling.value ? this.fall.get() : -1.0);
          return new int[]{f.first(), f.last()};
       }
 
-      /** first/last: Ticks bis zum ersten und letzten möglichen Schlag. fallen: Fallhöhe beim letzten. speed: Tempo beim ersten. */
-      private record Fall(int first, int last, double fallen, double speed) {
+      /** least: nötige Fallhöhe, unter 0 auch am Boden. */
+      private Fall slam(LivingEntity e, double least) {
+         boolean ground = mc.player.onGround();
+         return this.fall(e, (k, eye, step, his, move, fallen) -> Human.dist(eye, his) <= this.range.get() && (least < 0.0 || !ground && fallen >= least) ? 1.0 : 0.0);
       }
 
-      /** swept: wie viel vom Weg eines Ticks zur Reichweite zählt. from: frühestens in so vielen Ticks. least: nötige Fallhöhe, unter 0 auch am Boden. */
-      private Fall fall(LivingEntity e, double range, double swept, int from, double least) {
+      /** Der angelegte Speer trifft von selbst, sobald der Gegner genau vor mir ist. from: Davor macht er noch keinen Schaden. */
+      private Fall stab(LivingEntity e, ItemStack s, int from) {
+         return this.fall(e, (k, eye, step, his, move, fallen) -> {
+            if (k < from) {
+               return 0.0;
+            }
+
+            // Den Blick von jetzt kennt der Server schon, und im nächsten Tick gilt für links und rechts noch der von jetzt
+            AABB b = both(e, k);
+            Vec3 look = k == 0 ? Rot.head() : dip(e, k, eye, b, k == 1 ? Rot.sent() : yaw(eye, b)), way = walk(e, k);
+            return look != null && Spear.reaches(eye, look, step, b, s) ? Spear.charge(s, step.subtract(way).dot(k == 0 ? Rot.look() : look) - (k == 0 || way.lengthSqr() < 1.0E-4 ? 0.005 : 0.03)) : 0.0;
+         });
+      }
+
+      /** Sein Weg in diesem Tick, so wie ihn der Server kennt. Von einem Bot ohne eigenes Spiel weiß er nichts und rechnet, als stünde er. */
+      private static Vec3 walk(LivingEntity e, int k) {
+         return e instanceof Player && !Spots.human(e) ? Vec3.ZERO : there(e, k).getCenter().subtract(there(e, k - 1).getCenter());
+      }
+
+      /** Hoch und runter für diesen Tick: am liebsten so, dass es auch trifft, wenn er jetzt stehen bleibt oder umdreht. Der Speer trifft auch noch knapp neben ihm. */
+      private static Vec3 dip(LivingEntity e, int k, Vec3 eye, AABB his, float yaw) {
+         AABB now = there(e, 0);
+         Vec3 v = k > 0 && k < 4 && now.inflate(-0.06).intersects(his) ? tilt(eye, now.intersect(his), yaw) : null;
+         v = v == null ? tilt(eye, his, yaw) : v;
+         return v == null ? tilt(eye, his.inflate(0.1), yaw) : v;
+      }
+
+      /** Der Speer trifft erst am Ende vom Server-Tick. Bis dahin ist ein Bot sicher einen Schritt weiter und ein Spieler vielleicht: hier ist er so oder so. */
+      private static AABB both(LivingEntity e, int k) {
+         AABB a = there(e, k), b = there(e, k + 1);
+         return a.intersects(b) ? a.intersect(b) : b;
+      }
+
+      /** Wo ihn der Server hat, wenn dort ankommt, was ich in k Ticks abschicke. Mein Bildschirm zeigt ihn etwas später. */
+      private static AABB there(LivingEntity e, int k) {
+         allahclient.util.Flight f = Spots.ahead(e, k);
+         return new AABB(f.x - f.half, f.y, f.z - f.half, f.x + f.half, f.y + f.tall, f.z + f.half);
+      }
+
+      private static int left(ItemStack s) {
+         boolean using = mc.player.isUsingItem() && mc.player.getUseItem() == s;
+         return Math.max(0, Spear.delay(s) + 1 - (using ? mc.player.getTicksUsingItem() : 0));
+      }
+
+      /** Ein Stück innen auf der Seite, die mir am nächsten ist: Dann trifft der Blick auch, wenn er oder ich ein wenig woanders ist. */
+      private static Vec3 spot(Vec3 eye, AABB his) {
+         AABB b = his.inflate(-0.18);
+         return b.contains(eye) ? b.getCenter() : new Vec3(Compat.clamp(eye.x, b.minX, b.maxX), Compat.clamp(eye.y, b.minY, b.maxY), Compat.clamp(eye.z, b.minZ, b.maxZ));
+      }
+
+      private static float yaw(Vec3 eye, AABB his) {
+         Vec3 d = spot(eye, his).subtract(eye);
+         // Fast genau über ihm dreht jeder kleine Schritt den Blick weit herum, dabei schaue ich nur nach unten
+         return Math.hypot(d.x, d.z) < 0.05 ? mc.player.getYRot() : (float)Math.toDegrees(Math.atan2(-d.x, d.z));
+      }
+
+      /** Links und rechts steht fest: Wie weit muss ich nach unten schauen, damit er genau davor ist? null: so geht der Blick an ihm vorbei. */
+      private static Vec3 tilt(Vec3 eye, AABB his, float yaw) {
+         AABB b = his.inflate(-0.02);
+         double a = Math.toRadians(yaw), x = -Math.sin(a), z = Math.cos(a), from = 0.0, to = 9.0;
+
+         for (int i = 0; i < 2; i++) {
+            double d = i == 0 ? x : z, o = i == 0 ? eye.x : eye.z, lo = i == 0 ? b.minX : b.minZ, hi = i == 0 ? b.maxX : b.maxZ;
+            if (Math.abs(d) < 1.0E-6) {
+               if (o < lo || o > hi) {
+                  return null;
+               }
+            } else {
+               from = Math.max(from, Math.min((lo - o) / d, (hi - o) / d));
+               to = Math.min(to, Math.max((lo - o) / d, (hi - o) / d));
+            }
+         }
+
+         if (from > to) {
+            return null;
+         }
+
+         double off = Math.min((from + to) / 2.0, from + 0.18), down = Compat.clamp(eye.y, b.minY + 0.16, b.maxY - 0.16) - eye.y;
+         return new Vec3(x * off, down, z * off).normalize();
+      }
+
+      /** first/last: Ticks bis zum ersten und letzten möglichen Schlag. fallen: Fallhöhe beim letzten. raw: was reach beim ersten ergab. */
+      private record Fall(int first, int last, double fallen, double raw) {
+      }
+
+      private interface Reach {
+         /** Was der Schlag in k Ticks macht. 0: geht da nicht. step und move: mein Weg und seiner in diesem Tick. */
+         double at(int k, Vec3 eye, Vec3 step, AABB his, Vec3 move, double fallen);
+      }
+
+      /** Der Speer muss schon eine Weile angelegt sein, darum schaut er weiter voraus. */
+      private int ahead() {
+         return this.spear.value && Pvp.spear(mc.player.getMainHandItem()) ? BRACE : AHEAD;
+      }
+
+      private Fall fall(LivingEntity e, Reach reach) {
          Vec3 v = mc.player.getDeltaMovement();
          Vec3 eye = mc.player.getEyePosition();
          AABB box = mc.player.getBoundingBox();
@@ -1781,13 +1906,15 @@ public final class Pvp {
          int first = -1;
          int last = -1;
          double deep = 0.0;
-         double speed = 0.0;
-         double now = mc.player.position().subtract(mc.player.xo, mc.player.yo, mc.player.zo).length();
+         double raw = 0.0;
+         Vec3 step = Spear.step();
+         Vec3 was = Human.box(e, 0).getCenter().scale(2.0).subtract(Human.box(e, 1).getCenter());
 
-         for (int k = 0; k <= AHEAD; k++) {
-            boolean near = k >= from && Human.dist(eye, Human.box(e, k)) <= range + now * swept && (least < 0.0 || !ground && fallen >= least);
-            if (near) {
-               speed = first < 0 ? now : speed;
+         for (int k = 0, most = this.ahead(); k <= most; k++) {
+            AABB his = Human.box(e, k);
+            double d = reach.at(k, eye, step, his, his.getCenter().subtract(was), fallen);
+            if (d > 0.0) {
+               raw = first < 0 ? d : raw;
                first = first < 0 ? k : first;
                last = k;
                deep = fallen;
@@ -1803,50 +1930,95 @@ public final class Pvp {
                box = box.move(v);
                eye = eye.add(v);
                fallen += Math.max(0.0, -v.y);
-               now = v.length();
+               step = v;
                v = new Vec3(v.x * 0.91, (v.y - pull) * 0.98, v.z * 0.91);
             }
+
+            was = his.getCenter();
          }
 
-         return new Fall(first, last, deep, speed);
+         return new Fall(first, last, deep, raw);
       }
 
-      /** Speer in der Hand, kein Schild oben: erst der angelegte Speer, dann der Streitkolben. false: lohnt sich nicht oder passt nicht mehr. */
+      /**
+       * Speer in der Hand, kein Schild oben: erst der angelegte Speer, dann der Streitkolben. Der Speer nimmt dem Streitkolben Schaden weg,
+       * darum nur, wenn so ein Totem mehr platzt als mit dem Streitkolben allein. false: tut es nicht oder passt nicht mehr.
+       */
       private boolean spear(LivingEntity e) {
          ItemStack s = mc.player.getMainHandItem();
-         int mace = this.spear.value && this.falling.value && this.then.is(0) && Pvp.spear(s) ? Pvp.bestMace(e, 0) : -1;
-         if (mace < 0 || Dmg.raised(e, 2) >= 0 || allahclient.util.Eat.on()) {
+         if (!this.spear.value || !this.falling.value || !this.then.is(0) || !Pvp.spear(s) || Dmg.raised(e, 2) >= 0 || allahclient.util.Eat.on()) {
             return false;
          }
 
          boolean using = mc.player.isUsingItem() && mc.player.getUseItem() == s;
-         int left = Math.max(0, Spear.delay(s) + 1 - (using ? mc.player.getTicksUsingItem() : 0));
-         Fall stab = this.fall(e, Spear.max(s), 0.9, left, 0.0);
-         Fall slam = this.fall(e, this.range.get(), 0.0, 0, this.fall.get());
-         // Der zweite Schlag zählt nur, wenn er vor der Rüstung mehr Schaden macht als der erste. Sonst gäbe es auch keinen Schutz vor dem Aufprall.
-         if (stab.first() < 0 || slam.last() < stab.first() + 1 || Spear.mace(Inv.get(mace), slam.fallen()) < Spear.charge(s, stab.speed()) + 1.0) {
+         Fall stab = this.stab(e, s, left(s));
+         Fall slam = this.slam(e, this.fall.get());
+         // Weit weg stimmt der Schaden nur ungefähr. Anlegen kostet nichts, entschieden wird erst kurz vorher
+         boolean far = stab.first() > 1;
+         float raw = (float)stab.raw(), hp = Dmg.health(e), poke = Dmg.soak(raw + (far ? 3.0F : 0.0F), e, s), sure = far ? 0.0F : SURE;
+         int alone = this.second(e, 0.0F, slam.fallen(), hp) >= 0 ? 1 : 0, both = 0;
+         if (stab.first() >= 0 && slam.last() > stab.first()) {
+            if (poke >= hp + sure * 0.1F) {
+               both = Dmg.holdsTotem(e) && this.second(e, raw, slam.fallen(), POPPED + sure) >= 0 ? 2 : 1;
+            } else if (this.second(e, raw, slam.fallen(), hp - poke + sure) >= 0) {
+               both = 1;
+            }
+         }
+
+         if (LOG) {
+            System.out.println(String.format(java.util.Locale.ROOT, "[SLAM] Speer in %d bis %d, Streitkolben in %d bis %d, roh %.1f, macht %.1f von %.1f, danach %.1f, angelegt seit %d: allein %d, beide %d, sicher %d, er %.2f %.2f dann %.2f %.2f", stab.first(), stab.last(), slam.first(), slam.last(), raw, poke, hp,
+               slam.fallen(), using ? mc.player.getTicksUsingItem() : -1, alone, both, this.stabs, there(e, 0).getCenter().x, there(e, 0).getCenter().z, there(e, 1).getCenter().x, there(e, 1).getCenter().z));
+         }
+
+         // Einmal angelegt bleibt er es bis kurz vorher, auch wenn es zwischendurch knapp aussieht: Neu anlegen dauert zu lange
+         if (both <= alone && !(using && this.pressed && slam.first() > (stab.first() >= 0 ? 3 : 5) && stab.first() != 0 && stab.first() != 1)) {
+            this.stabs = 0;
             return false;
          }
 
          this.remember();
          this.armed = 3;
          Pvp.busy = Math.max(Pvp.busy, 2);
-         this.look(e, Math.max(1, stab.first()));
          if (!using) {
             this.pressed |= !mc.options.keyUse.isDown();
             Press.hold(mc.options.keyUse, true);
             Act.useItem(InteractionHand.MAIN_HAND);
-         } else if (left == 0 && this.aimed(e, slam.last() <= 2) && Spear.reaches(e, s)) {
-            // Der Server sticht im nächsten Tick zu. Bleibt genug Zeit, einen Tick länger warten, damit es sicher ist
-            if (++this.stabs >= (slam.last() >= 3 ? 2 : 1)) {
-               this.stabs = 0;
-               this.target = e;
-               this.state = SLAM;
-               this.timer = Math.max(1, slam.first());
-               this.stabbed = true;
-            }
          }
 
+         // Jetzt sticht der Server im nächsten Tick zu. Bleibt genug Zeit, einen Tick länger warten, damit es sicher ist
+         this.stabs = stab.first() == 0 ? this.stabs + 1 : 0;
+         if (this.stabs >= (slam.last() >= 2 && stab.last() > 0 ? 2 : 1)) {
+            this.stabs = 0;
+            this.target = e;
+            this.state = SLAM;
+            this.timer = Math.max(1, slam.first());
+            this.stabbed = true;
+            this.first = raw;
+            this.need = SURE + (both == 2 ? POPPED : hp - poke);
+         } else if (stab.first() > 2 || !this.face(e)) {
+            this.look(e, Math.max(1, stab.first() - 3));
+         }
+
+         return true;
+      }
+
+      /** Der Speer trifft nur, was im selben Tick genau vor mir ist: Liegt der Blick für den nächsten Tick daneben, springt er hin. false: Drehen ist aus. */
+      private boolean face(LivingEntity e) {
+         if (!this.auto.value || !this.turn.value) {
+            return false;
+         }
+
+         Vec3 v = mc.player.getDeltaMovement(), one = mc.player.getEyePosition().add(v), two = one.add(v.x * 0.91, (v.y - 0.08) * 0.98, v.z * 0.91);
+         AABB his = both(e, 1);
+         Vec3 d = dip(e, 1, one, his, Rot.sent());
+         if (d == null) {
+            // In diese Richtung geht es an ihm vorbei: so nah wie möglich
+            Vec3 to = spot(one, his).subtract(one), way = Vec3.directionFromRotation(0.0F, Rot.sent());
+            d = way.scale(Math.max(0.0, to.x * way.x + to.z * way.z)).add(0.0, to.y, 0.0);
+         }
+
+         // Hoch und runter gilt schon im nächsten Tick, links und rechts erst im übernächsten
+         Rot.snap(yaw(two, both(e, 2)), (float)-Math.toDegrees(Math.atan2(d.y, Math.hypot(d.x, d.z))));
          return true;
       }
 
@@ -1890,12 +2062,8 @@ public final class Pvp {
             return false;
          }
 
-         float yaw = mc.player.getYRot();
-         float pitch = mc.player.getXRot();
          float[] a = Rot.angles(to);
-         mc.player.setYRot(yaw + Mth.wrapDegrees(a[0] - yaw));
-         mc.player.setXRot(a[1]);
-         Rot.glide(yaw, pitch);
+         Rot.snap(a[0], a[1]);
          return true;
       }
 
@@ -1940,6 +2108,7 @@ public final class Pvp {
          this.stabbed = false;
          this.letGo();
          int slot = this.weapon(e);
+         this.first = 0.0F;
          this.target = null;
          this.state = BACK;
          this.timer = 3;
@@ -1963,6 +2132,7 @@ public final class Pvp {
          this.armed = 0;
          this.stabs = 0;
          this.stabbed = false;
+         this.first = 0.0F;
          this.target = null;
          this.state = IDLE;
       }
@@ -2001,7 +2171,7 @@ public final class Pvp {
                Inv.select(this.weapon(this.target));
                this.timer = p[0];
                this.look(this.target, p[0]);
-            } else if (--this.timer <= 0 || end) {
+            } else if (end || --this.timer <= 0 && (this.first <= 0.0F || this.second(this.target, this.first, mc.player.fallDistance, this.need) >= 0)) {
                this.slam(end || Inv.selected() != this.weapon(this.target));
             } else {
                this.look(this.target, 1);
@@ -2030,6 +2200,10 @@ public final class Pvp {
          }
 
          this.letGo();
+         if (p[0] > AHEAD) {
+            return false;
+         }
+
          this.look(e, Math.max(1, p[0]));
          int up = Dmg.raised(e, p[0]);
          int axe = up >= 0 ? axe() : -1;
@@ -2039,7 +2213,10 @@ public final class Pvp {
          }
 
          boolean stun = slot == axe;
-         if (p[0] <= 3 && slot != Inv.selected()) {
+         // Hältst du den Speer selbst angelegt, muss er weg sein, bevor er trifft
+         ItemStack s = mc.player.getMainHandItem();
+         int poke = Pvp.spear(s) && mc.player.isUsingItem() && this.spear.value ? this.stab(e, s, left(s)).first() : -1;
+         if ((p[0] <= 3 || poke >= 0 && poke <= 2) && slot != Inv.selected()) {
             this.remember();
             Inv.select(slot);
          }
@@ -2096,7 +2273,7 @@ public final class Pvp {
 
          LivingEntity best = null;
          double near = Double.MAX_VALUE;
-         double far = this.range.get() + 1.0 + (this.falling.value ? mc.player.getDeltaMovement().length() * AHEAD + 8.0 : 0.0);
+         double far = this.range.get() + 1.0 + (this.falling.value ? mc.player.getDeltaMovement().length() * this.ahead() + 8.0 : 0.0);
 
          for (Entity x : mc.level.entitiesForRendering()) {
             if (x instanceof LivingEntity e && this.ok(e) && Act.distance(e) < far) {

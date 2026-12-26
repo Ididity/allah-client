@@ -36,6 +36,13 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.20
+
+- Gegner-Leiste: Die Totems deines Gegners haben jetzt einen eigenen Slot. „5“ heißt genau gezählt (eigene Welt), „≈5“ aus demselben Kit wie deinem gerechnet, „1+“ mindestens so viele, „?“ noch keins gesehen. Kein Server verrät, was ein anderer Spieler im Inventar hat, deshalb zählt der Client, was er sieht: in der Hand, aufgehoben, geplatzt. Abschalten geht in der Leiste unter „Totems in eigenem Slot“
+- T-Tap rechnet jetzt damit, dass der Server mal einen Tick früher oder später dran ist als dein Spiel. Er nimmt nur noch Plätze, die auch dann passen. Mit absichtlich eingebauten Rucklern lief er im Test in 110 statt 102 von 120 Kämpfen genau so: Schlag, Obsidian, Crystal, Pop, Schlag in der Luft, Obsidian, Crystal, Pop, Crystal, Pop. Einen dritten Obsidian brauchte er noch 8-mal statt 13-mal, drei Pops waren es immer
+- Nach dem Schlag in der Luft kommt der zweite Crystal etwas schneller. Der dritte wartet weiter, bis der Gegner wieder vollen Schaden nimmt, sonst würde kein Totem poppen
+- Speer-Dtap: Der Speer sticht nur noch, wenn sicher beide Totems poppen, erst durch den Speer und gleich danach durch den Streitkolben. Reicht der Speer allein nicht für einen Pop, schlägt nur der Streitkolben. Gegen volle Netherite-Rüstung mit Schutz IV braucht das viel Höhe: etwa 23 Blöcke, wenn er schon angeschlagen ist, über 100, wenn er volles Leben hat
+
 ## Neu in 1.9.19
 
 - KI direkt im Spiel, im Menü unter „KI“: Schreib mit ihr, oder halte die Sprechtaste (K), rede und lass los. Sie antwortet auf dem Bildschirm und auf Wunsch auch laut

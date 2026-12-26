@@ -1,0 +1,4 @@
+# lkvgl.sh <name> <liveordner> [kämpfe] : echte Triples in echter Zeit gegen den Übungs-Bot, Log nach lk-<name>.log
+S=@ABLAGE@; cd $S; N=$1
+KAMPFZEIT=170 XD="-Dallahclient.ttaptrace=true -Dallahclient.ttapdebug=true -Dallahtest.runden=${3:-12} -Dallahtest.nurbot=true -Dallahtest.ping=20 $MEHR" LO=$2 bash livekampf.sh 26.4.1 vanilla > lk-$N.kurz 2>&1
+cp live/26.4.1-vanilla/out.log lk-$N.log; echo ende >> lk-$N.kurz

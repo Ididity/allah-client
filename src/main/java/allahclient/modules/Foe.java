@@ -8,7 +8,9 @@ import allahclient.util.Inv;
 import allahclient.util.Life;
 import allahclient.util.Seen;
 import allahclient.util.Stats;
+import allahclient.util.Tally;
 import allahclient.util.Targets;
+import allahclient.util.Totems;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -70,6 +72,8 @@ public final class Foe {
       private final Setting.Bool fight = this.bool("Im Kampf zeigen", true);
       private final Setting.Bool always = this.bool("Immer den nächsten Spieler zeigen", false);
       private final Setting.Num max = this.num("Höchstens", 14.0, 4.0, 27.0, 1.0, "Items");
+      private final Setting.Bool totems = this.bool("Totems in eigenem Slot", true)
+         .tip("Wie viele Totems er noch hat, dahinter die verbrauchten. 5: genau, das geht nur in deiner eigenen Welt. ≈5: ihr habt dasselbe Kit bekommen, davon sind seine verbrauchten abgezogen. 1+: mindestens so viele. ?: noch keins gesehen. In sein Inventar lässt dich kein Server schauen");
       private float open;
 
       public Bar() {
@@ -97,9 +101,13 @@ public final class Foe {
          }
       }
 
-      private static List<ItemStack> items(Player p, int most) {
+      private static List<ItemStack> items(Player p, int most, boolean totems) {
          List<ItemStack> l = new ArrayList<>();
          List<Seen.Entry> seen = Seen.first(p);
+         if (!totems) {
+            seen.removeIf(e -> e.stack.is(Items.TOTEM_OF_UNDYING));
+         }
+
          add(l, seen, FIRST, most);
 
          for (EquipmentSlot s : ARMOR) {
@@ -130,12 +138,22 @@ public final class Foe {
             return;
          }
 
-         List<ItemStack> l = items(p, this.max.i());
-         float was = d.alpha;
+         List<ItemStack> l = items(p, this.max.i(), !this.totems.value);
+         String left = Totems.left(p), gone = Tally.of(p).total > 0 ? "-" + Tally.of(p).total : "";
+         float many = d.width(left, Hud.F), slot = this.totems.value ? 29.0F + many + (gone.isEmpty() ? 0.0F : 5.0F + d.width(gone, Hud.F)) : 0.0F, wide = slot + (slot > 0.0F && !l.isEmpty() ? 5.0F : 0.0F) + l.size() * 20.0F, was = d.alpha;
          d.alpha *= this.open;
-         this.panel(d, Math.max(90.0F, 14.0F + l.size() * 20.0F), 40.0F);
+         this.panel(d, Math.max(90.0F, 14.0F + wide), 40.0F);
          this.txt(d, d.clip(p.getName().getString(), this.w - 16.0F, Hud.N), this.x + this.w / 2.0F, this.y + 9.5F, Hud.N, Targets.friend(p) ? -6501489 : Theme.head(), 0.5F);
-         float at = this.x + (this.w - l.size() * 20.0F) / 2.0F + 2.0F;
+         float at = this.x + (this.w - wide) / 2.0F;
+         if (slot > 0.0F) {
+            d.round(at, this.y + 16.0F, slot, 20.0F, 5.0F, Draw.fade(Theme.line(), 0.5F));
+            d.item(Items.TOTEM_OF_UNDYING.getDefaultInstance(), at + 4.0F, this.y + 18.0F, 16.0F, false);
+            this.txt(d, left, at + 23.0F, this.y + 26.0F, Hud.F, left.equals("0") ? -6501489 : left.equals("?") ? Theme.muted() : Theme.text(), 0.0F);
+            this.txt(d, gone, at + 28.0F + many, this.y + 26.0F, Hud.F, -998308, 0.0F);
+            at += slot + 5.0F;
+         }
+
+         at += 2.0F;
 
          for (ItemStack s : l) {
             d.item(s, at, this.y + 18.0F, 16.0F, s.getCount() > 1);

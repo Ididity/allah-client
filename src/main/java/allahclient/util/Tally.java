@@ -53,6 +53,7 @@ public final class Tally {
          t.pops++;
          t.total++;
          Life.pop(e);
+         Totems.pop((Player)e);
          t.hurt = Inv.now();
       }
    }

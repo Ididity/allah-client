@@ -33,7 +33,7 @@ def att(op):
     t=time.time(); r=subprocess.run([java,'-cp',AG,'allahlive.Attach',op,str(g.pid),AG,f'{LO}'],env=e,capture_output=True,text=True,timeout=60); say(op,'->',r.stdout.strip(),r.stderr.strip()[-400:],f'({time.time()-t:.1f}s)'); return r.stdout
 class Genug(Exception): pass
 cls=f'{S}/livetest/{v}-{kind}/allahtest/LiveTest.class'
-def test(ph): subprocess.run([J25,'-cp',f'{S}/livetest/ta.jar','TA',str(g.pid),f'{S}/livetest/ta.jar',f'{ph}|{cls}'],env=e,timeout=90)
+def test(ph): subprocess.run([J25,'-cp',f'{S}/livetest/ta.jar','TA',str(g.pid),f'{S}/livetest/ta.jar',f'{ph}|{cls}'],env=e,timeout=int(os.environ.get('KAMPFZEIT','90')))
 try:
     while time.time()-T0<100 and 'joined the game' not in open(log).read() and g.poll() is None: time.sleep(.5)
     say('in der Welt' if 'joined the game' in open(log).read() else 'KEINE WELT'); time.sleep(8); shot('vorher')

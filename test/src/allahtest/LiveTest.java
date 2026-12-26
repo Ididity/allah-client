@@ -31,8 +31,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** Prüft den live injizierten Client. live/test/TestAgent holt die Klasse ins laufende Spiel. */
-public class LiveTest {
+/** Prüft den live injizierten Client. live/test/TestAgent holt die Klasse ins laufende Spiel, und zwar nur diese eine: innere Klassen gehen hier nicht. */
+public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
    static int bad;
    private static int booms;
 
@@ -261,9 +261,20 @@ public class LiveTest {
       });
    }
 
+   private static final boolean TRACE = Boolean.getBoolean("allahclient.ttaptrace");
+   private static final List<String> track = new ArrayList<>();
+   private static int seen;
+
    /** Zählt auf dem Server, welches Totem in welchem Tick platzt, und legt neue nach. */
    private static void refill(MinecraftServer s) {
       s.executeBlocking(() -> {
+         if (TRACE && foe != null && s.getTickCount() != seen) {
+            // Wo er wirklich ist, zum Vergleich mit dem, was der Client ausrechnet
+            seen = s.getTickCount();
+            Vec3 v = foe.getDeltaMovement(), me = s.getPlayerList().getPlayers().get(0).position();
+            track.add(String.format(java.util.Locale.ROOT, "[SRV] T%d c%d er %.3f %.3f %.3f v %.3f %.3f %.3f ich %.3f %.3f %.3f uhr %.2f", seen, allahclient.util.Inv.now(), foe.getX(), foe.getY(), foe.getZ(), v.x, v.y, v.z, me.x, me.y, me.z, System.nanoTime() / 1.0E6));
+         }
+
          for (EquipmentSlot h : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
             if (foe != null && foe.isAlive() && foe.getItemBySlot(h).isEmpty()) {
                pops.add(s.getTickCount());
@@ -271,6 +282,56 @@ public class LiveTest {
             }
          }
       });
+   }
+
+   /** Verschiebt den Takt vom Spiel gegen den vom Server: Echte Server fangen ihre Ticks auch irgendwann an. */
+   private static void shift(int ms) throws Exception {
+      on(() -> {
+         Minecraft mc = Minecraft.getInstance();
+         for (java.lang.reflect.Field f : Minecraft.class.getDeclaredFields()) {
+            if (f.getType() == net.minecraft.client.DeltaTracker.Timer.class) {
+               f.setAccessible(true);
+               Object timer = f.get(mc);
+               for (java.lang.reflect.Field t : timer.getClass().getDeclaredFields()) {
+                  if (t.getType() == long.class) {
+                     t.setAccessible(true);
+                     t.setLong(timer, t.getLong(timer) - ms);
+                  }
+               }
+            }
+         }
+
+         return 0;
+      });
+   }
+
+   /** Alles zwischen Spiel und Server braucht so lange wie über das Internet. 0: wieder ohne. */
+   private static void ping(int ms) throws Exception {
+      net.minecraft.network.Connection c = Minecraft.getInstance().getConnection().getConnection();
+      for (java.lang.reflect.Field f : net.minecraft.network.Connection.class.getDeclaredFields()) {
+         if (f.getType() == io.netty.channel.Channel.class) {
+            f.setAccessible(true);
+            io.netty.channel.ChannelPipeline p = ((io.netty.channel.Channel)f.get(c)).pipeline();
+            if (p.get("allahping") != null) p.remove("allahping");
+            if (ms > 0) {
+               half = ms * 500000L;
+               p.addFirst("allahping", new LiveTest());
+            }
+         }
+      }
+   }
+
+   /** So lange braucht alles in eine Richtung, in Nanosekunden. */
+   private static volatile long half;
+
+   @Override
+   public void channelRead(io.netty.channel.ChannelHandlerContext x, Object o) {
+      x.executor().schedule(() -> { x.fireChannelRead(o); }, half, java.util.concurrent.TimeUnit.NANOSECONDS);
+   }
+
+   @Override
+   public void write(io.netty.channel.ChannelHandlerContext x, Object o, io.netty.channel.ChannelPromise done) {
+      x.executor().schedule(() -> { x.writeAndFlush(o, done); }, half, java.util.concurrent.TimeUnit.NANOSECONDS);
    }
 
    /** Ein echtes Triple wie bei einem Spieler: anlaufen, aus dem Sprint schlagen, W halten, den Rest macht der Client. Der Gegner trägt Netherit mit Schutz 4, beim Übungs-Bot fehlt er an der Hose. */
@@ -313,9 +374,10 @@ public class LiveTest {
             mc.options.keyUp.setDown(true);
             mc.options.keySprint.setDown(true);
             mc.player.setYRot((float)Math.toDegrees(Math.atan2(mc.player.getX() - e.getX(), e.getZ() - mc.player.getZ())));
-            if (!mc.player.isSprinting() || Act.distance(e) > 2.2) return false;
+            if (!mc.player.isSprinting() || Act.distance(e) > 2.2 || !(mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult h) || h.getEntity() != e) return false;
 
-            Act.attack(e);
+            // Wie ein echter Mausklick: Das Spiel schlägt im nächsten Tick zu
+            net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.getKey(mc.options.keyAttack.saveString()));
             return true;
          });
          Thread.sleep(4L);
@@ -323,7 +385,13 @@ public class LiveTest {
 
       int t0 = s.getTickCount();
       Crystal.AutoTTap tap = Modules.get(Crystal.AutoTTap.class);
-      boolean ran = on(tap::running);
+      boolean ran = false;
+      // Der Klick zählt erst im nächsten Tick
+      for (int i = 0; i < 40 && hit && !ran; i++) {
+         ran = on(tap::running);
+         Thread.sleep(5L);
+      }
+
       end = System.currentTimeMillis() + 8000L;
       while (hit && System.currentTimeMillis() < end && on(tap::running)) {
          refill(s);
@@ -347,6 +415,8 @@ public class LiveTest {
          left[1] = 64 - p.getInventory().countItem(Items.END_CRYSTAL);
          left[2] = p.isAlive() ? 1 : 0;
       });
+      track.forEach(System.out::println);
+      track.clear();
       System.out.println("[PROBE] Triple " + nr + (full ? " (voller Schutz): " : ": ") + (hit ? ran ? "" : "läuft nicht los, " : "kein Schlag, ") + pops.size() + " Pops nach " + pops.stream().map(t -> String.valueOf(t - t0)).toList() + " Ticks, " + left[0] + " Obsidian, " + left[1] + " Crystals, "
          + mc.getFps() + " FPS" + (left[2] == 1 ? "" : ", ICH TOT"));
       return pops.size() >= 3 && left[2] == 1;
@@ -396,11 +466,18 @@ public class LiveTest {
                return 0;
             });
             Thread.sleep(8000L);
-            for (int k = 1; k <= 8; k++) {
-               if (fight(k, k % 2 == 0)) good++;
+            // Zum Messen auch mehr Kämpfe und nur gegen den Übungs-Bot
+            int all = Integer.getInteger("allahtest.runden", 8);
+            boolean bot = Boolean.getBoolean("allahtest.nurbot");
+            ping(Integer.getInteger("allahtest.ping", 0));
+            for (int k = 1; k <= all; k++) {
+               if (fight(k, !bot && k % 2 == 0)) good++;
+               shift(17);
             }
 
-            check("Triple im injizierten Spiel, " + good + " von 8 mal", good >= 7);
+            ping(0);
+
+            check("Triple im injizierten Spiel, " + good + " von " + all + " mal", good >= all - 1);
          }
          case "menu" -> on(() -> { mc.gui.setScreen(new ClickGui()); return 0; });
          case "cyber" -> on(() -> {

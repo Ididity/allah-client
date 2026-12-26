@@ -2102,7 +2102,7 @@
   "Beim Fallen schlägt es von selbst zu, du musst nicht klicken": "Hits on its own while falling, no clicking needed",
   "Zum Gegner drehen": "Turn to the enemy",
   "Speer in der Hand: erst Speer, dann Streitkolben": "Spear in hand: spear first, then mace",
-  "Nur ohne Schild beim Gegner. Der Speer trifft schon ab 4,5 Blöcken, danach sofort der Streitkolben": "Only if the enemy has no shield up. The spear already hits from 4.5 blocks, the mace follows right after",
+  "Nur wenn beide ein Totem kosten, also ein echter D-Tap. Reicht dein Tempo für den Speer noch nicht, schlägt gleich der Streitkolben zu, sonst nähme ihm der Speer nur Schaden weg": "Only if both cost a totem, so a real D-Tap. If you are not fast enough for the spear yet, the mace hits right away, otherwise the spear would only take damage away from it",
   "Aus großer Höhe automatisch kürzer, wenn der zweite Schlag sonst zu spät käme": "Gets shorter by itself from great heights if the second hit would come too late",
   "Schlägt beim Fallen von selbst auf den Schild, du musst nicht klicken": "Hits the shield on its own while falling, no clicking needed",
   "Immer 1x1": "Always 1x1",
@@ -2762,5 +2762,7 @@
   "Archiv unvollständig": "The archive is incomplete",
   "Zu viele Umleitungen": "Too many redirects",
   "Unsichere Adresse": "Unsafe address",
-  "Fehler": "Error"
+  "Fehler": "Error",
+  "Totems in eigenem Slot": "Totems in their own slot",
+  "Wie viele Totems er noch hat, dahinter die verbrauchten. 5: genau, das geht nur in deiner eigenen Welt. ≈5: ihr habt dasselbe Kit bekommen, davon sind seine verbrauchten abgezogen. 1+: mindestens so viele. ?: noch keins gesehen. In sein Inventar lässt dich kein Server schauen": "How many totems he still has, followed by the ones he used. 5: exact, only possible in your own world. ≈5: you both got the same kit, minus the ones he used. 1+: at least that many. ?: none seen yet. No server lets you look into his inventory"
 }

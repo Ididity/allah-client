@@ -396,6 +396,18 @@ public final class Bench implements FabricClientGameTest {
                   n++;
                }
             }
+         } else if (Boolean.getBoolean("bench.stich")) {
+            if (only.isEmpty()) {
+               for (int i = from; i < to; i += step) {
+                  Stab.round(c, w, s, l, me, i, latency, charge);
+                  n++;
+               }
+            } else {
+               for (String o : only.split(",")) {
+                  Stab.round(c, w, s, l, me, Integer.parseInt(o), latency, charge);
+                  n++;
+               }
+            }
          } else if (Boolean.getBoolean("bench.box")) {
             if (only.isEmpty()) {
                for (int i = from; i < to; i += step) {

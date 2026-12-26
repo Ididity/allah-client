@@ -258,6 +258,10 @@ public final class Planner {
    public double like;
    /** So viel an Aussicht ist es wert, dass ein Crystal einen Tick früher knallt. */
    public double hurry = 0.002;
+   /** Was jeder Tick kostet, den der Crystal direkt nach dem Schlag in der Luft länger wartet als nötig. */
+   public double brisk;
+   /** Der Schlag in der Luft war gerade, und seitdem ist noch kein Crystal hochgegangen. */
+   public boolean quick;
    /** Seit dem Schlag am Boden ist schon ein Totem geplatzt. Vorher bringt ein Schlag in der Luft nichts. */
    public boolean popped;
    /** So viel darf eine halbe Drehung um mich selbst höchstens kosten. */
@@ -1093,7 +1097,7 @@ public final class Planner {
    private double wider(double v) {
       int left = Math.min(this.goal, 3), a = this.then, b = this.last3, wide = 40;
 
-      for (int k = 0; k < 2 && WIDE && left > 1 && !this.halt && !this.whole(left) && this.until - nano() > 5000000L; k++) {
+      for (int k = 0; k < 2 && WIDE && left > 1 && !this.halt && (!this.whole(left) || !this.swift(this.line[0], this.lines[0])) && this.until - nano() > 5000000L; k++) {
          wide *= 3;
          this.then *= 2;
          this.last3 *= 2;
@@ -1104,7 +1108,11 @@ public final class Planner {
          }
 
          this.missed = 0;
-         double w = this.stages(left, wide, v);
+         // Fehlt nur Tempo, soll dafür kein Obsidian mehr draufgehen
+         boolean only = STRICT && this.stone > 0.0 && this.whole(left);
+         this.strict = only;
+         double w = only ? this.search(0, left, wide, v) : this.stages(left, wide, v);
+         this.strict = false;
          if (w > v) {
             v = w;
          } else {
@@ -1198,7 +1206,7 @@ public final class Planner {
 
    /** Lohnt es sich, bis zum nächsten Tick nebenher weiterzusuchen? */
    public boolean eager() {
-      return HELP && this.time == Inv.now() && this.oldFrom == 0 && this.jobs == null && (this.worth() < Math.min(this.goal, 3) - 0.08 || !this.neat());
+      return HELP && this.time == Inv.now() && this.oldFrom == 0 && this.jobs == null && (this.worth() < Math.min(this.goal, 3) - 0.08 || !this.neat() || !this.swift(this.plan, this.shots));
    }
 
    /** Läuft der Plan genau so, wie er soll: mit dem Schlag in der Luft und ohne einen Obsidian zu viel? */
@@ -1362,6 +1370,8 @@ public final class Planner {
       this.rested = o.rested;
       this.like = o.like;
       this.hurry = o.hurry;
+      this.brisk = o.brisk;
+      this.quick = o.quick;
       this.calm = o.calm;
       this.popped = o.popped;
       this.lives = o.lives;
@@ -1928,9 +1938,13 @@ public final class Planner {
       return (dx * look.x + dy * look.y + dz * look.z) / Math.sqrt(dx * dx + dy * dy + dz * dz) > 0.25 ? 1 : 2;
    }
 
-   /** Bei echten Spielern weiß ich nur auf einen Tick genau, wo sie sind. Steht er dann doch im Weg, lehnt der Server den Klick ab. */
+   /** So viel zählt der Tick davor und danach, und so viel weniger ist ein Schlag wert, der dann nicht mehr geht. Meine Pakete sind beim Server mal einen Tick früher dran, mal einen später */
+   private static final double LOOSE = Double.parseDouble(System.getProperty("allahclient.wackel", "0.25"));
+   private static final double FIRM = Double.parseDouble(System.getProperty("allahclient.fest", "0.1"));
+
+   /** Ich weiß nur auf einen Tick genau, wo er ist. Steht er dann doch im Weg, lehnt der Server den Klick ab. */
    private double room(int l, int i, Spot s) {
-      if (!this.human) {
+      if (LOOSE <= 0.0) {
          return 1.0;
       }
 
@@ -1945,7 +1959,7 @@ public final class Planner {
          g = Math.min(g, Math.max(c, Math.max(a, b)));
       }
 
-      return g < 0.0 ? 0.6 : g < 0.06 ? 0.85 : 1.0;
+      return g < 0.0 ? 1.0 - 1.6 * LOOSE : g < 0.06 ? 1.0 - 0.6 * LOOSE : 1.0;
    }
 
    /** Steht in diesem Tick keiner im Weg, wenn hier der Block (oder der Crystal darauf) hinkommt? */
@@ -2138,7 +2152,7 @@ public final class Planner {
                v *= 1.0 + this.hope(e, m, s, d, wait, next, left == 3 && this.strike > 0.0F && this.like > 0.0, this.stones + this.stock[0] - this.stock[l] + (this.obsAt[l][i] >= 0 ? 1 : 0) >= this.enough, t >= this.mySafe[l]);
             }
 
-            v -= more;
+            v -= more + this.idle(l, t, left);
             if (l == 0 && !this.tossing) {
                Long was = (this.until != 0L ? this.seen : this.tries).get(BlockPos.asLong(s.x, s.y, s.z));
                if (was != null && was < this.time && this.time - was < (this.until != 0L ? 6L : 4L)) {
@@ -2154,6 +2168,40 @@ public final class Planner {
       }
 
       return n;
+   }
+
+   /** Nach dem Schlag in der Luft zählt der nächste Crystal sofort: So viel kostet es, ihn trotzdem hinauszuschieben. */
+   private double idle(int l, int t, int left) {
+      if (left == 1) {
+         // Der letzte soll kommen, sobald der Schutz vorbei ist. Darauf warte ich aber lieber, als noch einen Obsidian zu setzen
+         return Math.min(0.75 * this.stone, DRAG * Math.max(0, t - this.protAt[l]));
+      }
+
+      return l == 0 ? this.quick ? this.brisk * t : 0.0 : this.struck[l] ? this.brisk * Math.max(0, t - this.start[l] - 2 - Math.max(this.lag, this.gapCry[1])) : 0.0;
+   }
+
+   private static final double DRAG = Double.parseDouble(System.getProperty("allahclient.zoegern", "0.06"));
+   private static final boolean SWIFT = !Boolean.getBoolean("allahclient.gemuetlich");
+
+   /** Kommt in diesem Plan nach dem Schlag in der Luft jeder Crystal so früh dran, wie es geht? Sonst lohnt es sich, nebenher nach einem schnelleren zu suchen. */
+   private boolean swift(Shot[] p, int n) {
+      int safe = this.prot, from = this.prot - this.gap;
+      boolean hit = this.quick || !SWIFT;
+
+      for (int i = 0; i < n && SWIFT; i++) {
+         Shot q = p[i];
+         if (q.hit) {
+            hit = true;
+            from = q.at;
+            safe = q.at + this.gap;
+         } else if (hit && q.at > (q.at < safe - this.brave ? from + 4 + this.lag : safe)) {
+            return false;
+         } else if (q.at >= safe - this.brave) {
+            safe = q.at + this.gap;
+         }
+      }
+
+      return true;
    }
 
    /** Bräuchte diese Stelle einen Obsidian mehr, als reichen sollen? Dann das, was er kostet. */
@@ -2459,9 +2507,9 @@ public final class Planner {
          boolean full = t >= this.protAt[l] - this.brave;
          float dmg = this.his.reduce(full ? raw : Math.max(0.0F, raw - this.lastRaw[l])), need = this.need(l, t);
          double sure = this.chance(dmg, need, t);
-         if (this.human && sure > 0.05) {
-            // Bei echten Spielern stimmt die Zeit nur auf einen Tick genau: Es soll auch kurz davor und danach noch reichen
-            sure = 0.5 * sure + 0.25 * this.beside(l, t - 1, s, full, need) + 0.25 * this.beside(l, t + 1, s, full, need);
+         if (LOOSE > 0.0 && sure > 0.05) {
+            // Die Zeit stimmt nur auf einen Tick genau: Es soll auch kurz davor und danach noch reichen
+            sure = (1.0 - 2.0 * LOOSE) * sure + LOOSE * (this.beside(l, t - 1, s, full, need) + this.beside(l, t + 1, s, full, need));
          }
 
          boolean wear = this.soft && l == 0 && sure < 0.05 && dmg > need * 0.3F;
@@ -2481,7 +2529,7 @@ public final class Planner {
          }
 
          // Selbst wenn danach alles klappt, wäre es nicht besser
-         double stone = this.extra(l, i), top = sure + 0.016 - this.hurry * t - stone;
+         double stone = this.extra(l, i) + this.idle(l, t, left), top = sure + 0.016 - this.hurry * t - stone;
          if (!wear && best > 0.0 && (left > 1 ? top + sure * this.roofs(this.after(l, t), left - 1, this.strike > 0.0F) : top) <= best) {
             this.cause = -1;
             return SKIP;
@@ -2568,7 +2616,8 @@ public final class Planner {
             } else {
                double more = this.search(l + 1, left - 1, l == 0 ? this.then : this.last3, Math.max(0.0, (best - v) / Math.max(0.2, sure)));
                if (more < 0.8 * (left - 1)) {
-                  double run = this.chase(l + 1, left - 1);
+                  // Nach der Perle braucht es noch einen Obsidian. Lieber warte ich etwas auf den Platz, an dem zwei reichen
+                  double run = this.chase(l + 1, left - 1) - (this.stones + this.stock[0] - this.stock[l + 1] >= this.enough ? this.stone : 0.0);
                   if (run > more) {
                      more = run;
                      bend += sure * this.late;
@@ -2796,6 +2845,8 @@ public final class Planner {
 
          tried++;
          int to = l + 1;
+         // Zählt die Explosion davor einen Tick früher oder später, ist er schon ein Stück weiter oder noch nicht so weit: Der Schlag soll auch dann noch gehen
+         double slip = FIRM <= 0.0 ? 0.0 : (t > 0 && !this.meets(l, t, m, this.view(l, t - 1)) ? FIRM : 0.0) + (this.meets(l, t, m, this.view(l, t + 1)) ? 0.0 : FIRM);
          double full = Math.min(1.0, ((l == 0 ? this.rested + t : t - this.start[l]) + 0.5) / this.charge);
          float raw = (float)(this.strike * (0.2 + 0.8 * full * full)), dmg = this.his.reduce(raw), need = this.need(l, t);
          this.foe[to][t].from(e).hit(m.x - e.x, m.z - e.z, 0.0, 0.0F, this.kbRes, true);
@@ -2829,7 +2880,7 @@ public final class Planner {
          this.mySafe[to] = this.mySafe[l];
          this.myHurt[to] = this.myHurt[l];
          this.trail[to] = this.follow(l, true, 0L);
-         double like = left == 2 && !pop && (this.popped || left < Math.min(this.goal, 3)) ? this.like : -0.02, v = (pop ? 1.0 : 0.0) + like - (t < this.protAt[l] ? 0.01 + this.hasty : 0.0);
+         double like = left == 2 && !pop && (this.popped || left < Math.min(this.goal, 3)) ? this.like : -0.02, v = (pop ? 1.0 : 0.0) + like - slip - (t < this.protAt[l] ? 0.01 + this.hasty : 0.0);
          int cut = this.split;
          this.split = l == 0 && cut == 0 ? 1 : cut;
          double more = this.search(to, pop ? left - 1 : left, l < 2 && !pop ? this.then : this.last3, Math.max(0.0, best - v));
@@ -3588,7 +3639,7 @@ public final class Planner {
          b.append(" wegen ").append(this.why(this.plan[0].spot, this.plan[0].obs - 1));
       }
 
-      return b.append(' ').append(Rot.state()).toString();
+      return b.append(' ').append(Rot.state()).append(' ').append(Spots.timing(this.enemy)).toString();
    }
 
    /** Nur für Tests: warum der Obsidian nicht schon in diesem Tick geht. */

@@ -450,6 +450,7 @@ public final class Crystal {
       private static final double LIKE = Double.parseDouble(System.getProperty("allahclient.gern", "0.6"));
       private static final double HURRY = Double.parseDouble(System.getProperty("allahclient.eile", "0.02"));
       private static final double CALM = Double.parseDouble(System.getProperty("allahclient.ruhe", "0.08"));
+      private static final double BRISK = Double.parseDouble(System.getProperty("allahclient.flott", "0.05"));
       /** Ein Triple braucht zwei Obsidian: Der dritte Crystal kommt auf den vom zweiten. So viel kostet jeder weitere. */
       private static final double STONE = Double.parseDouble(System.getProperty("allahclient.stein", "0.4"));
       private final Setting.Key key;
@@ -1520,6 +1521,8 @@ public final class Crystal {
          b.rested = (int)Math.min(99L, now - this.lastAttack);
          b.like = this.always.value ? LIKE : -0.02;
          b.hurry = HURRY;
+         b.brisk = BRISK;
+         b.quick = this.swings > 0;
          b.calm = CALM;
          b.popped = this.blown > 0 && (this.pops > 0 || !this.hopes.isEmpty());
          this.crystals(b, now, lag);

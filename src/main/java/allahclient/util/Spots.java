@@ -379,6 +379,12 @@ public final class Spots {
       return ping;
    }
 
+   /** Nur für Tests: womit gerade gerechnet wird und wie spät es genau ist. */
+   static String timing(LivingEntity e) {
+      Trail t = trails.get(e.getId());
+      return String.format(java.util.Locale.ROOT, "uhr %.2f ping %d schub %d alt %d antworten %d %s", System.nanoTime() / 1.0E6, ping(), drift, t == null ? -1 : t.age(), answered, java.util.Arrays.toString(answers));
+   }
+
    /** So viele Ticks länger als sonst hat zuletzt eine Antwort vom Server gebraucht. */
    public static int shaky() {
       int most = ping();
