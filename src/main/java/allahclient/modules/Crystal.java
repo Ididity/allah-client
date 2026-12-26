@@ -2191,7 +2191,7 @@ public final class Crystal {
          return String.format(Locale.ROOT, ", Auge %.2f %.2f %.2f, gedacht %.2f %.2f %.2f, ohne Wesen %s, weiter weg %s, von gedacht %s", e.x, e.y, e.z, g.x, g.y, g.z, free != null, far != null, there != null);
       }
 
-      private static final int THINK = Integer.getInteger("allahclient.denken", 2);
+      private static final int THINK = Integer.getInteger("allahclient.denken", 2), WAIT = Integer.getInteger("allahclient.warten", 1);
 
       private void lay(Planner b, BlockPos p, int in) {
          InteractionHand hand = Crystal.hold(Items.OBSIDIAN);
@@ -2200,7 +2200,7 @@ public final class Crystal {
             return;
          }
 
-         if (this.stones == 0 && !b.sound && Inv.now() - this.hitAt < THINK) {
+         if (this.stones == 0 && Inv.now() - this.hitAt < (b.sound ? WAIT : THINK)) {
             // Gleich nach dem Schlag rechnet er noch: Erst wenn der Plan steht, dreht sich die Kamera, sonst schwenkt sie sofort wieder woandershin
             log("Obsidian " + p.toShortString() + ": noch am Rechnen");
             return;

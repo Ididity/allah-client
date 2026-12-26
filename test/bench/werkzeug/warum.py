@@ -1,35 +1,29 @@
 #!/usr/bin/env python3
-# warum.py <lauf> : In den Kämpfen, in denen ein Schlag nach dem ersten Totem gegangen wäre, aber nicht kam: Was plante der Client in genau diesen Ticks
-import re,sys,glob,os,math
-S='@ABLAGE@'
-def weit(ich,er):
-    x,y,z=ich[0],ich[1]+1.62,ich[2]
-    dx=max(0,abs(x-er[0])-0.3); dz=max(0,abs(z-er[2])-0.3)
-    dy=max(0,er[1]-y,y-er[1]-1.8)
-    return math.sqrt(dx*dx+dy*dy+dz*dz)
-n=sys.argv[1]
-p=f'{S}/bench/{n}.log'; fs=[p] if os.path.exists(p) and os.path.getsize(p)>0 else sorted(glob.glob(f'{S}/run/bench-{n}-*/out.log'))
-for f in fs:
-    i=None
-    for l in open(f,encoding='utf-8',errors='replace'):
-        if 'BENCH] START ' in l:
-            i=l.split('START ')[1].split('|')[0]; pops=0; sch=False; schutz=99; out=[]; ziel=''; reste=[]; continue
-        if 'ERGEBNIS ' in l:
-            if i and out and not sch:
-                g=l.split('ERGEBNIS ')[1].split('|')
-                print(f'== {i} {g[1]} {g[7]} {g[11]} {g[12]} {g[13]} pops {g[17]} ticks {g[21]}')
-                for o in out[:7]: print('  ',o)
-            i=None; continue
-        if i is None: continue
-        t=l.split('T-Tap] ')[-1].strip()
-        if ' geplatzt' in l and 'Totem ' in l: pops+=1
-        if pops!=1: continue
-        if 'Schlag in der Luft mit' in l: sch=True; continue
-        m=re.search(r'(t\d+) Ziel 2 Leben [\d.]+ Schutz (-?\d+)/',l)
-        if m: schutz=int(m.group(2)); ziel=re.sub(r'<[^>]*>','',t.split('Wert ')[-1]); tick=m.group(1); continue
-        m=re.search(r'Spur ich (\S+) (\S+) (\S+) .*? er (\S+) (\S+) (\S+) ',l)
-        if m and schutz<=1:
-            g=[float(x) for x in m.groups()]; d=weit(g[:3],g[3:])
-            if d<=2.95: out.append(f'{tick} Abstand {d:.2f} Höhe {g[4]-g[1]:.2f} Schutz {schutz} Wert {ziel[:170]}')
-            continue
-        if out and ('Schlag geht' in l or 'gesetzt' in l or 'gesprengt' in l): out.append('      '+t[:120])
+# warum.py <lauf...> : warum der Obsidian nach dem Schlag in der Luft nicht gleich im nächsten Tick kommt
+import re,sys
+from collections import Counter
+S='@ABLAGE@/bench/'
+for n in sys.argv[1:]:
+    cur=[];C=Counter();W=Counter();ex={}
+    for l in open(S+n+'.log',errors='replace'):
+        m=re.search(r'\[Auto T-Tap\] (t(\d+) [^\n]*)',l)
+        if m: cur.append((int(m.group(2)),m.group(1)))
+        i=l.find('ERGEBNIS ')
+        if i>=0:
+            p=l[i+9:].strip().split('|')
+            if len(p)>21 and p[14]=='lief':
+                h=[t for t,x in cur if 'Schlag in der Luft' in x][:1]
+                o=[t for t,x in cur if 'Obsidian gesetzt' in x and h and t>h[0]][:1]
+                if h and o:
+                    d=o[0]-h[0]; C[min(d,5)]+=1
+                    if d>=2:
+                        w=[re.search(r' wegen (\w+)',x).group(1) for t,x in cur if t==h[0]+1 and ' wegen ' in x][:1] or ['?']
+                        # was hatte der Plan beim Schlag vor?
+                        pl=[re.search(r'Schlag@0[^\[]*\[[^\]]*? o(-?\d+)',x) for t,x in cur if t==h[0] and x.split(' ',1)[1].startswith('Ziel')]
+                        v=pl[0].group(1) if pl and pl[0] else '?'
+                        W[(w[0],'geplant +'+v,'wurde +'+str(d) if d<5 else 'wurde 5+')]+=1
+                        ex.setdefault((w[0],v),[]).append(p[0])
+            cur=[]
+    print(n,dict(sorted(C.items())))
+    for k,v in W.most_common(12): print('   ',v,*k)
+    print('   ',{k:v[:6] for k,v in list(ex.items())[:8]})

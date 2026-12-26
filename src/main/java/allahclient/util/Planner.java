@@ -335,6 +335,8 @@ public final class Planner {
    private final int[] mySaves = new int[DEEP], mySafe = new int[DEEP];
    /** Der Plan vom letzten Mal, in festen Ticks. Er bleibt, solange kein anderer deutlich besser ist. */
    private final long[] oldPos = new long[2 * DEEP], oldAt = new long[2 * DEEP];
+   /** Wann laut Plan Obsidian und Crystal dran sind. */
+   private final long[] oldObs = new long[DEEP], oldCry = new long[DEEP];
    private final boolean[] oldHit = new boolean[2 * DEEP];
    private int olds, oldFrom;
    /** So viele Schritte hat der Plan, den die Suche nebenher gefunden hat. Er steht hinter dem eigenen. */
@@ -344,7 +346,7 @@ public final class Planner {
    private long until;
    private static final double KEEP = 0.06;
    /** Liegt der Obsidian noch nicht, dreht jeder andere Platz die Kamera noch einmal herum und kostet Zeit: So viel besser muss er dann sein. */
-   private static final double STAY = Double.parseDouble(System.getProperty("allahclient.treue", "0.5"));
+   private static final double STAY = Double.parseDouble(System.getProperty("allahclient.treue", "0.15"));
    /** So viel davon gilt für den Plan, der gerade vorn liegt. */
    private double firm;
    private final Spot[][] spots = new Spot[DEEP][];
@@ -943,6 +945,14 @@ public final class Planner {
       this.oldHit[i] = q.hit;
       this.oldAt[i] = this.time + q.at;
       this.oldPos[i] = q.hit ? 0L : q.spot.pos().asLong();
+      this.oldObs[i] = q.hit || q.obs < 0 ? Long.MAX_VALUE : this.time + q.obs;
+      this.oldCry[i] = q.hit || q.cry < 0 ? Long.MAX_VALUE : this.time + q.cry;
+   }
+
+   /** War dieser Platz laut Plan genau jetzt dran? */
+   private boolean due(int l, Spot s, long[] when) {
+      int i = this.oldFrom;
+      return l == 0 && i < this.olds && !this.oldHit[i] && this.oldPos[i] == BlockPos.asLong(s.x, s.y, s.z) && when[i] <= this.time;
    }
 
    /** Alles vom letzten Mal weg, und die Krater, die gleich da sind, schon wegdenken. */
@@ -1433,6 +1443,8 @@ public final class Planner {
       this.mores = 0;
       System.arraycopy(o.oldPos, 0, this.oldPos, 0, DEEP);
       System.arraycopy(o.oldAt, 0, this.oldAt, 0, DEEP);
+      System.arraycopy(o.oldObs, 0, this.oldObs, 0, DEEP);
+      System.arraycopy(o.oldCry, 0, this.oldCry, 0, DEEP);
       System.arraycopy(o.oldHit, 0, this.oldHit, 0, DEEP);
       this.time = o.time;
       this.shots = 0;
@@ -1814,6 +1826,7 @@ public final class Planner {
          return 999;
       }
 
+      // Etwas Spielraum, denn meine Schritte gehen nie ganz genau auf. Ist der Platz laut Plan genau jetzt dran, zählt auch der, sonst käme alles einen Tick zu spät
       double most = this.block - 0.12;
       int until = Math.min(N, this.end[l]);
       int which = l == 0 && this.first ? 0 : 1;
@@ -1831,7 +1844,7 @@ public final class Planner {
             o = early;
          } else {
             for (int k = Math.max(this.start[l] + turn, this.obs0[l]); k <= this.obs0[l] + 9 && k <= until; k++) {
-               if (this.near(this.own(l, k), s, most) && this.fits(l, k, s, true)) {
+               if (this.near(this.own(l, k), s, k == 0 && this.due(l, s, this.oldObs) ? this.block - 0.02 : most) && this.fits(l, k, s, true)) {
                   o = k;
                   break;
                }
@@ -1849,7 +1862,7 @@ public final class Planner {
       }
 
       for (int k = c; k <= c + 9 && k <= until; k++) {
-         if (this.touch(this.own(l, k), s, most) && this.fits(l, k, s, false)) {
+         if (this.touch(this.own(l, k), s, k == 0 && this.due(l, s, this.oldCry) ? this.block - 0.02 : most) && this.fits(l, k, s, false)) {
             this.cryAt[l][i] = k;
             return k + Math.max(this.lag, this.gapCry[which]);
          }
