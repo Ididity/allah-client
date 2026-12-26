@@ -97,6 +97,10 @@ public class Probe implements FabricClientGameTest {
             c.takeScreenshot("4c-ohne-himmel");
             return;
          }
+         c.runOnClient(mc -> LiveTest.look());
+         c.waitTicks(12);
+         c.takeScreenshot("4d-fake-spieler");
+         c.runOnClient(mc -> LiveTest.looked());
          for (String s : new String[]{"time set night", "give @a netherite_sword", "give @a obsidian 64", "give @a end_crystal 64", "give @a totem_of_undying", "give @a bow", "give @a arrow 64", "give @a ender_pearl 16",
             "execute at @p run summon zombie ~3 ~ ~3", "execute at @p run summon item ~2 ~ ~", "execute at @p run setblock ~4 ~ ~ chest", "execute at @p run setblock ~4 ~ ~1 water", "effect give @a fire_resistance 99"}) {
             w.getServer().runCommand(s);

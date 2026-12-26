@@ -36,6 +36,10 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.19
+
+- Alles, was von selbst zielt, schlägt oder beim Gegner etwas setzt, nimmt nur noch Spieler, die du in den letzten fünf Sekunden wirklich auf deinem Bildschirm gesehen hast: Kill Aura, TriggerBot, Zielhilfen, T-Tap, Dtap, Crystals, Anker, Fullbox und die Makros. Unsichtbare, Spieler hinter Wänden und Fake-Spieler, die nur der Client kennt, werden übersprungen. Ein unsichtbarer Spieler mit Rüstung oder etwas in der Hand zählt weiter, den sieht man ja. Wer das nicht will, schaltet beim Modul unter „Ziele“ die Einstellung „Auch Unsichtbare“ an
+
 ## Neu in 1.9.18
 
 - T-Tap läuft jetzt so ab: Schlag, Obsidian, Crystal, Pop, Schlag in der Luft, Obsidian, Crystal, Pop, noch ein Crystal auf denselben Obsidian, Pop. Der Client sucht zuerst nur nach Wegen, die mit zwei Obsidian auskommen. Einen dritten nimmt er erst, wenn es anders nicht für alle drei Totems reicht

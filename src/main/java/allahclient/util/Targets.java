@@ -42,7 +42,6 @@ public final class Targets {
    public final Setting.Num hpMax;
    public final Setting.Listing only;
    public final Setting.Listing never;
-   private boolean ghosts;
 
    public Targets(Module m, boolean mobs) {
       ALL.add(this);
@@ -71,13 +70,8 @@ public final class Targets {
       m.settings.add(this.never);
       m.settings.add(new Setting.Header("Ziele: Sonstiges").closed());
       this.invisible = b(m, "Auch Unsichtbare", false);
+      this.invisible.tip("Aus: Es zählen nur Spieler, die du in den letzten fünf Sekunden wirklich auf dem Bildschirm gesehen hast. Keine unsichtbaren, keine hinter Wänden und keine Fake-Spieler");
       this.hpMax = n(m, "Nur Ziele unter", 0.0, 0.0, 100.0, 1.0, "Leben");
-   }
-
-   /** Unsichtbare Spieler zählen hier immer als Ziel. */
-   public Targets ghosts() {
-      this.ghosts = true;
-      return this;
    }
 
    private static Setting.Bool b(Module m, String n, boolean v) {
@@ -119,6 +113,11 @@ public final class Targets {
          : e instanceof Player p && p != Minecraft.getInstance().player && p.isAlive() && !p.isSpectator() && !p.isCreative() && !friend(p);
    }
 
+   /** Wie enemy(), aber nur, wer für mich wirklich zu sehen ist. Für alles, was von selbst zielt, schlägt oder beim Gegner etwas setzt. */
+   public static boolean foe(Entity e) {
+      return enemy(e) && Seen.real(e);
+   }
+
    public boolean ok(Entity e) {
       Minecraft mc = Minecraft.getInstance();
       if (e != mc.player && e != mc.player.getVehicle() && e instanceof LivingEntity l && e.isAlive() && !l.isDeadOrDying() && !e.isSpectator()) {
@@ -131,7 +130,8 @@ public final class Targets {
             case OTHER -> this.others.value;
             case NONE -> false;
          };
-         if (!type || !this.invisible.value && !(this.ghosts && t == Targets.Type.PLAYER) && e.isInvisible() || !this.hpMax.off() && Dmg.health(l) > this.hpMax.get()) {
+         boolean hidden = t == Targets.Type.PLAYER ? !Seen.real(e) : e.isInvisible();
+         if (!type || !this.invisible.value && hidden || !this.hpMax.off() && Dmg.health(l) > this.hpMax.get()) {
             return false;
          }
 

@@ -146,7 +146,7 @@ public final class Fight {
                if (this.loading) {
                   this.stop();
                   this.wait = Human.around(this.pause.i() + 2);
-               } else if (this.shoot.value && mc.hitResult instanceof EntityHitResult var2 && Targets.enemy(var2.getEntity())) {
+               } else if (this.shoot.value && mc.hitResult instanceof EntityHitResult var2 && Targets.foe(var2.getEntity())) {
                   Act.useItem(InteractionHand.MAIN_HAND);
                   this.wait = Human.around(this.pause.i());
                }
@@ -451,7 +451,7 @@ public final class Fight {
                   boolean var4 = false;
 
                   for (Entity var3 : mc.level.entitiesForRendering()) {
-                     if (Targets.enemy(var3)
+                     if (Targets.foe(var3)
                         && var3.distanceTo(mc.player) <= this.range.get()
                         && Rot.angleTo(var3.getBoundingBox().getCenter()) < 6.0
                         && mc.player.hasLineOfSight(var3)) {
@@ -535,7 +535,7 @@ public final class Fight {
          this.speed = this.num("Tempo beim Drehen", 1000.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1400.0, 1800.0).when(() -> this.rotate.value || this.legit.value);
          this.self = this.bool("Nicht, wenn ich selbst drin stehe", true);
          this.off = this.bool("Ausschalten, wenn die Box fertig ist", true);
-         this.targets = new Targets(this, false).ghosts();
+         this.targets = new Targets(this, false);
       }
 
       @Override

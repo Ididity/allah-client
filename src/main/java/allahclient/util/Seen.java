@@ -1,5 +1,8 @@
 package allahclient.util;
 
+import allahclient.core.Modules;
+import allahclient.modules.Render;
+import allahclient.render.Projector;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -13,11 +16,17 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 public final class Seen {
    private static final Map<UUID, Map<Item, Seen.Entry>> ALL = new HashMap<>();
    private static final Map<UUID, int[]> LAST = new HashMap<>();
    private static final Map<Integer, Long> DRAWN = new HashMap<>();
+   /** So viele Ticks zählt ein Spieler noch als gesehen, wenn er aus dem Bild ist. Beim Triple fliegt er oben raus, und beim Fallen schaut man nicht immer nach unten. */
+   private static final long KEEP = 100L;
+   private static final Map<Integer, Long> SIGHT = new HashMap<>();
 
    private Seen() {
    }
@@ -31,17 +40,73 @@ public final class Seen {
       return t != null && System.currentTimeMillis() - t < 250L;
    }
 
+   /**
+    * War dieser Spieler gerade wirklich auf meinem Bildschirm zu sehen? Nur solche greift der Client von selbst an.
+    * Unsichtbare, solche hinter Wänden und solche, die nie im Bild waren, zählen nicht. Alles außer Spielern zählt immer.
+    */
+   public static boolean real(Entity e) {
+      if (!(e instanceof Player p) || e == Minecraft.getInstance().player) {
+         return true;
+      }
+
+      Long t = SIGHT.get(e.getId());
+      return t != null && Inv.now() - t <= KEEP && !ghost(p);
+   }
+
+   private static boolean onScreen(Minecraft mc, Player p) {
+      Render.HideMobs hidden = Modules.get(Render.HideMobs.class);
+      if (p.isSpectator() || ghost(p) || hidden != null && hidden.hides(p)) {
+         return false;
+      }
+
+      boolean drawn = Projector.fresh();
+      Vec3 cam = drawn ? Projector.cam : mc.player.getEyePosition(), at = p.position(), d = at.subtract(cam);
+      double far = Math.max(0.01, Math.hypot(d.x, d.z)), h = p.getBbHeight(), w = p.getBbWidth() * 0.4;
+      Vec3 side = new Vec3(-d.z / far * w, h * 0.7, d.x / far * w);
+
+      // Kopf, Bauch, Füße und beide Schultern
+      for (Vec3 v : new Vec3[]{at.add(0.0, h * 0.9, 0.0), at.add(0.0, h * 0.55, 0.0), at.add(0.0, h * 0.15, 0.0), at.add(side), at.add(-side.x, side.y, -side.z)}) {
+         if ((drawn ? Projector.shows(v) : Rot.angleTo(v) < 50.0)
+            && mc.level.clip(new ClipContext(cam, v, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player)).getType() == HitResult.Type.MISS) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   /** Unsichtbar, und auch keine Rüstung, nichts in der Hand und kein Leuchten, das ihn verrät. */
+   private static boolean ghost(Player p) {
+      if (!p.isInvisible() || p.isCurrentlyGlowing()) {
+         return false;
+      }
+
+      for (EquipmentSlot s : EquipmentSlot.values()) {
+         if (!p.getItemBySlot(s).isEmpty()) {
+            return false;
+         }
+      }
+
+      return true;
+   }
+
    public static void tick() {
       Minecraft mc = Minecraft.getInstance();
       if (mc.level == null) {
          ALL.clear();
          LAST.clear();
          DRAWN.clear();
+         SIGHT.clear();
       } else {
-         long now = System.currentTimeMillis();
+         long now = System.currentTimeMillis(), tick = Inv.now();
+         SIGHT.values().removeIf(t -> tick - t > KEEP);
 
          for (Player p : mc.level.players()) {
             if (p != mc.player) {
+               if (onScreen(mc, p)) {
+                  SIGHT.put(p.getId(), tick);
+               }
+
                Map<Item, Seen.Entry> m = ALL.computeIfAbsent(p.getUUID(), u -> new LinkedHashMap<>());
                int[] last = LAST.computeIfAbsent(p.getUUID(), u -> new int[4]);
                int i = 0;

@@ -701,7 +701,7 @@ public final class Crystal {
             return false;
          }
 
-         if (var1 == mc.player || !var1.isAlive() || !Targets.enemy(var1) || Act.distance(var1) > this.range.get()) {
+         if (var1 == mc.player || !var1.isAlive() || !Targets.foe(var1) || Act.distance(var1) > this.range.get()) {
             return false;
          }
 
@@ -805,7 +805,7 @@ public final class Crystal {
          if (this.step < 0) {
             this.dtap = var1;
             this.dtSword = var2;
-            LivingEntity var3 = mc.hitResult instanceof EntityHitResult var5 && var5.getEntity() instanceof LivingEntity var4 && Targets.enemy(var4)
+            LivingEntity var3 = mc.hitResult instanceof EntityHitResult var5 && var5.getEntity() instanceof LivingEntity var4 && Targets.foe(var4)
                ? var4
                : this.nearest();
             if (var3 == null) {
@@ -2864,7 +2864,7 @@ public final class Crystal {
             if (var3 instanceof LivingEntity var4
                && var4 != mc.player
                && var4.isAlive()
-               && Targets.enemy(var4)
+               && Targets.foe(var4)
                && Act.distance(var4) <= this.range.get()
                && (var1 == null || Act.distance(var4) < Act.distance(var1))) {
                var1 = var4;
@@ -3679,7 +3679,7 @@ public final class Crystal {
          float best = 0.0F;
 
          for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof LivingEntity l && l != mc.player && l.isAlive() && l.distanceToSqr(at) < 144.0 && Targets.enemy(l)) {
+            if (e instanceof LivingEntity l && l != mc.player && l.isAlive() && l.distanceToSqr(at) < 144.0 && Targets.foe(l)) {
                float d = Dmg.explosion(l, at, 6.0F);
                boolean breaks = d >= Dmg.health(l) + 0.05F;
                if (d >= this.least.get() && (pops ? this.trade.value && breaks : this.harmless.value || this.trade.value && breaks)) {

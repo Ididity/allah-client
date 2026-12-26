@@ -41,7 +41,7 @@ public class CrystalTiming extends Module {
       float top = this.least.f();
 
       for (Player p : mc.level.players()) {
-         if (p != mc.player && p.isAlive() && Targets.enemy(p) && p.distanceToSqr(c) < 144.0) {
+         if (p != mc.player && p.isAlive() && Targets.foe(p) && p.distanceToSqr(c) < 144.0) {
             float d = Dmg.explosion(p, c.position(), 6.0F);
             if (d >= top) {
                top = d;
