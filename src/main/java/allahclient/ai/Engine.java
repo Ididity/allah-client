@@ -116,7 +116,7 @@ public final class Engine {
 
    static String translate(String s) {
       int i = s.indexOf(": ");
-      return i < 0 ? words.apply(s) : words.apply(s.substring(0, i)) + s.substring(i);
+      return i < 0 ? words.apply(s) : words.apply(s.substring(0, i)) + ": " + translate(s.substring(i + 2));
    }
 
    /** Wie viel schon geladen ist, 0 bis 1. */
@@ -361,7 +361,7 @@ public final class Engine {
       state = State.LOADING;
       long free = Files.getFileStore(DIR).getUsableSpace();
       if (free < need + 600_000_000L) {
-         throw new IOException("Zu wenig Platz auf der Festplatte: es fehlen " + gb(need + 600_000_000L - free));
+         throw new IOException("Zu wenig Platz auf der Festplatte, es fehlen: " + gb(need + 600_000_000L - free));
       }
 
       if (!unpacked()) {

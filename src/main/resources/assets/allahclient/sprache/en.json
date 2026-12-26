@@ -2554,7 +2554,6 @@
   "Konnte nicht alles löschen": "Could not delete everything",
   "Laden klappt nicht": "Download failed",
   "Keine Verbindung zum Internet": "No internet connection",
-  "Zu wenig Platz auf der Festplatte": "Not enough disk space",
   "Das Mikrofon geht gerade nicht": "The microphone does not work right now",
   "Ich höre nichts. Ist das richtige Mikrofon eingestellt?": "I hear nothing. Is the right microphone selected?",
   "Kein Mikrofon gefunden. Erlaubt Windows den Zugriff (Einstellungen, Datenschutz, Mikrofon)?": "No microphone found. Does Windows allow access (Settings, Privacy, Microphone)?",
@@ -2750,5 +2749,11 @@
   "Große Kacheln": "Big tiles",
   "Schlag in der Luft immer, wenn er geht": "Always hit in the air when possible",
   "Nach dem ersten Pop kommt ein Schlag, genau dann, wenn er wieder zählt. Die beiden letzten Crystals kommen danach schnell hintereinander. Aus: nur, wenn es ohne ihn schlechter ginge": "After the first pop comes a hit, exactly when it counts again. The last two crystals then follow quickly one after the other. Off: only if it would work out worse without it",
-  "Schon da": "Already here"
+  "Schon da": "Already here",
+  "Zu wenig Platz auf der Festplatte, es fehlen": "Not enough disk space, still needed",
+  "Verbindung zu früh beendet": "The connection ended too early",
+  "Archiv unvollständig": "The archive is incomplete",
+  "Zu viele Umleitungen": "Too many redirects",
+  "Unsichere Adresse": "Unsafe address",
+  "Fehler": "Error"
 }

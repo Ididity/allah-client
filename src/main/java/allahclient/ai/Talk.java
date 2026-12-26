@@ -291,7 +291,7 @@ public final class Talk {
             why = in == null ? "" : new String(in.readAllBytes(), StandardCharsets.UTF_8);
          }
 
-         throw new IOException("Fehler " + r + ": " + why.substring(0, Math.min(200, why.length())));
+         throw new IOException("Fehler: " + r + " " + why.substring(0, Math.min(200, why.length())));
       }
 
       return c;
