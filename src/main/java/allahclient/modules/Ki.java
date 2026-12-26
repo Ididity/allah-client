@@ -69,6 +69,9 @@ public final class Ki extends Module {
          }
       };
       Talk.act = this::act;
+      Talk.unsure = s -> Wish.maybe(s) || System.currentTimeMillis() - this.askedAt < 60_000L;
+      Talk.last = s -> Wish.boasts(s) ? s + " " + Lang.in(this.speaksGerman(), "Geschaltet habe ich aber nichts.") : s;
+      Talk.check = this::check;
       Talk.facts = Facts::find;
       Talk.scene = () -> later(Ki::now, "");
    }
@@ -259,19 +262,23 @@ public final class Ki extends Module {
          return later(() -> this.flip(ask, names), null);
       }
 
-      if (!w.isEmpty()) {
-         return later(() -> this.flip(w, names), null);
-      }
-
+      String done = w.isEmpty() ? null : later(() -> this.flip(w, names), null);
       // Undeutlich gesprochen: lieber nachfragen als das Falsche schalten
       Map<String, Boolean> g = Wish.guess(s, names.keySet());
       if (g.isEmpty()) {
-         return null;
+         return done == null && Wish.order(s) ? Lang.in(this.speaksGerman(), "Dazu kenne ich kein Modul. Sag es noch einmal oder schreib es mir.") : done;
       }
 
       this.meant = g;
       this.askedAt = System.currentTimeMillis();
-      return Lang.in(this.speaksGerman(), "Meinst du %s?", names.get(g.keySet().iterator().next()).title());
+      List<String> l = new ArrayList<>();
+      g.keySet().forEach(n -> l.add(names.get(n).title()));
+      return (done == null ? "" : done + " ") + Lang.in(this.speaksGerman(), "Meinst du %s?", String.join(", ", l));
+   }
+
+   /** Das Modell kann nichts schalten, behauptet es bei undeutlichen Bitten aber manchmal. */
+   private String check(String asked, String answer) {
+      return Wish.claims(answer) ? Lang.in(this.speaksGerman(), "Geschaltet habe ich nichts. Sag mir das Modul noch einmal oder schreib es mir.") : answer;
    }
 
    /** So wurde zuletzt mit ihr geredet. null: war noch nicht klar. */

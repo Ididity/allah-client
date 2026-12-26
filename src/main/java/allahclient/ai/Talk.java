@@ -50,6 +50,12 @@ public final class Talk {
    public static volatile Consumer<String> speak = s -> {};
    /** Was der Client gleich selbst erledigt, zum Beispiel Module schalten. Gibt zurück, was er dazu sagt, sonst null. */
    public static volatile UnaryOperator<String> act = s -> null;
+   /** Bei solchen Bitten behauptet das Modell gern etwas, das nicht stimmt. Dann kommt die Antwort erst, wenn check sie gesehen hat. */
+   public static volatile java.util.function.Predicate<String> unsure = s -> false;
+   /** Bekommt die Bitte und die Antwort und gibt zurück, was wirklich gesagt wird. */
+   public static volatile java.util.function.BinaryOperator<String> check = (asked, answer) -> answer;
+   /** Sieht jede andere Antwort am Schluss und hängt noch etwas an, wenn sie so nicht stehen bleiben darf. */
+   public static volatile UnaryOperator<String> last = answer -> answer;
    /** Was zu einer Frage sicher stimmt, eine Zeile je Punkt. */
    public static volatile UnaryOperator<String> facts = s -> "";
    /** Was gerade im Spiel los ist. */
@@ -106,7 +112,7 @@ public final class Talk {
                   more = "\n\n[Das stimmt sicher, nimm es für deine Antwort:\n" + more.strip() + "]";
                }
 
-               stream(entry("user", q + more + (now.isEmpty() ? "" : "\n\n" + now) + language(q)), answer);
+               stream(entry("user", q + more + (now.isEmpty() ? "" : "\n\n" + now) + language(q)), answer, q);
             }
 
             // Im Verlauf reicht, was gesagt wurde
@@ -313,8 +319,9 @@ public final class Talk {
       }
    }
 
-   private static void stream(JsonObject question, Line answer) throws Exception {
+   private static void stream(JsonObject question, Line answer, String asked) throws Exception {
       StringBuilder all = new StringBuilder();
+      boolean wait = unsure.test(asked);
       int spoken = 0;
       try (BufferedReader r = new BufferedReader(new InputStreamReader(post(body(question, 500)).getInputStream(), StandardCharsets.UTF_8))) {
          for (String l; (l = r.readLine()) != null; ) {
@@ -339,11 +346,15 @@ public final class Talk {
             JsonElement d = ch.get(0).getAsJsonObject().getAsJsonObject("delta").get("content");
             if (d != null && !d.isJsonNull()) {
                all.append(d.getAsString());
-               answer.text = all.toString().strip();
-               spoken = say(answer.text, spoken, false);
+               if (!wait) {
+                  answer.text = all.toString().strip();
+                  spoken = say(answer.text, spoken, false);
+               }
             }
          }
       }
+
+      answer.text = wait ? check.apply(asked, all.toString().strip()) : last.apply(all.toString().strip());
 
       say(answer.text, spoken, true);
    }

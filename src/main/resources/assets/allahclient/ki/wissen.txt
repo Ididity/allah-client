@@ -52,7 +52,7 @@ axt, axe | Axt: 3 Stück vom Material als Ecke und 2 Stöcke. Ein Axttreffer mac
 rüstung, armor | Volle Rüstung braucht 24 Stück vom Material: Helm 5, Brustpanzer 8, Hose 7, Stiefel 4. Netherit gibt dazu Rückstoßschutz.
 schild, shield | Ein Schild fängt Angriffe von vorne ganz ab, auch Explosionen. Ein Axttreffer macht ihn 5 Sekunden aus.
 kritischer treffer, crit, kritisch | Kritische Treffer machen 50 Prozent mehr Schaden: im Fallen zuschlagen, nicht am Boden, nicht im Sprint, volle Ladung.
-crystal pvp, kristall pvp, enderkristall, end crystal, crystal | Enderkristall: 7 Glas, 1 Enderauge, 1 Ghastträne. Er steht nur auf Obsidian oder Grundgestein und explodiert bei jedem Treffer. Je näher und je freier der Gegner, desto mehr Schaden.
+crystal pvp, kristall pvp, enderkristall, end crystal, crystal, kristall, kristalle, crystals | Enderkristall: 7 Glas, 1 Enderauge, 1 Ghastträne. Er steht nur auf Obsidian oder Grundgestein und explodiert bei jedem Treffer. Je näher und je freier der Gegner, desto mehr Schaden: ohne Rüstung höchstens 85 auf Normal und 127 auf Schwer, mit ganzer Netheritrüstung und Schutz 4 höchstens 26 auf Normal und 39 auf Schwer.
 seelenanker, respawn anchor, anchor, anker | Seelenanker (Respawn Anchor): 6 weinender Obsidian und 3 Glowstone. Außerhalb vom Nether explodiert er, wenn man ihn geladen benutzt.
 t tap, tripple tap, triple tap, dreier, auto t tap | T-Tap im Allah Client: ein Sprintschlag ohne Rückstoß-Verzauberung hebt den Gegner hoch, dann sprengen drei Crystals drei Totems. Am besten Crystals, Obsidian, Totem und Enderperlen in der Hotbar haben.
 d tap, dtap, double tap, auto dtap | D-Tap im Allah Client: ein Schlag und zwei Crystals sprengen zwei Totems. Auslösen mit der eingestellten Taste.
@@ -73,3 +73,6 @@ netherwarze, nether wart | Netherwarzen wachsen in Netherfestungen auf Seelensan
 erfahrung, xp, level | Viel Erfahrung geben Endermen im Ende, Wächterfarmen, Schmelzen von Kakteen oder Quarz und Erfahrungsfläschchen.
 trident, dreizack | Den Dreizack lassen nur Ertrunkene fallen, die einen in der Hand halten. Loyalität holt ihn zurück, Sog zieht einen bei Regen oder im Wasser mit.
 speer, spear | Der Speer trifft weiter weg als ein Schwert und macht mit Tempo mehr Schaden, dafür trifft er ganz nah nicht.
+herz, herzen, leben, heart, hearts, health | Ein Spieler hat 10 Herzen, das sind 20 Leben. Ein Herz sind also 2 Leben. Goldene Herzen (Absorption) kommen durch goldene Äpfel und Totems dazu.
+hunger, hungerleiste, keulen, sättigung, saturation, food | Die Hungerleiste hat 10 Keulen, also 20 Punkte. Ab 9 vollen Keulen heilt man von selbst, bei 3 Keulen oder weniger kann man nicht mehr sprinten.
+goldener apfel, goldäpfel, golden apple, gapple | Goldener Apfel: 1 Apfel und 8 Goldbarren drumherum. Er gibt 2 goldene Herzen und 5 Sekunden Regeneration. Der verzauberte gibt 8 goldene Herzen, den gibt es nur in Truhen.

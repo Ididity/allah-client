@@ -535,7 +535,8 @@ public final class Engine {
    private static boolean needed(String name) {
       boolean server = name.equals("llama-server") || name.equals("llama-server.exe");
       boolean lib = name.endsWith(".dll") || name.contains(".so") || name.endsWith(".dylib") || name.endsWith(".metal");
-      return server || lib && !name.matches("(lib)?llama-(?!server|common).*");
+      // Der Teil nur für Server-Prozessoren stürzt ab, wenn Windows deren Befehle nicht erlaubt. Ohne ihn nimmt das Programm den nächstbesten
+      return server || lib && !name.matches("(lib)?llama-(?!server|common).*") && !name.equals("ggml-cpu-sapphirerapids.dll");
    }
 
    private static void unpack(Path file) throws IOException {
@@ -647,6 +648,49 @@ public final class Engine {
       return b;
    }
 
+   private static final String[] RUNTIME = {"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"};
+
+   /** Das Programm stürzt mit älteren Bibliotheken von Microsoft ab, und die hat noch mancher PC. Minecraft bringt mit seinem Java neue mit: dann liegen die daneben. */
+   private static void runtime() {
+      if (!WINDOWS) {
+         return;
+      }
+
+      Path java = Path.of(System.getProperty("java.home"), "bin"), system = Path.of(System.getenv().getOrDefault("SystemRoot", "C:\\Windows"), "System32");
+      try {
+         boolean better = version(java.resolve(RUNTIME[0])) > version(system.resolve(RUNTIME[0]));
+         for (String f : RUNTIME) {
+            Path from = java.resolve(f), to = BIN.resolve(f);
+            if (!better || !Files.isRegularFile(from)) {
+               Files.deleteIfExists(to);
+            } else if (version(from) != version(to)) {
+               Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
+            }
+         }
+      } catch (IOException | RuntimeException e) {
+         // Dann eben mit denen von Windows
+      }
+   }
+
+   /** Fassung einer Windows-Bibliothek, 0 wenn es sie nicht gibt. */
+   private static long version(Path p) throws IOException {
+      if (Files.isRegularFile(p)) {
+         java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(Files.readAllBytes(p)).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+         for (int i = 0; i + 16 <= b.capacity(); i += 4) {
+            if (b.getInt(i) == 0xFEEF04BD) {
+               return (b.getInt(i + 8) & 0xFFFFFFFFL) << 32 | b.getInt(i + 12) & 0xFFFFFFFFL;
+            }
+         }
+      }
+
+      return 0L;
+   }
+
+   /** Bricht das Programm so ab, fehlt meistens eine Bibliothek, oder sie ist zu alt: nicht gefunden, Funktion fehlt, falscher Zugriff. */
+   private static boolean outdated(int code) {
+      return WINDOWS && (code == 0xC0000135 || code == 0xC0000139 || code == 0xC0000005);
+   }
+
    private static String exe() {
       return BIN.resolve(WINDOWS ? "llama-server.exe" : "llama-server").toString();
    }
@@ -697,6 +741,7 @@ public final class Engine {
    private static void boot(Model m, boolean gpu) throws Exception {
       state = State.STARTING;
       leftovers();
+      runtime();
       device = "";
       String card = gpu && !noGpu ? card(m) : null;
       if (stop) {
@@ -758,7 +803,7 @@ public final class Engine {
       long until = System.nanoTime() + 240_000_000_000L;
       while (!stop) {
          if (!p.isAlive()) {
-            throw new IOException("Die KI ist beim Starten abgestürzt" + last());
+            throw new IOException(card == null && outdated(p.exitValue()) ? "Die KI ist beim Starten abgestürzt. Lade die neue Laufzeit von Microsoft und starte das Spiel neu: https://aka.ms/vs/17/release/vc_redist.x64.exe" : "Die KI ist beim Starten abgestürzt" + last());
          }
 
          if (healthy()) {

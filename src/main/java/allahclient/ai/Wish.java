@@ -34,9 +34,18 @@ public final class Wish {
       return fold(s).replaceAll("[^\\p{L}\\p{N}]+", "");
    }
 
-   /** Welche Module an oder aus sollen, in der gesagten Reihenfolge. Leer: Es war keine Bitte zum Schalten. */
-   public static Map<String, Boolean> read(String text, Collection<String> names) {
-      Map<String, Boolean> out = new LinkedHashMap<>();
+   private static final Set<String> TELLS = Set.of("ich", "hab", "habe", "hat", "haben", "hatte", "wir", "er", "sie", "i", "ive", "have", "has", "had", "got", "we", "he", "she", "they");
+   private static final Set<String> POLITE = Set.of("kannst", "konntest", "wurdest", "du", "can", "could", "would", "you", "will", "want", "mochte", "to");
+
+   /** Ein Wort, das kein Name ist und auch sonst nichts Bekanntes. */
+   private record Word(String text) {
+   }
+
+   /** Ein Stück der Bitte. on ist null, wenn dabei gar nicht steht, ob an oder aus. */
+   private record Part(Boolean on, List<String> names, List<String> words) {
+   }
+
+   private static List<String> words(String text) {
       List<String> w = new ArrayList<>();
       for (String t : fold(text).split("[^\\p{L}\\p{N}]+")) {
          if (!t.isEmpty()) {
@@ -44,27 +53,27 @@ public final class Wish {
          }
       }
 
-      if (w.isEmpty() || w.size() > 40) {
-         return out;
-      }
+      return w;
+   }
 
+   /** Fragen und alles mit einem Nein darin sind keine Bitte. */
+   private static boolean other(List<String> w) {
       // Höfliche Anfänge überspringen, dann zählt das erste richtige Wort
       int first = 0;
       while (first < w.size() - 1 && FILL.contains(w.get(first))) first++;
 
-      if (ASKS.contains(w.get(first)) || w.stream().anyMatch(NOT::contains)) {
-         return out;
-      }
+      return ASKS.contains(w.get(first)) || w.stream().anyMatch(NOT::contains);
+   }
 
+   /** Der Reihe nach: Namen (String), an und aus (Boolean) und unbekannte Wörter (Word). */
+   private static List<Object> events(List<String> w, Collection<String> names) {
       Map<String, String> keys = new HashMap<>();
       for (String n : names) {
          keys.put(key(n), n);
       }
 
-      boolean asked = w.stream().anyMatch(Wish::verb);
       boolean two = w.stream().anyMatch(t -> t.startsWith("schalt") || t.startsWith("stell") || t.startsWith("dreh"));
       List<Object> events = new ArrayList<>();
-      int rest = 0;
       for (int a = 0; a < w.size(); ) {
          int n = Math.min(5, w.size() - a);
          String hit = null;
@@ -88,36 +97,85 @@ public final class Wish {
             events.add(Boolean.FALSE);
          } else if (t.equals("alles") || t.equals("alle") || t.equals("everything") || t.equals("all")) {
             events.add(ALL);
-         } else if (!FILL.contains(t)) {
-            rest++;
+         } else if (!FILL.contains(t) && !verb(t)) {
+            events.add(new Word(t));
          }
 
          a++;
       }
 
-      // Ohne Tätigkeitswort nur, wenn sonst kaum etwas gesagt wurde: "Kill Aura an"
-      if (!asked && rest > 1) {
-         return out;
-      }
+      return events;
+   }
 
-      List<String> open = new ArrayList<>();
-      Boolean now = null, last = null;
-      for (Object e : events) {
-         if (e instanceof Boolean b) {
-            last = b;
-            now = open.isEmpty() ? b : null;
-            open.forEach(n -> out.put(n, b));
-            open.clear();
-         } else if (now != null) {
-            out.put((String)e, now);
-         } else {
-            open.add((String)e);
+   /** Teilt auf, was zusammengehört: "Kill Aura aus und Fullbox an" oder "turn off Kill Aura and turn on Fullbox". */
+   private static List<Part> parts(List<Object> events) {
+      int name = -1, lastName = -1, turn = -1, lastTurn = -1;
+      for (int i = 0; i < events.size(); i++) {
+         if (events.get(i) instanceof Boolean) {
+            turn = turn < 0 ? i : turn;
+            lastTurn = i;
+         } else if (events.get(i) instanceof String) {
+            name = name < 0 ? i : name;
+            lastName = i;
          }
       }
 
-      if (last != null && w.stream().anyMatch(t -> t.equals("auch") || t.equals("too") || t.equals("also"))) {
-         for (String n : open) {
-            out.put(n, last);
+      // Steht das An oder Aus davor oder dahinter?
+      boolean before = lastName < 0 ? turn == 0 : turn >= 0 && turn < name && lastTurn < lastName;
+      List<Part> out = new ArrayList<>();
+      List<String> names = new ArrayList<>(), words = new ArrayList<>();
+      Boolean on = null;
+      for (Object e : events) {
+         if (e instanceof Boolean b) {
+            if (!before || on != null) {
+               out.add(new Part(before ? on : b, names, words));
+            }
+
+            on = b;
+            names = new ArrayList<>();
+            words = new ArrayList<>();
+         } else if (e instanceof Word x) {
+            words.add(x.text);
+         } else {
+            names.add((String)e);
+         }
+      }
+
+      if (before ? on != null : !names.isEmpty() || !words.isEmpty()) {
+         out.add(new Part(before ? on : null, names, words));
+      }
+
+      return out;
+   }
+
+   /** Welche Module an oder aus sollen, in der gesagten Reihenfolge. Leer: Es war keine Bitte zum Schalten. */
+   public static Map<String, Boolean> read(String text, Collection<String> names) {
+      Map<String, Boolean> out = new LinkedHashMap<>();
+      List<String> w = words(text);
+      if (w.isEmpty() || w.size() > 40 || other(w)) {
+         return out;
+      }
+
+      List<Part> parts = parts(events(w, names));
+      int rest = 0;
+      for (Part p : parts) {
+         rest += p.words.size();
+      }
+
+      // Ohne Tätigkeitswort nur, wenn sonst kaum etwas gesagt wurde: "Kill Aura an"
+      if (w.stream().noneMatch(Wish::verb) && rest > 1 && !clear(w, parts)) {
+         return out;
+      }
+
+      Boolean last = null;
+      for (Part p : parts) {
+         if (p.on != null) {
+            last = p.on;
+            p.names.forEach(n -> out.put(n, p.on));
+         } else if (last != null && w.stream().anyMatch(t -> t.equals("auch") || t.equals("too") || t.equals("also"))) {
+            for (String n : p.names) {
+               out.put(n, last);
+            }
          }
       }
 
@@ -127,6 +185,12 @@ public final class Wish {
       }
 
       return out;
+   }
+
+   /** Mehrere kurze Bitten hintereinander, nur einen Namen davon hat das Modell falsch verstanden: "Magiel Aura aus und Fullbox an". */
+   private static boolean clear(List<String> w, List<Part> parts) {
+      return parts.size() > 1 && w.size() < 13 && w.stream().noneMatch(TELLS::contains)
+         && parts.stream().allMatch(p -> p.on != null && (p.names.isEmpty() ? !p.words.isEmpty() && p.words.size() < 4 : p.words.size() < 2));
    }
 
    private static boolean small(String t) {
@@ -201,45 +265,47 @@ public final class Wish {
       return b.toString();
    }
 
-   /** Es klang nach einer Bitte, aber kein Name passt richtig: Welches Modul war wohl gemeint? Leer, wenn auch das nicht klar ist. */
+   /** Es klang nach einer Bitte, aber ein Name passt nicht richtig: Welches Modul war wohl gemeint? Leer, wenn auch das nicht klar ist. */
    public static Map<String, Boolean> guess(String text, Collection<String> names) {
       Map<String, Boolean> out = new LinkedHashMap<>();
-      List<String> w = new ArrayList<>();
-      for (String t : fold(text).split("[^\\p{L}\\p{N}]+")) {
-         if (!t.isEmpty()) {
-            w.add(t);
-         }
-      }
-
-      int first = 0;
-      while (first < w.size() - 1 && FILL.contains(w.get(first))) first++;
-
-      if (w.isEmpty() || w.size() > 9 || ASKS.contains(w.get(first)) || w.stream().anyMatch(NOT::contains)) {
+      List<String> w = words(text);
+      if (w.isEmpty() || w.size() > 12 || other(w)) {
          return out;
       }
 
-      Boolean on = null;
-      StringBuilder b = new StringBuilder();
-      for (String t : w) {
-         if (ON.contains(t) || OFF.contains(t)) {
-            if (on != null && on != ON.contains(t)) {
-               return out;
-            }
+      List<Part> parts = parts(events(w, names));
+      if (parts.stream().anyMatch(p -> p.on == null)) {
+         return out;
+      }
 
-            on = ON.contains(t);
-         } else if (!small(t)) {
+      for (Part p : parts) {
+         String hit = p.names.isEmpty() ? closest(p.words, names) : null;
+         if (hit != null) {
+            out.put(hit, p.on);
+         }
+      }
+
+      return out;
+   }
+
+   private static String closest(List<String> words, Collection<String> names) {
+      StringBuilder b = new StringBuilder();
+      int n = 0;
+      for (String t : words) {
+         if (!POLITE.contains(t)) {
             b.append(t);
+            n++;
          }
       }
 
       String a = sound(b.toString()), hit = null;
-      if (on == null || a.length() < 4) {
-         return out;
+      if (n > 4 || a.length() < 5) {
+         return null;
       }
 
       double best = 0.4, second = 1.0;
-      for (String n : names) {
-         String e = sound(key(n));
+      for (String name : names) {
+         String e = sound(key(name));
          if (e.length() < 4) {
             continue;
          }
@@ -248,20 +314,64 @@ public final class Wish {
          if (d < best) {
             second = best;
             best = d;
-            hit = n;
+            hit = name;
          } else if (d < second) {
             second = d;
          }
       }
 
-      if (hit != null && second > best + 0.02) {
-         out.put(hit, on);
-      }
-
-      return out;
+      return second > best + 0.02 ? hit : null;
    }
 
-   private static final Set<String> YES = Set.of("ja", "jo", "jap", "jup", "jawohl", "joa", "genau", "klar", "richtig", "stimmt", "gerne", "yes", "yep", "yeah", "yup", "sure", "right", "correct", "exactly");
+   /** Eine Bitte zum Schalten, zu der es nur kein Modul gibt: "Mach Magiel Aura aus". */
+   public static boolean order(String text) {
+      List<String> w = words(text);
+      if (w.isEmpty() || w.size() > 9 || other(w) || text.strip().matches("(?s).*[,.;:!?].*\\S.*")) {
+         return false;
+      }
+
+      int first = 0;
+      while (first < w.size() - 1 && (FILL.contains(w.get(first)) || POLITE.contains(w.get(first)))) first++;
+
+      List<Object> e = events(w, List.of());
+      e.removeIf(x -> x instanceof Word o && POLITE.contains(o.text));
+      String t = w.get(first), end = w.get(w.size() - 1);
+      return (verb(t) && !t.startsWith("sto") && !t.startsWith("start") || verb(end) && (ON.contains(end) || OFF.contains(end)))
+         && e.size() > 1 && (e.get(0) instanceof Boolean || e.get(e.size() - 1) instanceof Boolean);
+   }
+
+   /** Könnte eine Bitte zum Schalten gewesen sein. Dann wird die Antwort vom Modell vorher geprüft. */
+   public static boolean maybe(String text) {
+      List<String> w = words(text);
+      if (w.isEmpty() || w.size() > 15 || other(w)) {
+         return false;
+      }
+
+      // Im Deutschen steht das An oder Aus am Ende: "Erzähl mir was aus deinem Leben" ist keine Bitte
+      String end = w.get(w.size() - 1);
+      return w.size() < 10 && (ON.contains(end) || OFF.contains(end)) || w.stream().anyMatch(Wish::verb) && w.stream().anyMatch(t -> ON.contains(t) || OFF.contains(t));
+   }
+
+   private static final java.util.regex.Pattern CLAIM = java.util.regex.Pattern.compile(
+      "\\b(ist|sind|wurde|wurden|habe|hab)\\b[^.!?]{0,60}\\b(an|aus|aktiviert|deaktiviert|(ein|aus|an|ab)geschaltet|(an|aus)gemacht)(?=\\s*([.,!?;:]|$|und\\b|fur dich\\b))"
+         + "|\\b(is|are|has been|have been)\\b[^.!?]{0,40}\\b(on|off|enabled|disabled|activated|deactivated)(?=\\s*([.,!?;:]|$|and\\b|now\\b|for you\\b))"
+         + "|\\bi(ve| have|ll| will)? ((just|now|already) )?(turn|turned|switch|switched|enable|enabled|disable|disabled|activate|activated|deactivate|deactivated)\\b");
+
+   /** Behauptet das Modell, etwas geschaltet zu haben? Das kann es gar nicht. */
+   public static boolean claims(String answer) {
+      return CLAIM.matcher(fold(answer)).find();
+   }
+
+   private static final java.util.regex.Pattern MINE = java.util.regex.Pattern.compile(
+      "\\b(ich (habe|hab)|(habe|hab) ich)\\b[^.!?]{0,60}\\b(aktiviert|deaktiviert|(ein|aus|an|ab)geschaltet|(an|aus)gemacht)\\b"
+         + "|\\bi(ve| have)? ((just|now|already) )?(turned|switched|enabled|disabled|activated|deactivated)\\b");
+
+   /** Sagt das Modell sogar, es selbst hätte etwas geschaltet? */
+   public static boolean boasts(String answer) {
+      return MINE.matcher(fold(answer)).find();
+   }
+
+   private static final Set<String> YES = Set.of("ja", "jo", "jap", "jup", "jawohl", "joa", "jah", "ya", "yah", "si", "claro", "oui", "genau", "klar", "richtig", "stimmt", "gerne", "yes", "yep", "yeah", "yup", "sure", "right", "correct", "exactly");
 
    /** Ist das einfach nur ein Ja? */
    public static boolean yes(String text) {
