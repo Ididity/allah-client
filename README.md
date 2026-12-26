@@ -36,6 +36,13 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.19
+
+- KI direkt im Spiel, im Menü unter „KI“: Schreib mit ihr, oder halte die Sprechtaste (K), rede und lass los. Sie antwortet auf dem Bildschirm und auf Wunsch auch laut
+- Alles läuft auf deinem PC: kein Konto, kein Schlüssel, kein Zusatzprogramm. Beim ersten Mal lädt der Client einmal ein Sprachmodell (rund 3,6 GB, für starke PCs auf Wunsch 5,2 GB). Danach braucht sie kein Internet mehr, und nichts von dem, was du sagst, verlässt deinen PC
+- Rezepte schlägt sie in deiner Minecraft-Version nach, statt zu raten. Module schaltet sie, wenn du es sagst: „Mach Fullbright an“
+- Unter „So soll sie sein“ gibst du ihr eine Rolle, zum Beispiel „Rede wie ein Pirat“
+
 ## Neu in 1.9.18
 
 - T-Tap läuft jetzt so ab: Schlag, Obsidian, Crystal, Pop, Schlag in der Luft, Obsidian, Crystal, Pop, noch ein Crystal auf denselben Obsidian, Pop. Der Client sucht zuerst nur nach Wegen, die mit zwei Obsidian auskommen. Einen dritten nimmt er erst, wenn es anders nicht für alle drei Totems reicht

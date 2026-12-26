@@ -48,7 +48,9 @@ public final class Facts {
       "goldapfel=golden_apple", "gapple=golden_apple", "golden apple=golden_apple", "notch apfel=enchanted_golden_apple", "op apfel=enchanted_golden_apple", "zauberapfel=enchanted_golden_apple", "end crystal=end_crystal", "crystal=end_crystal",
       "kristall=end_crystal", "endkristall=end_crystal", "anchor=respawn_anchor", "anker=respawn_anchor", "seelenanker=respawn_anchor", "mace=mace", "totem=totem_of_undying", "obi=obsidian", "obby=obsidian", "elytra=elytra", "elytren=elytra",
       "perle=ender_pearl", "werkbank=crafting_table", "enchanting table=enchanting_table", "verzauberungstisch=enchanting_table", "beacon=beacon", "leuchtfeuer=beacon", "shulker=shulker_box", "shulkerkiste=shulker_box", "netherit=netherite_ingot",
-      "netherite=netherite_ingot", "enderkiste=ender_chest", "endertruhe=ender_chest", "ec=ender_chest", "rakete=firework_rocket", "feuerwerk=firework_rocket", "hopper=hopper", "trichter=hopper", "amboss=anvil", "braustand=brewing_stand"
+      "netherite=netherite_ingot", "enderkiste=ender_chest", "endertruhe=ender_chest", "ec=ender_chest", "rakete=firework_rocket", "feuerwerk=firework_rocket", "hopper=hopper", "trichter=hopper", "amboss=anvil", "braustand=brewing_stand",
+      "bett=white_bed", "bed=white_bed", "tür=oak_door", "door=oak_door", "falltür=oak_trapdoor", "trapdoor=oak_trapdoor", "boot=oak_boat", "boat=oak_boat", "zaun=oak_fence", "fence=oak_fence", "treppe=oak_stairs", "stairs=oak_stairs", "stufe=oak_slab", "slab=oak_slab",
+      "knopf=stone_button", "button=stone_button", "druckplatte=stone_pressure_plate", "pressure plate=stone_pressure_plate", "kiste=chest", "wolle=white_wool", "wool=white_wool", "teppich=white_carpet", "carpet=white_carpet", "sign=oak_sign"
    };
    /** Gruppen von Sachen, die im Rezept gleich viel zählen. */
    private static final String[] GROUPS = {
@@ -176,7 +178,7 @@ public final class Facts {
          }
       });
       for (List<JsonObject> l : i.recipes.values()) {
-         l.sort(java.util.Comparator.comparingInt(Facts::order));
+         l.sort(java.util.Comparator.comparingInt(o -> order(o) + (packed(o) ? 10 : 0)));
       }
    }
 
@@ -196,6 +198,28 @@ public final class Facts {
          case "smelting" -> 3;
          default -> 9;
       };
+   }
+
+   /** Nur umgepackt, zum Beispiel ein Block in neun Barren: Danach fragt selten jemand. */
+   private static boolean packed(JsonObject o) {
+      int in = 0;
+      Set<String> kinds = new java.util.HashSet<>();
+      if (o.has("pattern") && o.has("key")) {
+         for (JsonElement r : o.getAsJsonArray("pattern")) {
+            in += r.getAsString().replace(" ", "").length();
+         }
+
+         kinds.addAll(o.getAsJsonObject("key").keySet());
+      } else if (o.has("ingredients")) {
+         for (JsonElement e : o.getAsJsonArray("ingredients")) {
+            in++;
+            kinds.add(e.toString());
+         }
+      }
+
+      JsonObject r = o.getAsJsonObject("result");
+      int out = r.has("count") ? r.get("count").getAsInt() : 1;
+      return kinds.size() == 1 && (in == 9 && out == 1 || in == 1 && out == 9);
    }
 
    private static String result(JsonObject o) {
@@ -241,7 +265,8 @@ public final class Facts {
 
             if (free(used, a, n)) {
                Module m = mods.get(k);
-               Hit h = i.names.get(k);
+               // "Wie crafte ich ..." meint nicht den Block Crafter
+               Hit h = n == 1 && w.size() > 2 && CRAFT.contains(k) ? null : i.names.get(k);
                if (m != null) {
                   out.add(tell(m));
                   java.util.Arrays.fill(used, a, a + n, true);

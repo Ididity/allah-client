@@ -57,22 +57,25 @@ final class Chat {
    static void round(ClientGameTestContext c, int id) throws Exception {
       Ki k = Modules.get(Ki.class);
       if (id == 0) {
-         long t0 = System.nanoTime();
-         Facts.warm();
-         System.out.println("[BENCH] KI Einlesen " + (System.nanoTime() - t0) / 1000000L + " ms");
-         for (String q : Files.readAllLines(Path.of(System.getProperty("bench.fragen")))) {
-            if (!q.isBlank()) {
-               long t = System.nanoTime();
-               String f = Facts.find(q);
-               System.out.println("[BENCH] KI FRAGE " + q + "  (" + (System.nanoTime() - t) / 1000L + " us, " + f.length() + " Zeichen)");
-               f.lines().forEach(l -> System.out.println("[BENCH] KI   " + l));
-               Boolean de = Talk.german(q);
-               String r = Facts.recipe(q, de == null || de);
-               if (r != null) {
-                  System.out.println("[BENCH] KI   REZEPT " + r);
+         java.util.List<String> all = Files.readAllLines(Path.of(System.getProperty("bench.fragen")));
+         c.runOnClient(mc -> {
+            long t0 = System.nanoTime();
+            Facts.warm();
+            System.out.println("[BENCH] KI Einlesen " + (System.nanoTime() - t0) / 1000000L + " ms");
+            for (String q : all) {
+               if (!q.isBlank()) {
+                  long t = System.nanoTime();
+                  String f = Facts.find(q);
+                  System.out.println("[BENCH] KI FRAGE " + q + "  (" + (System.nanoTime() - t) / 1000L + " us, " + f.length() + " Zeichen)");
+                  f.lines().forEach(l -> System.out.println("[BENCH] KI   " + l));
+                  Boolean de = Talk.german(q);
+                  String r = Facts.recipe(q, de == null || de);
+                  if (r != null) {
+                     System.out.println("[BENCH] KI   REZEPT " + r);
+                  }
                }
             }
-         }
+         });
       } else if (id == 1) {
          // Vor dem ersten Mal: das große Modell liegt nicht da
          c.runOnClient(mc -> {

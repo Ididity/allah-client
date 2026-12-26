@@ -106,7 +106,8 @@ public class AiScreen extends UiScreen {
          }
 
          this.d.text(Lang.t(m.title), bx + 14.0F, ty + 18.0F, Draw.Font.NAME, on ? Theme.on() : Theme.head());
-         this.d.text(size(Engine.missing(m)), bx + w - 14.0F, ty + 18.0F, Draw.Font.BOLD, Theme.text(), 1.0F);
+         long left = Engine.missing(m);
+         this.d.text(left > 0L ? size(left) : Lang.t("Schon da"), bx + w - 14.0F, ty + 18.0F, Draw.Font.BOLD, Theme.text(), 1.0F);
          float ry = ty + 36.0F;
          for (String l : this.d.wrap(Lang.t(i == 0 ? "Schnell, für fast jeden PC. Ab 8 GB Arbeitsspeicher." : "Schlauer, aber langsamer. Ab 24 GB Arbeitsspeicher oder mit starker Grafikkarte."), w - 28.0F, Draw.Font.BODY)) {
             this.d.text(l, bx + 14.0F, ry, Draw.Font.BODY, Theme.muted());

@@ -19,7 +19,7 @@ warden, wärter | Der Warden lebt in den antiken Städten im Deep Dark. Er hat 5
 beacon, leuchtfeuer | Leuchtfeuer: 5 Glas, 1 Netherstern, 3 Obsidian. Darunter eine Pyramide aus Eisen-, Gold-, Diamant-, Smaragd- oder Netheritblöcken, ganz groß sind es 164 Blöcke in vier Stufen.
 elytra, elytren | Elytren gibt es nur in Endschiffen an den Endstädten. Starten: im Fallen springen, Tempo machen Feuerwerksraketen ohne Sterne. Reparieren mit Phantomhaut oder Reparatur.
 totem, totem der unsterblichkeit | Das Totem der Unsterblichkeit lassen Magier (Evoker) fallen, in Waldanwesen und bei Überfällen. Es muss in der Haupthand oder Nebenhand sein und rettet mit 1 Leben, dazu gibt es kurz Regeneration, Absorption und Feuerschutz.
-mace, streitkolben | Streitkolben: Schwerer Kern aus unheilvollen Tresoren in den Prüfungskammern und 1 Lohenrute. Je tiefer man fällt, desto mehr Schaden, und ein Treffer hebt den Fallschaden auf.
+mace, streitkolben | Streitkolben: 1 Schwerer Kern und darunter 1 Böenrute (Breeze Rod). Den Schweren Kern gibt es in unheilvollen Tresoren in den Prüfungskammern, die Böenrute lassen dort die Böen fallen. Je tiefer man fällt, desto mehr Schaden, und ein Treffer hebt den Fallschaden auf.
 lohenrute, blaze rod, lohe, blaze | Lohenruten gibt es von Lohen in Netherfestungen.
 enderperle, ender pearl, enderman, endermen | Enderperlen lassen Endermen fallen. Viele davon stehen im Wirrwald im Nether und im Ende. Piglins tauschen manchmal auch welche.
 shulker, shulkerkiste, shulker box | Shulkerkiste: 2 Shulkerschalen und 1 Truhe. Shulker leben in den Endstädten.
