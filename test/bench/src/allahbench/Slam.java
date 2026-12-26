@@ -79,7 +79,9 @@ final class Slam {
          foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(guard == 1 ? Items.GOLDEN_APPLE : Items.SHIELD));
          foe.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 99999, 3, false, false));
          foe.setHealth(20.0F);
-         me.connection.teleport(new PositionMoveRotation(from, Vec3.ZERO, 0.0F, 60.0F), Set.of());
+         // Vor dem Fallen schaue ich ihn einmal an, sonst zählt er nicht als gesehen
+         Vec3 look = new Vec3(0.5 - from.x, 101.9 - from.y - 1.62, 0.5 - from.z);
+         me.connection.teleport(new PositionMoveRotation(from, Vec3.ZERO, (float)Math.toDegrees(Math.atan2(-look.x, look.z)), (float)-Math.toDegrees(Math.atan2(look.y, Math.hypot(look.x, look.z)))), Set.of());
          me.setNoGravity(true);
       });
       Module m = Modules.ALL.stream().filter(x -> x.name.equals(System.getProperty("bench.modul", "Stun Slam"))).findFirst().orElseThrow();
