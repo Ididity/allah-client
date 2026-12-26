@@ -12,8 +12,14 @@ public final class Rot {
    private static final Minecraft mc = Minecraft.getInstance();
    /** Die Uhr für alle Drehungen. Nur die Testanlage tauscht sie aus, damit sie im Zeitraffer laufen kann. */
    public static java.util.function.LongSupplier clock = System::nanoTime;
+   /** Wie weit der Tick gerade ist, von 0 bis 1. Auch das tauscht nur die Testanlage aus. */
+   public static java.util.function.DoubleSupplier part = () -> mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
    private static Supplier<Vec3> target;
    private static Vec3 lead = Vec3.ZERO;
+   /** Ich laufe am Ziel vorbei: Es wandert gleichmäßig durchs Bild, und der Blick wandert mit, statt jeden Tick neu anzufahren und zu bremsen. */
+   private static boolean along;
+   /** So viel von diesem Schritt ist der Blick schon mitgegangen, von 0 bis 1. */
+   private static double gone;
    private static Module owner;
    private static double speed;
    private static double smooth;
@@ -103,6 +109,7 @@ public final class Rot {
          boolean fresh = ttl <= 0;
          target = to;
          lead = Vec3.ZERO;
+         along = false;
          owner = Modules.current;
          Rot.speed = speed;
          Rot.smooth = Compat.clamp(smooth, 0.0, 1.0);
@@ -125,6 +132,13 @@ public final class Rot {
    /** So weit bewege ich mich bis zum nächsten Tick: Der Blick soll von dort aus stimmen, nicht von hier. Gilt nur für das eben gesetzte Ziel. */
    public static void lead(Vec3 step) {
       lead = step;
+   }
+
+   /** Dasselbe für genau einen Schritt. Der Blick geht ihn Bild für Bild mit. */
+   public static void stride(Vec3 step) {
+      lead = step;
+      along = step.lengthSqr() > 1.0E-6;
+      gone = 0.0;
    }
 
    private static void begin(long now, double dist) {
@@ -182,6 +196,8 @@ public final class Rot {
       if (ttl > 0) {
          ttl--;
       }
+
+      gone = 0.0;
    }
 
    public static float sent() {
@@ -251,6 +267,21 @@ public final class Rot {
       Vec3 t = target == null ? null : target.get();
       if (p != null && t != null && dt > 0.0) {
          float[] a = angles(t.subtract(lead));
+         // So weit wandert das Ziel bis zum nächsten Bild, weil ich daran vorbeilaufe. Fast unter mir dreht jeder kleine Schritt den Blick weit herum, da nicht
+         double wy = 0.0, wp = 0.0;
+         if (along) {
+            float[] b = angles(t);
+            if (Math.abs(Mth.wrapDegrees(a[0] - b[0])) < 25.0F && Math.abs(a[1] - b[1]) < 25.0F) {
+               // In gleich großen Stücken bis zum nächsten Tick. Beim letzten Bild davor muss es ganz stimmen, darum etwas Vorsprung
+               double to = gone + (1.0 - gone) * Math.min(1.0, dt * 25.0 / Math.max(1.0E-3, 1.0 - part.getAsDouble()));
+               a = angles(t.subtract(lead.scale(gone)));
+               b = angles(t.subtract(lead.scale(to)));
+               wy = Mth.wrapDegrees(b[0] - a[0]);
+               wp = b[1] - a[1];
+               gone = to;
+            }
+         }
+
          double dy = Mth.wrapDegrees(a[0] - p.getYRot());
          double dp = a[1] - p.getXRot();
          double dist = Math.hypot(dy, dp);
@@ -261,27 +292,33 @@ public final class Rot {
             left = (due - now) / 1.0E9;
          }
 
-         left = Math.max(left, Math.max(0.03, dist < 4.0 ? dist * 1.3 * (1.0 + smooth) / speed : 0.0));
+         // Bei einer schnellen Drehung zählt der Moment, in dem sie da sein soll. Danach holt der Blick kleine Fehler weich auf
+         left = Math.max(left, speed >= 1400.0 && left > 0.0 ? dt : Math.max(0.03, dist < 4.0 ? dist * 1.3 * (1.0 + smooth) / speed : 0.0));
+         if (speed >= 1400.0 && left < dt * 1.3 && (1.0 - part.getAsDouble()) * 0.05 < dt * 1.2) {
+            // Das letzte Bild vor dem Tick, und ein Bild später wäre er sowieso da
+            left = dt;
+         }
+
          // Leichter Bogen, der zum Ziel hin verschwindet
          double by = dy - dp * curve;
          double bp = dp + dy * curve;
-         double[] y = step(by, vy, ay, left, dt);
-         double[] x = step(bp, vp, ap, left, dt);
-         vy = y[1];
+         double[] y = step(by, vy - wy / dt, ay, left, dt);
+         double[] x = step(bp, vp - wp / dt, ap, left, dt);
+         vy = y[1] + wy / dt;
          ay = y[2];
-         vp = x[1];
+         vp = x[1] + wp / dt;
          ap = x[2];
          // Bei wenig FPS lieber im näheren Bild ankommen als eins zu spät
          if (dt >= left) {
-            vy = 0.0;
-            vp = 0.0;
+            vy = wy / dt;
+            vp = wp / dt;
             ay = 0.0;
             ap = 0.0;
             y[0] = dy;
             x[0] = dp;
          }
 
-         turn(y[0], x[0]);
+         turn(y[0] + wy, x[0] + wp);
       }
    }
 

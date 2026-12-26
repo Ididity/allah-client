@@ -599,7 +599,6 @@ public final class Explosive {
       @Override
       public void onTotemPop(LivingEntity e) {
          long now = Inv.now(), late = Spots.lag() + 3L;
-         if (Boolean.getBoolean("allahclient.slamtrace")) System.out.println("[SLAM] TAP Pop t" + now + " wer " + e.getId() + " speared " + this.speared + "@" + this.spearAt + " maced " + this.maced + "@" + this.maceAt + " popped " + this.popped + "@" + this.popAt);
          if (e.getId() == this.popped && e.getId() == this.maced && now - this.popAt <= 12L && now - this.maceAt <= late) {
             this.tapped();
          } else if (e.getId() == this.speared && now - this.spearAt <= late) {
@@ -615,8 +614,9 @@ public final class Explosive {
          }
       }
 
+      /** Nicht schon vorher: Schlägt ein Modul gleich nach dem Wechsel zu, erfahre ich davon erst hinterher. */
       @Override
-      public void onAttack(Entity e) {
+      public void afterAttack(Entity e) {
          if (mc.player.getMainHandItem().is(Items.MACE)) {
             this.maced = e.getId();
             this.maceAt = Inv.now();
@@ -626,7 +626,6 @@ public final class Explosive {
       @Override
       public void onTick() {
          ItemStack s = mc.player.getMainHandItem();
-         if (Boolean.getBoolean("allahclient.slamtrace") && !mc.player.onGround()) System.out.println("[SLAM] TAP t" + Inv.now() + " " + s.getItem() + " nutzt " + mc.player.isUsingItem() + " " + mc.player.getTicksUsingItem() + "/" + Spear.delay(s));
          if (Spear.is(s) && mc.player.isUsingItem() && mc.player.getTicksUsingItem() >= Spear.delay(s)) {
             for (Entity e : mc.level.entitiesForRendering()) {
                if (e instanceof LivingEntity l && l != mc.player && l.isAlive() && l.distanceToSqr(mc.player) < 120.0 && Spear.passes(l, s)) {

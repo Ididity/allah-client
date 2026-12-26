@@ -2093,8 +2093,8 @@ public final class Crystal {
          } else {
             this.step = BREAK;
             Planner.Shot n = b.shots > 1 ? b.plan[1] : null;
-            // Bis es knallt, ist noch Zeit: den nächsten Obsidian schon hinlegen
-            if (n != null && !n.hit && n.obs >= 0 && n.obs < s.at && !Act.crystalBase(n.spot.pos())) {
+            // Bis es knallt, ist noch Zeit: den nächsten Obsidian schon hinlegen. Den für den dritten Crystal nicht: Erst nach dem zweiten Knall weiß man, ob der alte nicht doch reicht
+            if (n != null && !n.hit && n.obs >= 0 && n.obs < s.at && this.blown == 0 && !Act.crystalBase(n.spot.pos())) {
                this.lay(b, n.spot.pos(), n.obs);
             } else {
                this.burst(b, s, p);
@@ -2154,6 +2154,9 @@ public final class Crystal {
          this.look(to, 0);
       }
 
+      /** So viele Ticks vor dem Klick ist der Blick da. Nach jedem Klick etwas anders, sonst sähe jede Drehung gleich aus. */
+      private double early = 0.6;
+
       /** Dreht dorthin. in: So viele Ticks ist noch Zeit bis zum Klick, die nutze ich aus, statt hinzuspringen und dann zu warten. */
       private void look(Vec3 to, int in) {
          if (this.rotate.value) {
@@ -2164,8 +2167,8 @@ public final class Crystal {
                return;
             }
 
-            Rot.look(() -> to, this.turn(), 0.0, 26, Math.max(0.0, in - 0.6));
-            Rot.lead(this.brain.stride());
+            Rot.look(() -> to, this.turn(), 0.0, 26, Math.max(0.0, in - this.early));
+            Rot.stride(this.brain.stride());
          }
       }
 
@@ -2188,10 +2191,18 @@ public final class Crystal {
          return String.format(Locale.ROOT, ", Auge %.2f %.2f %.2f, gedacht %.2f %.2f %.2f, ohne Wesen %s, weiter weg %s, von gedacht %s", e.x, e.y, e.z, g.x, g.y, g.z, free != null, far != null, there != null);
       }
 
+      private static final int THINK = Integer.getInteger("allahclient.denken", 2);
+
       private void lay(Planner b, BlockPos p, int in) {
          InteractionHand hand = Crystal.hold(Items.OBSIDIAN);
          if (hand == null) {
             this.abort("Kein Obsidian in der Hotbar");
+            return;
+         }
+
+         if (this.stones == 0 && !b.sound && Inv.now() - this.hitAt < THINK) {
+            // Gleich nach dem Schlag rechnet er noch: Erst wenn der Plan steht, dreht sich die Kamera, sonst schwenkt sie sofort wieder woandershin
+            log("Obsidian " + p.toShortString() + ": noch am Rechnen");
             return;
          }
 
@@ -2206,7 +2217,9 @@ public final class Crystal {
             return;
          }
 
-         this.look(h.getLocation(), in);
+         // Beim Klick bin ich schon weiter und er vielleicht im Weg: gleich dahin schauen, wo es dann geht
+         BlockHitResult soon = in > 0 ? Act.legitHit(p, b.eyes(in), b.seen(in)) : null;
+         this.look((soon != null ? soon : h).getLocation(), in);
          BlockHitResult on = this.rotate.value ? Act.aimed(p) : h;
          if (in <= 0 && b.patient) {
             // Reicht auch später noch: solange weiterrechnen
@@ -2214,6 +2227,7 @@ public final class Crystal {
          } else if (in <= 0 && !Inv.changed() && on != null) {
             if (Act.use(on, hand)) {
                log("Obsidian gesetzt bei " + p.toShortString());
+               this.early = 0.4 + Math.random() * 0.8;
                this.stones++;
                this.stall = 0;
                // War das schon der für den nächsten Crystal, wird jetzt erst einmal der gesprengt, der noch steht
@@ -2251,13 +2265,15 @@ public final class Crystal {
             return;
          }
 
-         this.look(h.getLocation(), in);
          BlockHitResult on = this.rotate.value ? Act.under(p) : h;
+         // Das Fadenkreuz liegt nach dem Obsidian schon richtig: Dann bleibt es da
+         this.look((on != null && Act.firm(on) ? on : h).getLocation(), in);
          if (in <= 0 && b.patient) {
             log("Crystal " + p.toShortString() + " kann noch warten");
          } else if (in <= 0 && !Inv.changed() && on != null) {
             if (Act.use(on, hand)) {
                log("Crystal gesetzt bei " + p.toShortString());
+               this.early = 0.4 + Math.random() * 0.8;
                this.placed.put(p, Inv.now());
                this.gapAt = b.gap(p);
                this.stall = 0;
@@ -3145,7 +3161,7 @@ public final class Crystal {
             return p.distanceToSqr(mc.player.getEyePosition()) < 0.01 ? b.getCenter() : wide > 0.0 ? p.lerp(Rot.body(e, b), wide) : p;
          }, this.turn(), 0.0, 26, this.eta);
          // Bis zum Schlag bin ich einen Schritt weiter: Von dort aus muss der Blick stimmen
-         Rot.lead(new Vec3(mc.player.getX() - mc.player.xo, mc.player.getY() - mc.player.yo, mc.player.getZ() - mc.player.zo));
+         Rot.stride(new Vec3(mc.player.getX() - mc.player.xo, mc.player.getY() - mc.player.yo, mc.player.getZ() - mc.player.zo));
       }
 
       /** Schaut schon dahin, wo er beim Schlag auf meinem Bildschirm ist, von der Stelle aus, an der ich dann bin. Er fliegt schnell: Wer nur hinterherschaut, schaut im richtigen Moment daneben. */

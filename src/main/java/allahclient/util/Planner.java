@@ -343,6 +343,10 @@ public final class Planner {
    /** Bis dahin darf die Suche dauern, 0: egal. */
    private long until;
    private static final double KEEP = 0.06;
+   /** Liegt der Obsidian noch nicht, dreht jeder andere Platz die Kamera noch einmal herum und kostet Zeit: So viel besser muss er dann sein. */
+   private static final double STAY = Double.parseDouble(System.getProperty("allahclient.treue", "0.5"));
+   /** So viel davon gilt für den Plan, der gerade vorn liegt. */
+   private double firm;
    private final Spot[][] spots = new Spot[DEEP][];
    private final int[] spotN = new int[DEEP];
    private final int[][] obsAt = new int[DEEP][400], cryAt = new int[DEEP][400], ready = new int[DEEP][400];
@@ -1055,7 +1059,7 @@ public final class Planner {
       }
 
       this.missed = 0;
-      double w = this.search(0, left, wide, Math.max(floor, v));
+      double w = this.search(0, left, wide, Math.max(floor, v > floor ? v + this.firm : v));
       if (w > v) {
          return w;
       }
@@ -1136,10 +1140,14 @@ public final class Planner {
       return v;
    }
 
+   /** In diesem Plan fehlt nichts mehr. Sonst findet die Suche nebenher gleich vielleicht noch einen ganz anderen. */
+   public boolean sound;
+
    /** Der beste Plan aus der Suche wird der Plan. */
    private void take(double v) {
       this.value = v;
       this.shots = v > 0.0 ? this.lines[0] : 0;
+      this.sound = this.shots > 0 && this.whole(Math.min(this.goal, 3));
 
       for (int i = 0; i < this.shots; i++) {
          this.plan[i].set(this.line[0][i]);
@@ -2275,23 +2283,35 @@ public final class Planner {
       java.util.Arrays.fill(this.ready[l], 0, this.spotN[l], -1);
       double best = 0.0, bar = floor;
       int old = this.trail[l];
+      if (l == 0) {
+         this.firm = 0.0;
+      }
+
       if (old >= 0) {
          double got = this.repeat(l, left, old, floor);
          if (got > floor) {
             best = got;
             bar = got + (l == 0 ? KEEP : 0.02);
             this.line[l][0].rank = 0;
+            if (l == 0 && !this.tossing && !this.line[0][0].hit && this.line[0][0].obs >= 0 && this.whole(left)) {
+               this.firm = STAY;
+               bar = got + STAY;
+            }
          }
       }
 
       if (l == 0 && this.mores > 0 && !this.tossing) {
          // Was die Suche nebenher gefunden hat, mit dem neuen Stand noch einmal genau
          this.trail[0] = DEEP;
-         double got = this.repeat(0, left, DEEP, best > 0.0 ? best + 0.03 : 0.0);
+         double got = this.repeat(0, left, DEEP, best > 0.0 ? best + (this.firm > 0.0 && this.oldPos[DEEP] != this.oldPos[old] ? this.firm : 0.03) : 0.0);
          this.trail[0] = old;
          if (got > best) {
             best = got;
-            bar = got + KEEP;
+            if (this.firm > 0.0 && this.oldPos[DEEP] != this.oldPos[old]) {
+               this.firm = 0.0;
+            }
+
+            bar = got + Math.max(KEEP, this.firm);
             this.line[0][0].rank = -1;
          }
       }
@@ -2303,6 +2323,9 @@ public final class Planner {
          if (got > bar) {
             best = bar = got;
             this.line[l][0].rank = 0;
+            if (l == 0) {
+               this.firm = 0.0;
+            }
          }
       }
 
@@ -2350,7 +2373,13 @@ public final class Planner {
          }
 
          // Der Crystal steht schon: Lieber jetzt sprengen, als es von Tick zu Tick weiter aufzuschieben, weil es später immer etwas besser aussieht
+         boolean same = l == 0 && this.firm > 0.0 && this.spots[0][c / 64].pos().asLong() == this.oldPos[old];
          double more = l == 0 && old >= 0 && !this.oldHit[old] && c % 64 > this.time(old) && this.spots[0][c / 64].live >= 0 && this.spots[0][c / 64].pos().asLong() == this.oldPos[old] ? 0.05 + 0.1 * this.slid : 0.0;
+         if (same) {
+            // Nur früher oder später am selben Platz: Dafür dreht sich nichts
+            more -= this.firm - KEEP;
+         }
+
          double got = this.shoot(l, left, c / 64, c % 64, bar + more);
          if (got == SKIP) {
             if (++this.missed > (this.tossing ? 150 : this.most < Integer.MAX_VALUE ? 8000 : 4000)) {
@@ -2376,6 +2405,12 @@ public final class Planner {
          done++;
          if (got > bar + more) {
             best = bar = got;
+            if (l == 0 && !same) {
+               this.firm = 0.0;
+            } else if (same) {
+               bar = got + this.firm;
+            }
+
             this.line[l][0].rank = done;
             // Was da nicht mehr mithalten kann, braucht ab jetzt niemand mehr anzuschauen
             int k = look;
@@ -2481,6 +2516,16 @@ public final class Planner {
                }
 
                why = k == 0 ? this.cause : why;
+            }
+
+            if (l == 0 && !list[i].lies) {
+               // Er fliegt schon etwas früher als gedacht: Dann eben eher, statt sich noch einmal ganz woandershin zu drehen
+               for (int k = 1; k <= 3 && t - k >= this.ready(l, i); k++) {
+                  double got = this.shoot(l, left, i, t - k, bar);
+                  if (got > bar) {
+                     return got;
+                  }
+               }
             }
 
             return 0.0;

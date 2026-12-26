@@ -816,6 +816,8 @@ public final class Bench implements FabricClientGameTest {
                w.getServer().runOnServer(x -> {
                   if (!foe.getMainHandItem().is(Items.SHIELD)) foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.SHIELD));
                });
+               // Sonst bekommt er gleich wieder ein Totem in diese Hand
+               if (dummy != null) dummy.armed = true;
                if (++trouble[1] > 3) {
                   w.getServer().runOnServer(x -> foe.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND));
                   trouble[0] = k;
@@ -861,7 +863,7 @@ public final class Bench implements FabricClientGameTest {
             had[1] = mc.player.getInventory().countItem(Items.OBSIDIAN) + mc.player.getInventory().countItem(Items.END_CRYSTAL);
             boolean keys = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown() || mc.options.keyJump.isDown() || mc.options.keySprint.isDown() || mc.options.keyShift.isDown();
             System.out.println(String.format(Locale.ROOT, "[BENCH] STOER %d|%s|bei %d|%s|danach gesetzt %d|%s|%s|Hand %s", v.id, TROUBLE, trouble[0], n < 0 ? "kam nicht dazu" : trouble[1] == 1 ? "läuft weiter" : "aus nach " + n, had[0] - had[1],
-               keys ? "Tasten" + (mc.options.keyUp.isDown() ? " W" : "") + (mc.options.keyDown.isDown() ? " S" : "") + (mc.options.keyLeft.isDown() ? " A" : "") + (mc.options.keyRight.isDown() ? " D" : "") + (mc.options.keyJump.isDown() ? " Sprung" : "") + (mc.options.keySprint.isDown() ? " Sprint" : "") + (mc.options.keyShift.isDown() ? " Ducken" : "") + (v.hold > over ? ", halte ich selbst" : "") : "Tasten frei", Math.abs(mc.player.getYRot() - seen[0]) + Math.abs(mc.player.getXRot() - seen[1]) < 0.01F ? "Blick still" : "Blick dreht", mc.player.getMainHandItem().getItem()));
+               keys ? "Tasten" + (mc.options.keyUp.isDown() ? " W" : "") + (mc.options.keyDown.isDown() ? " S" : "") + (mc.options.keyLeft.isDown() ? " A" : "") + (mc.options.keyRight.isDown() ? " D" : "") + (mc.options.keyJump.isDown() ? " Sprung" : "") + (mc.options.keySprint.isDown() ? " Sprint" : "") + (mc.options.keyShift.isDown() ? " Ducken" : "") + (v.hold >= over ? ", halte ich selbst" : "") : "Tasten frei", Math.abs(mc.player.getYRot() - seen[0]) + Math.abs(mc.player.getXRot() - seen[1]) < 0.01F ? "Blick still" : "Blick dreht", mc.player.getMainHandItem().getItem()));
             if (TROUBLE.equals("menue")) mc.gui.setScreen(null);
          });
       }
@@ -913,7 +915,7 @@ public final class Bench implements FabricClientGameTest {
 
    /** Schreibt jedes Bild mit, wohin ich schaue, und jeden Tick, welche Tasten gedrückt sind. */
    static void camera(int i, int n) {
-      if (!CAMERA || phase != 1 || current == null) return;
+      if (!CAMERA || phase < 1 || current == null) return;
       net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
       if (mc.player == null) return;
       if (i == 0) turns.setLength(0);

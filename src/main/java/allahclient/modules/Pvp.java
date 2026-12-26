@@ -123,7 +123,21 @@ public final class Pvp {
       return Dmg.weapon(MC.player, var3, var0, var1, var1 > 0.0 && !MC.player.onGround());
    }
 
+   /** Mit angelegter Elytra holt der Client den Streitkolben nicht von selbst heraus und schlägt auch nicht von selbst damit zu. */
+   public static boolean wings() {
+      return MC.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA);
+   }
+
+   /** Halte ich gerade selbst einen Streitkolben, mit dem der Client wegen der Elytra nicht zuschlägt? */
+   public static boolean rests() {
+      return mace(MC.player.getMainHandItem()) && wings();
+   }
+
    static int bestMace(LivingEntity var0, int var1) {
+      if (wings()) {
+         return -1;
+      }
+
       int var2 = -1;
       double var3 = -1.0;
 
@@ -1672,7 +1686,7 @@ public final class Pvp {
       private void steer() {
          double x = 0.0, z = 0.0;
          boolean own = Press.held(mc.options.keyUp) || Press.held(mc.options.keyDown) || Press.held(mc.options.keyLeft) || Press.held(mc.options.keyRight);
-         if (this.auto.value && this.steer.value && !own && mc.gui.screen() == null && !mc.player.onGround() && !mc.player.isFallFlying() && mc.player.getDeltaMovement().y < 0.0) {
+         if (this.auto.value && this.steer.value && !own && !Pvp.wings() && mc.gui.screen() == null && !mc.player.onGround() && !mc.player.isFallFlying() && mc.player.getDeltaMovement().y < 0.0) {
             // Mein Weg ohne Tasten, bis ich irgendwo aufkomme
             Vec3 v = mc.player.getDeltaMovement();
             AABB box = mc.player.getBoundingBox();
@@ -2072,6 +2086,7 @@ public final class Pvp {
          if (this.state == IDLE
             && var1 instanceof LivingEntity e
             && (!this.players.value || var1 instanceof Player)
+            && !Pvp.wings()
             && Dmg.raised(e, 0) >= 0
             && (!this.falling.value || !mc.player.onGround() && !(mc.player.fallDistance < this.fall.get()))) {
             int axe = axe();
@@ -2157,7 +2172,11 @@ public final class Pvp {
          boolean caught = this.caught();
          this.spearBack();
          this.steer();
-         if (this.state == AXE || this.state == BACK) {
+         if (Pvp.wings()) {
+            if (this.state != IDLE || this.armed > 0) {
+               this.end();
+            }
+         } else if (this.state == AXE || this.state == BACK) {
             if (--this.timer <= 0) {
                this.end();
             }

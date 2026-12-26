@@ -56,6 +56,12 @@ public final class Sync {
 
    static void start() {
       Rot.clock = () -> nanos;
+      try {
+         Rot.part = () -> part;
+      } catch (NoSuchFieldError e) {
+         // Gibt es erst ab 1.9.21
+      }
+
       fast = true;
 
       try {
@@ -194,11 +200,14 @@ public final class Sync {
       }
    }
 
+   private static double part;
+
    public static void frames() {
       long t = nanos;
 
       for (int i = 0; i < FRAMES; i++) {
          nanos = t + (long)((i + 0.5) * 5.0E7 / FRAMES);
+         part = (i + 0.5) / FRAMES;
          Rot.frame();
          Bench.camera(i, FRAMES);
       }

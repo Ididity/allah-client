@@ -1028,7 +1028,8 @@ public final class Macros {
             && (mc.player.fallDistance >= this.fall.get() || this.done >= this.hits.i())
             && !(allahclient.util.Pace.charge(true) < 0.9F)) {
             LivingEntity l = seen();
-            if (l != null && l.isBlocking() && (!this.players.value || l instanceof Player)) {
+            // Ohne Streitkolben in der Leiste oder mit Elytra gibt es nichts leer zu schlagen
+            if (l != null && l.isBlocking() && (!this.players.value || l instanceof Player) && (this.done >= this.hits.i() || Pvp.bestMace(l, this.pick.value) >= 0)) {
                int slack = Human.slack(l, mc.player.entityInteractionRange(), !mc.player.onGround());
                if (this.gate.aimed(l, slack)) {
                   if (slack > 0 || mc.player.onGround()) {

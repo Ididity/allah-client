@@ -106,7 +106,7 @@ public final class Act {
    }
 
    public static void attack(Entity var0) {
-      if (Eat.spoiled()) {
+      if (Eat.spoiled() || !replaying && var0 instanceof net.minecraft.world.entity.LivingEntity && allahclient.modules.Pvp.rests()) {
          return;
       }
 
@@ -427,6 +427,13 @@ public final class Act {
       return to.equals(b) && (!entities || open(h.getLocation(), null)) ? h : null;
    }
 
+   /** Nicht zu knapp am Rand: Auch wenn ich mich etwas bewege, trifft der Blick diese Seite noch. */
+   public static boolean firm(BlockHitResult h) {
+      Vec3 q = h.getLocation().subtract(Vec3.atCenterOf(h.getBlockPos()));
+      Direction.Axis a = h.getDirection().getAxis();
+      return (a == Direction.Axis.X || Math.abs(q.x) < 0.4) && (a == Direction.Axis.Y || Math.abs(q.y) < 0.4) && (a == Direction.Axis.Z || Math.abs(q.z) < 0.4);
+   }
+
    /** Zeigt das Fadenkreuz wirklich auf diese Seite dieses Blocks, ohne etwas dazwischen? */
    public static boolean looksAt(BlockHitResult want) {
       Vec3 eye = mc.player.getEyePosition();
@@ -490,6 +497,20 @@ public final class Act {
       return h != null ? h : legitHit(var0, entities, var1, var2, true);
    }
 
+   private static AABB shade;
+
+   /** Dasselbe für gleich: von da, wo meine Augen dann sind, und an ihm vorbei, wo er dann steht. */
+   public static BlockHitResult legitHit(BlockPos b, Vec3 eye, AABB other) {
+      shade = other;
+      BlockHitResult h = legitHit(b, false, eye);
+      shade = null;
+      return h;
+   }
+
+   private static boolean shaded(Vec3 eye, Vec3 to) {
+      return shade != null && (shade.contains(eye) || shade.clip(eye, to).isPresent());
+   }
+
    private static BlockHitResult legitHit(BlockPos var0, boolean entities, Vec3 var1, double var2, boolean exact) {
       if (!state(var0).canBeReplaced()) {
          return null;
@@ -522,7 +543,7 @@ public final class Act {
                   if (!(var19.distanceTo(var1) > var2)) {
                      BlockHitResult var20 = mc.level
                         .clip(new ClipContext(var1, beyond(var1, var19), Block.OUTLINE, Fluid.NONE, mc.player));
-                     if (var20.getType() == Type.BLOCK && var20.getBlockPos().equals(var11) && var20.getDirection() == var13 && (!entities || open(var19, null))) {
+                     if (var20.getType() == Type.BLOCK && var20.getBlockPos().equals(var11) && var20.getDirection() == var13 && !shaded(var1, var19) && (!entities || open(var19, null))) {
                         double var21 = var19.distanceToSqr(var1);
                         if (var21 < var5) {
                            var5 = var21;

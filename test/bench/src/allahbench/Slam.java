@@ -72,6 +72,7 @@ final class Slam {
          me.getInventory().setItem(3, Bench.item(Items.NETHERITE_AXE, Enchantments.SHARPNESS, 5));
          me.getInventory().setItem(8, new ItemStack(Items.GOLDEN_APPLE, 64));
          me.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+         if (Boolean.getBoolean("bench.elytra")) me.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
          GameProfile g = new GameProfile(new UUID(id + 1L, 4712L), "Schild" + id);
          foe = Dummy.join(s, l, g, new Vec3(0.5, 101.0, 0.5), 0.0F, human, (ping + 1) / 2, ping / 2, r.nextBoolean(), false);
          Bench.armor(foe, 4);

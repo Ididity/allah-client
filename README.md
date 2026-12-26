@@ -36,6 +36,19 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.21
+
+- T-Tap setzt keinen Obsidian mehr unter den Gegner
+- Beim T-Tap springst du nicht mehr auf den Obsidian und damit in den Crystal. Auch die Sprünge zwischendurch sind weg
+- T-Tap bricht sofort ab, wenn du das Inventar oder ein anderes Menü öffnest, wenn dich jemand trifft und wenn der Gegner mit dem Schild blockt
+- Nach dem letzten Crystal bleibt die Kamera da, wo sie gerade ist
+- Nach dem ersten Schlag dreht sich die Kamera erst, wenn der Platz für den Obsidian feststeht. Vorher schwenkte sie oft erst zur einen und dann zur anderen Seite
+- T-Tap bewegt sich ruhiger: Die Lauftasten bleiben gedrückt, statt ständig zu wechseln. Die Kamera nutzt die Zeit bis zum nächsten Klick aus und zieht beim Vorbeilaufen gleichmäßig mit, statt in kleinen Rucken
+- Auch mit wenig FPS kommt der Blick jetzt pünktlich beim Block an, statt kurz über das Ziel hinauszuschwingen
+- Einen dritten Obsidian setzt T-Tap frühestens nach dem zweiten Pop, und nur wenn der alte Platz dann nicht mehr reicht
+- Mit angelegter Elytra schlägt der Client nicht mehr von selbst mit dem Streitkolben zu und holt ihn auch nicht mehr von selbst heraus. Das gilt für Stun Slam samt Speer, Mace Swap, Shield Drain, Auto Weapon, Kill Aura und TriggerBot. Selbst zuschlagen geht weiter
+- Tap Anzeige: Auch nach Speer und Streitkolben steht groß D-TAP da, wenn beide ein Totem gekostet haben
+
 ## Neu in 1.9.20
 
 - Gegner-Leiste: Die Totems deines Gegners haben jetzt einen eigenen Slot. „5“ heißt genau gezählt (eigene Welt), „≈5“ aus demselben Kit wie deinem gerechnet, „1+“ mindestens so viele, „?“ noch keins gesehen. Kein Server verrät, was ein anderer Spieler im Inventar hat, deshalb zählt der Client, was er sieht: in der Hand, aufgehoben, geplatzt. Abschalten geht in der Leiste unter „Totems in eigenem Slot“

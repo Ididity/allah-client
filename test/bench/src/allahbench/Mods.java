@@ -703,10 +703,13 @@ final class Mods {
          give(0, Items.NETHERITE_SWORD, 1);
          foe(0.5, 101, 2.9, 180.0F);
       }).client((mc, t) -> click(mc, t == 16 || t == 40)).until(() -> hits(false) > 0);
-      new Task("KB Replace", "Blick 70 Grad daneben, er fliegt dorthin").look(-70, 5).ticks(50).build(() -> {
+      new Task("KB Replace", "erst gesehen, dann Blick 70 Grad daneben, er fliegt dorthin").look(0, 5).ticks(50).build(() -> {
          give(0, Items.NETHERITE_SWORD, 1);
          foe(0.5, 101, 2.9, 180.0F);
-      }).client((mc, t) -> click(mc, t == 16)).value(() -> foe.getX() - 0.5).until(() -> hits(false) > 0 && foe.getX() > 1.2);
+      }).client((mc, t) -> {
+         if (t == 6) mc.player.setYRot(-70.0F);
+         click(mc, t == 16);
+      }).value(() -> foe.getX() - 0.5).until(() -> hits(false) > 0 && foe.getX() > 1.2);
       new Task("Jump Reset", "weniger Rückstoß durch Springen").ticks(40).build(() -> foe(0.5, 101, 6.6, 180.0F)).client((mc, t) -> forward(mc, true)).server(t -> {
          if (t == 12) {
             foe.snapTo(0.5, 101, me.getZ() + 2.0);
@@ -1227,6 +1230,8 @@ final class Mods {
          LATER.clear();
          me.stopRiding();
          q.build.run();
+         if (Boolean.getBoolean("bench.mace")) give(0, Items.MACE, 1);
+         if (Boolean.getBoolean("bench.elytra")) me.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
          Land.apply(l);
          FILL.forEach(Runnable::run);
          me.hurtTime = 0;

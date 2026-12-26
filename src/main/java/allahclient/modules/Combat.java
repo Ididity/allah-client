@@ -586,7 +586,7 @@ public final class Combat {
       public void onAttack(Entity var1) {
          if (Pvp.busy <= 0 && var1 instanceof LivingEntity var2 && (!this.onlyPlayers.value || var1 instanceof Player)) {
             int var3 = -1;
-            if (this.mace.value && mc.player.fallDistance >= this.maceFall.get() && !mc.player.onGround()) {
+            if (this.mace.value && mc.player.fallDistance >= this.maceFall.get() && !mc.player.onGround() && !Pvp.wings()) {
                var3 = Inv.hotbar(Items.MACE);
             }
 
@@ -598,7 +598,7 @@ public final class Combat {
                double var4 = this.score(Inv.get(Inv.selected()));
 
                for (int var6 = 0; var6 < 9; var6++) {
-                  double var7 = this.score(Inv.get(var6));
+                  double var7 = Pvp.mace(Inv.get(var6)) && Pvp.wings() ? -1.0 : this.score(Inv.get(var6));
                   if (var7 > var4 && var7 >= 0.0) {
                      var4 = var7;
                      var3 = var6;
@@ -879,6 +879,7 @@ public final class Combat {
 
          if ((mc.gui.screen() == null || this.inGui.value)
             && (!this.onlyWeapon.value || Combat.weapon(mc.player.getMainHandItem()))
+            && !Pvp.rests()
             && (!this.onlyClick.value || mc.options.keyAttack.isDown())
             && (!this.pauseEat.value || !mc.player.isUsingItem())) {
             LivingEntity var1 = this.target;
@@ -1197,6 +1198,7 @@ public final class Combat {
             this.onTarget = 0;
          } else if (this.onTarget++ >= this.delay.i()
             && (!this.onlyWeapon.value || Combat.weapon(mc.player.getMainHandItem()))
+            && !Pvp.rests()
             && (!this.pauseEat.value || !mc.player.isUsingItem())
             && (!this.onlyClick.value || mc.options.keyAttack.isDown())
             && (!this.onlyCrit.value || Combat.critNow())
