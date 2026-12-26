@@ -336,6 +336,10 @@ public final class Rot {
 
    /** Wohin ich im nächsten Tick schaue, wenn die Drehung so weiterläuft. */
    public static float soon() {
+      return soon(1);
+   }
+
+   public static float soon(int ticks) {
       LocalPlayer p = mc.player;
       Vec3 t = ttl > 0 && target != null ? target.get() : null;
       if (t == null) {
@@ -345,7 +349,7 @@ public final class Rot {
       float[] a = angles(t.subtract(lead));
       double dy = Mth.wrapDegrees(a[0] - p.getYRot()), dist = Math.hypot(dy, a[1] - p.getXRot());
       double left = Math.max((due - clock.getAsLong()) / 1.0E9, Math.max(0.03, dist < 4.0 ? dist * 1.3 * (1.0 + smooth) / speed : 0.0));
-      return p.getYRot() + (float)step(dy, vy, ay, left, 0.05)[0];
+      return p.getYRot() + (float)step(dy, vy, ay, left, 0.05 * ticks)[0];
    }
 
    /** Ein Stück der ruckärmsten Bahn, die nach left Sekunden genau d weiter und dort in Ruhe ist: {Weg, Tempo, Beschleunigung}. */

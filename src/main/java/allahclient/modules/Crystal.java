@@ -881,8 +881,6 @@ public final class Crystal {
       /** In diese Richtung zum Blick laufe ich mit den Tasten gerade, und seit so vielen Ticks. */
       private float keys;
       private int steady;
-      private static final float HOLD = Float.parseFloat(System.getProperty("allahclient.halten", "35"));
-      private static final double TAP = Double.parseDouble(System.getProperty("allahclient.tippen", "0.25"));
       private static final boolean TRACE = Boolean.getBoolean("allahclient.ttaptrace");
       private int misses;
 
@@ -1527,6 +1525,8 @@ public final class Crystal {
          b.popped = this.blown > 0 && (this.pops > 0 || !this.hopes.isEmpty());
          this.crystals(b, now, lag);
          b.walk = this.follow.value;
+         b.keys = this.keys;
+         b.steady = this.chasing ? this.steady : 0;
          b.land = this.land.value;
          b.blocks = count(Items.OBSIDIAN);
          b.gems = count(Items.END_CRYSTAL);
@@ -2191,7 +2191,7 @@ public final class Crystal {
          return String.format(Locale.ROOT, ", Auge %.2f %.2f %.2f, gedacht %.2f %.2f %.2f, ohne Wesen %s, weiter weg %s, von gedacht %s", e.x, e.y, e.z, g.x, g.y, g.z, free != null, far != null, there != null);
       }
 
-      private static final int THINK = Integer.getInteger("allahclient.denken", 2), WAIT = Integer.getInteger("allahclient.warten", 1);
+      private static final int THINK = Integer.getInteger("allahclient.denken", 2), WAIT = Integer.getInteger("allahclient.kurzwarten", 1);
 
       private void lay(Planner b, BlockPos p, int in) {
          InteractionHand hand = Crystal.hold(Items.OBSIDIAN);
@@ -2438,11 +2438,11 @@ public final class Crystal {
          Vec3 to = new Vec3(x - mc.player.getX(), 0.0, z - mc.player.getZ());
          this.goalY = y;
          // Nicht über eine tiefe Kante laufen, auch wenn er dahinter fliegt. Und nicht für jede Handbreit kurz antippen
-         boolean go = to.length() > stop + (this.steady > 0 ? 0.0 : TAP) && !(mc.player.onGround() && Planner.edge(mc.player.getX(), mc.player.getY(), mc.player.getZ(), to.x / to.length(), to.z / to.length(), y));
+         boolean go = to.length() > stop + (this.steady > 0 ? 0.0 : Planner.TAP) && !(mc.player.onGround() && Planner.edge(mc.player.getX(), mc.player.getY(), mc.player.getZ(), to.x / to.length(), to.z / to.length(), y));
          // Die Tasten wirken erst im nächsten Tick, mit dem Blick von dann
          float turn = Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-to.x, to.z)) - Rot.soon());
          // Eine Hand tippt nicht jeden Tick andere Tasten: Solange die Richtung ungefähr stimmt, bleiben sie gedrückt
-         boolean same = this.steady > 0 && Math.abs(Mth.wrapDegrees(turn - this.keys)) < (this.steady < 4 ? HOLD + 25.0F : HOLD);
+         boolean same = Planner.holds(this.steady, Mth.wrapDegrees(turn - this.keys));
          float a = same ? this.keys : Mth.wrapDegrees(45.0F * Math.round(turn / 45.0F));
          this.steady = !go ? 0 : same ? this.steady + 1 : 1;
          this.keys = a;
@@ -2708,6 +2708,7 @@ public final class Crystal {
       private void stopKeys() {
          this.dash(false);
          Press.stay();
+         this.steady = 0;
          if (this.chasing) {
             this.chasing = false;
             this.press(mc.options.keyUp, false);

@@ -592,6 +592,8 @@ public final class Planner {
    private Flight self() {
       Flight m = this.body();
       m.run = mc.player.isSprinting();
+      m.keys = Math.toRadians(this.keys);
+      m.steady = this.steady;
       Vec3 p = mc.player.position(), v = mc.player.getDeltaMovement();
       m.at(p.x, p.y, p.z);
       m.vx = v.x;
@@ -1559,15 +1561,31 @@ public final class Planner {
          this.face = Math.atan2(BlockPos.getZ(q) + 0.5 - this.own[0][0].z, BlockPos.getX(q) + 0.5 - this.own[0][0].x);
       }
 
-      for (int k = 0; k < N; k++) {
+      double yaw = this.face;
+
+      for (int k = 0, i = this.oldFrom; k < N; k++) {
          Flight m = this.own[0][k + 1].from(this.own[0][k]);
 
          if (k + 1 == this.jumpAt) {
             drop(m, this.jumpX, this.jumpY, this.jumpZ);
          }
 
+         // Die Tasten gelten immer zum Blick. Der dreht sich erst noch zu Ende, danach ist er da, wo der letzte Plan ihn braucht
+         while (i < this.olds && this.oldAt[i] <= this.time + k) {
+            i++;
+         }
+
+         boolean old = !this.dream && i < this.olds, hit = old && this.oldHit[i];
+         if (!this.dream && k < 2) {
+            yaw = Math.toRadians(Rot.soon(k + 1) + 90.0F);
+         } else if (old) {
+            Flight e = this.foe[0][k];
+            yaw = Math.atan2((hit ? e.z : BlockPos.getZ(this.oldPos[i]) + 0.5) - m.z, (hit ? e.x : BlockPos.getX(this.oldPos[i]) + 0.5) - m.x);
+         }
+
          Flight g = this.foe[0][Math.min(N, Math.min(d, k + LEAD))];
-         this.steer(m, g, this.stop);
+         // Kurz vor dem Schlag renne ich nicht, sonst fliegt er zu weit weg
+         this.steer(m, g, this.stop, yaw, true, !hit || this.oldAt[i] - this.time - k >= 4);
          m.step();
       }
 
@@ -1623,16 +1641,18 @@ public final class Planner {
       return g.solid(x, y + 2, z) || g.solid(x, y + 1, z) && g.solid(x, y + 3, z);
    }
 
-   /** Liegt in dieser Richtung gleich Obsidian? Da springe ich nicht hinauf, denn darauf steht gleich ein Crystal. */
+   /** Liegt in dieser Richtung gleich Obsidian, oder berühre ich schon welchen? Da springe ich nicht hinauf, denn darauf steht gleich ein Crystal. */
    public static boolean base(double x, double y, double z, double dx, double dz) {
       return base(Grid.MAIN, x, y, z, dx, dz);
    }
 
    private static boolean base(Grid g, double x, double y, double z, double dx, double dz) {
       int h = Mth.floor(y + 0.05);
+      // An einer Ecke bleibe ich auch hängen, wenn die Stelle selbst daran vorbei liegt
+      double u = dx * 0.4, w = dz * 0.4;
 
-      for (int a = Mth.floor(x + dx * 0.4 - 0.3); a <= Mth.floor(x + dx * 0.4 + 0.3); a++) {
-         for (int b = Mth.floor(z + dz * 0.4 - 0.3); b <= Mth.floor(z + dz * 0.4 + 0.3); b++) {
+      for (int a = Mth.floor(x + Math.min(0.0, u) - 0.36); a <= Mth.floor(x + Math.max(0.0, u) + 0.36); a++) {
+         for (int b = Mth.floor(z + Math.min(0.0, w) - 0.36); b <= Mth.floor(z + Math.max(0.0, w) + 0.36); b++) {
             if ((g.mark(a, h, b) & Grid.BASE) != 0) {
                return true;
             }
@@ -1642,34 +1662,67 @@ public final class Planner {
       return false;
    }
 
-   /** Laufen wie nachher auch in echt: auf die Stelle zu, bis ich nah genug bin. */
+   /** So lange bleiben dieselben Tasten gedrückt, auch wenn die Richtung nicht mehr genau stimmt (Grad), und so weit muss es sein, bis ich loslaufe. */
+   public static final double GRIP = Double.parseDouble(System.getProperty("allahclient.halten", "35")), TAP = Double.parseDouble(System.getProperty("allahclient.tippen", "0.25"));
+   /** Die Tasten von jetzt: Richtung zum Blick in Grad, und seit so vielen Ticks. */
+   public double keys;
+   public int steady;
+
+   /** Halte ich die Tasten in dieser Richtung weiter, obwohl ich jetzt eigentlich turn Grad zum Blick laufen will? */
+   public static boolean holds(int steady, double off) {
+      return steady > 0 && Math.abs(off) < (steady < 4 ? GRIP + 25.0 : GRIP);
+   }
+
+   /** Laufen wie nachher auch in echt: auf die Stelle zu, bis ich nah genug bin. Wohin ich dabei schaue, steht noch nicht fest, darum so, wie es im Schnitt herauskommt. */
    private void steer(Flight m, Flight g, double stop) {
+      this.steer(m, g, stop, this.face, false, true);
+   }
+
+   /** exact: Ich weiß, wohin ich dabei schaue, und damit auch, welche Tasten gedrückt sind. fast: Dabei darf ich rennen. */
+   private void steer(Flight m, Flight g, double stop, double yaw, boolean exact, boolean fast) {
       double dx = g.x - m.x, dz = g.z - m.z, l = Math.sqrt(dx * dx + dz * dz);
-      if (!this.walk || l <= stop || m.ground && edge(this.grid, m.x, m.y, m.z, dx / l, dz / l, g.y)) {
+      if (!this.walk || l <= stop + (m.steady > 0 ? 0.0 : TAP) || m.ground && edge(this.grid, m.x, m.y, m.z, dx / l, dz / l, g.y)) {
          m.ix = m.iz = m.jx = m.jz = 0.0;
          m.run = false;
+         m.steady = 0;
          return;
       }
 
-      // Mit den Tasten geht es nur in acht Richtungen. Sie wechseln so, dass es im Schnitt genau stimmt, nur etwas langsamer
-      double turn = Math.IEEEremainder(Math.atan2(dz, dx) - this.face, Math.PI * 2.0), step = Math.PI / 4.0;
-      double part = Math.abs(turn / step - Math.floor(turn / step));
-      m.run = Math.abs(turn) < step * 1.1 && (l > stop + 1.0 || m.run);
-      double v = this.pace * (m.run ? 1.3 : 1.0) * 0.98 * (1.0 - 0.3 * part * (1.0 - part));
-      m.ix = dx / l * v;
-      m.iz = dz / l * v;
+      // Mit den Tasten geht es nur in acht Richtungen
+      double turn = Math.IEEEremainder(Math.atan2(dz, dx) - yaw, Math.PI * 2.0), step = Math.PI / 4.0, v = this.pace * 0.98;
+      if (exact) {
+         boolean same = holds(m.steady, Math.toDegrees(Math.IEEEremainder(turn - m.keys, Math.PI * 2.0)));
+         if (!same) {
+            m.keys = Math.rint(turn / step) * step;
+         }
+
+         m.steady = same ? m.steady + 1 : 1;
+         m.run = fast && Math.abs(m.keys) < step * 1.5 && (l > stop + 1.0 || m.run);
+         // Schräg zählt das Spiel etwas mehr
+         v *= (m.run ? 1.3 : 1.0) * ((int)Math.rint(m.keys / step) % 2 != 0 ? 1.0 / 0.98 : 1.0);
+         m.ix = Math.cos(yaw + m.keys) * v;
+         m.iz = Math.sin(yaw + m.keys) * v;
+      } else {
+         double part = Math.abs(turn / step - Math.floor(turn / step));
+         m.steady++;
+         m.run = Math.abs(turn) < step * 1.1 && (l > stop + 1.0 || m.run);
+         v *= (m.run ? 1.3 : 1.0) * (1.0 - 0.3 * part * (1.0 - part));
+         m.ix = dx / l * v;
+         m.iz = dz / l * v;
+      }
+
       if (m.ground && m.rest == 0 && m.stuck && !base(this.grid, m.x, m.y, m.z, dx / l, dz / l)) {
          if (m.run) {
-            m.jx = Math.cos(this.face) * 0.2;
-            m.jz = Math.sin(this.face) * 0.2;
+            m.jx = Math.cos(yaw) * 0.2;
+            m.jz = Math.sin(yaw) * 0.2;
          } else {
             m.jx = m.jz = 0.0;
          }
 
          m.leap();
       } else {
-         m.jx = m.run ? Math.cos(this.face) * 0.2 : 0.0;
-         m.jz = m.run ? Math.sin(this.face) * 0.2 : 0.0;
+         m.jx = m.run ? Math.cos(yaw) * 0.2 : 0.0;
+         m.jz = m.run ? Math.sin(yaw) * 0.2 : 0.0;
       }
    }
 

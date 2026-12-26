@@ -57,6 +57,9 @@ public final class Flight {
    public boolean stuck;
    /** Rennt er gerade? Nur für meine eigene Bahn. */
    public boolean run;
+   /** In diese Richtung zum Blick laufe ich mit den Tasten (Bogenmaß), und seit so vielen Ticks. 0: ich stehe. */
+   public double keys;
+   public int steady;
 
    private int n;
    private final int[] due = new int[MOST];
@@ -122,6 +125,8 @@ public final class Flight {
       this.leapt = o.leapt;
       this.stuck = o.stuck;
       this.run = o.run;
+      this.keys = o.keys;
+      this.steady = o.steady;
       this.n = o.n;
 
       for (int i = 0; i < o.n; i++) {

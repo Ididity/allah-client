@@ -43,7 +43,7 @@ Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nich
 - T-Tap bricht sofort ab, wenn du das Inventar oder ein anderes Menü öffnest, wenn dich jemand trifft und wenn der Gegner mit dem Schild blockt
 - Nach dem letzten Crystal bleibt die Kamera da, wo sie gerade ist
 - Nach dem ersten Schlag dreht sich die Kamera erst, wenn der Platz für den Obsidian feststeht. Vorher schwenkte sie oft erst zur einen und dann zur anderen Seite
-- T-Tap bewegt sich ruhiger: Die Lauftasten bleiben gedrückt, statt ständig zu wechseln. Die Kamera nutzt die Zeit bis zum nächsten Klick aus und zieht beim Vorbeilaufen gleichmäßig mit, statt in kleinen Rucken
+- T-Tap bewegt sich ruhiger: Die Lauftasten bleiben gedrückt, statt ständig zu wechseln. Die Kamera nutzt die Zeit bis zum nächsten Klick aus und zieht beim Vorbeilaufen gleichmäßig mit, statt in kleinen Rucken. Welche Tasten es gerade hält, weiß T-Tap auch beim Ausrechnen und liegt damit genauer als vorher
 - Auch mit wenig FPS kommt der Blick jetzt pünktlich beim Block an, statt kurz über das Ziel hinauszuschwingen
 - Einen dritten Obsidian setzt T-Tap frühestens nach dem zweiten Pop, und nur wenn der alte Platz dann nicht mehr reicht
 - T-Tap hat beim zweiten Obsidian um einen Tick falsch gerechnet: Der Plan legte ihn schon vor den Schlag in der Luft, gesetzt wird er aber erst danach. Jetzt passt beides zusammen, und kurz vor dem Schlag muss er nicht mehr umplanen
