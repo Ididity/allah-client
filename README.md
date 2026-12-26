@@ -46,6 +46,7 @@ Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nich
 - T-Tap bewegt sich ruhiger: Die Lauftasten bleiben gedrückt, statt ständig zu wechseln. Die Kamera nutzt die Zeit bis zum nächsten Klick aus und zieht beim Vorbeilaufen gleichmäßig mit, statt in kleinen Rucken
 - Auch mit wenig FPS kommt der Blick jetzt pünktlich beim Block an, statt kurz über das Ziel hinauszuschwingen
 - Einen dritten Obsidian setzt T-Tap frühestens nach dem zweiten Pop, und nur wenn der alte Platz dann nicht mehr reicht
+- T-Tap hat beim zweiten Obsidian um einen Tick falsch gerechnet: Der Plan legte ihn schon vor den Schlag in der Luft, gesetzt wird er aber erst danach. Jetzt passt beides zusammen, und kurz vor dem Schlag muss er nicht mehr umplanen
 - Mit angelegter Elytra schlägt der Client nicht mehr von selbst mit dem Streitkolben zu und holt ihn auch nicht mehr von selbst heraus. Das gilt für Stun Slam samt Speer, Mace Swap, Shield Drain, Auto Weapon, Kill Aura und TriggerBot. Selbst zuschlagen geht weiter
 - Tap Anzeige: Auch nach Speer und Streitkolben steht groß D-TAP da, wenn beide ein Totem gekostet haben
 

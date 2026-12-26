@@ -2789,8 +2789,8 @@ public final class Planner {
       this.obs0[to] = t + Math.max(1, this.gapBlow[l == 0 && this.first ? 0 : 1]);
       this.cry0[to] = this.obs0[to];
       int c = this.cryAt[l][i];
-      // Zwischen Setzen und Sprengen ist noch Zeit für den nächsten Obsidian
-      this.pre[to] = c >= 0 ? c : -9;
+      // Zwischen Setzen und Sprengen ist noch Zeit für den nächsten Obsidian. Den für den dritten Crystal gibt es erst nach dem zweiten Knall
+      this.pre[to] = l > 0 || !this.first ? 999 : c >= 0 ? c : -9;
       this.lookX[to] = s.cx;
       this.lookY[to] = s.cy + 0.8;
       this.lookZ[to] = s.cz;
@@ -2924,7 +2924,8 @@ public final class Planner {
          int calm = this.lag < 3 ? LINGER : 0;
          this.obs0[to] = t + 1 + calm;
          this.cry0[to] = t + 1 + calm;
-         this.pre[to] = l > 0 ? this.start[l] : -9;
+         // Der Obsidian kommt immer erst nach dem Schlag
+         this.pre[to] = 999;
          this.lookX[to] = e.x;
          this.lookY[to] = e.y + 1.0;
          this.lookZ[to] = e.z;

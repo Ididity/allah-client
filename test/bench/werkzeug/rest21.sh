@@ -9,6 +9,7 @@ bash q.sh bR1 5731 5851 -Dallahclient.fair=true
 bash q.sh stR1 0 60 -Dbench.stich=true -Dallahclient.slamtrace=true -Dallahclient.fair=true
 sleep 5; while ls queue | grep -q .; do sleep 1; done; sag "Testkämpfe fertig"
 unset JAR
+bash lkvgl.sh R1 $S/fertig1921/live 16 > /dev/null 2>&1; sag "echte Zeit fertig"
 bash alles21.sh; sag "Prüfungen fertig"
 bash exe21.sh > exe21.txt 2>&1; bash gotest21.sh > gotest21.txt 2>&1; sag "Programm fertig"
 python3 tools/exepruef.py /home/user/allah-client/dist/AllahInjector.exe $S/fertig1921/live > exepruef21.txt 2>&1
