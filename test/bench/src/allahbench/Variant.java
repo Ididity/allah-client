@@ -18,6 +18,8 @@ final class Variant {
    static final boolean YOU = Boolean.getBoolean("bench.nutzer");
    /** Ab Nummer 500 genau wie in seinen beiden Videos: immer schwer, Hose ohne Schutz, oft fast kein Leben mehr. */
    final boolean exact;
+   /** Ab dieser Nummer seine Ausrüstung, aber in jedem Gelände, mit jeder Bewegung und auch gegen echte Spieler. */
+   static final int AWAY = 2000;
    /** So viele Ticks hält der Spieler W nach dem Schlag noch fest. */
    final int hold;
 
@@ -63,7 +65,8 @@ final class Variant {
       q.nextLong();
       this.r = new Random(q.nextLong());
       double k = q.nextDouble();
-      this.kind = YOU ? 1 : k < 0.06 ? 0 : k < 0.53 ? 1 : 2;
+      boolean home = YOU && id < AWAY;
+      this.kind = home ? 1 : k < 0.06 && !YOU ? 0 : k < 0.53 ? 1 : 2;
       int ping = this.kind == 2 ? pick(q, 30, 35, 22, 13) : 0;
       this.in = (ping + 1) / 2;
       this.out = ping / 2;
@@ -88,11 +91,11 @@ final class Variant {
       this.turn = 4 + q.nextInt(7);
       this.run = q.nextDouble() < 0.7;
       int land = pick(q, 16, 9, 17, 6, 8, 6, 5, 5, 6, 3, 4, 5, 4, 3, 5, 5);
-      this.land = YOU ? id % 3 == 2 ? 14 : 0 : land;
+      this.land = home ? id % 3 == 2 ? 14 : 0 : land;
       int floor = pick(q, 55, 25, 6, 4, 5, 5);
-      this.block = this.exact ? 4 : floor;
+      this.block = this.exact && home ? 4 : floor;
       // Auf einem einzelnen Block oder im Loch kann er nur stehen oder hüpfen
-      this.move = YOU || (this.land == 1 || this.land == 6) && m != 5 ? 0 : m;
+      this.move = home || (this.land == 1 || this.land == 6) && m != 5 ? 0 : m;
       double a = q.nextDouble() * Math.PI * 2.0;
       this.way = new Vec3(Math.cos(a), 0.0, Math.sin(a));
       this.lead = Boolean.getBoolean("bench.kurz") || this.move == 0 ? 0 : 6 + new Random(id * 31337L + 5L).nextInt(12);

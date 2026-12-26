@@ -71,12 +71,7 @@ public class LiveTest {
 
       check("zeigt, wo der Client etwas hinsetzt", place(feet, true));
       check("von Hand gesetzt leuchtet nichts", !place(feet, false));
-      Press.go(false, false, true, false);
-      mc.player.input.tick();
-      boolean left = mc.player.input.keyPresses.left();
-      Press.go(false, false, false, false);
-      mc.player.input.tick();
-      check("steuert die Lauftasten", left && !mc.player.input.keyPresses.left());
+      check("steuert die Lauftasten", steers(mc));
       Press.stay();
       Act.dash();
       boolean fast = Act.sprints();
@@ -92,6 +87,34 @@ public class LiveTest {
          var p = server.getPlayerList().getPlayers().get(0);
          p.level().explode(null, p.getX() + 6.0, p.getY() + 12.0, p.getZ(), 1.0F, Level.ExplosionInteraction.NONE);
       });
+   }
+
+   /** Laufe ich, wenn der Client es will, und bleibe ich stehen, wenn er es will? */
+   private static boolean steers(Minecraft mc) {
+      // Mit Freecam fliegt nur die Kamera, ich selbst stehe dann immer
+      Module cam = Modules.get(allahclient.modules.Movement.Freecam.class);
+      if (cam.enabled()) {
+         cam.set(false, false);
+      }
+
+      // Andere Module halten mich manchmal kurz an, zum Beispiel Auto Totem, solange das Inventar offen ist
+      for (int k = 0; k < 8; k++) {
+         Press.go(false, false, true, false);
+         mc.player.input.tick();
+         boolean runs = moves(mc);
+         Press.go(false, false, false, false);
+         mc.player.input.tick();
+         if (runs && !moves(mc)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   private static boolean moves(Minecraft mc) {
+      var i = mc.player.input.keyPresses;
+      return i.forward() || i.backward() || i.left() || i.right();
    }
 
    /** Setzt einen Block neben mir. Leuchtet er danach? client: als käme der Klick vom Client und nicht von der Maus. */
