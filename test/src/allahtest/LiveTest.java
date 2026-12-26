@@ -122,6 +122,22 @@ public class LiveTest {
       for (BlockPos b : BlockPos.betweenClosed(wall.offset(-1, -1, -1), wall.offset(1, 1, 1))) mc.level.setBlock(b, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2);
    }
 
+   /** Nach dem Injizieren lädt das Spiel Texturen und Töne neu und steht dabei. Wartet, bis die Welt wieder gezeichnet wird. */
+   private static void ready() throws Exception {
+      for (int i = 0; i < 300 && on(() -> Minecraft.getInstance().gui.overlay() != null); i++) Thread.sleep(100);
+      frames(4);
+   }
+
+   /** Prüft die Haken. Wartet dabei auf Bilder und Pakete statt auf die Uhr, sonst ist ein langsamer Rechner schon ein Fehler. */
+   private static void hooked() throws Exception {
+      on(() -> { hooks(); return 0; });
+      frames(4);
+      Thread.sleep(200);
+      on(() -> { ghost(); return 0; });
+      for (int i = 0; i < 200 && on(() -> Dmg.others <= booms); i++) Thread.sleep(50);
+      on(() -> { heard(); return 0; });
+   }
+
    /** Wartet, bis so viele neue Bilder gezeichnet sind, höchstens zehn Sekunden. */
    private static String frames(int n) throws Exception {
       java.lang.reflect.Field f = allahclient.render.Projector.class.getDeclaredField("at");
@@ -340,9 +356,10 @@ public class LiveTest {
       Minecraft mc = Minecraft.getInstance();
       switch (phase) {
          case "on" -> {
-            // Nach dem Injizieren lädt das Spiel Texturen und Töne neu und steht dabei. Erst danach bewegt sich wieder etwas
-            for (int i = 0; i < 200 && on(() -> mc.gui.overlay() != null); i++) Thread.sleep(100);
-            Thread.sleep(500);
+            ready();
+            // Freie Sicht: Oft steht hier noch die Selbst-Box einer früheren Prüfung
+            say(mc.getSingleplayerServer(), "execute at @p run fill ~-9 ~ ~-9 ~9 ~12 ~9 air");
+            Thread.sleep(1000);
             on(() -> { look(); return 0; });
             // Gesehen zählt erst, was in einem neuen Bild war. Direkt nach dem Laden kann ein Bild hier lange dauern
             System.out.println("[PROBE] " + frames(4));
@@ -371,13 +388,7 @@ public class LiveTest {
 
             on(() -> { ServerGate.pretend = false; mc.gui.setScreen(null); return 0; });
          }
-         case "haken" -> {
-            on(() -> { hooks(); return 0; });
-            Thread.sleep(500);
-            on(() -> { ghost(); return 0; });
-            Thread.sleep(1000);
-            on(() -> { heard(); return 0; });
-         }
+         case "haken" -> hooked();
          case "kampf" -> {
             int good = 0;
             on(() -> {
@@ -420,13 +431,9 @@ public class LiveTest {
          }
          case "leave" -> { mc.execute(Live::remove); Thread.sleep(3000); }
          case "again" -> {
-            Thread.sleep(500);
+            ready();
             check("erneut injiziert, Einstellungen noch da", Live.on && active() > 20);
-            on(() -> { hooks(); return 0; });
-            Thread.sleep(500);
-            on(() -> { ghost(); return 0; });
-            Thread.sleep(1000);
-            on(() -> { heard(); return 0; });
+            hooked();
          }
          default -> check("unbekannt " + phase, false);
       }
