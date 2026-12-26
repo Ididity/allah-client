@@ -43,7 +43,9 @@ public final class Talk {
    /** Was das Modell als Verlauf bekommt. */
    private static final List<JsonObject> PAST = new ArrayList<>();
    /** So versteht das Modell Sprache am besten: erst die Aufnahme, dann genau dieser Satz. */
-   private static final String HEAR = "Transcribe the following speech segment in its original language. Only output the transcription, with no newlines.";
+   private static final String HEAR = "Transcribe the following speech segment in %s. Only output the transcription, with no newlines.";
+   /** Redet der Spieler wohl Deutsch? Ein kurzes "Ja" hält das Modell sonst gern für Russisch. */
+   public static volatile java.util.function.BooleanSupplier expect = () -> false;
    private static volatile Thread worker;
    private static volatile HttpURLConnection open;
    /** Bekommt jeden fertigen Satz, zum Vorlesen. */
@@ -74,7 +76,7 @@ public final class Talk {
    public static void ask(String text) {
       if (!busy() && !text.isBlank()) {
          LINES.add(new Line(true, false, text.strip(), true));
-         run(text.strip(), null, null);
+         run(text.strip(), null, false, null);
       }
    }
 
@@ -83,11 +85,34 @@ public final class Talk {
       if (!busy()) {
          Line me = new Line(true, true, "…", false);
          LINES.add(me);
-         run(null, wav(sound, count), me);
+         // Ein kurzes "Nein" versteht das Modell viel besser mit etwas Stille drumherum
+         int front = count < 40000 ? 8000 : 0;
+         short[] s = new short[front + Math.max(count, front * 5)];
+         System.arraycopy(sound, 0, s, front, count);
+         // Bei längeren Sätzen bleibt die Sprache offen, sonst übersetzt es Englisch gleich ins Deutsche
+         run(null, wav(s, s.length), spoken(sound, count) < 20000, me);
       }
    }
 
-   private static void run(String text, byte[] sound, Line me) {
+   /** So lang ist das Gesagte, ohne die Stille davor und danach. */
+   private static int spoken(short[] s, int n) {
+      int max = 0, a = 0, b = n;
+      for (int i = 0; i < n; i++) {
+         max = Math.max(max, Math.abs(s[i]));
+      }
+
+      while (a < b && Math.abs(s[a]) < max / 8) {
+         a++;
+      }
+
+      while (b > a && Math.abs(s[b - 1]) < max / 8) {
+         b--;
+      }
+
+      return b - a;
+   }
+
+   private static void run(String text, byte[] sound, boolean quick, Line me) {
       Line answer = new Line(false, me != null, "", false);
       LINES.add(answer);
       Thread t = new Thread(() -> {
@@ -97,7 +122,7 @@ public final class Talk {
             if (done == null) {
                ready(answer);
                if (sound != null) {
-                  q = me.text = hear(sound);
+                  q = me.text = hear(sound, quick);
                   me.done = true;
                   done = q.isEmpty() ? Engine.translate("Ich habe nichts verstanden") : act.apply(q);
                }
@@ -200,8 +225,11 @@ public final class Talk {
       return o;
    }
 
+   /** Ohne klare Worte schreibt das Modell gern etwas über sich und seine Aufgabe. Das hat keiner gesagt. */
+   private static final java.util.regex.Pattern ABOUT = java.util.regex.Pattern.compile("(?i)transkri|transcri|(audio|text).{0,60}(provide|bereitstell)|provide.{0,30}(audio|text)");
+
    /** Schreibt auf, was gesagt wurde. Läuft neben dem Gespräch her, damit dessen Vorarbeit erhalten bleibt. */
-   private static String hear(byte[] wav) throws IOException {
+   private static String hear(byte[] wav, boolean quick) throws IOException {
       JsonObject data = new JsonObject();
       data.addProperty("data", Base64.getEncoder().encodeToString(wav));
       data.addProperty("format", "wav");
@@ -210,7 +238,7 @@ public final class Talk {
       a.add("input_audio", data);
       JsonObject t = new JsonObject();
       t.addProperty("type", "text");
-      t.addProperty("text", HEAR);
+      t.addProperty("text", String.format(HEAR, quick && expect.getAsBoolean() ? "German into German text" : "its original language"));
       JsonArray c = new JsonArray();
       c.add(a);
       c.add(t);
@@ -222,13 +250,14 @@ public final class Talk {
       JsonObject b = new JsonObject();
       b.add("messages", l);
       b.addProperty("stream", false);
-      b.addProperty("max_tokens", 300);
+      // Versteht es nichts, schreibt es sonst endlos weiter
+      b.addProperty("max_tokens", Math.min(300, 24 + wav.length / 32000 * 12));
       b.addProperty("temperature", 0.0);
       b.addProperty("id_slot", 1);
       try (InputStream in = post(b).getInputStream()) {
          JsonObject o = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
          JsonElement s = o.getAsJsonArray("choices").get(0).getAsJsonObject().getAsJsonObject("message").get("content");
-         return s == null || s.isJsonNull() ? "" : s.getAsString().replaceAll("\\s+", " ").replaceAll("^[\\s\"„*]+|[\\s\"“*]+$", "");
+         return s == null || s.isJsonNull() || ABOUT.matcher(s.getAsString()).find() ? "" : s.getAsString().replaceAll("\\s+", " ").replaceAll("^[\\s\"„*]+|[\\s\"“*]+$", "");
       }
    }
 

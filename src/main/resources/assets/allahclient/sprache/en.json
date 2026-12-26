@@ -2623,6 +2623,7 @@
   "%s ist jetzt aus": "%s is now off",
   "%s lässt sich gerade nicht schalten": "%s can't be switched right now",
   "Meinst du %s?": "Do you mean %s?",
+  "Das andere kenne ich nicht.": "I don't know the other one.",
   "Geschaltet habe ich aber nichts.": "But I did not switch anything.",
   "Dazu kenne ich kein Modul. Sag es noch einmal oder schreib es mir.": "I don't know a module for that. Say it again or type it.",
   "Geschaltet habe ich nichts. Sag mir das Modul noch einmal oder schreib es mir.": "I did not switch anything. Tell me the module again or type it.",

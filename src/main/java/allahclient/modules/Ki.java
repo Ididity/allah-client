@@ -69,6 +69,7 @@ public final class Ki extends Module {
          }
       };
       Talk.act = this::act;
+      Talk.expect = () -> this.german == null ? Lang.german() || System.getProperty("user.language", "").equals("de") : this.german;
       Talk.unsure = s -> Wish.maybe(s) || System.currentTimeMillis() - this.askedAt < 60_000L;
       Talk.last = s -> Wish.boasts(s) ? s + " " + Lang.in(this.speaksGerman(), "Geschaltet habe ich aber nichts.") : s;
       Talk.check = this::check;
@@ -265,6 +266,10 @@ public final class Ki extends Module {
       String done = w.isEmpty() ? null : later(() -> this.flip(w, names), null);
       // Undeutlich gesprochen: lieber nachfragen als das Falsche schalten
       Map<String, Boolean> g = Wish.guess(s, names.keySet());
+      if (done != null && Wish.lost(s, names.keySet())) {
+         done += " " + Lang.in(this.speaksGerman(), "Das andere kenne ich nicht.");
+      }
+
       if (g.isEmpty()) {
          return done == null && Wish.order(s) ? Lang.in(this.speaksGerman(), "Dazu kenne ich kein Modul. Sag es noch einmal oder schreib es mir.") : done;
       }

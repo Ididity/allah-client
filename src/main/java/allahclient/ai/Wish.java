@@ -214,37 +214,44 @@ public final class Wish {
          return hit;
       }
 
-      int best = k.length() < 10 ? 2 : 3;
+      // Das Ende verschluckt: "Auto Tot" ist Auto Totem und nicht Auto Pot
+      for (Map.Entry<String, String> e : keys.entrySet()) {
+         if (e.getKey().startsWith(k) && e.getKey().length() - k.length() < 4) {
+            if (hit != null) {
+               return null;
+            }
+
+            hit = e.getValue();
+         }
+      }
+
+      // Anders geschrieben, aber fast gleich gesprochen: voll Box, Fullbox
+      return hit != null ? hit : (hit = nearest(k, keys, x -> x)) != null ? hit : nearest(sound(k), keys, Wish::sound);
+   }
+
+   /** Der ähnlichste Name. Passt ein zweiter fast genauso gut, lieber keiner: dann fragt der Client nach. */
+   private static String nearest(String k, Map<String, String> keys, java.util.function.UnaryOperator<String> form) {
+      int best = 9, second = 9;
+      String hit = null;
       for (Map.Entry<String, String> e : keys.entrySet()) {
          if (e.getKey().length() >= 6) {
-            int d = distance(e.getKey(), k);
+            int d = distance(form.apply(e.getKey()), k);
             if (d < best) {
+               second = best;
                best = d;
                hit = e.getValue();
+            } else if (d < second) {
+               second = d;
             }
          }
       }
 
-      if (hit == null) {
-         // Anders geschrieben, aber fast gleich gesprochen: voll Box, Fullbox
-         String a = sound(k);
-         for (Map.Entry<String, String> e : keys.entrySet()) {
-            if (e.getKey().length() >= 6) {
-               int d = distance(sound(e.getKey()), a);
-               if (d < best) {
-                  best = d;
-                  hit = e.getValue();
-               }
-            }
-         }
-      }
-
-      return hit;
+      return best < (k.length() < 10 ? 2 : 3) && second > (best == 0 ? 0 : best + 1) ? hit : null;
    }
 
    /** Schreibt gleich, was sich fast gleich anhört. */
    static String sound(String k) {
-      String t = k.replace("ph", "f").replace("sch", "s").replace("sh", "s").replace("th", "t").replace("ck", "k").replace("qu", "kf").replace("x", "ks").replace("oo", "u").replace("ee", "i");
+      String t = k.replace("ight", "ait").replace("ei", "ai").replace("ph", "f").replace("sch", "s").replace("sh", "s").replace("th", "t").replace("ck", "k").replace("qu", "kf").replace("x", "ks").replace("oo", "u").replace("ee", "i");
       StringBuilder b = new StringBuilder();
       for (int i = 0; i < t.length(); i++) {
          char c = t.charAt(i);
@@ -255,6 +262,7 @@ public final class Wish {
             case 'd' -> 't';
             case 'b' -> 'p';
             case 'y', 'j' -> 'i';
+            case 'o' -> 'u';
             default -> c;
          };
          if (b.isEmpty() || b.charAt(b.length() - 1) != c) {
@@ -286,6 +294,13 @@ public final class Wish {
       }
 
       return out;
+   }
+
+   /** War noch etwas zum Schalten dabei, das keinem Modul ähnlich ist? */
+   public static boolean lost(String text, Collection<String> names) {
+      List<String> w = words(text);
+      return !w.isEmpty() && w.size() < 13 && !other(w)
+         && parts(events(w, names)).stream().anyMatch(p -> p.on != null && p.names.isEmpty() && !p.words.isEmpty() && !POLITE.containsAll(p.words) && closest(p.words, names) == null);
    }
 
    private static String closest(List<String> words, Collection<String> names) {
