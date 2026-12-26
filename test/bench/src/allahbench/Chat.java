@@ -11,6 +11,7 @@ import allahclient.modules.Ki;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
 /** Probiert die KI im Spiel aus: was sie nachschlägt, was sie schaltet, was sie antwortet und wie das Fenster aussieht. */
@@ -52,6 +53,86 @@ final class Chat {
       }
 
       return Talk.LINES.isEmpty() ? "" : Talk.LINES.get(Talk.LINES.size() - 1).text;
+   }
+
+   /** So viele Ticks in echter Zeit. */
+   private static void real(ClientGameTestContext c, int ticks) throws Exception {
+      for (int i = 0; i < ticks; i++) {
+         c.waitTick();
+         Thread.sleep(45L);
+      }
+   }
+
+   /** Wirklich reden: Sprechtaste halten, ein nachgebautes Mikrofon (-Dbench.mikro=ordner) spricht die Aufnahmen aus -Dbench.ton, und die Antwort wird vorgelesen. */
+   private static void talk(ClientGameTestContext c, Ki k) throws Exception {
+      Path box = Path.of(System.getProperty("bench.mikro"));
+      int key = allahclient.util.Compat.keyOut(75);
+      c.runOnClient(mc -> {
+         put(k, "Modell", 1);
+         put(k, "Antwort im Spiel zeigen", 0);
+         for (Setting x : k.settings) {
+            if (x instanceof Setting.Bool b && x.name.equals("Grafikkarte benutzen")) {
+               b.value = false;
+            } else if (x instanceof Setting.Bool b && x.name.equals("Antworten vorlesen")) {
+               b.value = true;
+            }
+         }
+
+         k.set(true, false);
+         Talk.clear();
+         mc.gui.setScreen(null);
+         k.wake();
+      });
+      for (int i = 0; i < 2400 && Engine.state() != Engine.State.READY; i++) {
+         real(c, 1);
+      }
+
+      System.out.println("[BENCH] KI REDEN Modell " + Engine.state());
+      int n = 0;
+      for (String wav : System.getProperty("bench.ton").split(",")) {
+         int before = Talk.LINES.size();
+         long bytes = Files.size(Path.of(wav));
+         long t = System.nanoTime();
+         c.getInput().holdKey(key);
+         while (!allahclient.ai.Mic.hears() && System.nanoTime() - t < 5_000_000_000L) {
+            real(c, 1);
+         }
+
+         long first = (System.nanoTime() - t) / 1000000L;
+         Files.writeString(box.resolve("sprich"), wav);
+         real(c, (int)((bytes - 44L) / 1600L) + 1);
+         if (n == 0) {
+            shot(c, "ki-hoert");
+         }
+
+         c.getInput().releaseKey(key);
+         t = System.nanoTime();
+         for (int i = 0; i < 100 && Talk.LINES.size() == before; i++) {
+            real(c, 1);
+         }
+
+         String a = wait(c, 2400);
+         long done = (System.nanoTime() - t) / 1000000L;
+         List<Talk.Line> l = Talk.LINES;
+         System.out.println("[BENCH] KI REDEN " + Path.of(wav).getFileName() + ": Mikrofon nach " + first + " ms, verstanden: " + (l.size() > before ? l.get(before).text : "nichts") + " -> " + a.replace('\n', ' ') + "  (" + done + " ms)");
+         if (n++ == 0) {
+            shot(c, "ki-antwortet");
+         }
+
+         // Beim zweiten Mal so lange warten, dass die Stimme zwischendurch lange nichts zu tun hatte
+         real(c, n == 2 ? 500 : 60);
+      }
+
+      // Nur kurz getippt
+      c.getInput().holdKey(key);
+      real(c, 2);
+      c.getInput().releaseKey(key);
+      real(c, 20);
+      System.out.println("[BENCH] KI REDEN getippt: " + allahclient.ai.Mic.on() + " " + Talk.busy());
+      c.runOnClient(mc -> k.set(false, false));
+      real(c, 20);
+      System.out.println("[BENCH] KI REDEN Threads danach: " + Thread.getAllStackTraces().keySet().stream().map(Thread::getName).filter(x -> x.startsWith("Allah-KI")).toList());
+      Engine.close();
    }
 
    static void round(ClientGameTestContext c, int id) throws Exception {
@@ -109,6 +190,8 @@ final class Chat {
          c.runOnClient(mc -> mc.gui.setScreen(null));
          c.waitTicks(10);
          shot(c, "ki-im-spiel");
+      } else if (id == 4) {
+         talk(c, k);
       } else {
          // Mit dem echten Modell
          c.runOnClient(mc -> {

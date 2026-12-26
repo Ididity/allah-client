@@ -2558,6 +2558,8 @@
   "Ich höre nichts. Ist das richtige Mikrofon eingestellt?": "I hear nothing. Is the right microphone selected?",
   "Kein Mikrofon gefunden. Erlaubt Windows den Zugriff (Einstellungen, Datenschutz, Mikrofon)?": "No microphone found. Does Windows allow access (Settings, Privacy, Microphone)?",
   "Zu kurz: Taste halten, solange du redest": "Too short: hold the key while you talk",
+  "Das Mikrofon war noch nicht an. Rede erst, wenn „Ich höre zu“ dasteht": "The microphone was not on yet. Start talking once it says “Listening”",
+  "Mikrofon geht an": "Microphone is starting",
   "(Sprachnachricht)": "(voice message)",
   "Die KI läuft gerade nicht": "The AI is not running right now",
   "%s von %s": "%s of %s",

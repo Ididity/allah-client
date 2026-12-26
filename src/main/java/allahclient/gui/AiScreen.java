@@ -39,7 +39,6 @@ public class AiScreen extends UiScreen {
 
    @Override
    protected void paint() {
-      Mic.poll();
       if (this.holding && Mic.full()) {
          this.release();
       }
@@ -159,7 +158,7 @@ public class AiScreen extends UiScreen {
    }
 
    private void chat(float x, float y, Engine.State s) {
-      String state = Mic.on() ? Lang.t("Ich höre zu") : (Talk.busy() ? Ki.status() : (s == Engine.State.READY ? Lang.t("Bereit") : (s == Engine.State.OFF ? Lang.t("Schläft") : Ki.status())));
+      String state = Mic.on() ? Lang.t(Mic.hears() ? "Ich höre zu" : "Mikrofon geht an") : (Talk.busy() ? Ki.status() : (s == Engine.State.READY ? Lang.t("Bereit") : (s == Engine.State.OFF ? Lang.t("Schläft") : Ki.status())));
       int color = Mic.on() || s == Engine.State.ERROR ? Theme.BAD : (s == Engine.State.READY ? Theme.GOOD : Theme.WARN);
       float sw = this.d.width(state, Draw.Font.BODY);
       this.d.text(state, x + W - 20.0F, y + 24.0F, Draw.Font.BODY, Theme.muted(), 1.0F);
@@ -304,7 +303,7 @@ public class AiScreen extends UiScreen {
    public void removed() {
       if (this.holding) {
          this.holding = false;
-         Mic.stop();
+         Mic.stop(null);
       }
 
       super.removed();

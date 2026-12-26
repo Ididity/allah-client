@@ -2,74 +2,85 @@ package allahclient.ai;
 
 import com.mojang.text2speech.Narrator;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
 
 /** Liest die Antworten vor, mit der Stimme, die in Windows eingestellt ist. */
 public final class Voice {
-   private static final LinkedBlockingQueue<String> TODO = new LinkedBlockingQueue<>();
-   private static Narrator voice;
-   private static volatile Thread worker;
    public static volatile float volume = 1.0F;
+   private static Speaker now;
 
    private Voice() {
+   }
+
+   /** Windows verlangt, dass derselbe Thread die Stimme holt, benutzt und wieder freigibt. Darum lebt er, bis die KI ausgeht. */
+   private static final class Speaker extends Thread {
+      private static final String HUSH = new String("still");
+      private static final String END = new String("ende");
+      private final LinkedBlockingQueue<String> todo = new LinkedBlockingQueue<>();
+
+      private Speaker() {
+         super("Allah-KI-Stimme");
+         this.setDaemon(true);
+      }
+
+      @Override
+      @SuppressWarnings("StringEquality")
+      public void run() {
+         Narrator v = null;
+         try {
+            for (String s; (s = this.todo.take()) != END; ) {
+               try {
+                  if (s != HUSH) {
+                     if (v == null) {
+                        v = Narrator.getNarrator();
+                     }
+
+                     v.say(s, false, volume);
+                  } else if (v != null) {
+                     v.clear();
+                  }
+               } catch (Throwable t) {
+                  // Dann steht die Antwort eben nur da
+               }
+            }
+         } catch (InterruptedException e) {
+            // Ende
+         }
+
+         if (v != null) {
+            try {
+               v.clear();
+               v.destroy();
+            } catch (Throwable t) {
+               // egal
+            }
+         }
+      }
    }
 
    public static synchronized void say(String s) {
       String t = plain(s);
       if (!t.isEmpty()) {
-         TODO.add(t);
-         if (worker == null || !worker.isAlive()) {
-            worker = new Thread(Voice::run, "Allah-KI-Stimme");
-            worker.setDaemon(true);
-            worker.start();
+         if (now == null) {
+            now = new Speaker();
+            now.start();
          }
+
+         now.todo.add(t);
       }
    }
 
-   private static void run() {
-      try {
-         if (voice == null) {
-            voice = Narrator.getNarrator();
-         }
-
-         for (String s; (s = TODO.poll(20L, TimeUnit.SECONDS)) != null; ) {
-            voice.say(s, false, volume);
-         }
-      } catch (InterruptedException e) {
-         // Ende
-      } catch (Throwable t) {
-         TODO.clear();
+   public static synchronized void quiet() {
+      if (now != null) {
+         now.todo.clear();
+         now.todo.add(Speaker.HUSH);
       }
    }
 
-   public static void quiet() {
-      TODO.clear();
-      Narrator v = voice;
-      if (v != null) {
-         try {
-            v.clear();
-         } catch (Throwable t) {
-            // dann redet sie eben zu Ende
-         }
-      }
-   }
-
-   public static void close() {
-      quiet();
-      Thread w = worker;
-      worker = null;
-      if (w != null) {
-         w.interrupt();
-      }
-
-      Narrator v = voice;
-      voice = null;
-      if (v != null) {
-         try {
-            v.destroy();
-         } catch (Throwable t) {
-            // egal
-         }
+   public static synchronized void close() {
+      if (now != null) {
+         now.todo.clear();
+         now.todo.add(Speaker.END);
+         now = null;
       }
    }
 

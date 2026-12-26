@@ -116,21 +116,25 @@ public final class Ki extends Module {
    }
 
    @Override
-   public void onEnable() {
-      if (!this.ready()) {
-         mc.gui.setScreen(new AiScreen(null));
+   public void set(boolean on, boolean message) {
+      boolean now = on && !this.enabled();
+      super.set(on, message);
+      // Nur wenn man sie gerade selbst einschaltet. Sonst ginge das Fenster bei jedem Betreten einer Welt wieder auf
+      if (now && message && this.active() && !this.ready()) {
+         mc.gui.setScreen(new AiScreen(mc.gui.screen()));
       }
    }
 
    @Override
    public void onDisable() {
       this.hush();
+      Voice.close();
       Engine.stop();
    }
 
    /** Sofort still sein. */
    public void hush() {
-      Mic.stop();
+      Mic.stop(null);
       this.listening = false;
       Talk.stop();
       Voice.quiet();
@@ -151,7 +155,6 @@ public final class Ki extends Module {
          this.send();
       }
 
-      Mic.poll();
       if (!down) {
          this.listening = false;
       }
@@ -161,20 +164,15 @@ public final class Ki extends Module {
       Talk.stop();
       Voice.quiet();
       this.wake();
-      if (!Mic.start(this.mic.value)) {
-         Notify.warn("KI", Mic.why());
-      }
+      Mic.start(this.mic.value, why -> mc.execute(() -> Notify.warn("KI", why)));
    }
 
    public void send() {
-      if (Mic.on()) {
-         short[] s = Mic.stop();
-         if (s == null) {
-            Notify.warn("KI", Mic.why());
-         } else {
+      Mic.stop(s -> mc.execute(() -> {
+         if (!gone) {
             Talk.ask(s, s.length);
          }
-      }
+      }));
    }
 
    public void write(String s) {
@@ -316,9 +314,13 @@ public final class Ki extends Module {
       return String.join(", ", l) + ".";
    }
 
+   /** Der Client wird gerade entfernt. */
+   private static volatile boolean gone;
+
    /** Alles aus und weg, beim Entfernen des Clients. */
    public static void close() {
-      Mic.stop();
+      gone = true;
+      Mic.stop(null);
       Talk.stop();
       Voice.close();
       Engine.close();
@@ -339,7 +341,7 @@ public final class Ki extends Module {
       float alpha = 1.0F;
       int color = Theme.on();
       if (Mic.on()) {
-         title = Lang.t("Ich höre zu") + "  " + String.format(Locale.ROOT, "%.0f s", Mic.seconds());
+         title = Mic.hears() ? Lang.t("Ich höre zu") + "  " + String.format(Locale.ROOT, "%.0f s", Mic.seconds()) : Lang.t("Mikrofon geht an");
          color = Theme.BAD;
       } else if (a != null && !a.mine) {
          if (a != this.shown || !a.done) {
