@@ -461,7 +461,7 @@ public final class Explosive {
                float best = 0.0F;
 
                for (Entity o : mc.level.entitiesForRendering()) {
-                  if (Targets.enemy(o) && o.distanceTo(mc.player) < this.range.get()) {
+                  if (Targets.foe(o) && o.distanceTo(mc.player) < this.range.get()) {
                      best = Math.max(best, Dmg.explosion((LivingEntity)o, v, p));
                   }
                }
@@ -491,7 +491,7 @@ public final class Explosive {
          double angle = 60.0;
 
          for (Entity e : mc.level.entitiesForRendering()) {
-            if (Targets.enemy(e) && e.distanceTo(mc.player) < this.range.get() + more) {
+            if (Targets.foe(e) && e.distanceTo(mc.player) < this.range.get() + more) {
                double a = Rot.angleTo(e.getBoundingBox().getCenter());
                if (a < angle) {
                   angle = a;

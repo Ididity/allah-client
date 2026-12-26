@@ -308,7 +308,7 @@ public final class Macros {
                            Entity t = null;
 
                            for (Entity e : mc.level.entitiesForRendering()) {
-                              if (Targets.enemy(e)
+                              if (Targets.foe(e)
                                  && e.distanceTo(mc.player) < 10.0F
                                  && (t == null || Rot.angleTo(e.getBoundingBox().getCenter()) < Rot.angleTo(t.getBoundingBox().getCenter()))) {
                                  t = e;
@@ -617,7 +617,7 @@ public final class Macros {
             Entity t = null;
 
             for (Entity e : mc.level.entitiesForRendering()) {
-               if (Targets.enemy(e) && e.distanceTo(mc.player) < 60.0F && (t == null || e.distanceTo(mc.player) < t.distanceTo(mc.player))) {
+               if (Targets.foe(e) && e.distanceTo(mc.player) < 60.0F && (t == null || e.distanceTo(mc.player) < t.distanceTo(mc.player))) {
                   t = e;
                }
             }
@@ -814,7 +814,7 @@ public final class Macros {
                   && !this.done.contains(e.getId())
                   && p.getOwner() instanceof LivingEntity o
                   && o != mc.player
-                  && Targets.enemy(o)
+                  && Targets.foe(o)
                   && !(o.distanceTo(mc.player) > this.range.get())) {
                   this.done.add(e.getId());
                   if (this.done.size() > 200) {
@@ -1008,7 +1008,7 @@ public final class Macros {
          LivingEntity best = null;
 
          for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof LivingEntity l && e != mc.player && l.isAlive() && Act.distance(e) <= mc.player.entityInteractionRange()
+            if (e instanceof LivingEntity l && e != mc.player && l.isAlive() && allahclient.util.Seen.real(e) && Act.distance(e) <= mc.player.entityInteractionRange()
                && (best == null || Act.distance(e) < Act.distance(best)) && Act.looksAt(e)) {
                best = l;
             }

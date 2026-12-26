@@ -42,6 +42,7 @@ Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nich
 - Alles läuft auf deinem PC: kein Konto, kein Schlüssel, kein Zusatzprogramm. Beim ersten Mal lädt der Client einmal ein Sprachmodell (rund 3,6 GB, für starke PCs auf Wunsch 5,2 GB). Danach braucht sie kein Internet mehr, und nichts von dem, was du sagst, verlässt deinen PC
 - Rezepte schlägt sie in deiner Minecraft-Version nach, statt zu raten. Module schaltet sie, wenn du es sagst: „Mach Fullbright an“
 - Unter „So soll sie sein“ gibst du ihr eine Rolle, zum Beispiel „Rede wie ein Pirat“
+- Alles, was von selbst zielt, schlägt oder beim Gegner etwas setzt, nimmt nur noch Spieler, die du in den letzten fünf Sekunden wirklich auf deinem Bildschirm gesehen hast: Kill Aura, TriggerBot, Zielhilfen, T-Tap, Dtap, Crystals, Anker, Fullbox und die Makros. Unsichtbare, Spieler hinter Wänden und Fake-Spieler, die nur der Client kennt, werden übersprungen. Ein unsichtbarer Spieler mit Rüstung oder etwas in der Hand zählt weiter, den sieht man ja. Wer das nicht will, schaltet beim Modul unter „Ziele“ die Einstellung „Auch Unsichtbare“ an
 
 ## Neu in 1.9.18
 

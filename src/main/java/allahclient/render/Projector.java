@@ -1,5 +1,6 @@
 package allahclient.render;
 
+import allahclient.util.Rot;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -9,12 +10,14 @@ public final class Projector {
    private static final Matrix4f VP = new Matrix4f();
    public static Vec3 cam = Vec3.ZERO;
    private static float half = 1.4F;
+   private static long at = Long.MIN_VALUE;
 
    private Projector() {
    }
 
    public static void capture(Vec3 camera, Matrix4f view, Matrix4f projection) {
       cam = camera;
+      at = Rot.clock.getAsLong();
       VP.set(projection).mul(view);
       // Von der Bildmitte bis in die Ecke
       float x = 1.0F / Math.max(0.05F, Math.abs(projection.m00()));
@@ -25,6 +28,18 @@ public final class Projector {
    /** Halber Öffnungswinkel vom letzten Bild, von der Mitte bis in die Ecke. */
    public static float half() {
       return half;
+   }
+
+   /** Wird das Spiel gerade gezeichnet? Bei verkleinertem Fenster nicht. */
+   public static boolean fresh() {
+      long ago = Rot.clock.getAsLong() - at;
+      return at != Long.MIN_VALUE && ago >= 0L && ago < 500000000L;
+   }
+
+   /** Liegt diese Stelle im letzten Bild? Was davor steht, ist hier egal. */
+   public static boolean shows(Vec3 p) {
+      Vector4f v = clip(p.x, p.y, p.z);
+      return v.w > 0.05F && Math.abs(v.x) <= v.w && Math.abs(v.y) <= v.w;
    }
 
    private static Vector4f clip(double x, double y, double z) {

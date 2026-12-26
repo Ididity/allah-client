@@ -16,6 +16,7 @@ import allahclient.util.Act;
 import allahclient.util.Dmg;
 import allahclient.util.Inv;
 import allahclient.util.Rot;
+import allahclient.util.Seen;
 import allahclient.util.Spots;
 import allahclient.util.Seq;
 import allahclient.util.Spear;
@@ -594,6 +595,7 @@ public final class Pvp {
                   if (Targets.type(var3) == Targets.Type.PLAYER
                      && var3 != mc.player
                      && !Targets.friend(var3)
+                     && Seen.real(var3)
                      && var3.getY() < mc.player.getY()
                      && mc.player.getY() - var3.getY() <= this.smashDist.get()
                      && Math.hypot(var3.getX() - mc.player.getX(), var3.getZ() - mc.player.getZ()) < 5.0) {
@@ -1307,6 +1309,7 @@ public final class Pvp {
                   && var4 != mc.player
                   && var5.isAlive()
                   && (!this.players.value || var4 instanceof Player)
+                  && Seen.real(var4)
                   && (!this.shield.value || !var5.isBlocking())
                   && Act.distance(var4) <= var1
                   && Rot.angleTo(Rot.body(var4)) < 25.0) {
@@ -2110,7 +2113,7 @@ public final class Pvp {
       }
 
       private boolean ok(LivingEntity var1) {
-         return var1 != mc.player && var1.isAlive() && Targets.enemy(var1) && (!this.players.value || var1 instanceof Player);
+         return var1 != mc.player && var1.isAlive() && Targets.foe(var1) && (!this.players.value || var1 instanceof Player);
       }
    }
 

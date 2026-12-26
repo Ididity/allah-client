@@ -5,21 +5,29 @@ import allahclient.core.Modules;
 import allahclient.core.ServerGate;
 import allahclient.gui.ClickGui;
 import allahclient.live.Live;
+import allahclient.modules.Crystal;
 import allahclient.util.Act;
 import allahclient.util.Dmg;
 import allahclient.util.Marks;
 import allahclient.util.Press;
 import allahclient.util.Seen;
+import allahclient.util.Targets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Callable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.monster.zombie.Husk;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -87,6 +95,47 @@ public class LiveTest {
          var p = server.getPlayerList().getPlayers().get(0);
          p.level().explode(null, p.getX() + 6.0, p.getY() + 12.0, p.getZ(), 1.0F, Level.ExplosionInteraction.NONE);
       });
+   }
+
+   private static final String[] FAKES = {"vor mir", "hinter mir", "unsichtbar", "hinter einem Block"};
+   private static BlockPos wall;
+
+   /** Vier Spieler, die nur mein Spiel kennt. Angreifen darf der Client nur den, den ich sehe. Im Spiel-Thread rufen, eine halbe Sekunde später looked. */
+   static void look() {
+      Minecraft mc = Minecraft.getInstance();
+      // Schräg nach oben, da steht nichts im Weg
+      mc.player.setXRot(-50.0F);
+      Vec3 eye = mc.player.getEyePosition(), front = Vec3.directionFromRotation(-50.0F, mc.player.getYRot()), side = Vec3.directionFromRotation(0.0F, mc.player.getYRot() + 90.0F);
+      Vec3 far = eye.add(front.scale(9.0)).add(side.scale(4.0));
+      Vec3[] at = {eye.add(front.scale(5.0)), eye.add(-front.x * 5.0, front.y * 5.0, -front.z * 5.0), eye.add(front.scale(5.0)).add(side.scale(-1.5)), far};
+      for (int i = 0; i < 4; i++) {
+         var p = new net.minecraft.client.player.RemotePlayer(mc.level, new com.mojang.authlib.GameProfile(new java.util.UUID(8L, i), "Fake" + i));
+         p.setId(-4720 - i);
+         p.setPos(at[i].x, at[i].y - 0.9, at[i].z);
+         p.setOldPosAndRot();
+         p.setInvisible(i == 2);
+         mc.level.addEntity(p);
+      }
+
+      // Kommt der Wand-Spieler dahinter ganz zum Verschwinden? Drei mal drei Blöcke genau in der Mitte des Wegs
+      wall = BlockPos.containing(eye.add(far.subtract(eye).scale(0.6)));
+      for (BlockPos b : BlockPos.betweenClosed(wall.offset(-1, -1, -1), wall.offset(1, 1, 1))) mc.level.setBlock(b, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2);
+   }
+
+   static void looked() {
+      Minecraft mc = Minecraft.getInstance();
+      StringBuilder seen = new StringBuilder();
+      boolean ok = allahclient.render.Projector.fresh();
+      for (int i = 0; i < 4; i++) {
+         Entity e = mc.level.getEntity(-4720 - i);
+         boolean r = e != null && Targets.foe(e);
+         if (r) seen.append(seen.isEmpty() ? "" : ", ").append(FAKES[i]);
+         ok &= e != null && Targets.enemy(e) && r == (i == 0);
+         mc.level.removeEntity(-4720 - i, Entity.RemovalReason.DISCARDED);
+      }
+
+      for (BlockPos b : BlockPos.betweenClosed(wall.offset(-1, -1, -1), wall.offset(1, 1, 1))) mc.level.setBlock(b, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+      check("greift nur Spieler an, die ich sehe (" + seen + ")", ok);
    }
 
    /** Laufe ich, wenn der Client es will, und bleibe ich stehen, wenn er es will? */
@@ -169,10 +218,113 @@ public class LiveTest {
       check("hört Explosionen von anderen", Dmg.others > booms);
    }
 
+   private static volatile Husk foe;
+   private static final List<Integer> pops = new ArrayList<>();
+
+   private static void say(MinecraftServer s, String... todo) {
+      s.executeBlocking(() -> {
+         for (String t : todo) s.getCommands().performPrefixedCommand(s.createCommandSourceStack().withSuppressedOutput(), t);
+      });
+   }
+
+   /** Zählt auf dem Server, welches Totem in welchem Tick platzt, und legt neue nach. */
+   private static void refill(MinecraftServer s) {
+      s.executeBlocking(() -> {
+         for (EquipmentSlot h : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
+            if (foe != null && foe.isAlive() && foe.getItemBySlot(h).isEmpty()) {
+               pops.add(s.getTickCount());
+               foe.setItemSlot(h, new ItemStack(Items.TOTEM_OF_UNDYING));
+            }
+         }
+      });
+   }
+
+   /** Ein echtes Triple wie bei einem Spieler: anlaufen, aus dem Sprint schlagen, W halten, den Rest macht der Client. Der Gegner trägt Netherit mit Schutz 4, beim Übungs-Bot fehlt er an der Hose. */
+   private static boolean fight(int nr, boolean full) throws Exception {
+      Minecraft mc = Minecraft.getInstance();
+      MinecraftServer s = mc.getSingleplayerServer();
+      int y = 200, x = 8, z = 8;
+      String prot = "components:{\"minecraft:enchantments\":{\"minecraft:protection\":4}}", totem = "{id:\"minecraft:totem_of_undying\",count:1}", box = (x - 15) + " %d " + (z - 15) + " " + (x + 15) + " %d " + (z + 15);
+      say(s, "difficulty hard", "gamemode survival @p", "time set noon", "kill @e[type=!player]", "effect clear @p", "effect give @p instant_health 1 10 true", "tp @p " + x + ".5 " + (y + 1) + " " + (z - 5) + ".5 0 5");
+      Thread.sleep(700L);
+      say(s, "fill " + String.format(box, y - 3, y - 1) + " stone", "fill " + String.format(box, y, y + 16) + " air", "tp @p " + x + ".5 " + y + " " + (z - 5) + ".5 0 5", "clear @p",
+         "item replace entity @p hotbar.0 with netherite_sword[enchantments={sharpness:5}]", "item replace entity @p hotbar.1 with obsidian 64", "item replace entity @p hotbar.2 with end_crystal 64", "item replace entity @p hotbar.3 with netherite_pickaxe",
+         "item replace entity @p hotbar.4 with golden_apple 64", "item replace entity @p hotbar.5 with glowstone 64", "item replace entity @p hotbar.6 with totem_of_undying", "item replace entity @p hotbar.7 with respawn_anchor 16", "item replace entity @p hotbar.8 with ender_pearl 13",
+         "item replace entity @p weapon.offhand with totem_of_undying", "item replace entity @p armor.head with netherite_helmet[enchantments={protection:4}]", "item replace entity @p armor.chest with netherite_chestplate[enchantments={protection:4}]",
+         "item replace entity @p armor.legs with netherite_leggings[enchantments={protection:4}]", "item replace entity @p armor.feet with netherite_boots[enchantments={protection:4}]",
+         "summon husk " + x + ".5 " + y + " " + (z + 2) + ".5 {PersistenceRequired:1b,attributes:[{id:\"minecraft:movement_speed\",base:0.0d}],equipment:{head:{id:\"minecraft:netherite_helmet\",count:1," + prot + "},chest:{id:\"minecraft:netherite_chestplate\",count:1," + prot
+            + "},legs:{id:\"minecraft:netherite_leggings\",count:1" + (full ? "," + prot : "") + "},feet:{id:\"minecraft:netherite_boots\",count:1," + prot + "},mainhand:" + totem + ",offhand:" + totem + "}}");
+      pops.clear();
+      on(() -> {
+         mc.gui.setScreen(null);
+         mc.player.getInventory().setSelectedSlot(6);
+         Modules.get(Crystal.AutoTTap.class).set(true, false);
+         return 0;
+      });
+      Thread.sleep(1200L);
+      s.executeBlocking(() -> foe = s.overworld().getEntitiesOfClass(Husk.class, new AABB(x - 15, y - 5, z - 15, x + 15, y + 16, z + 15)).stream().findFirst().orElse(null));
+      if (foe == null) {
+         System.out.println("[PROBE] Triple " + nr + ": kein Gegner");
+         return false;
+      }
+
+      int id = foe.getId();
+      long end = System.currentTimeMillis() + 5000L;
+      boolean hit = false;
+      while (!hit && System.currentTimeMillis() < end) {
+         hit = on(() -> {
+            Entity e = mc.level.getEntity(id);
+            if (e == null) return false;
+
+            mc.options.keyUp.setDown(true);
+            mc.options.keySprint.setDown(true);
+            mc.player.setYRot((float)Math.toDegrees(Math.atan2(mc.player.getX() - e.getX(), e.getZ() - mc.player.getZ())));
+            if (!mc.player.isSprinting() || Act.distance(e) > 2.2) return false;
+
+            Act.attack(e);
+            return true;
+         });
+         Thread.sleep(4L);
+      }
+
+      int t0 = s.getTickCount();
+      Crystal.AutoTTap tap = Modules.get(Crystal.AutoTTap.class);
+      boolean ran = on(tap::running);
+      end = System.currentTimeMillis() + 8000L;
+      while (hit && System.currentTimeMillis() < end && on(tap::running)) {
+         refill(s);
+         Thread.sleep(4L);
+      }
+
+      for (int i = 0; i < 40; i++) {
+         refill(s);
+         Thread.sleep(5L);
+      }
+
+      on(() -> {
+         mc.options.keyUp.setDown(false);
+         mc.options.keySprint.setDown(false);
+         return 0;
+      });
+      int[] left = new int[3];
+      s.executeBlocking(() -> {
+         var p = s.getPlayerList().getPlayers().get(0);
+         left[0] = 64 - p.getInventory().countItem(Items.OBSIDIAN);
+         left[1] = 64 - p.getInventory().countItem(Items.END_CRYSTAL);
+         left[2] = p.isAlive() ? 1 : 0;
+      });
+      System.out.println("[PROBE] Triple " + nr + (full ? " (voller Schutz): " : ": ") + (hit ? ran ? "" : "läuft nicht los, " : "kein Schlag, ") + pops.size() + " Pops nach " + pops.stream().map(t -> String.valueOf(t - t0)).toList() + " Ticks, " + left[0] + " Obsidian, " + left[1] + " Crystals, "
+         + mc.getFps() + " FPS" + (left[2] == 1 ? "" : ", ICH TOT"));
+      return pops.size() >= 3 && left[2] == 1;
+   }
+
    public static void run(String phase) throws Exception {
       Minecraft mc = Minecraft.getInstance();
       switch (phase) {
          case "on" -> {
+            on(() -> { look(); return 0; });
+            Thread.sleep(700);
+            on(() -> { looked(); return 0; });
             check("Live an, in einer Welt", Live.on && on(() -> mc.level != null && ServerGate.allowed()));
             for (Module m : Modules.ALL) {
                if (m.switchable && !m.name.equals("Alles aus")) {
@@ -202,6 +354,19 @@ public class LiveTest {
             on(() -> { ghost(); return 0; });
             Thread.sleep(1000);
             on(() -> { heard(); return 0; });
+         }
+         case "kampf" -> {
+            int good = 0;
+            on(() -> {
+               Modules.get(Crystal.AutoTTap.class).set(true, false);
+               return 0;
+            });
+            Thread.sleep(8000L);
+            for (int k = 1; k <= 8; k++) {
+               if (fight(k, k % 2 == 0)) good++;
+            }
+
+            check("Triple im injizierten Spiel, " + good + " von 8 mal", good >= 7);
          }
          case "menu" -> on(() -> { mc.gui.setScreen(new ClickGui()); return 0; });
          case "cyber" -> on(() -> {

@@ -66,6 +66,8 @@ final class Mods {
    static ServerPlayer me;
    static MinecraftServer s;
    static Dummy foe;
+   /** Ein Spieler, den ich nicht sehen kann. Den darf der Client nie von selbst angreifen. */
+   private static Dummy fake;
    private static int serial;
    private static double mark;
    private static int tick;
@@ -203,6 +205,24 @@ final class Mods {
       foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
       Bench.armor(foe, 4);
       foe.setHealth(20.0F);
+   }
+
+   /** Nur mein Spiel kennt ihn: unsichtbar ohne Rüstung, oder sichtbar, aber nie in meinem Bild. */
+   private static void fake(double x, double y, double z, boolean invisible) {
+      serial++;
+      fake = Dummy.join(s, l, new GameProfile(new UUID(serial, 4714L), "Falsch" + serial), new Vec3(x, y, z), 0.0F, false, 0, 0, false, false);
+      if (!invisible) Bench.armor(fake, 4);
+      fake.setInvisible(invisible);
+      fake.setHealth(20.0F);
+   }
+
+   /** Beide bleiben, wo sie sind. */
+   private static void both(double fx, double fz, double x, double z, int t) {
+      back(x, 101, z, t);
+      if (t % 10 == 9) {
+         fake.snapTo(fx, 101, fz);
+         fake.setDeltaMovement(Vec3.ZERO);
+      }
    }
 
    private static int count(Item i) {
@@ -963,6 +983,35 @@ final class Mods {
             }
          }).client((mc, t) -> click(mc, t > 10 && t % 14 == 0)).value(() -> off[1]).end(() -> off[1] < 1.5);
       }
+      // ---- Nur Spieler, die ich wirklich sehe. Axt, damit kein Rundumschlag den Falschen trifft
+      new Task("Kill Aura", "Unsichtbarer näher als der echte Gegner").look(0, 5).set("Sichtfeld", 360.0).build(() -> {
+         give(0, Items.NETHERITE_AXE, 1);
+         foe(0.5, 101, 2.9, 180.0F);
+         fake(1.6, 101, 1.6, true);
+      }).server(t -> both(1.6, 1.6, 0.5, 2.9, t)).end(() -> hits(false) >= 2 && fake.hurts.isEmpty());
+      new Task("Kill Aura", "Fake-Spieler hinter mir, nie im Bild").look(0, 5).set("Sichtfeld", 360.0).build(() -> {
+         give(0, Items.NETHERITE_AXE, 1);
+         foe(0.5, 101, 2.9, 180.0F);
+         fake(0.5, 101, -1.2, false);
+      }).server(t -> both(0.5, -1.2, 0.5, 2.9, t)).end(() -> hits(false) >= 2 && fake.hurts.isEmpty());
+      new Task("Kill Aura", "Gegner erst gesehen, dann hinter mir").look(0, 5).ticks(50).set("Sichtfeld", 360.0).build(() -> {
+         give(0, Items.STICK, 1);
+         give(1, Items.NETHERITE_AXE, 1);
+         foe(0.5, 101, 2.9, 180.0F);
+      }).client((mc, t) -> {
+         if (t == 8) mc.player.setYRot(180.0F);
+         if (t == 10) mc.player.getInventory().setSelectedSlot(1);
+      }).server(t -> back(0.5, 101, 2.9, t)).until(() -> hits(false) >= 1);
+      new Task("Kill Aura", "nur ein Spieler hinter einer Wand").look(0, 5).set("Sichtfeld", 360.0).set("Durch Wände", true).build(() -> {
+         give(0, Items.NETHERITE_AXE, 1);
+         for (int x = -3; x <= 3; x++) for (int y = 101; y <= 104; y++) put(x, y, 2, Blocks.STONE);
+         foe(0.5, 101, 3.4, 180.0F);
+      }).server(t -> back(0.5, 101, 3.4, t)).end(() -> foe.hurts.isEmpty());
+      new Task("Auto Web", "Fake-Spieler hinter mir, nie im Bild").look(0, 5).build(() -> {
+         give(3, Items.COBWEB, 16);
+         foe(0.5, 101, 3.5, 180.0F);
+         fake(0.5, 101, -1.5, false);
+      }).end(() -> at(0, 101, 3).is(Blocks.COBWEB) && !at(0, 101, -2).is(Blocks.COBWEB));
    }
 
    private static void firm() {
@@ -1058,7 +1107,9 @@ final class Mods {
       w.getServer().runOnServer(x -> {
          Land.sweep(l);
          if (foe != null) foe.leave();
+         if (fake != null) fake.leave();
          foe = null;
+         fake = null;
          for (Entity e : l.getAllEntities()) if (!(e instanceof Player)) e.discard();
          Land.build(new Variant(0), 1.0);
          for (int p = -Land.R; p <= Land.R; p++) for (int z = -Land.R; z <= Land.R; z++) for (int h = Land.LOW + 1; h <= Land.HIGH; h++) put(p, h, z, h <= 100 ? Blocks.STONE : Blocks.AIR);
