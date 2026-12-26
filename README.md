@@ -38,7 +38,7 @@ Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nich
 
 ## Neu in 1.9.19
 
-- Alles, was von selbst zielt, schlägt oder beim Gegner etwas setzt, nimmt nur noch Spieler, die du in den letzten fünf Sekunden wirklich auf deinem Bildschirm gesehen hast: Kill Aura, TriggerBot, Zielhilfen, T-Tap, Dtap, Crystals, Anker, Fullbox und die Makros. Unsichtbare, Spieler hinter Wänden und Fake-Spieler, die nur der Client kennt, werden übersprungen. Ein unsichtbarer Spieler mit Rüstung oder etwas in der Hand zählt weiter, den sieht man ja. Wer das nicht will, schaltet beim Modul unter „Ziele“ die Einstellung „Auch Unsichtbare“ an
+- Alles, was von selbst zielt, schlägt oder beim Gegner etwas setzt, nimmt nur noch Spieler, die du in den letzten fünf Sekunden wirklich auf deinem Bildschirm gesehen hast: Kill Aura, TriggerBot, Zielhilfen, T-Tap, Dtap, Crystals, Anker, Fullbox und die Makros. Unsichtbare, Spieler hinter Wänden und Fake-Spieler, die nur der Client kennt, werden übersprungen. Ein unsichtbarer Spieler mit Rüstung oder etwas in der Hand zählt weiter, den sieht man ja. Bei Modulen mit „Ziele“, zum Beispiel Kill Aura, lässt sich das mit „Auch Unsichtbare“ abschalten
 
 ## Neu in 1.9.18
 
