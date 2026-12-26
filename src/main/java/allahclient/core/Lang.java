@@ -123,6 +123,12 @@ public final class Lang {
       }
    }
 
+   /** In dieser Sprache, egal welche im Client eingestellt ist. */
+   public static String in(boolean german, String de, Object... a) {
+      String s = german ? de : EN.getOrDefault(de, de);
+      return a.length == 0 ? s : String.format(s, a);
+   }
+
    public static String f(String de, Object... a) {
       return String.format(t(de), a);
    }

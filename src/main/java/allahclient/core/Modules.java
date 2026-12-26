@@ -10,6 +10,7 @@ import allahclient.modules.Explosive;
 import allahclient.modules.Fast;
 import allahclient.modules.Fight;
 import allahclient.modules.Hud;
+import allahclient.modules.Ki;
 import allahclient.modules.Macros;
 import allahclient.modules.Minigames;
 import allahclient.modules.Movement;
@@ -330,6 +331,7 @@ public final class Modules {
          new Client.Servers(),
          new allahclient.modules.Plugins(),
          new Client.Notifications(),
+         new Ki(),
          new Client.Chat(),
          new Client.ChatMacros(),
          new Client.Timing(),

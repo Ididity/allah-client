@@ -1,0 +1,75 @@
+// Stichwörter, durch Komma getrennt | Satz, der sicher stimmt. Wird der KI zur Frage dazugelegt.
+diamant, diamanterz, diamond, diamond ore | Diamanten gibt es am meisten ganz unten bei Höhe -59, ab Höhe 16 abwärts überhaupt. Abbauen mit Eisen- oder besserer Spitzhacke.
+netherit, netherite, antiker schrott, ancient debris, antike trümmer, debris | Antiker Schrott liegt im Nether, am meisten bei Höhe 15. Man braucht eine Diamantspitzhacke. Er hält Explosionen aus, darum suchen viele mit Betten oder TNT.
+netheritbarren, netherit, netherite | Netheritbarren: Antiken Schrott im Ofen zu Netheritplatten schmelzen, dann 4 Netheritplatten und 4 Goldbarren zusammen. Diamantsachen werden am Schmiedetisch mit Netherit-Aufwertungsvorlage und 1 Netheritbarren aufgewertet.
+eisen, eisenerz, iron, iron ore | Eisen gibt es am meisten bei Höhe 16 und hoch oben in Bergen um Höhe 230.
+gold, golderz, gold ore | Gold gibt es am meisten bei Höhe -16, in Tafelbergen auch weit oben, und im Nether als Nethergolderz.
+redstone, redstoneerz | Redstone gibt es am meisten ganz unten bei Höhe -59.
+lapis, lapislazuli, lapiserz | Lapislazuli gibt es am meisten bei Höhe 0.
+kupfer, kupfererz, copper | Kupfer gibt es am meisten bei Höhe 48, besonders viel in Tropfsteinhöhlen.
+kohle, kohleerz, coal | Kohle gibt es am meisten bei Höhe 96 und in Bergen.
+smaragd, smaragderz, emerald | Smaragderz gibt es nur in Bergen, am meisten weit oben um Höhe 230. Einfacher ist Handeln mit Dorfbewohnern.
+quarz, netherquarz, quartz | Netherquarz gibt es überall im Nether.
+glowstone, leuchtstein, glowstonestaub | Glowstone hängt im Nether an der Decke. Mit Behutsamkeit bekommt man den ganzen Block.
+netherportal, nether portal | Netherportal: Rahmen aus Obsidian, mindestens 4 breit und 5 hoch, Ecken darf man weglassen (10 Obsidian). Anzünden mit Feuerzeug. Ein Block im Nether sind acht in der Oberwelt.
+endportal, end portal, stronghold, festung, enderauge, enderaugen | Zum Ende: Enderaugen werfen, sie fliegen zur Festung (Stronghold). Dort 12 Enderaugen in den Rahmen setzen. Enderauge: Enderperle und Lohenstaub.
+enderdrache, ender dragon, drache | Enderdrache: erst alle Enderkristalle auf den Türmen zerstören, sie heilen ihn. Am besten trifft man ihn, wenn er auf dem Portal in der Mitte sitzt.
+wither | Wither: 4 Seelensand oder Seelenerde als T aufstellen und 3 Witherskelettschädel oben drauf, den letzten Schädel zuletzt. Er lässt einen Netherstern fallen.
+warden, wärter | Der Warden lebt in den antiken Städten im Deep Dark. Er hat 500 Leben, hört Geräusche und riecht, lohnt sich nicht zu töten. Schleichen macht keinen Lärm.
+beacon, leuchtfeuer | Leuchtfeuer: 5 Glas, 1 Netherstern, 3 Obsidian. Darunter eine Pyramide aus Eisen-, Gold-, Diamant-, Smaragd- oder Netheritblöcken, ganz groß sind es 164 Blöcke in vier Stufen.
+elytra, elytren | Elytren gibt es nur in Endschiffen an den Endstädten. Starten: im Fallen springen, Tempo machen Feuerwerksraketen ohne Sterne. Reparieren mit Phantomhaut oder Reparatur.
+totem, totem der unsterblichkeit | Das Totem der Unsterblichkeit lassen Magier (Evoker) fallen, in Waldanwesen und bei Überfällen. Es muss in der Haupthand oder Nebenhand sein und rettet mit 1 Leben, dazu gibt es kurz Regeneration, Absorption und Feuerschutz.
+mace, streitkolben | Streitkolben: 1 Schwerer Kern und darunter 1 Böenrute (Breeze Rod). Den Schweren Kern gibt es in unheilvollen Tresoren in den Prüfungskammern, die Böenrute lassen dort die Böen fallen. Je tiefer man fällt, desto mehr Schaden, und ein Treffer hebt den Fallschaden auf.
+lohenrute, blaze rod, lohe, blaze | Lohenruten gibt es von Lohen in Netherfestungen.
+enderperle, ender pearl, enderman, endermen | Enderperlen lassen Endermen fallen. Viele davon stehen im Wirrwald im Nether und im Ende. Piglins tauschen manchmal auch welche.
+shulker, shulkerkiste, shulker box | Shulkerkiste: 2 Shulkerschalen und 1 Truhe. Shulker leben in den Endstädten.
+piglin, piglins, tauschen | Piglins tauschen Goldbarren gegen Sachen wie Enderperlen, Obsidian oder Feuerschutztränke. Wer ein Teil aus Gold trägt, wird nicht angegriffen.
+schärfe, sharpness | Schärfe geht bis Stufe 5 und gibt jedem Schlag mehr Schaden: 3 Extra-Schaden bei Stufe 5. Nicht zusammen mit Bann oder Nemesis der Gliederfüßer.
+schutz, protection | Schutz geht bis Stufe 4 und hilft gegen fast jeden Schaden, pro Stufe 4 Prozent je Teil. Vier Teile mit Schutz 4 halten 64 Prozent zusätzlich ab.
+explosionsschutz, blast protection | Explosionsschutz geht bis Stufe 4 und hilft gegen Explosionen doppelt so gut wie Schutz, aber nur dagegen. Für Kämpfe mit Crystals reicht oft ein Teil davon, der Rest Schutz 4.
+haltbarkeit, unbreaking | Haltbarkeit geht bis Stufe 3 und lässt Sachen etwa viermal so lange halten.
+reparatur, mending | Reparatur (Mending) repariert mit Erfahrung, die man einsammelt. Gibt es bei Bibliothekaren und in Truhen, nicht am Zaubertisch.
+effizienz, efficiency | Effizienz geht bis Stufe 5 und macht das Abbauen schneller.
+glück, fortune | Glück geht bis Stufe 3 und gibt mehr aus Erzen. Nicht zusammen mit Behutsamkeit.
+behutsamkeit, silk touch | Behutsamkeit baut Blöcke so ab, wie sie sind, zum Beispiel Erz, Glas oder Enderkisten.
+plünderung, looting | Plünderung geht bis Stufe 3, Mobs lassen damit mehr fallen.
+federfall, feather falling | Federfall geht bis Stufe 4 und nimmt fast die Hälfte vom Fallschaden.
+dichte, density | Dichte gibt es nur für den Streitkolben, bis Stufe 5: mehr Schaden je Block Fallhöhe.
+bruch, breach | Durchbruch gibt es nur für den Streitkolben, bis Stufe 4: Rüstung schützt weniger.
+windstoß, wind burst | Windstoß gibt es nur für den Streitkolben, bis Stufe 3: schleudert einen nach dem Treffer wieder hoch.
+rückstoß, knockback | Rückstoß geht bis Stufe 2. Ohne Rückstoß auf dem Schwert fliegt der Gegner beim Sprintschlag gerade richtig für den T-Tap.
+zaubertisch, enchanting table, verzaubern | Zaubertisch: 1 Buch, 2 Diamanten, 4 Obsidian. Für Stufe 30 braucht es 15 Bücherregale im Abstand von einem Block.
+trank der stärke, stärketrank, strength potion, stärke | Stärketrank: Seltsamer Trank (Wasserflasche und Netherwarze) und Lohenstaub. Glowstone macht Stufe 2, Redstone macht ihn länger.
+schnelligkeitstrank, trank der schnelligkeit, speed potion | Schnelligkeitstrank: Seltsamer Trank und Zucker. Glowstone macht Stufe 2, Redstone macht ihn länger.
+heiltrank, trank der heilung, healing potion | Heiltrank: Seltsamer Trank und glitzernde Melonenscheibe. Glowstone macht Stufe 2.
+feuerschutztrank, feuerresistenz, fire resistance | Feuerschutztrank: Seltsamer Trank und Magmacreme. Redstone macht ihn 8 Minuten lang.
+regenerationstrank, regeneration potion | Regenerationstrank: Seltsamer Trank und Ghastträne.
+unsichtbarkeitstrank, invisibility potion | Unsichtbarkeitstrank: Nachtsichttrank (Seltsamer Trank und goldene Karotte) und fermentiertes Spinnenauge.
+wurftrank, splash potion | Wurftrank: Schwarzpulver in den fertigen Trank. Mit Drachenatem wird daraus ein Verweiltrank.
+schwert, sword | Schwert: 2 Stück vom Material übereinander und 1 Stock darunter. Netheritschwert mit Schärfe 5 macht 11 Schaden.
+spitzhacke, pickaxe | Spitzhacke: 3 Stück vom Material in der oberen Reihe, darunter in der Mitte 2 Stöcke.
+axt, axe | Axt: 3 Stück vom Material als Ecke und 2 Stöcke. Ein Axttreffer macht einen Schild 5 Sekunden lang aus.
+rüstung, armor | Volle Rüstung braucht 24 Stück vom Material: Helm 5, Brustpanzer 8, Hose 7, Stiefel 4. Netherit gibt dazu Rückstoßschutz.
+schild, shield | Ein Schild fängt Angriffe von vorne ganz ab, auch Explosionen. Ein Axttreffer macht ihn 5 Sekunden aus.
+kritischer treffer, crit, kritisch | Kritische Treffer machen 50 Prozent mehr Schaden: im Fallen zuschlagen, nicht am Boden, nicht im Sprint, volle Ladung.
+crystal pvp, kristall pvp, enderkristall, end crystal, crystal | Enderkristall: 7 Glas, 1 Enderauge, 1 Ghastträne. Er steht nur auf Obsidian oder Grundgestein und explodiert bei jedem Treffer. Je näher und je freier der Gegner, desto mehr Schaden.
+seelenanker, respawn anchor, anchor, anker | Seelenanker (Respawn Anchor): 6 weinender Obsidian und 3 Glowstone. Außerhalb vom Nether explodiert er, wenn man ihn geladen benutzt.
+t tap, tripple tap, triple tap, dreier, auto t tap | T-Tap im Allah Client: ein Sprintschlag ohne Rückstoß-Verzauberung hebt den Gegner hoch, dann sprengen drei Crystals drei Totems. Am besten Crystals, Obsidian, Totem und Enderperlen in der Hotbar haben.
+d tap, dtap, double tap, auto dtap | D-Tap im Allah Client: ein Schlag und zwei Crystals sprengen zwei Totems. Auslösen mit der eingestellten Taste.
+stun slam | Stun Slam im Allah Client: erst macht ein Axttreffer den Schild aus, im selben Moment trifft der Streitkolben aus dem Fall.
+fullbox, auto fullbox | Auto Fullbox im Allah Client baut den Gegner rundum mit Obsidian ein. Man braucht genug Obsidian in der Hotbar.
+menü, menu, clickgui, einstellungen, settings | Das Menü vom Allah Client: rechte Umschalttaste. Ein # im Spiel öffnet das Schnellmenü mit Suche nach allen Modulen.
+baritone, area miner, auto mine | Baritone im Allah Client läuft und gräbt von selbst: Gehen zu, Auto Mine, Suchen, Folgen und Area Miner.
+allah client, client | Der Allah Client ist ein Mod für Minecraft, gemacht von Ididity. Er hat über 200 Module, zum Beispiel für PvP, Bewegung und Anzeigen.
+dorfbewohner, villager, handeln, traden | Dorfbewohner bekommen durch einen Arbeitsblock einen Beruf: Lesepult macht Bibliothekare, Komposter Bauern, Schmiedetisch Werkzeugschmiede. Hat man nie gehandelt, wechselt der Beruf beim Abbauen vom Block.
+zombiedorfbewohner, heilen dorfbewohner | Zombiedorfbewohner heilen: Wurftrank der Schwäche und dann ein Goldener Apfel. Danach sind die Preise günstiger.
+creeper | Creeper explodieren, wenn man nah steht. Katzen und Ozelots halten sie fern. Sie lassen Schwarzpulver fallen.
+schleim, slime, schleimbälle | Schleime gibt es nachts in Sümpfen und in bestimmten Chunks unter Höhe 40.
+phantom, phantome, phantomhaut | Phantome kommen, wenn man drei Nächte nicht schläft.
+farm, eisenfarm, iron farm | Eisenfarm: Dorfbewohner mit Betten und einem Zombie in Sichtweite, dann erscheinen Eisengolems, die man in Lava oder durch Fallen tötet.
+f3, koordinaten, coordinates | Mit F3 sieht man Koordinaten, Biom und Lichtlevel. Seit einigen Versionen lassen sich einzelne Zeilen auswählen.
+schwarzpulver, gunpowder | Schwarzpulver lassen Creeper, Hexen und Ghasts fallen.
+netherwarze, nether wart | Netherwarzen wachsen in Netherfestungen auf Seelensand, sie sind die Grundlage für fast alle Tränke.
+erfahrung, xp, level | Viel Erfahrung geben Endermen im Ende, Wächterfarmen, Schmelzen von Kakteen oder Quarz und Erfahrungsfläschchen.
+trident, dreizack | Den Dreizack lassen nur Ertrunkene fallen, die einen in der Hand halten. Loyalität holt ihn zurück, Sog zieht einen bei Regen oder im Wasser mit.
+speer, spear | Der Speer trifft weiter weg als ein Schwert und macht mit Tempo mehr Schaden, dafür trifft er ganz nah nicht.

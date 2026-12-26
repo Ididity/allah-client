@@ -123,6 +123,7 @@ public final class Live {
 
          allahclient.util.Day.fake = -1L;
          allahclient.util.Sight.drop();
+         allahclient.modules.Ki.close();
          on = false;
          allahclient.util.LogClean.scrub();
          Screen s = mc.gui.screen();

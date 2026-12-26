@@ -1,0 +1,295 @@
+package allahclient.ai;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/** Erkennt, ob jemand Module an- oder ausschalten will, und welche. Das entscheidet der Client selbst, ein Sprachmodell rät dabei zu oft. */
+public final class Wish {
+   /** Steht für alle Module. */
+   public static final String ALL = "*";
+   private static final Set<String> ON = Set.of("an", "on", "anmachen", "einschalten", "anschalten", "anstellen", "anmach", "aktivier", "aktiviere", "aktivieren", "aktiviert", "enable", "activate", "starte", "starten", "start");
+   private static final Set<String> OFF = Set.of("aus", "off", "ausmachen", "ausschalten", "abschalten", "ausstellen", "abstellen", "ausmach", "deaktivier", "deaktiviere", "deaktivieren", "deaktiviert", "disable", "deactivate", "stoppe", "stoppen", "stopp", "stop");
+   /** So fangen Bitten an. */
+   private static final String[] VERBS = {"mach", "schalt", "stell", "dreh", "aktivier", "deaktivier", "turn", "switch", "enable", "disable", "activate", "deactivate", "start", "stopp", "stop", "anmach", "ausmach", "anschalt", "ausschalt", "einschalt", "abschalt", "put", "set"};
+   /** So fangen Fragen an, die nur eine Antwort wollen. */
+   private static final Set<String> ASKS = Set.of("was", "wie", "warum", "wieso", "weshalb", "wann", "wo", "wer", "wozu", "welche", "welcher", "welches", "welchen", "wofur", "ist", "sind", "war", "hat", "wenn", "falls", "soll", "sollte", "sollen", "lohnt", "darf", "muss",
+      "what", "how", "why", "when", "where", "who", "which", "is", "are", "does", "do", "should", "if", "whats");
+   private static final Set<String> NOT = Set.of("nicht", "nie", "niemals", "not", "dont", "never", "kein", "keine", "keinen", "ohne");
+   private static final Set<String> FILL = Set.of("bitte", "mal", "und", "auch", "please", "and", "too", "also", "jetzt", "now", "wieder", "again", "schnell", "sofort", "kurz", "doch", "einfach", "den", "die", "das", "der", "the", "mir", "me", "hey", "ok", "okay", "ja", "yes", "mein", "meine", "my", "dann", "noch", "modul", "module");
+
+   private Wish() {
+   }
+
+   static String fold(String s) {
+      return s.toLowerCase(Locale.ROOT).replace('ä', 'a').replace('ö', 'o').replace('ü', 'u').replace("ß", "ss").replace('é', 'e').replace("'", "").replace("’", "");
+   }
+
+   static String key(String s) {
+      return fold(s).replaceAll("[^\\p{L}\\p{N}]+", "");
+   }
+
+   /** Welche Module an oder aus sollen, in der gesagten Reihenfolge. Leer: Es war keine Bitte zum Schalten. */
+   public static Map<String, Boolean> read(String text, Collection<String> names) {
+      Map<String, Boolean> out = new LinkedHashMap<>();
+      List<String> w = new ArrayList<>();
+      for (String t : fold(text).split("[^\\p{L}\\p{N}]+")) {
+         if (!t.isEmpty()) {
+            w.add(t);
+         }
+      }
+
+      if (w.isEmpty() || w.size() > 40) {
+         return out;
+      }
+
+      // Höfliche Anfänge überspringen, dann zählt das erste richtige Wort
+      int first = 0;
+      while (first < w.size() - 1 && FILL.contains(w.get(first))) first++;
+
+      if (ASKS.contains(w.get(first)) || w.stream().anyMatch(NOT::contains)) {
+         return out;
+      }
+
+      Map<String, String> keys = new HashMap<>();
+      for (String n : names) {
+         keys.put(key(n), n);
+      }
+
+      boolean asked = w.stream().anyMatch(Wish::verb);
+      boolean two = w.stream().anyMatch(t -> t.startsWith("schalt") || t.startsWith("stell") || t.startsWith("dreh"));
+      List<Object> events = new ArrayList<>();
+      int rest = 0;
+      for (int a = 0; a < w.size(); ) {
+         int n = Math.min(5, w.size() - a);
+         String hit = null;
+         for (; n > 0 && hit == null; n--) {
+            String k = String.join("", w.subList(a, a + n));
+            // Kleine Wörter am Rand gehören nicht zum Namen, die zählen nur, wenn er genau so heißt
+            hit = n == 1 && (ON.contains(k) || OFF.contains(k)) ? null : small(w.get(a)) || small(w.get(a + n - 1)) ? keys.get(k) : near(k, keys);
+         }
+
+         String t = w.get(a);
+         if (hit != null) {
+            events.add(hit);
+            a += n + 1;
+            continue;
+         }
+
+         boolean ends = a == w.size() - 1 || FILL.contains(w.get(a + 1));
+         if (ON.contains(t) || two && t.equals("ein") && ends) {
+            events.add(Boolean.TRUE);
+         } else if (OFF.contains(t) || two && t.equals("ab") && ends) {
+            events.add(Boolean.FALSE);
+         } else if (t.equals("alles") || t.equals("alle") || t.equals("everything") || t.equals("all")) {
+            events.add(ALL);
+         } else if (!FILL.contains(t)) {
+            rest++;
+         }
+
+         a++;
+      }
+
+      // Ohne Tätigkeitswort nur, wenn sonst kaum etwas gesagt wurde: "Kill Aura an"
+      if (!asked && rest > 1) {
+         return out;
+      }
+
+      List<String> open = new ArrayList<>();
+      Boolean now = null, last = null;
+      for (Object e : events) {
+         if (e instanceof Boolean b) {
+            last = b;
+            now = open.isEmpty() ? b : null;
+            open.forEach(n -> out.put(n, b));
+            open.clear();
+         } else if (now != null) {
+            out.put((String)e, now);
+         } else {
+            open.add((String)e);
+         }
+      }
+
+      if (last != null && w.stream().anyMatch(t -> t.equals("auch") || t.equals("too") || t.equals("also"))) {
+         for (String n : open) {
+            out.put(n, last);
+         }
+      }
+
+      // Alles auf einmal anschalten will niemand
+      if (Boolean.TRUE.equals(out.get(ALL))) {
+         out.remove(ALL);
+      }
+
+      return out;
+   }
+
+   private static boolean small(String t) {
+      return ON.contains(t) || OFF.contains(t) || FILL.contains(t) || t.equals("ein") || t.equals("ab") || verb(t);
+   }
+
+   private static boolean verb(String t) {
+      for (String v : VERBS) {
+         if (t.startsWith(v)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   /** Der Name selbst, oder bei langen Namen einer mit einem kleinen Hörfehler. */
+   static String near(String k, Map<String, String> keys) {
+      String hit = keys.get(k);
+      if (hit != null || k.length() < 6) {
+         return hit;
+      }
+
+      int best = k.length() < 10 ? 2 : 3;
+      for (Map.Entry<String, String> e : keys.entrySet()) {
+         if (e.getKey().length() >= 6) {
+            int d = distance(e.getKey(), k);
+            if (d < best) {
+               best = d;
+               hit = e.getValue();
+            }
+         }
+      }
+
+      if (hit == null) {
+         // Anders geschrieben, aber fast gleich gesprochen: voll Box, Fullbox
+         String a = sound(k);
+         for (Map.Entry<String, String> e : keys.entrySet()) {
+            if (e.getKey().length() >= 6) {
+               int d = distance(sound(e.getKey()), a);
+               if (d < best) {
+                  best = d;
+                  hit = e.getValue();
+               }
+            }
+         }
+      }
+
+      return hit;
+   }
+
+   /** Schreibt gleich, was sich fast gleich anhört. */
+   static String sound(String k) {
+      String t = k.replace("ph", "f").replace("sch", "s").replace("sh", "s").replace("th", "t").replace("ck", "k").replace("qu", "kf").replace("x", "ks").replace("oo", "u").replace("ee", "i");
+      StringBuilder b = new StringBuilder();
+      for (int i = 0; i < t.length(); i++) {
+         char c = t.charAt(i);
+         c = switch (c) {
+            case 'v', 'w' -> 'f';
+            case 'c', 'q', 'g' -> 'k';
+            case 'z' -> 's';
+            case 'd' -> 't';
+            case 'b' -> 'p';
+            case 'y', 'j' -> 'i';
+            default -> c;
+         };
+         if (b.isEmpty() || b.charAt(b.length() - 1) != c) {
+            b.append(c);
+         }
+      }
+
+      return b.toString();
+   }
+
+   /** Es klang nach einer Bitte, aber kein Name passt richtig: Welches Modul war wohl gemeint? Leer, wenn auch das nicht klar ist. */
+   public static Map<String, Boolean> guess(String text, Collection<String> names) {
+      Map<String, Boolean> out = new LinkedHashMap<>();
+      List<String> w = new ArrayList<>();
+      for (String t : fold(text).split("[^\\p{L}\\p{N}]+")) {
+         if (!t.isEmpty()) {
+            w.add(t);
+         }
+      }
+
+      int first = 0;
+      while (first < w.size() - 1 && FILL.contains(w.get(first))) first++;
+
+      if (w.isEmpty() || w.size() > 9 || ASKS.contains(w.get(first)) || w.stream().anyMatch(NOT::contains)) {
+         return out;
+      }
+
+      Boolean on = null;
+      StringBuilder b = new StringBuilder();
+      for (String t : w) {
+         if (ON.contains(t) || OFF.contains(t)) {
+            if (on != null && on != ON.contains(t)) {
+               return out;
+            }
+
+            on = ON.contains(t);
+         } else if (!small(t)) {
+            b.append(t);
+         }
+      }
+
+      String a = sound(b.toString()), hit = null;
+      if (on == null || a.length() < 4) {
+         return out;
+      }
+
+      double best = 0.4, second = 1.0;
+      for (String n : names) {
+         String e = sound(key(n));
+         if (e.length() < 4) {
+            continue;
+         }
+
+         double d = steps(a, e) / (double)Math.max(a.length(), e.length());
+         if (d < best) {
+            second = best;
+            best = d;
+            hit = n;
+         } else if (d < second) {
+            second = d;
+         }
+      }
+
+      if (hit != null && second > best + 0.02) {
+         out.put(hit, on);
+      }
+
+      return out;
+   }
+
+   private static final Set<String> YES = Set.of("ja", "jo", "jap", "jup", "jawohl", "joa", "genau", "klar", "richtig", "stimmt", "gerne", "yes", "yep", "yeah", "yup", "sure", "right", "correct", "exactly");
+
+   /** Ist das einfach nur ein Ja? */
+   public static boolean yes(String text) {
+      String[] w = fold(text).strip().split("[^\\p{L}]+");
+      return w.length > 0 && w.length < 5 && YES.contains(w[0]) && java.util.Arrays.stream(w).noneMatch(NOT::contains);
+   }
+
+   /** So viele Buchstaben unterscheiden sich. Über 2 zählt nicht mehr. */
+   static int distance(String a, String b) {
+      return Math.abs(a.length() - b.length()) > 2 ? 9 : steps(a, b);
+   }
+
+   private static int steps(String a, String b) {
+      int[] row = new int[b.length() + 1];
+      for (int j = 0; j < row.length; j++) {
+         row[j] = j;
+      }
+
+      for (int i = 1; i <= a.length(); i++) {
+         int old = row[0];
+         row[0] = i;
+         for (int j = 1; j < row.length; j++) {
+            int c = Math.min(Math.min(row[j], row[j - 1]) + 1, old + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1));
+            old = row[j];
+            row[j] = c;
+         }
+      }
+
+      return row[b.length()];
+   }
+}
