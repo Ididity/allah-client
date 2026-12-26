@@ -13,10 +13,12 @@ for n in [l['name'] for s in('client','common') for l in lj['libraries'].get(s,[
     _,q,c=n.split(':'); cp.append(f'{S}/fl/{q}-{c}.jar')
 cp+=[x for x in glob.glob(f'{S}/mc/{v}/libs/**/*.jar',recursive=True) if not re.match(r'asm(-\w+)?-\d',os.path.basename(x))]+[f'{S}/mc/{v}/client.jar']
 e=dict(os.environ,LIBGL_ALWAYS_SOFTWARE='1',SDL_AUDIODRIVER='dummy',SDL_VIDEO_X11_FORCE_EGL='1',SDL_VIDEO_FORCE_EGL='1',LP_NUM_THREADS='1'); e.pop('JAVA_TOOL_OPTIONS',None)
-cmd=['xvfb-run','-a','-s','-screen 0 320x200x24','/usr/lib/jvm/java-25-openjdk-amd64/bin/java','-Xmx1100M','-Xms500M','-XX:+UseSerialGC','-XX:TieredStopAtLevel='+os.environ.get('TIER','4'),'-XX:CICompilerCount='+('1' if os.environ.get('TIER')=='1' else '2'),
+BILD='bench.bild=true' in os.environ.get('X','') or 'bench.film=' in os.environ.get('X',''); W,H=('854','480') if BILD else ('320','200')
+if 'bench.stil=true' in os.environ.get('X',''): W,H='1280','720'
+cmd=['xvfb-run','-a','-s',f'-screen 0 {W}x{H}x24','/usr/lib/jvm/java-25-openjdk-amd64/bin/java','-Xmx1100M','-Xms500M','-XX:+UseSerialGC','-XX:TieredStopAtLevel='+os.environ.get('TIER','4'),'-XX:CICompilerCount='+('1' if os.environ.get('TIER')=='1' else '2'),
  '-Dfabric.client.gametest=true','-Dfabric.client.gametest.disableNetworkSynchronizer=true',f'-Dorg.lwjgl.system.SharedLibraryExtractPath={d}/natives','-Dallahclient.ttapdebug=true',
  f'-Dbench.from={a}',f'-Dbench.to={b}',f'-Dbench.step={step}',*os.environ.get('X','').split(),'--add-opens','java.base/java.lang=ALL-UNNAMED','--enable-native-access=ALL-UNNAMED','-cp',':'.join(cp),
- 'net.fabricmc.loader.impl.launch.knot.KnotClient','--username','Test','--version',v,'--gameDir',d,'--assetsDir',d+'/assets','--assetIndex',ai,'--uuid','00000000000000000000000000000000','--accessToken','0','--width','320','--height','200']
+ 'net.fabricmc.loader.impl.launch.knot.KnotClient','--username','Test','--version',v,'--gameDir',d,'--assetsDir',d+'/assets','--assetIndex',ai,'--uuid','00000000000000000000000000000000','--accessToken','0','--width',W,'--height',H]
 t=time.time()
 with open(f'{d}/out.log','w') as o:
     p=subprocess.Popen(cmd,cwd=d,stdout=o,stderr=subprocess.STDOUT,env=e,start_new_session=True)

@@ -1,0 +1,45 @@
+Mach Kill Aura an|+Kill Aura
+mach mal bitte killaura aus|-Kill Aura
+Kill Aura an|+Kill Aura
+Fullbright aus bitte|-Fullbright
+Schalte Kill Aura und Fullbright ein|+Kill Aura, +Fullbright
+Schalt Auto Totem ab|-Auto Totem
+Mach Kill Aura an und Fullbright aus|+Kill Aura, -Fullbright
+Kannst du Auto T-Tap anmachen?|+Auto T-Tap
+Kannst du mal eben Auto D-Tap ausschalten|-Auto Dtap
+Aktiviere X-Ray|+X-Ray
+Deaktiviere X-Ray und aktiviere ESP|-X-Ray, +ESP
+turn on fullbright|+Fullbright
+turn fullbright off please|-Fullbright
+enable kill aura and disable sprint|+Kill Aura, -Sprint
+Schalte Kill Aura, Reach und Hitboxes aus|-Kill Aura, -Reach, -Hitboxes
+Was macht Kill Aura?|
+Wie mache ich Kill Aura an?|
+Ist Kill Aura an?|
+Soll ich Kill Aura anmachen?|
+Wenn ich Kill Aura anmache, werde ich dann gebannt?|
+Gib mir ein Kill Aura Tipp|
+Mach Kill Aura nicht an|
+Wie baue ich eine Fackel an die Wand?|
+Erzähl mir einen Witz über Minecraft|
+Hey, mach Fly an|+Fly
+Ok dann mach den Zoom wieder aus|-Zoom
+Mach alles aus|-*
+Schalte alles ab|-*
+Mach alles an|
+Mach Full Bright an|+Fullbright
+Mach Fullbrigt an|+Fullbright
+Mach Auto Totem an, Auto Armor auch|+Auto Totem, +Auto Armor
+Denk mal an Kill Aura und sag was dazu|
+Ich hab Speed an und werde immer zurückgesetzt|
+Mach die Stun Slam an|+Stun Slam
+Stell die Trajectories aus|-Trajectories
+Mach mir ein Rezept für eine Spitzhacke|
+Kannst du Reach und Kill Aura deaktivieren und Fullbright aktivieren|-Reach, -Kill Aura, +Fullbright
+starte den Area Miner|+Area Miner
+Stopp Area Miner|-Area Miner
+Können wir mal über Speed reden|
+Mach das Licht an|
+Warum geht Auto Totem aus?|
+Mach Kill Aura aus und voll Box an|-Kill Aura, +Fullbox
+Mach voll Bright an|+Fullbright

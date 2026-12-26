@@ -1,0 +1,5 @@
+Tests für die KI im Spiel. @ABLAGE@ steht wie in test/bench/werkzeug für einen beliebigen Arbeitsordner.
+WishTest prüft, welche Module sie bei einem Satz schaltet: wuensche*.txt sind klare Sätze, raten*.txt undeutliche, bei denen sie nachfragen soll. In gehoert.txt steht, wie das Modell echte Aufnahmen schon falsch verstanden hat.
+OrderTest prüft, ob ein Satz überhaupt eine Aufforderung ist. rolle.txt enthält alle Modulnamen.
+server.sh startet das Modell ohne Spiel, natur*.py erzeugen gesprochene Testsätze, sprache.py, natursprache.py und stille.py messen, was es davon versteht.
+WinTest, bau.sh und los.sh prüfen den Windows-Teil in einem simulierten Windows. feder.py spielt Sprachdateien in das simulierte Mikrofon.

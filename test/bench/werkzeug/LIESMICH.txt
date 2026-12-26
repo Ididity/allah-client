@@ -1,3 +1,6 @@
 Skripte für die Testanlage (viele Kämpfe, Wege und Bereiche gleichzeitig durchspielen und auswerten).
 @ABLAGE@ steht für einen beliebigen Arbeitsordner. Zum Benutzen die Dateien dorthin kopieren und @ABLAGE@ durch seinen Pfad ersetzen,
 die .py-Dateien gehören in den Unterordner tools. b1.sh baut nur 26.4.1, b.sh alle fünf Versionen, q.sh stellt einen Lauf an, st.sh zeigt den Stand.
+Eine Version freigeben: fertig19.sh baut alles und legt es beiseite, alles19.sh prüft genau diese Dateien (als Mod in fünf Versionen, injiziert in vier, dazu Stun Slam),
+exe19.sh und gotest19.sh bauen und prüfen das Programm, hoch19.sh nimmt es nur auf, wenn alles sauber war, online19.sh vergleicht danach das Hochgeladene.
+livekampf.sh kämpft im injizierten Spiel, reden.sh spricht im echten Spiel mit der KI, wine.sh startet Windows-Programme.

@@ -1,8 +1,8 @@
 import sys,glob,re,collections
 # zwei.py <neu> [alt] [-v] : Stand eines Laufs, auch mitten drin. Mit alt: nur dieselben Kämpfe vergleichen
-sys.path.insert(0,'/tmp/claude-0/s/299574093942/scratchpad/tools')
+sys.path.insert(0,'@ABLAGE@/tools')
 import benchsum
-S='/tmp/claude-0/s/299574093942/scratchpad/'
+S='@ABLAGE@/'
 def ld(n):
     out={}
     for f in (glob.glob(S+f'bench/{n}.log') if not glob.glob(S+f'run/bench-{n}-*/out.log') else sorted(glob.glob(S+f'run/bench-{n}-*/out.log'))):

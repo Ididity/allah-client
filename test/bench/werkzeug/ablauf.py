@@ -1,6 +1,6 @@
 import sys,glob,re
 # ablauf.py <lauf> <nr> [zeilen] : der Kampf ohne die Rechen-Zeilen, auch während der Lauf noch läuft
-S='/tmp/claude-0/s/299574093942/scratchpad/'
+S='@ABLAGE@/'
 n,want=sys.argv[1],int(sys.argv[2]); most=int(sys.argv[3]) if len(sys.argv)>3 else 60
 fs=sorted(glob.glob(S+f'run/bench-{n}-*/out.log')) or glob.glob(S+f'bench/{n}.log')
 for f in fs:

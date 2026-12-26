@@ -1,8 +1,8 @@
 import sys,glob,re,collections
 # wild.py <läufe…> [-v] : Sondersituationen nach Art, auch mitten im Lauf
-sys.path.insert(0,'/tmp/claude-0/s/299574093942/scratchpad/tools')
+sys.path.insert(0,'@ABLAGE@/tools')
 import benchsum
-S='/tmp/claude-0/s/299574093942/scratchpad/'
+S='@ABLAGE@/'
 rows={}
 for n in [a for a in sys.argv[1:] if not a.startswith('-')]:
     for f in (sorted(glob.glob(S+f'run/bench-{n}-*/out.log')) or glob.glob(S+f'bench/{n}.log')):

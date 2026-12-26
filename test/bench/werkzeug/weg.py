@@ -1,6 +1,6 @@
 import sys,re,collections
 # weg.py <lauf> : Ergebnis vom Lauftest je Landschaft
-S='/tmp/claude-0/s/299574093942/scratchpad/bench/'
+S='@ABLAGE@/bench/'
 for n in sys.argv[1:]:
     k=collections.defaultdict(list); bad=[]
     for l in open(S+n+'.log',errors='replace'):

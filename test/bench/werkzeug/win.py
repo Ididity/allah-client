@@ -1,0 +1,39 @@
+import json,os,subprocess,time,shutil,sys,glob,random
+from concurrent.futures import ThreadPoolExecutor
+S='@ABLAGE@'; v='26.4.1'; j=json.load(open(f'{S}/mc/{v}/version.json')); W=S+'/wine.sh'
+cp=[];todo=[]
+def ok(l):
+    r=l.get('rules'); 
+    if not r: return True
+    a=False
+    for x in r:
+        if 'os' not in x or x['os'].get('name')=='windows': a=x['action']=='allow'
+    return a
+for l in j['libraries']:
+    a=l.get('downloads',{}).get('artifact')
+    if ok(l) and a and 'arm64' not in a['path'] and 'x86' not in a['path'].split('natives')[-1]:
+        p=f'{S}/winlibs/{a["path"]}'; cp.append(p)
+        if not os.path.exists(p): os.makedirs(os.path.dirname(p),exist_ok=True); todo.append((p,a['url']))
+with ThreadPoolExecutor(12) as e: list(e.map(lambda t: subprocess.check_call(['curl','-sSfo',*t]),todo))
+z=lambda p:'Z:'+p.replace('/','\\')
+d='/root/wtest/game'; shutil.rmtree(d,ignore_errors=True); os.makedirs(d+'/assets/indexes'); os.makedirs(d+'/natives'); ai=j['assetIndex']['id']
+open(f'{d}/assets/indexes/{ai}.json','w').write('{"objects":{}}'); shutil.copytree(f'{S}/run/{v}/saves/New World',d+'/saves/welt'); shutil.copy(f'{S}/run/{v}/options.txt',d)
+cp.append(f'{S}/mc/{v}/client.jar')
+disp=':'+str(random.randint(1000,1900)); X=subprocess.Popen(['Xvfb',disp,'-screen','0','1280x720x24','+extension','GLX'],stderr=subprocess.DEVNULL); time.sleep(1)
+e=dict(os.environ,DISPLAY=disp)
+log=open(d+'/out.log','w')
+g=subprocess.Popen([W,f'{S}/winrt/java/bin/javaw.exe' if 0 else f'{S}/winrt/java/bin/java.exe','-Xmx2200M','-Djava.security.properties='+z('/root/wtest/sec'),'-Dio.netty.machineId=00:11:22:33:44:55:66:77','-Dio.netty.processId=77','--enable-native-access=ALL-UNNAMED','-cp',';'.join(z(p) for p in cp),'net.minecraft.client.main.Main','--username','Test','--version',v,'--gameDir',z(d),'--assetsDir',z(d+'/assets'),'--assetIndex',ai,'--uuid','0'*32,'--accessToken','0','--quickPlaySingleplayer','welt'],env=e,stdout=log,stderr=subprocess.STDOUT,cwd=d)
+t=time.time(); say=lambda *a: print(f'{time.time()-t:5.1f}s',*a,flush=True)
+def exe(*a):
+    r=subprocess.run([W,'/home/user/allah-client/dist/AllahInjector.exe',*a],env=e,capture_output=True,text=True,timeout=90); say(a,'->',(r.stdout+r.stderr).strip()[-700:]); return r.stdout
+try:
+    while time.time()-t<float(os.environ.get('W','90')) and g.poll() is None and 'joined the game' not in open(d+'/out.log',errors='replace').read(): time.sleep(1)
+    say('Welt' if 'joined the game' in open(d+'/out.log',errors='replace').read() else 'keine Welt', g.poll()); time.sleep(6)
+    subprocess.run(['import','-window','root',S+'/win1.png'],env=e)
+    l=exe('-list')
+    if l.strip().startswith('['):
+        for x in json.loads(l):
+            exe('-inject',str(x['pid'])); time.sleep(6); subprocess.run(['import','-window','root',S+'/win2.png'],env=e); exe('-list'); exe('-eject',str(x['pid'])); time.sleep(3); subprocess.run(['import','-window','root',S+'/win3.png'],env=e); exe('-inject',str(x['pid']))
+    say('läuft noch' if g.poll() is None else 'WEG')
+finally:
+    subprocess.run([W,'wineboot','-k'],env=e,timeout=20); X.kill()
