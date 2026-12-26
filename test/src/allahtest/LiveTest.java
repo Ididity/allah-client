@@ -122,6 +122,24 @@ public class LiveTest {
       for (BlockPos b : BlockPos.betweenClosed(wall.offset(-1, -1, -1), wall.offset(1, 1, 1))) mc.level.setBlock(b, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2);
    }
 
+   /** Wartet, bis so viele neue Bilder gezeichnet sind, höchstens zehn Sekunden. */
+   private static String frames(int n) throws Exception {
+      java.lang.reflect.Field f = allahclient.render.Projector.class.getDeclaredField("at");
+      f.setAccessible(true);
+      long start = System.currentTimeMillis(), last = f.getLong(null);
+      int k = 0;
+      while (k < n && System.currentTimeMillis() - start < 10000L) {
+         Thread.sleep(5L);
+         long now = f.getLong(null);
+         if (now != last) {
+            last = now;
+            k++;
+         }
+      }
+
+      return k + " Bilder in " + (System.currentTimeMillis() - start) + " ms";
+   }
+
    static void looked() {
       Minecraft mc = Minecraft.getInstance();
       StringBuilder seen = new StringBuilder();
@@ -322,8 +340,13 @@ public class LiveTest {
       Minecraft mc = Minecraft.getInstance();
       switch (phase) {
          case "on" -> {
+            // Nach dem Injizieren lädt das Spiel Texturen und Töne neu und steht dabei. Erst danach bewegt sich wieder etwas
+            for (int i = 0; i < 200 && on(() -> mc.gui.overlay() != null); i++) Thread.sleep(100);
+            Thread.sleep(500);
             on(() -> { look(); return 0; });
-            Thread.sleep(700);
+            // Gesehen zählt erst, was in einem neuen Bild war. Direkt nach dem Laden kann ein Bild hier lange dauern
+            System.out.println("[PROBE] " + frames(4));
+            Thread.sleep(300);
             on(() -> { looked(); return 0; });
             check("Live an, in einer Welt", Live.on && on(() -> mc.level != null && ServerGate.allowed()));
             for (Module m : Modules.ALL) {
