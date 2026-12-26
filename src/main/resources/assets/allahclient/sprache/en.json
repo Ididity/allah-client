@@ -2764,5 +2764,8 @@
   "Unsichere Adresse": "Unsafe address",
   "Fehler": "Error",
   "Totems in eigenem Slot": "Totems in their own slot",
-  "Wie viele Totems er noch hat, dahinter die verbrauchten. 5: genau, das geht nur in deiner eigenen Welt. ≈5: ihr habt dasselbe Kit bekommen, davon sind seine verbrauchten abgezogen. 1+: mindestens so viele. ?: noch keins gesehen. In sein Inventar lässt dich kein Server schauen": "How many totems he still has, followed by the ones he used. 5: exact, only possible in your own world. ≈5: you both got the same kit, minus the ones he used. 1+: at least that many. ?: none seen yet. No server lets you look into his inventory"
+  "Wie viele Totems er noch hat, dahinter die verbrauchten. 5: genau, das geht nur in deiner eigenen Welt. ≈5: ihr habt dasselbe Kit bekommen, davon sind seine verbrauchten abgezogen. 1+: mindestens so viele. ?: noch keins gesehen. In sein Inventar lässt dich kein Server schauen": "How many totems he still has, followed by the ones he used. 5: exact, only possible in your own world. ≈5: you both got the same kit, minus the ones he used. 1+: at least that many. ?: none seen yet. No server lets you look into his inventory",
+  "Du wurdest getroffen": "You got hit",
+  "Abgebrochen, weil ein Menü offen ist": "Stopped because a menu is open",
+  "Gegner blockt mit dem Schild": "Enemy is blocking with the shield"
 }

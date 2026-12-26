@@ -32,12 +32,6 @@ public final class Planner {
    public static final int GROUND = Integer.getInteger("allahclient.ground", 16);
    /** Beim Laufen ziele ich dahin, wo er in so vielen Ticks ist. */
    private static final int LEAD = 8;
-   private static final boolean BOUND = !Boolean.getBoolean("allahclient.nobound");
-   /** So viel weiter als der Abstand zum Stehenbleiben muss es noch sein, damit sich ein Sprung lohnt. */
-   private static final double FAR = 2.5;
-   /** Renne ich mit Sprüngen hinterher? Das ist ein Viertel schneller, aber in der Luft schleudert mich eine Explosion auch viel weiter weg. */
-   public boolean bound;
-   private double far;
    private int ground = GROUND;
    /** Reserve beim Schaden, die auf diesem Server nötig ist. */
    private double reserve;
@@ -361,6 +355,8 @@ public final class Planner {
    /** So viele Obsidian habe ich in diesem Ablauf schon gesetzt, so viele sollen reichen, und so viel an Aussicht kostet jeder weitere. */
    public int stones, enough = 99;
    public double stone;
+   /** Beim T-Tap kommt nichts unter ihn, nur neben ihn. */
+   public boolean aside;
    private final byte[][] used = new byte[DEEP][400];
    private final int[] near = new int[400];
    /** Welche ersten Plätze zuletzt wann ganz durchgerechnet wurden. Jeden Tick kommen andere dran. */
@@ -428,7 +424,6 @@ public final class Planner {
       m.ground = true;
       m.run = false;
       this.reset();
-      this.bound = false;
       this.dream = true;
    }
 
@@ -506,7 +501,6 @@ public final class Planner {
    public void reset() {
       this.cap = 0L;
       this.slid = 0;
-      this.bound = false;
       this.holes.clear();
       this.shots = 0;
       this.value = 0.0;
@@ -610,24 +604,9 @@ public final class Planner {
       return m.mind(Spots.mine());
    }
 
-   /** Soll ich auf dem Weg zu einer Stelle, die noch so weit weg ist, springen? */
-   public boolean bounds(double left, double stop) {
-      return this.bound && left > stop + FAR;
-   }
-
-   /** Rechnet auch, ob es mit Sprüngen hinterher besser geht, und nimmt das Bessere. */
+   /** Fehlt am Ende noch ein Totem, gleich noch einmal gründlicher. */
    public boolean weigh() {
       boolean ok = this.think(false);
-      if (BOUND && this.walk && this.far >= this.stop + FAR && this.own[0][0].ground && mc.player.isSprinting() && this.worth() <= this.goal - 0.15) {
-         double v = this.value;
-         this.bound = !this.bound;
-         ok = this.think(false);
-         if (this.value < v + (this.bound ? 0.12 : 0.0)) {
-            this.bound = !this.bound;
-            ok = this.think(false);
-         }
-      }
-
       return this.worth() < this.goal - 0.6 ? this.think(true) : ok;
    }
 
@@ -783,7 +762,6 @@ public final class Planner {
     */
    public java.util.List<Shot> clear(BlockPos only, int most) {
       long now = Inv.now();
-      this.bound = false;
       this.dream = false;
       this.read(now);
       this.fresh();
@@ -1401,6 +1379,7 @@ public final class Planner {
       this.stones = o.stones;
       this.enough = o.enough;
       this.stone = o.stone;
+      this.aside = o.aside;
       this.block = o.block;
       this.reach = o.reach;
       this.stop = o.stop;
@@ -1409,7 +1388,6 @@ public final class Planner {
       this.jumpX = o.jumpX;
       this.jumpY = o.jumpY;
       this.jumpZ = o.jumpZ;
-      this.bound = o.bound;
       this.his.set(o.his);
       this.me.set(o.me);
       this.hisFree = o.hisFree;
@@ -1426,7 +1404,6 @@ public final class Planner {
       this.kbRes = o.kbRes;
       this.held = o.held;
       this.full = o.full;
-      this.far = o.far;
       this.face = o.face;
       this.holes.clear();
       this.holes.addAll(o.holes);
@@ -1556,13 +1533,11 @@ public final class Planner {
       this.goalY = to.y;
       this.goalZ = to.z;
       this.own[0][0].from(this.dream ? this.dreamOwn : this.self());
-      this.far = Math.hypot(to.x - this.own[0][0].x, to.z - this.own[0][0].z);
       this.face = this.dream ? Math.atan2(this.foe[0][0].z - this.own[0][0].z, this.foe[0][0].x - this.own[0][0].x) : Math.toRadians(mc.player.getYRot() + 90.0F);
       if (this.oldFrom < this.olds && !this.oldHit[this.oldFrom]) {
          long q = this.oldPos[this.oldFrom];
          this.face = Math.atan2(BlockPos.getZ(q) + 0.5 - this.own[0][0].z, BlockPos.getX(q) + 0.5 - this.own[0][0].x);
       }
-
 
       for (int k = 0; k < N; k++) {
          Flight m = this.own[0][k + 1].from(this.own[0][k]);
@@ -1574,10 +1549,6 @@ public final class Planner {
          Flight g = this.foe[0][Math.min(N, Math.min(d, k + LEAD))];
          this.steer(m, g, this.stop);
          m.step();
-      }
-
-      if (this.jumpAt > 0) {
-         this.far = 0.0;
       }
 
       this.ownFrom[0] = 0;
@@ -1632,6 +1603,25 @@ public final class Planner {
       return g.solid(x, y + 2, z) || g.solid(x, y + 1, z) && g.solid(x, y + 3, z);
    }
 
+   /** Liegt in dieser Richtung gleich Obsidian? Da springe ich nicht hinauf, denn darauf steht gleich ein Crystal. */
+   public static boolean base(double x, double y, double z, double dx, double dz) {
+      return base(Grid.MAIN, x, y, z, dx, dz);
+   }
+
+   private static boolean base(Grid g, double x, double y, double z, double dx, double dz) {
+      int h = Mth.floor(y + 0.05);
+
+      for (int a = Mth.floor(x + dx * 0.4 - 0.3); a <= Mth.floor(x + dx * 0.4 + 0.3); a++) {
+         for (int b = Mth.floor(z + dz * 0.4 - 0.3); b <= Mth.floor(z + dz * 0.4 + 0.3); b++) {
+            if ((g.mark(a, h, b) & Grid.BASE) != 0) {
+               return true;
+            }
+         }
+      }
+
+      return false;
+   }
+
    /** Laufen wie nachher auch in echt: auf die Stelle zu, bis ich nah genug bin. */
    private void steer(Flight m, Flight g, double stop) {
       double dx = g.x - m.x, dz = g.z - m.z, l = Math.sqrt(dx * dx + dz * dz);
@@ -1648,7 +1638,7 @@ public final class Planner {
       double v = this.pace * (m.run ? 1.3 : 1.0) * 0.98 * (1.0 - 0.3 * part * (1.0 - part));
       m.ix = dx / l * v;
       m.iz = dz / l * v;
-      if (m.ground && m.rest == 0 && (m.stuck || this.bound && m.run && l > stop + FAR && Math.abs(turn) < 0.6)) {
+      if (m.ground && m.rest == 0 && m.stuck && !base(this.grid, m.x, m.y, m.z, dx / l, dz / l)) {
          if (m.run) {
             m.jx = Math.cos(this.face) * 0.2;
             m.jz = Math.sin(this.face) * 0.2;
@@ -1828,12 +1818,12 @@ public final class Planner {
          }
 
          int o = -1, early = l == 0 ? 999 : this.pre[l] == -9 ? Math.max(this.obs0[0], this.turn(s)) : this.pre[l] + turn;
-         if (early + turn <= this.start[l] && this.near(this.own(l, early), s, most) && this.open(l, early, s, true)) {
+         if (early + turn <= this.start[l] && this.near(this.own(l, early), s, most) && this.fits(l, early, s, true)) {
             // Vor dem letzten Schritt war noch Zeit, ihn schon hinzulegen
             o = early;
          } else {
             for (int k = Math.max(this.start[l] + turn, this.obs0[l]); k <= this.obs0[l] + 9 && k <= until; k++) {
-               if (this.near(this.own(l, k), s, most) && this.open(l, k, s, true)) {
+               if (this.near(this.own(l, k), s, most) && this.fits(l, k, s, true)) {
                   o = k;
                   break;
                }
@@ -1851,7 +1841,7 @@ public final class Planner {
       }
 
       for (int k = c; k <= c + 9 && k <= until; k++) {
-         if (this.touch(this.own(l, k), s, most) && this.open(l, k, s, false)) {
+         if (this.touch(this.own(l, k), s, most) && this.fits(l, k, s, false)) {
             this.cryAt[l][i] = k;
             return k + Math.max(this.lag, this.gapCry[which]);
          }
@@ -1960,6 +1950,20 @@ public final class Planner {
       }
 
       return g < 0.0 ? 1.0 - 1.6 * LOOSE : g < 0.06 ? 1.0 - 0.6 * LOOSE : 1.0;
+   }
+
+   /** Fliegt er in der Luft über diesem Block, oder fast? */
+   private static boolean over(Flight f, Spot s) {
+      double r = f.half + 0.6;
+      return Math.abs(f.x - s.x - 0.5) < r && Math.abs(f.z - s.z - 0.5) < r && f.y > s.y + 1.05;
+   }
+
+   /** So viel schlechter ist ein Crystal, der erst später unter ihm hochgeht, obwohl er daneben gesetzt war. */
+   private static final double UNDER = Double.parseDouble(System.getProperty("allahclient.drunter", "0.15"));
+
+   /** Kann ich hier in diesem Tick setzen? Beim T-Tap nicht unter ihn, weder da, wo er ist, noch da, wo ich ihn sehe. */
+   private boolean fits(int l, int k, Spot s, boolean block) {
+      return this.open(l, k, s, block) && !(this.aside && (over(this.foe(l, k), s) || over(this.view(l, k), s)));
    }
 
    /** Steht in diesem Tick keiner im Weg, wenn hier der Block (oder der Crystal darauf) hinkommt? */
@@ -2152,7 +2156,7 @@ public final class Planner {
                v *= 1.0 + this.hope(e, m, s, d, wait, next, left == 3 && this.strike > 0.0F && this.like > 0.0, this.stones + this.stock[0] - this.stock[l] + (this.obsAt[l][i] >= 0 ? 1 : 0) >= this.enough, t >= this.mySafe[l]);
             }
 
-            v -= more + this.idle(l, t, left);
+            v -= more + this.idle(l, t, left) + (this.aside && over(e, s) ? UNDER : 0.0);
             if (l == 0 && !this.tossing) {
                Long was = (this.until != 0L ? this.seen : this.tries).get(BlockPos.asLong(s.x, s.y, s.z));
                if (was != null && was < this.time && this.time - was < (this.until != 0L ? 6L : 4L)) {
@@ -2529,7 +2533,7 @@ public final class Planner {
          }
 
          // Selbst wenn danach alles klappt, wäre es nicht besser
-         double stone = this.extra(l, i) + this.idle(l, t, left), top = sure + 0.016 - this.hurry * t - stone;
+         double stone = this.extra(l, i) + this.idle(l, t, left) + (this.aside && over(e, s) ? UNDER : 0.0), top = sure + 0.016 - this.hurry * t - stone;
          if (!wear && best > 0.0 && (left > 1 ? top + sure * this.roofs(this.after(l, t), left - 1, this.strike > 0.0F) : top) <= best) {
             this.cause = -1;
             return SKIP;

@@ -200,6 +200,7 @@ public final class Sync {
       for (int i = 0; i < FRAMES; i++) {
          nanos = t + (long)((i + 0.5) * 5.0E7 / FRAMES);
          Rot.frame();
+         Bench.camera(i, FRAMES);
       }
 
       nanos = t + 50000000L;

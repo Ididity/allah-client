@@ -611,7 +611,7 @@ public final class Crystal {
 
       @Override
       public void afterAttack(Entity var1) {
-         if (!this.ours && this.step < 0 && this.start.is(0) && this.sprintNoKb && var1 instanceof LivingEntity var2 && this.fresh(var2)) {
+         if (!this.ours && this.step < 0 && this.start.is(0) && this.sprintNoKb && var1 instanceof LivingEntity var2 && Dmg.raised(var2, 0) < 0 && this.fresh(var2)) {
             this.begin(var2);
             log(
                String.format(
@@ -744,7 +744,6 @@ public final class Crystal {
          }
 
          this.held = 0;
-         this.gaze = null;
          this.enemy = var1;
          this.life = 0;
          this.brokenId = -1;
@@ -879,14 +878,18 @@ public final class Crystal {
       private double next;
       /** Wann mein letzter Schlag war, der ihn hochheben soll. */
       private long hitAt;
-      private float drift;
+      /** In diese Richtung zum Blick laufe ich mit den Tasten gerade, und seit so vielen Ticks. */
+      private float keys;
+      private int steady;
+      private static final float HOLD = Float.parseFloat(System.getProperty("allahclient.halten", "35"));
+      private static final double TAP = Double.parseDouble(System.getProperty("allahclient.tippen", "0.25"));
       private static final boolean TRACE = Boolean.getBoolean("allahclient.ttaptrace");
       private int misses;
 
       private void smart() {
          Pvp.busy = Math.max(Pvp.busy, 2);
          long now = Inv.now();
-         if (this.enemy == null || mc.gui.screen() != null && !(mc.gui.screen() instanceof allahclient.gui.HiddenInventory)) {
+         if (this.enemy == null) {
             this.finish();
             return;
          }
@@ -928,7 +931,6 @@ public final class Crystal {
          if (goal <= 0) {
             this.stopWalk();
             this.guard();
-            this.watch();
             if (this.pops >= 3 || this.hopes.isEmpty()) {
                this.done();
             }
@@ -936,7 +938,6 @@ public final class Crystal {
             return;
          }
 
-         this.gaze = null;
          if (this.hitAt == this.lastAttack && now - this.lastAttack == lag + 4L && !Dmg.landed(this.enemy)) {
             // Der Server hat den Schlag nicht gezählt
             if (++this.misses > 2) {
@@ -1078,7 +1079,6 @@ public final class Crystal {
          if (bonus && (!ok || s.hit || s.soft || s.sure < 0.6)) {
             this.stopWalk();
             this.guard();
-            this.watch();
             if (this.pops >= 2 || this.hopes.isEmpty()) {
                this.done();
             }
@@ -1176,7 +1176,7 @@ public final class Crystal {
                log(String.format(Locale.ROOT, "Perle gelandet bei %.2f %.2f %.2f, gerechnet %.2f %.2f %.2f, %d Ticks später als gedacht", p.x, p.y, p.z, this.tossTo.x, this.tossTo.y, this.tossTo.z, now - this.tossAt));
                this.tossAt = -1L;
                this.landed = now;
-               this.drift = 0.0F;
+               this.steady = 0;
             } else if (now > this.tossAt + 6L) {
                log("Perle kam nicht an");
                this.tossAt = -1L;
@@ -1533,6 +1533,7 @@ public final class Crystal {
          b.stones = this.stones;
          b.enough = this.dtap ? 1 : 2;
          b.stone = this.dtap ? STONE * 0.25 : STONE;
+         b.aside = !this.dtap;
          b.tossIn = this.pearls() ? (int)Math.max(0L, this.tossed + Pace.wait(20, true) - 1 - now) : 999;
       }
 
@@ -2135,7 +2136,7 @@ public final class Crystal {
 
          boolean there = Act.crystalBase(n.spot.pos());
          this.preselect(there ? Items.END_CRYSTAL : Items.OBSIDIAN);
-         this.look(this.where(b, n.spot.pos(), there, there ? n.cry : n.obs));
+         this.look(this.where(b, n.spot.pos(), there, there ? n.cry : n.obs), there ? n.cry : n.obs);
       }
 
       /** Wohin ich gleich klicke. Geht es von hier noch nicht, dann so, wie es von der Stelle aus passt, an der ich dann bin. */
@@ -2150,6 +2151,11 @@ public final class Crystal {
       }
 
       private void look(Vec3 to) {
+         this.look(to, 0);
+      }
+
+      /** Dreht dorthin. in: So viele Ticks ist noch Zeit bis zum Klick, die nutze ich aus, statt hinzuspringen und dann zu warten. */
+      private void look(Vec3 to, int in) {
          if (this.rotate.value) {
             if (this.tossAt >= 0L) {
                // Die Perle ist noch unterwegs: schon so schauen, wie es nach der Landung passt
@@ -2158,7 +2164,7 @@ public final class Crystal {
                return;
             }
 
-            Rot.look(() -> to, this.turn(), 0.0, 26);
+            Rot.look(() -> to, this.turn(), 0.0, 26, Math.max(0.0, in - 0.6));
             Rot.lead(this.brain.stride());
          }
       }
@@ -2196,11 +2202,11 @@ public final class Crystal {
                b.avoid(p, 3);
             }
 
-            this.look(this.where(b, p, false, in));
+            this.look(this.where(b, p, false, in), in);
             return;
          }
 
-         this.look(h.getLocation());
+         this.look(h.getLocation(), in);
          BlockHitResult on = this.rotate.value ? Act.aimed(p) : h;
          if (in <= 0 && b.patient) {
             // Reicht auch später noch: solange weiterrechnen
@@ -2241,11 +2247,11 @@ public final class Crystal {
                b.avoid(p, 3);
             }
 
-            this.look(this.where(b, p, true, in));
+            this.look(this.where(b, p, true, in), in);
             return;
          }
 
-         this.look(h.getLocation());
+         this.look(h.getLocation(), in);
          BlockHitResult on = this.rotate.value ? Act.under(p) : h;
          if (in <= 0 && b.patient) {
             log("Crystal " + p.toShortString() + " kann noch warten");
@@ -2261,7 +2267,7 @@ public final class Crystal {
                } else {
                   this.arm(b, b.plan[0]);
                   Vec3 q = b.peek(b.plan[0]);
-                  this.look(q != null ? q : Act.top(p).getLocation().add(0.0, 0.8, 0.0));
+                  this.look(q != null ? q : Act.top(p).getLocation().add(0.0, 0.8, 0.0), b.plan[0].at);
                }
             } else {
                log("Crystal abgelehnt bei " + p.toShortString());
@@ -2280,7 +2286,7 @@ public final class Crystal {
             to = Act.point(c);
          }
 
-         this.look(to != null ? to : Act.top(p).getLocation().add(0.0, 0.8, 0.0));
+         this.look(to != null ? to : Act.top(p).getLocation().add(0.0, 0.8, 0.0), s.at);
          this.arm(b, s);
          if (c == null || s.at > 0) {
             return;
@@ -2339,43 +2345,7 @@ public final class Crystal {
             this.ahead(b, 1);
          } else if (3 - this.pops - this.hopes.size() <= 0) {
             this.guard();
-            this.watch();
          }
-      }
-
-      /** Dem schaue ich nach dem letzten Crystal noch kurz hinterher, bis dahin, und so weit war der Blick zuletzt noch weg. */
-      private LivingEntity gaze;
-      private long gazeTo;
-      private double off;
-
-      /** Alles gesprengt: kurz zu ihm hochschauen, wie er poppt, statt auf dem Boden hängen zu bleiben. */
-      private void watch() {
-         if (this.rotate.value && this.gaze != this.enemy) {
-            this.gaze = this.enemy;
-            this.gazeTo = Inv.now() + 8L;
-            this.off = 360.0;
-         }
-      }
-
-      private void watching() {
-         LivingEntity e = this.gaze;
-         if (e == null || this.step >= 0 && this.enemy != e) {
-            this.gaze = null;
-            return;
-         }
-
-         double d = Rot.angleTo(e.getBoundingBox().getCenter());
-         // Er ist da, es dauert zu lange, oder die Maus zieht gerade woanders hin
-         if (!e.isAlive() || e.isRemoved() || e.level() != mc.level || Inv.now() > this.gazeTo || d < 4.0 || d > this.off + 4.0) {
-            this.gaze = null;
-            return;
-         }
-
-         this.off = d;
-         Rot.look(() -> {
-            double k = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
-            return e.getBoundingBox().getCenter().add((e.getX() - e.xo) * (k - 1.0), (e.getY() - e.yo) * (k - 1.0), (e.getZ() - e.zo) * (k - 1.0));
-         }, 700.0, 0.0, 26, Math.max(0.0, this.gazeTo - Inv.now() - 5.0));
       }
 
       /** Alles gesprengt: sofort ein Totem in die Hand. */
@@ -2451,18 +2421,15 @@ public final class Crystal {
 
          Vec3 to = new Vec3(x - mc.player.getX(), 0.0, z - mc.player.getZ());
          this.goalY = y;
-         // Nicht über eine tiefe Kante laufen, auch wenn er dahinter fliegt
-         boolean go = to.length() > stop && !(mc.player.onGround() && Planner.edge(mc.player.getX(), mc.player.getY(), mc.player.getZ(), to.x / to.length(), to.z / to.length(), y));
+         // Nicht über eine tiefe Kante laufen, auch wenn er dahinter fliegt. Und nicht für jede Handbreit kurz antippen
+         boolean go = to.length() > stop + (this.steady > 0 ? 0.0 : TAP) && !(mc.player.onGround() && Planner.edge(mc.player.getX(), mc.player.getY(), mc.player.getZ(), to.x / to.length(), to.z / to.length(), y));
          // Die Tasten wirken erst im nächsten Tick, mit dem Blick von dann
          float turn = Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-to.x, to.z)) - Rot.soon());
-         // Es gibt nur acht Richtungen: was eine zu weit links liegt, gleicht die nächste rechts wieder aus
-         float a = 45.0F * Math.round(turn / 45.0F), other = a + (turn > a ? 45.0F : -45.0F), miss = go ? this.drift + turn : 0.0F;
-         if (Math.abs(miss - other) < Math.abs(miss - a)) {
-            a = other;
-         }
-
-         this.drift = go ? Compat.clamp(miss - a, -45.0F, 45.0F) : 0.0F;
-         a = Mth.wrapDegrees(a);
+         // Eine Hand tippt nicht jeden Tick andere Tasten: Solange die Richtung ungefähr stimmt, bleiben sie gedrückt
+         boolean same = this.steady > 0 && Math.abs(Mth.wrapDegrees(turn - this.keys)) < (this.steady < 4 ? HOLD + 25.0F : HOLD);
+         float a = same ? this.keys : Mth.wrapDegrees(45.0F * Math.round(turn / 45.0F));
+         this.steady = !go ? 0 : same ? this.steady + 1 : 1;
+         this.keys = a;
          float b = Math.abs(a);
          this.press(mc.options.keyUp, go && b < 67.5F);
          this.press(mc.options.keyDown, go && b > 112.5F);
@@ -2470,7 +2437,8 @@ public final class Crystal {
          this.press(mc.options.keyLeft, go && a < -22.5F && a > -157.5F);
          // Hält der Spieler selbst noch W, käme ich woanders an als ausgerechnet
          Press.go(go && b < 67.5F, go && b > 112.5F, go && a < -22.5F && a > -157.5F, go && a > 22.5F && a < 157.5F);
-         this.press(mc.options.keyJump, go && mc.player.onGround() && (mc.player.horizontalCollision || run && mc.player.isSprinting() && Math.abs(turn) < 34.0F && this.brain.bounds(to.length(), stop)));
+         // Nur über Stufen im Gelände, nie auf Obsidian: Sonst springe ich in den Crystal
+         this.press(mc.options.keyJump, go && mc.player.onGround() && mc.player.horizontalCollision && !Planner.base(mc.player.getX(), mc.player.getY(), mc.player.getZ(), to.x / to.length(), to.z / to.length()));
          this.chasing = true;
          this.dash(run && go && b < 67.5F && to.length() > stop + 1.0 && mc.player.getFoodData().getFoodLevel() > 6 && !mc.player.isUsingItem());
       }
@@ -2498,7 +2466,6 @@ public final class Crystal {
          this.goalY = Double.NaN;
          this.move();
          this.brake();
-         this.watching();
          if (TRACE && on) {
             log(String.format(Locale.ROOT, "Rechenzeit %.1f ms", (System.nanoTime() - t0) / 1.0E6));
          }
@@ -2533,7 +2500,40 @@ public final class Crystal {
          }
       }
 
+      /** So rot war ich im letzten Tick noch. */
+      private int sore;
+
+      /** Hat mich gerade jemand anderes getroffen? Der Schaden von meinen eigenen Crystals zählt nicht. */
+      private boolean struck() {
+         int was = this.sore;
+         this.sore = mc.player.hurtTime;
+         if (this.sore <= 0 || this.sore < was) {
+            return false;
+         }
+
+         net.minecraft.world.damagesource.DamageSource d = mc.player.getLastDamageSource();
+         return d != null && d.getEntity() != null && d.getEntity() != mc.player;
+      }
+
       private void move() {
+         boolean struck = this.struck();
+         if (this.step >= 0 && struck && !this.dtap) {
+            this.abort("Du wurdest getroffen");
+            return;
+         }
+
+         if (this.step >= 0 && this.enemy != null && Dmg.raised(this.enemy, 1) >= 0) {
+            this.abort("Gegner blockt mit dem Schild");
+            return;
+         }
+
+         if (this.step >= 0 && mc.gui.screen() != null && !(mc.gui.screen() instanceof allahclient.gui.HiddenInventory)) {
+            Notify.warn(this.name, "Abgebrochen, weil ein Menü offen ist");
+            log("Abbruch: Menü offen");
+            this.finish();
+            return;
+         }
+
          if (this.step >= 1) {
             this.smart();
             this.beside();
@@ -2547,7 +2547,7 @@ public final class Crystal {
 
          // Bis zum ersten Schlag, auch beim zweiten Anlauf
          Pvp.busy = Math.max(Pvp.busy, 2);
-         if (this.enemy == null || mc.gui.screen() != null && !(mc.gui.screen() instanceof allahclient.gui.HiddenInventory)) {
+         if (this.enemy == null) {
             this.finish();
          } else if (++this.life > 40) {
             this.abort("Ich komme nicht zum Schlagen");
@@ -2635,6 +2635,11 @@ public final class Crystal {
       }
 
       private boolean chasing;
+      /** Steht da, wo ich bei einem Sprung landen würde, ein Crystal? */
+      private boolean sharp(double dx, double dz) {
+         return !mc.level.getEntitiesOfClass(EndCrystal.class, mc.player.getBoundingBox().expandTowards(dx * 4.0, 0.0, dz * 4.0).inflate(1.0)).isEmpty();
+      }
+
       /** Liegt in Laufrichtung gleich ein Block, über den ich springen kann? */
       private boolean blockAhead(Vec3 to) {
          AABB b = mc.player.getBoundingBox().deflate(0.01).move(to.normalize().scale(0.6)).move(0.0, 0.02, 0.0);
@@ -2642,6 +2647,10 @@ public final class Crystal {
       }
 
       private void press(net.minecraft.client.KeyMapping k, boolean on) {
+         if (TRACE && on && k == mc.options.keyJump) {
+            log(String.format(Locale.ROOT, "Sprung bei %.2f %.2f %.2f%s", mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.horizontalCollision ? ", stoße an" : ""));
+         }
+
          Press.set(k, on);
       }
 
@@ -2842,7 +2851,7 @@ public final class Crystal {
             // Rennt er weg, bin ich nur mit Sprüngen schneller als er
             Flight f = Spots.ahead(this.enemy, 0);
             boolean flees = far > 2.6 && (f.ix * wx + f.iz * wz) / far > 0.05 && mc.player.isSprinting() && this.straight(wx / far, wz / far);
-            this.press(mc.options.keyJump, far > 1.0 && mc.player.onGround() && (flees || mc.player.horizontalCollision || this.blockAhead(new Vec3(wx, 0.0, wz))));
+            this.press(mc.options.keyJump, far > 1.0 && mc.player.onGround() && !this.sharp(wx / far, wz / far) && (flees || mc.player.horizontalCollision || this.blockAhead(new Vec3(wx, 0.0, wz))));
             this.chasing = true;
          }
 

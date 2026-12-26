@@ -790,6 +790,9 @@ public final class Bench implements FabricClientGameTest {
 
       boolean started = c.computeOnClient(mc -> tap.running());
       int k = 0;
+      // Mitten im Ablauf kommt etwas dazwischen: Dann muss sofort Schluss sein
+      final int when = 2 + v.id * 7 % 19;
+      int[] trouble = {-1, 0};
 
       while (k++ < 170 && c.computeOnClient(mc -> tap.running())) {
          final int n = k;
@@ -804,13 +807,63 @@ public final class Bench implements FabricClientGameTest {
             });
          }
 
+         if (TROUBLE != null && k >= when && trouble[0] < 0) {
+            if (TROUBLE.equals("menue")) {
+               c.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+               trouble[0] = k;
+            } else if (TROUBLE.equals("schild")) {
+               // Erst in die Hand nehmen, drei Ticks später hochhalten
+               w.getServer().runOnServer(x -> {
+                  if (!foe.getMainHandItem().is(Items.SHIELD)) foe.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.SHIELD));
+               });
+               if (++trouble[1] > 3) {
+                  w.getServer().runOnServer(x -> foe.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND));
+                  trouble[0] = k;
+               }
+            } else {
+               boolean[] hurt = {false};
+               w.getServer().runOnServer(x -> hurt[0] = me.damageCooldownTime <= 10 && foe.isAlive()
+                  && me.hurtServer(l, foe instanceof ServerPlayer p ? l.damageSources().playerAttack(p) : l.damageSources().mobAttack(foe), 3.0F));
+               if (hurt[0]) trouble[0] = k;
+            }
+         }
+
          tick(w, v, at[0], t++);
          if (FILM != null) film(v.id, k);
       }
 
+      final int[] had = new int[2];
+      final float[] seen = new float[2];
+      if (trouble[0] >= 0) {
+         c.runOnClient(mc -> {
+            had[0] = mc.player.getInventory().countItem(Items.OBSIDIAN) + mc.player.getInventory().countItem(Items.END_CRYSTAL);
+            seen[0] = mc.player.getYRot();
+            seen[1] = mc.player.getXRot();
+            trouble[1] = tap.running() ? 1 : 0;
+         });
+      }
+
+      final int over = k;
+
       for (int i = 0; i < (FILM != null ? 25 : 3) + Sync.up + Sync.down; i++) {
          tick(w, v, at[0], t++);
          if (FILM != null) film(v.id, k + i);
+      }
+
+      if (TROUBLE != null) {
+         final int n = trouble[0] < 0 ? -1 : over - trouble[0];
+         if (TROUBLE.equals("schild")) {
+            String his = w.getServer().computeOnServer(x -> foe.isUsingItem() + " " + foe.getUseItem().getItem() + " " + foe.getTicksUsingItem() + " " + foe.isBlocking());
+            System.out.println("[BENCH] SCHILD " + v.id + " Server " + his + ", ich sehe " + c.computeOnClient(mc -> mc.level.getEntity(id[0]) instanceof LivingEntity e ? e.isUsingItem() + " " + e.getUseItem().getItem() + " " + e.getTicksUsingItem() + " " + e.isBlocking() : "nichts"));
+         }
+
+         c.runOnClient(mc -> {
+            had[1] = mc.player.getInventory().countItem(Items.OBSIDIAN) + mc.player.getInventory().countItem(Items.END_CRYSTAL);
+            boolean keys = mc.options.keyUp.isDown() || mc.options.keyDown.isDown() || mc.options.keyLeft.isDown() || mc.options.keyRight.isDown() || mc.options.keyJump.isDown() || mc.options.keySprint.isDown() || mc.options.keyShift.isDown();
+            System.out.println(String.format(Locale.ROOT, "[BENCH] STOER %d|%s|bei %d|%s|danach gesetzt %d|%s|%s|Hand %s", v.id, TROUBLE, trouble[0], n < 0 ? "kam nicht dazu" : trouble[1] == 1 ? "läuft weiter" : "aus nach " + n, had[0] - had[1],
+               keys ? "Tasten" + (mc.options.keyUp.isDown() ? " W" : "") + (mc.options.keyDown.isDown() ? " S" : "") + (mc.options.keyLeft.isDown() ? " A" : "") + (mc.options.keyRight.isDown() ? " D" : "") + (mc.options.keyJump.isDown() ? " Sprung" : "") + (mc.options.keySprint.isDown() ? " Sprint" : "") + (mc.options.keyShift.isDown() ? " Ducken" : "") + (v.hold > over ? ", halte ich selbst" : "") : "Tasten frei", Math.abs(mc.player.getYRot() - seen[0]) + Math.abs(mc.player.getXRot() - seen[1]) < 0.01F ? "Blick still" : "Blick dreht", mc.player.getMainHandItem().getItem()));
+            if (TROUBLE.equals("menue")) mc.gui.setScreen(null);
+         });
       }
 
       c.runOnClient(mc -> {
@@ -855,6 +908,25 @@ public final class Bench implements FabricClientGameTest {
       });
    }
 
+   private static final boolean CAMERA = Boolean.getBoolean("bench.kamera");
+   private static final StringBuilder turns = new StringBuilder();
+
+   /** Schreibt jedes Bild mit, wohin ich schaue, und jeden Tick, welche Tasten gedrückt sind. */
+   static void camera(int i, int n) {
+      if (!CAMERA || phase != 1 || current == null) return;
+      net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+      if (mc.player == null) return;
+      if (i == 0) turns.setLength(0);
+      float[] o = allahclient.util.Rot.offset();
+      turns.append(String.format(Locale.ROOT, "%s%.2f,%.2f", i == 0 ? "" : ";", mc.player.getYRot() + o[0], mc.player.getXRot() + o[1]));
+      if (i == n - 1) {
+         System.out.println("[BENCH] KAM " + current.id + "|" + (Modules.get(Crystal.AutoTTap.class).running() ? 1 : 0) + "|" + turns + "|" + (mc.options.keyUp.isDown() ? "W" : "") + (mc.options.keyLeft.isDown() ? "A" : "")
+            + (mc.options.keyDown.isDown() ? "S" : "") + (mc.options.keyRight.isDown() ? "D" : "") + (mc.options.keyJump.isDown() ? "J" : "") + (mc.player.isSprinting() ? "+" : ""));
+      }
+   }
+
+   /** Was mitten im Ablauf dazwischenkommt: menue (ich öffne das Inventar), schlag (er trifft mich) oder schild (er blockt). */
+   private static final String TROUBLE = System.getProperty("bench.stoer");
    /** In diesen Ordner kommt von jedem Tick eines Kampfes ein Bild. */
    private static final String FILM = System.getProperty("bench.film");
 
