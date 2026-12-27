@@ -81,10 +81,11 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
       check("von Hand gesetzt leuchtet nichts", !place(feet, false));
       check("steuert die Lauftasten", steers(mc));
       Press.stay();
-      Act.dash();
-      boolean fast = Act.sprints();
-      Act.jog();
-      check("sagt dem Server den Sprint vor dem Schlag", fast && !Act.sprints());
+      Act.dashNow();
+      check("sagt dem Server den Sprint vor dem Schlag", Act.sprints());
+      // Dass ich aufhöre, erfährt er wie im normalen Spiel erst mit meinem nächsten Schritt
+      check("hört nicht mitten im Tick auf zu sprinten", !Act.jog() && !mc.player.isSprinting() && Act.calm());
+      slow = false;
       int seen = allahclient.util.Life.splashes;
       mc.getConnection().handleLevelEvent(new net.minecraft.network.protocol.game.ClientboundLevelEventPacket(
          2007, feet, net.minecraft.world.effect.MobEffects.INSTANT_HEALTH.value().getColor(), false));
@@ -246,9 +247,14 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
    /** Eine halbe Sekunde nach hooks. */
    static void ghost() {
       check("zeichnet die Figur, wo das Totem geplatzt ist", ghosts("ghosts") > 0);
+      slow = !Act.sprints();
    }
 
+   /** Der Server weiß, dass ich nicht mehr sprinte. */
+   private static boolean slow;
+
    static void heard() {
+      check("sagt dem Server, dass der Sprint vorbei ist", slow || !Act.sprints());
       check("hört Explosionen von anderen", Dmg.others > booms);
    }
 
