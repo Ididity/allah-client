@@ -201,6 +201,7 @@ public final class Spots {
          }
 
          // Mitten im Schutz bewegt ihn der Schlag nur, wenn der Server etwas anderes meldet
+         struck = Inv.now();
          t.hit(mc.player.position(), extra, mc.player.getYRot(), kbRes(e), full, !full && (extra <= 0.0 || Dmg.counts(e, raw) <= 0.0F));
       }
    }
@@ -209,6 +210,7 @@ public final class Spots {
    public static void blast(LivingEntity e, Vec3 center, float seen, boolean full) {
       Trail t = trails.get(e.getId());
       if (t != null) {
+         struck = Inv.now();
          t.blast(center, seen, Compat.clamp(e.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE), 0.0, 1.0), full);
       }
    }
@@ -335,8 +337,15 @@ public final class Spots {
    /** Die letzten drei gemessenen Zeiten auf diesem Server. Es zählt die mittlere, ein einzelner Ausreißer im Netz also nicht. */
    private static final class Times {
       private final int[] last = new int[3];
+      private final long[] when = new long[3];
+      private final long keep;
       private int n;
       private Object on;
+
+      /** keep: So viele Ticks lang zählt eine Messung. */
+      Times(long keep) {
+         this.keep = keep;
+      }
 
       void add(int ticks) {
          if (this.on != mc.getConnection()) {
@@ -344,21 +353,44 @@ public final class Spots {
             this.n = 0;
          }
 
+         this.when[this.n % 3] = Inv.now();
          this.last[this.n++ % 3] = ticks;
       }
 
-      boolean any() {
-         return this.n > 0 && this.on == mc.getConnection();
+      /** So viele davon sind noch frisch. */
+      int fresh() {
+         int c = 0;
+
+         while (c < Math.min(3, this.n) && this.on == mc.getConnection() && Inv.now() - this.when[(this.n - 1 - c) % 3] <= this.keep) {
+            c++;
+         }
+
+         return c;
       }
 
       int middle() {
          int a = this.last[0], b = this.last[1], c = this.last[2];
-         return this.n < 3 ? this.last[this.n - 1] : Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+         return this.fresh() < 3 ? this.last[(this.n - 1) % 3] : Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+      }
+
+      /** Im Netz bleibt schnell mal etwas hängen, aber nichts kommt zu früh: Von zweien stimmt eher die kürzere. */
+      int likely() {
+         return this.fresh() == 2 ? Math.min(this.last[(this.n - 1) % 3], this.last[(this.n - 2) % 3]) : this.middle();
+      }
+
+      int most() {
+         int m = 0;
+
+         for (int i = this.fresh(); i > 0; i--) {
+            m = Math.max(m, this.last[(this.n - i) % 3]);
+         }
+
+         return m;
       }
    }
 
    /** So viele Ticks früher als das, was man danach sieht, meldet der Server einen Treffer: null oder eins. */
-   private static final Times leads = new Times();
+   private static final Times leads = new Times(1000000L);
    private static boolean tells;
    private static Object tellsOf;
 
@@ -378,7 +410,13 @@ public final class Spots {
    }
 
    static int lead() {
-      return leads.any() ? leads.middle() : 0;
+      return near() || leads.fresh() == 0 ? 0 : leads.middle();
+   }
+
+   /** So nah am Server liegt es nur daran, wie sein Takt zu meinem liegt, ob eine Meldung einen Tick früher oder später hier ist. */
+   static boolean near() {
+      ping();
+      return usual < 2;
    }
 
    /** Wie ping(), aber bis man ihm einen Treffer von mir ansieht. */
@@ -389,6 +427,8 @@ public final class Spots {
    // ---- Klicks auf Blöcke bestätigt der Server alle, auch wenn er sie ablehnt
 
    private static int clicked = -1, answeredUpTo = -1;
+   private static final int[] numbers = new int[64];
+   private static final long[] clickedAt = new long[64];
    private static long answeredAt;
    private static Object clicksOf;
 
@@ -400,10 +440,17 @@ public final class Spots {
       }
 
       clicked = number;
+      numbers[number & 63] = number;
+      clickedAt[number & 63] = Inv.now();
    }
 
    /** Der Server hat alle Klicks bis zu dieser Nummer bearbeitet. */
    public static void answered(int number) {
+      if (number > answeredUpTo && number >= 0 && numbers[number & 63] == number && clicksOf == mc.getConnection()) {
+         acks.add((int)Math.max(0L, Math.min(20L, Inv.now() - clickedAt[number & 63] - 1L)));
+         pingTick = -1L;
+      }
+
       answeredUpTo = Math.max(answeredUpTo, number);
       answeredAt = Inv.now();
    }
@@ -424,12 +471,25 @@ public final class Spots {
    }
 
    private static final Map<BlockPos, Long> laid = new HashMap<>();
-   private static final int[] answers = new int[5];
-   private static int answered;
-   private static long answerTick = -100000L;
-   private static int answerPing;
+   /** So lange zählt eine gemessene Zeit. Danach gilt wieder der Ping aus der Spielerliste. */
+   private static final long FRESH = 400L;
+   /** Vom Klick, bis der Crystal da ist, und vom Schlag, bis der Server ihn meldet. */
+   private static final Times trips = new Times(FRESH);
+   /** Vom Klick auf einen Block, bis der Server ihn bestätigt. */
+   private static final Times acks = new Times(FRESH);
    private static int drift;
    private static int driftPing;
+   private static long driftTick;
+   /** Wie ping(), aber ohne das, was der letzte Schlag verschoben hat. */
+   private static int usual;
+   /** So lange bewegt ihn ein Treffer von mir ungefähr noch. */
+   private static final long FLIES = 20L;
+   private static long struck = -100000L;
+
+   /** Fliegt gerade jemand durch einen Treffer von mir? */
+   private static boolean flying() {
+      return Inv.now() - struck < FLIES;
+   }
    private static long pingTick = -1L;
    private static int ping;
 
@@ -450,20 +510,23 @@ public final class Spots {
          if (e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal c && c.tickCount <= 1) {
             Long t = laid.remove(c.blockPosition());
             if (t != null && now - t >= 1L) {
-               int real = latency(mc.player);
-               if (Math.abs(real - answerPing) > 35 || now - answerTick > 1200L) {
-                  answered = 0;
-               }
-
-               answers[answered++ % answers.length] = (int)(now - t) - 1;
-               Learn.answered((int)(now - t) - 1 - (int)Math.round((real + 10) / 50.0));
-               answerTick = now;
-               answerPing = real;
-               drift = 0;
+               trips.add((int)(now - t) - 1);
+               Learn.answered((int)(now - t) - 1 - (int)Math.round((latency(mc.player) + 10) / 50.0));
                pingTick = -1L;
             }
          }
       }
+   }
+
+   /** Der Server hat gemeldet, dass mein Schlag oder mein Crystal angekommen ist. Was ich danach schicke, braucht genauso lange. */
+   static void landed(int ticks) {
+      trips.add(ticks);
+      if (ticks != usual && Math.abs(ticks - usual) < 2) {
+         usual = ticks;
+         drift = 0;
+      }
+
+      pingTick = -1L;
    }
 
    static int latency(LivingEntity e) {
@@ -475,6 +538,7 @@ public final class Spots {
    static void drift(int by) {
       drift = Math.max(-2, Math.min(3, drift + by));
       driftPing = latency(mc.player);
+      driftTick = Inv.now();
       pingTick = -1L;
    }
 
@@ -484,18 +548,25 @@ public final class Spots {
          pingTick = Inv.now();
          int real = latency(mc.player);
          int p = (int)Math.round((real + 10) / 50.0) + Learn.late();
-         if (drift != 0 && Math.abs(real - driftPing) > 35) {
+         if (drift != 0 && (Math.abs(real - driftPing) > 35 || pingTick - driftTick > FRESH || !flying() && trips.fresh() > 0)) {
             drift = 0;
          }
 
-         if (answered > 0 && Inv.now() - answerTick < 1200L && Math.abs(real - answerPing) <= 35) {
-            int n = Math.min(answered, answers.length);
-            int[] s = java.util.Arrays.copyOf(answers, n);
-            java.util.Arrays.sort(s);
-            p = s[n / 2];
+         // Die Bestätigung kommt mit dem Crystal oder einen Tick danach, nie davor
+         int a = acks.fresh() < 3 ? p : acks.middle();
+         p = a < p ? a : Math.max(p, a - 1);
+         // Eine einzige Antwort, die viel später kam als der Ping sagt, kann auch im Netz hängen geblieben sein. Ohne Ping gilt sie trotzdem
+         int n = trips.fresh(), c = n == 0 ? p : trips.likely();
+         if (n > 1 || c < p + 2 || real <= 0) {
+            p = c;
          }
 
-         ping = Math.max(0, Math.min(10, p + drift));
+         // Solange er durch mich fliegt, bleibt es dabei: Mein nächster Klick braucht so lange wie der Treffer. Ein Tick mehr oder weniger liegt nur daran, wie die Takte liegen
+         if (!flying() || Math.abs(p - usual) > 1) {
+            usual = Math.max(0, p);
+         }
+
+         ping = Math.max(0, Math.min(10, usual + drift));
       }
 
       return ping;
@@ -504,19 +575,12 @@ public final class Spots {
    /** Nur für Tests: womit gerade gerechnet wird und wie spät es genau ist. */
    static String timing(LivingEntity e) {
       Trail t = trails.get(e.getId());
-      return String.format(java.util.Locale.ROOT, "uhr %.2f ping %d schub %d alt %d antworten %d %s", System.nanoTime() / 1.0E6, ping(), drift, t == null ? -1 : t.age(), answered, java.util.Arrays.toString(answers));
+      return String.format(java.util.Locale.ROOT, "uhr %.2f ping %d schub %d alt %d antworten %d %s", System.nanoTime() / 1.0E6, ping(), drift, t == null ? -1 : t.age(), trips.n, java.util.Arrays.toString(trips.last) + java.util.Arrays.toString(acks.last));
    }
 
    /** So viele Ticks länger als sonst hat zuletzt eine Antwort vom Server gebraucht. */
    public static int shaky() {
-      int most = ping();
-      if (answered > 0 && Inv.now() - answerTick < 1200L) {
-         for (int i = Math.min(answered, answers.length) - 1; i >= 0; i--) {
-            most = Math.max(most, answers[i]);
-         }
-      }
-
-      return Math.min(3, most - ping());
+      return Math.max(0, Math.min(3, trips.most() - ping()));
    }
 
    /** Ticks, bis der Server etwas von mir mitbekommt. */

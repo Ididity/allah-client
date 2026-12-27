@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # cap.py <läufe…> [-v] : Wie viele Crystals braucht ein Kampf wirklich, und wie oft gibt es drei Pops mit höchstens drei Crystals
 import re,sys,glob,os
-S='@ABLAGE@'
+S='/tmp/claude-0/s/299574093942/scratchpad'
 def dateien(n):
     p=f'{S}/bench/{n}.log'
     return [p] if os.path.exists(p) and os.path.getsize(p)>0 else sorted(glob.glob(f'{S}/run/bench-{n}-*/out.log'))

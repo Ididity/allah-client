@@ -40,6 +40,10 @@ Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nich
 
 - T-Tap nimmt nie mehr als drei Crystals, D-Tap nie mehr als zwei. Als abgelehnt gilt ein Crystal erst, wenn der Server den Klick bestätigt hat und trotzdem keiner da ist. Vorher wurde bei hohem Ping manchmal ein vierter gesetzt
 - T-Tap und D-Tap richten sich nach dem, was der Server zurückmeldet: Meldet er einen Treffer, steht genau fest, wann der Gegner losfliegt und ab wann der nächste Treffer voll zählt. Vorher war das nur aus dem Ping geschätzt
+- Lehnt der Server einen Crystal ab, merkt der Client das sofort und setzt ihn neu. Vorher zählte der neue Versuch doppelt, und nach zwei Pops war Schluss
+- Kommt eine einzelne Antwort vom Server zu spät, rechnet der Client nicht mehr eine Minute lang mit zu viel Verzögerung. Vorher setzte T-Tap danach oft gar nichts mehr. Gemessen wird jetzt bei jedem Schlag, jeder Explosion und jedem Klick auf einen Block
+- Wird der Gegner auf einen Schlag ganz geheilt, zum Beispiel durch einen Befehl oder nach jeder Runde beim Üben, glaubt der Client das jetzt. Vorher hielt er ihn für fast tot und nahm zu schwache Crystals
+- Solange der Gegner durch deinen Treffer fliegt, bleibt der Client bei seiner Rechnung, statt mitten im Flug umzuschwenken und den Crystal stehen zu lassen
 - Der erste Crystal wartet, bis der Server den ersten Schlag gemeldet hat. Bei niedrigem Ping merkt man davon nichts, bei hohem liegt er dafür richtig
 - Vor dem Schlag in der Luft hört der Client einen Schritt früher auf zu sprinten, so wie man es selbst auch macht. Vorher kam beides gleichzeitig an, und manche Server haben den Schlag dann nicht gezählt
 - T-Tap plant den Schlag in der Luft nur noch ein, wenn die Kamera bis dahin auch beim Gegner sein kann. Vorher blieb deswegen manchmal ein fertiger Crystal stehen

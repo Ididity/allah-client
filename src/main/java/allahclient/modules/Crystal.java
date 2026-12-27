@@ -2106,7 +2106,7 @@ public final class Crystal {
 
       /** Der Crystal ist nicht da. Wurde er wirklich abgelehnt, oder braucht nur die Antwort länger? Das steht erst fest, wenn der Server den Klick bestätigt hat. */
       private boolean refused(BlockPos p, long age, int lag) {
-         return age > lag + 1 && (Spots.confirms() ? Spots.done(this.clicks.getOrDefault(p, 0)) : age > lag + 3);
+         return Spots.confirms() ? Spots.done(this.clicks.getOrDefault(p, 0)) : age > lag + 3;
       }
 
       /** Diesen Crystal hat der Server nicht angenommen, also ist er noch im Inventar. */
@@ -2335,6 +2335,8 @@ public final class Crystal {
                this.clicks.put(p, Spots.click());
                this.mine.add(p.immutable());
                this.used++;
+               // Wurde hier schon einer abgelehnt, ist das jetzt ein neuer: Sonst zählt er doppelt, sobald er auftaucht, und danach ist zu früh Schluss
+               this.missed.remove(p);
                this.gapAt = b.gap(p);
                this.stall = 0;
                Planner.Shot n = b.shots > 1 ? b.plan[1] : null;

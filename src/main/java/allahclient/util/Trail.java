@@ -189,7 +189,7 @@ public final class Trail {
 
       for (Deed d : this.deeds) {
          if (!d.blast && !d.idle && d.came < 0L && d.tells()) {
-            most = Math.max(most, Math.max(1L, d.tick + 1L + Spots.ping() - Inv.now()));
+            most = Math.max(most, Math.max(Spots.near() ? 0L : 1L, d.tick + 1L + Spots.ping() - Inv.now()));
          }
       }
 
@@ -283,6 +283,7 @@ public final class Trail {
             Deed d = this.deeds.get(best);
             d.came = now;
             d.idle = false;
+            Spots.landed((int)Math.max(0L, now - d.tick - 1L));
             d.full = !d.blast || now - this.burnt <= 1L;
             Spots.told();
 
@@ -302,11 +303,16 @@ public final class Trail {
 
    /** Ab welcher Meldung man es ihm ansieht. Gibt der Server Bescheid und hat es noch nicht getan, ist es noch unterwegs. */
    private static long lands(Deed d, long now) {
+      long t = d.tick + 1L + Spots.way();
+      if (Spots.near()) {
+         // Hier verschiebt sich höchstens, wann ich etwas sehe. Zwischen dem Schlag und meinem nächsten Klick liegt beim Server gleich viel Zeit wie bei mir
+         return t;
+      }
+
       if (d.came >= 0L) {
          return d.shown >= 0L ? d.shown : d.came + Spots.lead();
       }
 
-      long t = d.tick + 1L + Spots.way();
       return d.tells() ? Math.max(t, now + 1L + Spots.lead()) : t;
    }
 
@@ -707,7 +713,7 @@ public final class Trail {
                Learn.who(this.id, true, this.habit.delay);
             }
          }
-      } else if (shift != 0 && hit > 0 && this.deeds.get(hit - 1).came < 0L) {
+      } else if (shift != 0 && hit > 0 && (Spots.near() || this.deeds.get(hit - 1).came < 0L)) {
          Spots.drift(shift);
       }
    }

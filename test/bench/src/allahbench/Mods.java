@@ -959,6 +959,22 @@ final class Mods {
          click(mc, t % 40 == 12);
       }).value(() -> off[1]).end(() -> off[1] < 0.8 && lied.equals(allahclient.util.Life.score().split(" ")[0]));
 
+      // So machen es Kits und Übungs-Bots nach jeder Runde: von fast tot auf einen Schlag voll
+      new Task("Gegner-Karte", "Befehl heilt ihn ganz").ticks(260).look(0, 5).build(() -> {
+         give(0, Items.NETHERITE_SWORD, 1);
+         foe(0.5, 101, 3.0, 180.0F);
+         foe.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+         for (EquipmentSlot e : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) foe.setItemSlot(e, ItemStack.EMPTY);
+         off = new double[2];
+      }).server(t -> {
+         if (t % 40 == 30) foe.setHealth(foe.getMaxHealth());
+         if (t > 20) {
+            double d = life(t);
+            off[0] = Math.max(off[0], d);
+            off[1] += d / 239.0;
+         }
+      }).client((mc, t) -> click(mc, t % 40 == 12)).value(() -> off[1]).end(() -> off[1] < 0.8);
+
       String[] lies = {"Server würfelt das Leben", "Server sagt immer 20", "Server lügt manchmal"};
       for (int k = 1; k <= 3; k++) {
          final int how = k;

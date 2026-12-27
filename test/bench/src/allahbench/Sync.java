@@ -35,6 +35,8 @@ public final class Sync {
    private static final double TPS = Double.parseDouble(System.getProperty("bench.tps", "20"));
    /** So oft kommt alles aus einem Tick von mir oder vom Server einen Tick später an als sonst. */
    private static final double SHAKE = Double.parseDouble(System.getProperty("bench.zittern", "0"));
+   /** So oft bleibt eine Antwort im Netz hängen und kommt drei Ticks zu spät. */
+   private static final double HANG = Double.parseDouble(System.getProperty("bench.haenger", "0"));
    /** Den nächsten Tick lässt der Server aus. */
    static volatile boolean lame;
    private static double debt;
@@ -160,6 +162,14 @@ public final class Sync {
 
       lateUp = dice.nextDouble() < SHAKE ? 1 : 0;
       lateDown = dice.nextDouble() < SHAKE ? 1 : 0;
+      if (HANG > 0.0 && dice.nextDouble() < HANG) {
+         lateDown = 3;
+      }
+   }
+
+   /** Was der Server in diesem Tick noch schickt, bleibt drei Ticks hängen. */
+   public static void hang() {
+      lateDown = 3;
    }
 
    /** Wahr: Diesen Tick lässt der Server aus. */

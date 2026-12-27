@@ -877,6 +877,10 @@ public final class Bench implements FabricClientGameTest {
       watch = -1;
       phase = 0;
       check(v);
+      if (Double.parseDouble(System.getProperty("bench.nein", "0")) > 0.0) {
+         ghosts(v, w);
+      }
+
       final int struck = hit < 0 ? hit : hit - lead, ticks = k;
       w.getServer().runOnServer(x -> {
          StringBuilder b = new StringBuilder();
@@ -908,6 +912,32 @@ public final class Bench implements FabricClientGameTest {
             )
          );
       });
+   }
+
+   /** Ist nach dem Kampf bei mir etwas zu sehen, das es auf dem Server nicht gibt, oder umgekehrt? */
+   private static void ghosts(Variant v, TestSingleplayerContext w) {
+      c.waitTicks(10);
+      java.util.Set<String> mine = new java.util.TreeSet<>(), real = new java.util.TreeSet<>();
+      c.runOnClient(mc -> around(mc.level, mc.player.blockPosition(), mine));
+      w.getServer().runOnServer(x -> around(me.level(), me.blockPosition(), real));
+      java.util.Set<String> extra = new java.util.TreeSet<>(mine), lost = new java.util.TreeSet<>(real);
+      extra.removeAll(real);
+      lost.removeAll(mine);
+      System.out.println("[BENCH] GEIST " + v.id + "|nur bei mir " + extra + "|nur beim Server " + lost + "|beide " + (mine.size() - extra.size()));
+   }
+
+   private static void around(net.minecraft.world.level.Level l, net.minecraft.core.BlockPos at, java.util.Set<String> out) {
+      for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(at.offset(-8, -4, -8), at.offset(8, 8, 8))) {
+         if (l.getBlockState(p).is(net.minecraft.world.level.block.Blocks.OBSIDIAN)) {
+            out.add("O " + p.toShortString());
+         }
+      }
+
+      for (net.minecraft.world.entity.Entity e : l.getEntities((net.minecraft.world.entity.Entity)null, new net.minecraft.world.phys.AABB(at).inflate(10.0))) {
+         if (e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal) {
+            out.add("C " + e.blockPosition().toShortString());
+         }
+      }
    }
 
    private static final boolean CAMERA = Boolean.getBoolean("bench.kamera");

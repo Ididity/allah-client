@@ -347,6 +347,11 @@ public final class Life {
                if (!this.odd) {
                   this.near.set(h, gold);
                }
+            } else if (d > 2.5F && !fits && h >= most - 0.01F && now - this.popAt > 8L && !liar()) {
+               // Auf einen Schlag ganz voll: So heilen Befehle, Kits und Übungs-Bots nach jeder Runde. Wer das nicht glaubt, nimmt danach zu schwache Crystals
+               this.near.set(h, gold);
+               this.whole.set(h, gold);
+               this.odd = false;
             } else if (d > 2.5F && !fits) {
                // Von selbst heilt man nur in kleinen Schritten
                this.lie();
