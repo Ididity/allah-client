@@ -2,15 +2,17 @@ package allahclient.util;
 
 import allahclient.core.Module;
 import allahclient.core.Modules;
+import allahclient.gui.HiddenInventory;
 import allahclient.modules.Combat;
 import allahclient.modules.Pvp;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
 
-/** Kein Modul unterbricht das Essen oder Trinken. Nur Auto D-Hand darf das. */
+/** Kein Modul unterbricht das Essen oder Trinken, und bei offenem Inventar lässt jedes die Hand in Ruhe. Nur Auto D-Hand darf beides. */
 public final class Eat {
    private static final Minecraft mc = Minecraft.getInstance();
    /** Ein Modul hält die Taste selbst und lässt sie auch selbst wieder los. */
@@ -46,9 +48,14 @@ public final class Eat {
       return s.has(DataComponents.CONSUMABLE) && (f == null || mc.player.canEat(f.canAlwaysEat()));
    }
 
+   /** Sind gerade Inventar oder Kiste offen? Das versteckte Inventar macht der Client selbst auf, das zählt nicht. */
+   private static boolean sorting() {
+      return mc.gui.screen() instanceof AbstractContainerScreen && !(mc.gui.screen() instanceof HiddenInventory);
+   }
+
    /** Darf der Platz in der Leiste jetzt nicht wechseln? Merkt sich das, damit auch kein Schlag mit dem Essen folgt. */
    public static boolean keepsSlot() {
-      if (free() || !main()) {
+      if (free() || !main() && !sorting()) {
          return false;
       }
 
@@ -57,9 +64,9 @@ public final class Eat {
       return true;
    }
 
-   /** Benutzen und Bauen geht nicht mit dem Essen in der Hand. */
+   /** Benutzen und Bauen geht nicht mit dem Essen in der Hand und nicht bei offenem Inventar. */
    public static boolean keepsHand() {
-      return !free() && main();
+      return !free() && (main() || sorting());
    }
 
    /** Der Schlag war mit einer anderen Waffe gedacht, die wegen dem Essen nicht in die Hand kam. */

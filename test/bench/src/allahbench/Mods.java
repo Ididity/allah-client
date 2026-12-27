@@ -694,6 +694,27 @@ final class Mods {
          if (t == 6) mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
       }).until(() -> me.getZ() > 3.5);
 
+      // Wer gerade sein Inventar offen hat, dem nimmt kein Modul das Item aus der Hand. Danach geht es normal weiter
+      String[] still = {"Auto Fackel", "Auto Löschen", "Auto Web", "Crystal Aura"};
+      for (String who : still) {
+         new Task(who, "wartet, solange das Inventar offen ist").ticks(140).look(0, 20).build(() -> {
+            give(0, Items.STICK, 1);
+            give(3, Items.TORCH, 64);
+            give(4, Items.COBWEB, 16);
+            give(5, Items.WATER_BUCKET, 1);
+            give(6, Items.OBSIDIAN, 64);
+            give(7, Items.END_CRYSTAL, 64);
+            mark = 0;
+            if (who.equals("Auto Löschen")) me.setRemainingFireTicks(400);
+            if (who.equals("Auto Web") || who.equals("Crystal Aura")) foe(0.5, 101, 3.5, 180.0F);
+         }).client((mc, t) -> {
+            if (t == 1) mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
+            if (t == 40) mc.gui.setScreen(null);
+         }).server(t -> {
+            if (t > 3 && t < 40 && me.getInventory().getSelectedSlot() != 0) mark++;
+         }).value(() -> mark).never(() -> mark > 0).until(() -> tick > 42 && me.getInventory().getSelectedSlot() != 0);
+      }
+
       // ---- Dazu gekommen
       new Task("Reach", "Gegner 3,6 Blöcke weit").set("Schlagen", 4.0).look(0, 5).build(() -> {
          give(0, Items.NETHERITE_SWORD, 1);
