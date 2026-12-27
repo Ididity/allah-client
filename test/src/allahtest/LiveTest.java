@@ -132,6 +132,7 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
    /** Prüft die Haken. Wartet dabei auf Bilder und Pakete statt auf die Uhr, sonst ist ein langsamer Rechner schon ein Fehler. */
    private static void hooked() throws Exception {
       on(() -> { hooks(); return 0; });
+      for (int i = 0; i < 300 && !on(LiveTest::slower); i++) Thread.sleep(10);
       frames(4);
       Thread.sleep(200);
       on(() -> { ghost(); return 0; });
@@ -247,14 +248,18 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
    /** Eine halbe Sekunde nach hooks. */
    static void ghost() {
       check("zeichnet die Figur, wo das Totem geplatzt ist", ghosts("ghosts") > 0);
-      slow = !Act.sprints();
    }
 
    /** Der Server weiß, dass ich nicht mehr sprinte. */
    private static boolean slow;
 
+   /** In den nächsten Ticks nach hooks immer wieder aufrufen: Später sprintet er vielleicht schon wieder, weil alle Module an sind. */
+   static boolean slower() {
+      return slow |= !Act.sprints();
+   }
+
    static void heard() {
-      check("sagt dem Server, dass der Sprint vorbei ist", slow || !Act.sprints());
+      check("sagt dem Server, dass der Sprint vorbei ist", slow);
       check("hört Explosionen von anderen", Dmg.others > booms);
    }
 
