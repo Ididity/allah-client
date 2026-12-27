@@ -75,6 +75,13 @@ public class InteractionManagerMixin {
       }
    }
 
+   /** Der Server bestätigt jeden Klick auf einen Block mit dessen Nummer. */
+   @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "startPrediction", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/prediction/BlockStatePredictionHandler;currentSequence()I"))
+   private int allah$number(int n) {
+      allahclient.util.Spots.clicked(n);
+      return n;
+   }
+
    @org.spongepowered.asm.mixin.Unique
    private static allahclient.util.Marks.Mark allah$mark;
 

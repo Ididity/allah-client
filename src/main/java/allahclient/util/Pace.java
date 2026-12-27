@@ -1,6 +1,9 @@
 package allahclient.util;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 
 /**
  * Wie schnell der Server gerade wirklich läuft und wie gleichmäßig alles ankommt.
@@ -113,6 +116,22 @@ public final class Pace {
       return k;
    }
 
+   /** Nach so vielen von meinen Ticks ist der Schutz nach einem Treffer eher schon vorbei als noch an. */
+   public static int likely() {
+      return (int)Math.ceil(9.5 * slow - 1.0E-6);
+   }
+
+   /** Wie wahrscheinlich ist der Schutz schon nach k von meinen Ticks vorbei? */
+   public static double over(double k) {
+      double x = 10.0 - k / slow;
+      return 1.0 - Math.max(0.0, Math.min(1.0, lift(x) - lift(x - 1.0)));
+   }
+
+   private static double lift(double x) {
+      double z = x / shake;
+      return z < -4.0 ? 0.0 : z > 4.0 ? x : x / (1.0 + Math.exp(-1.702 * z)) + shake * 0.3989 * Math.exp(-0.5 * z * z);
+   }
+
    /** So lange zählt nach einem Treffer der nächste sicher noch nicht voll. Der Server zählt zehn Ticks. */
    public static int gap() {
       return wait(10, true);
@@ -132,9 +151,35 @@ public final class Pace {
          return;
       }
 
+      if (mc.player.getMainHandItem().getItem() != held) {
+         held = mc.player.getMainHandItem().getItem();
+         heldAt = Inv.now();
+      }
+
       float f = mc.player.getAttackStrengthScale(0.0F);
       int raw = Math.round(f * mc.player.getCurrentItemAttackStrengthDelay());
       charged = f < 1.0F ? raw : Math.min(200, Math.max(raw, charged + 1));
+   }
+
+   private static net.minecraft.world.item.Item held;
+   private static long heldAt = -100L;
+
+   /** So viele Ticks lädt das, was ich in der Hand habe. Nach einem Wechsel erfährt mein Spiel das neue Tempo erst einen Ping später vom Server, bis dahin rechne ich es selbst aus. */
+   private static float full() {
+      if (mc.player.getMainHandItem().getItem() == held && Inv.now() - heldAt > Spots.ping() + 3L) {
+         return mc.player.getCurrentItemAttackStrengthDelay();
+      }
+
+      double v = mc.player.getAttributeBaseValue(Attributes.ATTACK_SPEED) + Inv.attribute(mc.player.getMainHandItem(), EquipmentSlot.MAINHAND, Attributes.ATTACK_SPEED);
+      if (mc.player.hasEffect(MobEffects.HASTE)) {
+         v *= 1.0 + 0.1 * (mc.player.getEffect(MobEffects.HASTE).getAmplifier() + 1);
+      }
+
+      if (mc.player.hasEffect(MobEffects.MINING_FATIGUE)) {
+         v *= 1.0 - 0.1 * (mc.player.getEffect(MobEffects.MINING_FATIGUE).getAmplifier() + 1);
+      }
+
+      return (float)(20.0 / Math.max(0.1, v));
    }
 
    private static int since() {
@@ -150,13 +195,12 @@ public final class Pace {
          n--;
       }
 
-      float mine = mc.player.getAttackStrengthScale(0.5F);
-      return n >= v ? mine : Math.min(mine, (n + 0.5F) / mc.player.getCurrentItemAttackStrengthDelay());
+      return Math.min(1.0F, (n + 0.5F) / full());
    }
 
    /** So viele Ticks noch, bis der Server meinen Schlag für über want aufgeladen hält. Ab 0.9 gibt es den Rückstoß vom Sprint. */
    public static int until(double want) {
-      int n = (int)Math.floor(want * mc.player.getCurrentItemAttackStrengthDelay() - 0.5 + 1.0E-3) + 1, v = since(), k = 0;
+      int n = (int)Math.floor(want * full() - 0.5 + 1.0E-3) + 1, v = since(), k = 0;
       while (k < 80 && (v + k < n || early(n + 1, v + 1 + k) > RISK)) {
          k++;
       }

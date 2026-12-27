@@ -856,7 +856,7 @@ public final class Pvp {
             this.pitch = mc.player.getXRot();
             this.turned = true;
             if (this.sprint.value) {
-               Act.dash();
+               Act.dashNow();
             }
 
             Vec3 p = Act.closest(t.getBoundingBox().deflate(0.1));

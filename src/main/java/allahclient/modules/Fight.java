@@ -27,6 +27,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
@@ -506,6 +507,24 @@ public final class Fight {
       /** Hier habe ich geklickt, obwohl er in meinem Bild noch im Weg stand: der Block kommt erst mit der Antwort vom Server. */
       private final HashMap<BlockPos, Long> asked = new HashMap<>();
       private int careful;
+      /** Wie oft der Server denselben Block schon zurückgenommen hat, und ab wann er wieder dran ist. */
+      private final HashMap<BlockPos, Integer> denied = new HashMap<>();
+      private final HashMap<BlockPos, Long> pause = new HashMap<>();
+      /** Wann er sich zuletzt bewegt hat. Danach kann ein Block auch nur deshalb wegkommen, weil er selbst im Weg war. */
+      private long stirred = -99L;
+      private boolean said;
+      /** An verdeckten Seiten gesetzt. Nimmt der Server so einen Block zurück, versucht es der Client auf diesem Server nicht noch einmal. */
+      private final HashSet<BlockPos> veiled = new HashSet<>();
+      private int strict;
+      /** Von wo aus ich ein Feld anklicken könnte, sobald sein Stützblock steht: Augen, Fläche, Stützblock. */
+      private final HashMap<BlockPos, List<Ray>> views = new HashMap<>();
+      /** Wohin ich gerade gehe, um einen Block zu sehen, den ich von hier nicht sehe, und welche Stelle als Nächstes geprüft wird. */
+      private Vec3 goal;
+      private int look;
+      private int going;
+
+      private record Ray(Vec3 eye, Vec3 to, BlockPos on) {
+      }
 
       public FullBox() {
          super("Auto Fullbox", Category.COMBAT, false, "Baut den Gegner komplett in Obsidian ein, immer mit Decke.");
@@ -524,13 +543,13 @@ public final class Fight {
             .<Setting>main()
             .<Setting>lv(1.0, 0.0)
             .tip(
-               "Kein Airplace: normale Reichweite, die angeklickte Seite zeigt zu dir und nichts ist im Weg. Blöcke hinter dem Gegner kommen zuerst. Aus: an jeden Nachbarblock, aber auch nie in die Luft."
+               "Kein Airplace: normale Reichweite, die angeklickte Seite zeigt zu dir und nichts ist im Weg. Blöcke hinter dem Gegner kommen zuerst. Nur wenn einer anders gar nicht geht, kommt er an eine verdeckte Seite, und auch das nicht mehr, wenn der Server ihn zurücknimmt. Aus: an jeden Nachbarblock, aber auch nie in die Luft."
             );
          this.hop = this.bool("Für die Decke kurz springen", true)
             .<Setting>when(() -> this.legit.value)
             .tip("Auf gleicher Höhe sieht man die Fläche für die Decke nicht. Ein kurzer Sprung, dann geht sie ohne Airplace");
          this.step = this.bool("Selbst einen Schritt gehen, wenn nötig", true)
-            .tip("Geht kurz zurück, wenn du einem Block im Weg stehst, und ein Stück ran, wenn die Blöcke hinter dem Gegner zu weit weg sind. Hältst du selbst eine Lauftaste, passiert das nicht");
+            .tip("Geht kurz zurück, wenn du einem Block im Weg stehst, ein Stück ran, wenn die Blöcke hinter dem Gegner zu weit weg sind, und um den Gegner herum, wenn du eine Stelle von hier nicht siehst. Hältst du selbst eine Lauftaste, passiert das nicht");
          this.rotate = this.bool("Kamera drehen", true).<Setting.Bool>van(1.0).<Setting>lv(1.0, 0.0).when(() -> !this.legit.value);
          this.speed = this.num("Tempo beim Drehen", 1000.0, 60.0, 1800.0, 10.0, "°/s").<Setting>lv(1400.0, 1800.0).when(() -> this.rotate.value || this.legit.value);
          this.self = this.bool("Nicht, wenn ich selbst drin stehe", true);
@@ -553,6 +572,12 @@ public final class Fight {
          this.closed = 0;
          this.told = false;
          this.hidden = false;
+         this.said = false;
+         this.denied.clear();
+         this.pause.clear();
+         this.veiled.clear();
+         this.views.clear();
+         this.stay();
          this.goHome();
       }
 
@@ -573,6 +598,18 @@ public final class Fight {
             if (age < 0L || age > 30L + lag) {
                it.remove();
             } else if (age > 1L && Act.state(e.getKey()).canBeReplaced()) {
+               // Einmal kann das am Ping liegen. Beim zweiten Mal erst warten, statt immer wieder dagegen zu klicken
+               if (now - this.stirred > 20L + lag) {
+                  if (this.veiled.contains(e.getKey())) {
+                     this.strict = System.identityHashCode(mc.getConnection());
+                  }
+
+                  int n = this.denied.merge(e.getKey(), 1, Integer::sum);
+                  if (n > 1) {
+                     this.pause.put(e.getKey(), now + Math.min(100L, 20L * n));
+                  }
+               }
+
                it.remove();
                gone++;
             }
@@ -650,8 +687,120 @@ public final class Fight {
          }
       }
 
+      /** Von hier, im Sprung und von keiner Stelle in der Nähe geht es sauber: Dann darf es eine verdeckte Seite sein, solange der Server das annimmt. */
+      private boolean veil() {
+         return this.hidden && this.strict != System.identityHashCode(mc.getConnection());
+      }
+
       private boolean hopping() {
-         return this.hop.value && this.legit.value && !this.hidden && this.hops < 3;
+         return this.hop.value && this.legit.value && this.hops < 3;
+      }
+
+      private static final double[][] SPOTS = {{0.0, 0.0}, {0.38, 0.38}, {-0.38, 0.38}, {0.38, -0.38}, {-0.38, -0.38}};
+
+      /** Alle freien Blicke auf die Flächen, an die dieser Block käme, von hier und von oben im Sprung. Fehlende Stützblöcke zählen mit, wenn sie noch kommen. */
+      private List<Ray> views(BlockPos q, Vec3 top, HashSet<BlockPos> soon) {
+         return this.views.computeIfAbsent(q, k -> {
+            ArrayList<Ray> all = new ArrayList<>();
+            double most = mc.player.blockInteractionRange();
+
+            for (Direction d : Direction.values()) {
+               BlockPos on = q.relative(d);
+               if (!soon.contains(on) && (Act.state(on).canBeReplaced() || Act.state(on).getShape(mc.level, on).isEmpty())) {
+                  continue;
+               }
+
+               Vec3 mid = Vec3.atCenterOf(q).add(d.getStepX() * 0.5, d.getStepY() * 0.5, d.getStepZ() * 0.5);
+
+               for (int i = 0; i < 2; i++) {
+                  Vec3 eye = i == 0 ? mc.player.getEyePosition() : top;
+                  if (eye == null || eye.subtract(mid).dot(Vec3.atLowerCornerOf(d.getOpposite().getUnitVec3i())) <= 0.01) {
+                     continue;
+                  }
+
+                  for (double[] g : SPOTS) {
+                     Vec3 to = switch (d.getAxis()) {
+                        case X -> mid.add(0.0, g[0], g[1]);
+                        case Y -> mid.add(g[0], 0.0, g[1]);
+                        case Z -> mid.add(g[0], g[1], 0.0);
+                     };
+                     Vec3 back = eye.subtract(to).normalize().scale(0.01);
+                     if (to.distanceTo(eye) <= most && mc.level.clip(new net.minecraft.world.level.ClipContext(eye, to.add(back), net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, mc.player)).getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+                        all.add(new Ray(eye, to, on));
+                     }
+                  }
+               }
+            }
+
+            return all;
+         });
+      }
+
+      /** Stünde dieser Block, käme ich an einen dahinter, der noch fehlt, nicht mehr heran. Dann der andere zuerst. */
+      private boolean covers(BlockPos p, List<BlockPos> open, Vec3 top, HashSet<BlockPos> soon) {
+         Vec3 eye = mc.player.getEyePosition();
+         AABB b = new AABB(p);
+         double far = Vec3.atCenterOf(p).distanceToSqr(eye);
+
+         for (BlockPos q : open) {
+            if (!q.equals(p) && Vec3.atCenterOf(q).distanceToSqr(eye) > far && Inv.now() - this.asked.getOrDefault(q, -99L) > Spots.lag()
+               && !mc.player.getBoundingBox().intersects(new AABB(q)) && !this.busy(q)) {
+               List<Ray> all = this.views(q, top, soon);
+               if (!all.isEmpty() && all.stream().allMatch(r -> !r.on.equals(p) && b.clip(r.eye, r.to).isPresent())) {
+                  return true;
+               }
+            }
+         }
+
+         return false;
+      }
+
+      /** Nur an eine Seite klicken, die ich sehe? Auch wenn es sonst nicht geht: Was im Sprung geht, kommt im Sprung. */
+      private boolean clean(BlockPos p, Vec3 top) {
+         return this.legit.value && (!this.veil() || top != null && Act.legitHit(p, false, top) != null);
+      }
+
+      private void stay() {
+         this.goal = null;
+         this.look = 0;
+         this.going = 0;
+      }
+
+      /** Sucht eine Stelle ganz in der Nähe, von der aus ich einen der offenen Blöcke anklicken kann. Pro Tick nur ein paar, damit es nicht ruckelt. */
+      private boolean seek(List<BlockPos> open) {
+         for (int n = 0; n < 5 && this.look < 96; n++, this.look++) {
+            double r = 0.7 * (1 + this.look / 24), a = (this.look % 24 + 1) / 2 * (this.look % 2 == 0 ? 1 : -1) * Math.PI / 12.0;
+            Vec3 me = mc.player.position(), him = this.target.position().subtract(me).multiply(1.0, 0.0, 1.0).normalize();
+            Vec3 to = me.add(new Vec3(-him.z, 0.0, him.x).yRot((float)a).scale(r));
+            if (!this.free(me, to, open)) {
+               continue;
+            }
+
+            Vec3 eye = to.add(0.0, mc.player.getEyeHeight(), 0.0), up = this.hop.value ? eye.add(0.0, 1.1, 0.0) : null;
+            if (open.stream().anyMatch(q -> Act.free(q, this.target) && (Act.legitHit(q, false, eye) != null || up != null && Act.legitHit(q, false, up) != null))) {
+               this.goal = to;
+               this.going = 0;
+               return true;
+            }
+         }
+
+         return this.look < 96;
+      }
+
+      /** Kann ich geradeaus dorthin gehen, ohne anzustoßen, irgendwo herunterzufallen oder in einem Feld zu stehen, das noch zu muss? */
+      private boolean free(Vec3 from, Vec3 to, List<BlockPos> open) {
+         AABB me = mc.player.getBoundingBox();
+         double far = to.distanceTo(from);
+
+         for (double d = 0.3; d < far + 0.3; d += 0.3) {
+            Vec3 by = to.subtract(from).scale(Math.min(1.0, d / far));
+            if (!mc.level.noCollision(mc.player, me.move(by).deflate(1.0E-4)) || Planner.cliff(from.x + by.x, from.y, from.z + by.z, from.y)) {
+               return false;
+            }
+         }
+
+         AABB there = me.move(to.subtract(from));
+         return !there.intersects(this.target.getBoundingBox()) && open.stream().noneMatch(q -> there.intersects(new AABB(q)));
       }
 
       /** Meine Augen oben im Sprung, oder null, wenn eine Decke über mir im Weg ist. */
@@ -711,7 +860,7 @@ public final class Fight {
             for (BlockPos var16 : var1) {
                BlockPos var18 = var16.above(2);
                if (Act.state(var18).canBeReplaced() && !var2.contains(var18)) {
-                  Vec3 top = this.hopping() ? this.top() : null;
+                  Vec3 top = this.hopping() && !this.veil() ? this.top() : null;
                   if (Act.placeHit(var18) == null || top != null && !this.reach(var18, top)) {
                      // Am besten ein Stützblock hinter ihm: dessen Seite zeigt zu mir, daran lässt sich die Decke anklicken
                      BlockPos[] sides = Builder.around(var18);
@@ -765,6 +914,10 @@ public final class Fight {
                   this.ground = mc.player.getY();
                }
 
+               if (!this.target.onGround() || this.target.position().distanceToSqr(this.target.xOld, this.target.yOld, this.target.zOld) > 1.0E-4) {
+                  this.stirred = Inv.now();
+               }
+
                if (this.target.getId() != this.lastId || var23.distanceTo(this.lastPos) > 2.0) {
                   // Neuer Gegner oder neue Stelle: wieder sauber anfangen, auch mit den Sprüngen
                   this.lastId = this.target.getId();
@@ -773,6 +926,7 @@ public final class Fight {
                   this.hold = 0;
                   this.stuck = 0;
                   this.hidden = false;
+                  this.stay();
                }
 
                BlockPos var5 = BlockPos.containing(var23.x, var23.y + 0.2, var23.z);
@@ -816,10 +970,21 @@ public final class Fight {
                List<BlockPos> whole = this.plan(var6);
                allahclient.util.Marks.plan(this, allahclient.util.Marks.OBSIDIAN, 0, whole.stream().filter(p -> p.getY() >= var6.get(0).getY()).toList());
 
+               int refused = 0;
+
                for (BlockPos var13 : whole) {
                   if (Act.state(var13).canBeReplaced() && !var26.contains(var13)) {
-                     var26.add(var13);
+                     if (Inv.now() < this.pause.getOrDefault(var13, 0L)) {
+                        refused++;
+                     } else {
+                        var26.add(var13);
+                     }
                   }
+               }
+
+               if (refused > 0 && !this.said && this.denied.values().stream().anyMatch(n -> n > 2)) {
+                  this.said = true;
+                  Notify.warn(this.name, Lang.f("Der Server nimmt %s Blöcke hier immer wieder weg", refused));
                }
 
                Vec3 var28 = new Vec3(this.target.getDeltaMovement().x, 0.0, this.target.getDeltaMovement().z);
@@ -848,10 +1013,12 @@ public final class Fight {
 
                Vec3 top = this.hopping() ? this.top() : null;
                // Nur wenn die Decke oder ihr Stützblock von hier oder im Sprung auch wirklich geht
-               boolean open = this.hopping() && var26.stream().anyMatch(q -> q.getY() >= var14 + 2 && this.reach(q, top));
+               boolean open = this.hopping() && var26.stream().anyMatch(q -> (q.getY() >= var14 + 2 || Act.legitHit(q) == null) && this.reach(q, top));
 
                BlockPos later = null;
                boolean mine = false, far = false;
+               HashSet<BlockPos> soon = new HashSet<>(var26);
+               this.views.clear();
 
                for (BlockPos var32 : var26) {
                   if (var15.get(var32) >= 28000.0 && (open || !this.hidden && var15.get(var26.get(0)) < 28000.0)) {
@@ -874,18 +1041,24 @@ public final class Fight {
                      continue;
                   }
 
+                  if (this.legit.value && this.stuck < 14 && this.covers(var32, var26, top, soon)) {
+                     continue;
+                  }
+
+                  boolean clean = this.clean(var32, top);
                   // Zu weit weg: ein Stück ran, solange der Blick dorthin noch frei ist
                   far |= var15.get(var32) < 28000.0 && Act.distanceTo(var32) > mc.player.blockInteractionRange() - 0.6;
                   if (rest || var25 >= most) {
                      // Die Kamera schwenkt schon zum nächsten Block, geklickt wird im nächsten Tick
-                     if (turns && Builder.aim(var32, this.speed.get(), this.range.get() + 1.0, this.legit.value && !this.hidden)) {
+                     if (turns && Builder.aim(var32, this.speed.get(), this.range.get() + 1.0, clean)) {
                         break;
                      }
 
                      continue;
                   }
 
-                  Builder.Result var34 = Builder.place(var32, var22, this.rotate.value, this.speed.get(), this.range.get() + 1.0, this.legit.value && !this.hidden, 20.0, this.target);
+                  boolean blind = this.legit.value && !clean && Act.handHit(var32, false) == null;
+                  Builder.Result var34 = Builder.place(var32, var22, this.rotate.value, this.speed.get(), this.range.get() + 1.0, clean, 20.0, this.target);
                   if (var34 != Builder.Result.NO) {
                      var9 = true;
                      if (var34 == Builder.Result.WAIT) {
@@ -894,6 +1067,14 @@ public final class Fight {
                      }
 
                      (var34 == Builder.Result.SENT ? this.asked : this.laid).put(var32.immutable(), Inv.now());
+                     if (blind) {
+                        this.veiled.add(var32.immutable());
+                     } else {
+                        this.veiled.remove(var32);
+                     }
+
+                     this.hops = 0;
+                     this.stay();
                      var25++;
                   }
                }
@@ -911,7 +1092,7 @@ public final class Fight {
                   this.timer = this.rest();
                   this.hold = 0;
                } else if (!var10 && this.hold < 60) {
-                  if (later != null && turns && Builder.aim(later, this.speed.get(), this.range.get() + 1.0, this.legit.value && !this.hidden)) {
+                  if (later != null && turns && Builder.aim(later, this.speed.get(), this.range.get() + 1.0, this.clean(later, top))) {
                      // Nur er selbst ist noch im Weg: Block in die Hand, hinschauen und im richtigen Moment klicken
                      Inv.select(var22);
                      this.hold++;
@@ -938,6 +1119,8 @@ public final class Fight {
                if (var9 || var10) {
                   this.closed = 0;
                   this.stuck = 0;
+               } else if (var26.isEmpty() && refused > 0) {
+                  this.closed = 0;
                } else if (var26.isEmpty()) {
                   // Erst melden, wenn alles auch stehen bleibt: der Server kann Blöcke wieder wegnehmen
                   this.stuck = 0;
@@ -960,9 +1143,15 @@ public final class Fight {
                   this.stuck++;
                   if (open) {
                      if (mc.player.onGround()) {
-                        mc.player.jumpFromGround();
+                        // Mit der Sprungtaste wie von Hand. Einen Sprung ohne Taste nehmen manche Server sofort zurück
+                        Movement.hop = true;
                         this.hops++;
                      }
+                  } else if (this.legit.value && this.step.value && this.goal != null && this.going++ < 25 && this.goal.subtract(mc.player.position()).horizontalDistanceSqr() > 0.04) {
+                     // Um ihn herum, bis der Block zu sehen ist
+                     Movement.step(this.goal.subtract(mc.player.position()).multiply(1.0, 0.0, 1.0).normalize());
+                  } else if (this.legit.value && this.step.value && this.goal == null && this.stuck > 1 && mc.player.onGround() && this.seek(var26)) {
+                     // Noch keine bessere Stelle gefunden, im nächsten Tick weiter
                   } else if (this.stuck > 6 && this.legit.value) {
                      // Auf dem sauberen Weg geht es hier nicht: dann an verdeckte Seiten, aber nie in die Luft
                      this.hidden = true;

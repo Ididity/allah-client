@@ -775,6 +775,11 @@ public final class Crystal {
          this.hopes.clear();
          this.proofs.clear();
          this.blown = 0;
+         this.used = 0;
+         this.mine.clear();
+         this.missed.clear();
+         this.clicks.clear();
+         this.laid.clear();
          this.placed.clear();
          this.lastAttack = Inv.now();
          this.idle = 0;
@@ -838,8 +843,18 @@ public final class Crystal {
       /** Dasselbe zum Lernen: wann gesprengt und wie viel Schaden laut Rechnung übrig war. */
       private final List<double[]> proofs = new ArrayList<>();
       private int blown;
+      /** So viele Crystals hat dieser Ablauf schon verbraucht, auch über einen neuen Schlag hinweg. */
+      private int used;
+      /** Hier steht ein Crystal von mir oder ist gerade unterwegs. */
+      private final java.util.Set<BlockPos> mine = new java.util.HashSet<>();
+      /** Hier habe ich in diesem Ablauf Obsidian gesetzt. */
+      private final java.util.Set<BlockPos> laid = new java.util.HashSet<>();
       /** Crystals, die ich gesetzt habe und noch nicht sehe. */
       private final java.util.Map<BlockPos, Long> placed = new java.util.HashMap<>();
+      /** Die Nummer vom Klick, mit dem ich ihn gesetzt habe. */
+      private final java.util.Map<BlockPos, Integer> clicks = new java.util.HashMap<>();
+      /** Hier hat der Server einen Crystal abgelehnt, so wie es aussah. */
+      private final java.util.Set<BlockPos> missed = new java.util.HashSet<>();
       private long lastBlast;
       private long lastAttack;
       private float hurt;
@@ -884,6 +899,26 @@ public final class Crystal {
       private static final boolean TRACE = Boolean.getBoolean("allahclient.ttaptrace");
       private int misses;
 
+      /** So viele Crystals nimmt ein Ablauf höchstens: drei beim T-Tap, zwei beim Dtap. */
+      private int most() {
+         return this.dtap ? 2 : 3;
+      }
+
+      /** So viele Crystals darf und kann ich noch setzen. */
+      private int gems() {
+         return Math.min(count(Items.END_CRYSTAL), this.most() - this.used);
+      }
+
+      /** Dasselbe für Obsidian: einer weniger als Crystals ist genug, und nur wenn der nicht reicht, noch einer dazu. */
+      private int rocks() {
+         return Math.min(count(Items.OBSIDIAN), this.most() - (int)this.laid.stream().filter(p -> !Act.state(p).canBeReplaced()).count());
+      }
+
+      /** So viele Pops fehlen noch. Für jeden gibt es genau einen Crystal. */
+      private int need() {
+         return Math.min(this.most() - this.pops - this.hopes.size(), this.most() - this.used + this.mine.size());
+      }
+
       private void smart() {
          Pvp.busy = Math.max(Pvp.busy, 2);
          long now = Inv.now();
@@ -910,13 +945,7 @@ public final class Crystal {
             return;
          }
 
-         int goal = 3 - this.pops - this.hopes.size();
-         // Beim Dtap ist der dritte nur eine Zugabe, wenn er sicher noch einmal poppt
-         boolean bonus = this.dtap && goal == 1;
-         if (this.dtap && goal > 1) {
-            goal--;
-         }
-
+         int goal = this.need();
          Flight him = Spots.ahead(this.enemy, 0);
          if (!him.ground) {
             this.flown = true;
@@ -929,7 +958,7 @@ public final class Crystal {
          if (goal <= 0) {
             this.stopWalk();
             this.guard();
-            if (this.pops >= 3 || this.hopes.isEmpty()) {
+            if (this.pops >= this.most() || this.hopes.isEmpty()) {
                this.done();
             }
 
@@ -969,13 +998,19 @@ public final class Crystal {
          b.health = life;
          b.prot = this.waitHurt.value ? Dmg.protectedFor(this.enemy) : 0;
          b.last = Dmg.shield(this.enemy);
-         int wait = this.blown > 0 ? 0 : Math.max(0, (int)(this.afterHit.get() - (now - this.lastAttack)));
+         // Erst wenn der Server den Schlag gemeldet hat, steht fest, wann er losfliegt. Vorher gesetzt läge der Crystal oft falsch und wäre verschenkt
+         int wait = this.blown > 0 ? 0 : Math.max(AWAIT ? Spots.awaits(this.enemy) : 0, (int)(this.afterHit.get() - (now - this.lastAttack)));
          b.obsIn = Math.max(wait, this.ready(Items.OBSIDIAN) ? 0 : 1);
          b.cryIn = Math.max(wait, this.ready(Items.END_CRYSTAL) ? 0 : 1);
          this.feed(b, now, lag);
-         int left = count(Items.END_CRYSTAL) + b.alive();
+         int left = this.gems() + b.alive();
          if (left <= 0) {
-            this.abort("Keine Crystals mehr in der Hotbar");
+            if (this.used < this.most()) {
+               this.abort("Keine Crystals mehr in der Hotbar");
+            } else {
+               this.guard();
+            }
+
             return;
          }
 
@@ -1043,14 +1078,14 @@ public final class Crystal {
             }
          }
 
-         if (!bonus && this.toss(b, ok, now, false)) {
+         if (this.toss(b, ok, now, false)) {
             return;
          }
 
          Planner.Shot s = b.plan[0];
          boolean coming = this.tossAt >= 0L;
          this.blank = ok || coming ? 0 : this.blank + 1;
-         if (this.blank > 2 && !bonus && (this.blown > 0 || now - this.hitAt >= 4L) && this.again(now)) {
+         if (this.blank > 2 && (this.blown > 0 || now - this.hitAt >= 4L) && this.again(now)) {
             return;
          }
 
@@ -1071,16 +1106,6 @@ public final class Crystal {
          if (this.blank > 50 && this.hopes.isEmpty()) {
             // Er rennt mir davon: lieber aufhören, als ewig hinterherzulaufen
             this.abort("Gegner ist zu weit weg");
-            return;
-         }
-
-         if (bonus && (!ok || s.hit || s.soft || s.sure < 0.6)) {
-            this.stopWalk();
-            this.guard();
-            if (this.pops >= 2 || this.hopes.isEmpty()) {
-               this.done();
-            }
-
             return;
          }
 
@@ -1128,7 +1153,7 @@ public final class Crystal {
             boolean on = this.blown > before && s.go;
             this.walkTo(on ? s.gx : b.goalX, on ? s.gy : b.goalY, on ? s.gz : b.goalZ, b.stop, !(s.hit && s.at < 4));
             if (this.blown > before && this.tossAt < 0L) {
-               this.hurry(b, 3 - this.pops - this.hopes.size() - (this.dtap ? 1 : 0), now, lag);
+               this.hurry(b, this.need(), now, lag);
             }
          }
       }
@@ -1332,7 +1357,7 @@ public final class Crystal {
                this.worthAt[side] = now;
             }
 
-            int goal = Math.max(1, Math.min(3 - this.pops, 3));
+            int goal = Math.max(1, this.need());
             q.value += now - this.worthAt[side] > 12L ? 0.2 : 0.4 * Math.min(1.0, this.worth[side] / goal);
             if (top == null || q.value > top.value) {
                top = q;
@@ -1458,7 +1483,7 @@ public final class Crystal {
 
       /** Von hier geht es nicht: noch einmal ran und richtig schlagen, höchstens zweimal. */
       private boolean retry(String why) {
-         if (!this.redo.value || count(Items.END_CRYSTAL) < 1) {
+         if (!this.redo.value || this.gems() < 1) {
             return false;
          }
 
@@ -1512,7 +1537,8 @@ public final class Crystal {
          float shield = Dmg.shield(mc.player);
          b.myLast = shield >= 1000.0F ? 0.0F : shield;
          int w = this.weapon(new int[]{3, 4, 0}[this.hit2.value]);
-         b.hitIn = w < 0 ? 99 : w == Inv.selected() && !Inv.changed() ? 0 : 1;
+         // Sprinte ich für den Server noch, muss ich erst einen Schritt lang aufhören. Und schaue ich woandershin, muss ich mich erst zu ihm drehen
+         b.hitIn = w < 0 ? 99 : Math.max(w == Inv.selected() && !Inv.changed() && !Act.sprints() ? 0 : 1, this.turnIn());
          // Zwischen zwei Crystals reicht ein Schlag. Jeder weitere kostet nur wieder eine halbe Sekunde
          b.strike = w < 0 || now < this.noSwing || this.swings > 0 ? 0.0F : rawHit(w);
          b.charge = w < 0 ? 5.0 : 20.0 / Math.max(0.5, 4.0 + Inv.attribute(Inv.get(w), EquipmentSlot.MAINHAND, Attributes.ATTACK_SPEED));
@@ -1528,13 +1554,18 @@ public final class Crystal {
          b.keys = this.keys;
          b.steady = this.chasing ? this.steady : 0;
          b.land = this.land.value;
-         b.blocks = count(Items.OBSIDIAN);
-         b.gems = count(Items.END_CRYSTAL);
+         b.blocks = this.rocks();
+         b.gems = this.gems();
          b.stones = this.stones;
          b.enough = this.dtap ? 1 : 2;
          b.stone = this.dtap ? STONE * 0.25 : STONE;
          b.aside = !this.dtap;
          b.tossIn = this.pearls() ? (int)Math.max(0L, this.tossed + Pace.wait(20, true) - 1 - now) : 999;
+      }
+
+      /** So viele Ticks dauert es, bis ich ihn anschaue. */
+      private int turnIn() {
+         return !this.rotate.value || this.enemy == null || Act.looksAt(this.enemy) ? 0 : Rot.angleTo(this.enemy.getBoundingBox().getCenter()) < 65.0 ? 1 : 2;
       }
 
       /** Darf und kann ich Enderperlen werfen? Die Landung tut etwas weh. */
@@ -1570,7 +1601,7 @@ public final class Crystal {
             return -1;
          }
 
-         boolean sure = this.blown == 0 || 3 - this.pops - this.hopes.size() <= 1, more = false;
+         boolean sure = this.blown == 0 || this.need() <= 1, more = false;
 
          for (int i = 1; i < b.shots && !sure; i++) {
             more |= !b.plan[i].hit;
@@ -1789,7 +1820,7 @@ public final class Crystal {
             }
          }
 
-         int goal = this.dtap ? 2 : 3 - this.pops, best = here;
+         int goal = Math.max(1, this.need()), best = here;
          double top = now - this.worthAt[here] > 15L ? 0.0 : this.worth[here] + 0.4;
          if (top - 0.4 > goal - 0.4 || leaves && this.worth[here] > 0.9 && now - this.worthAt[here] <= 15L) {
             return false;
@@ -1903,7 +1934,7 @@ public final class Crystal {
 
       /** Von keiner Seite geht etwas, auch nicht nach dem letzten Schlag. Macht ein Crystal genug Platz, dass es danach geht, kommt der zuerst. */
       private boolean vent(long now, int weapon) {
-         if (this.tries < 1 || this.vents > 2 || this.top > 0.5 || !this.redo.value || !mc.player.onGround() || count(Items.END_CRYSTAL) < 2) {
+         if (this.tries < 1 || this.vents > 2 || this.top > 0.5 || !this.redo.value || !mc.player.onGround() || this.gems() < 2) {
             return false;
          }
 
@@ -2034,7 +2065,7 @@ public final class Crystal {
          b.obsIn = b.cryIn = 1;
          b.first = true;
          b.rested = 0;
-         b.goal = Math.min(this.dtap ? 2 : Math.max(1, 3 - this.pops), count(Items.END_CRYSTAL));
+         b.goal = Math.min(Math.max(1, this.need()), this.gems());
 
          try {
             return b.goal <= 0 ? 0.0 : b.imagine(him, new Vec3(x, y, z), this.sprints() ? Math.max(0.5, Spots.extraKnock()) : Spots.extraKnock(), blast);
@@ -2051,17 +2082,41 @@ public final class Crystal {
 
          for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
             if (e instanceof EndCrystal && e.isAlive() && e.getId() != this.brokenId && !late && e.distanceToSqr(mc.player) < 100.0) {
+               BlockPos on = e.blockPosition().below();
                b.crystal(e.getX(), e.getY(), e.getZ(), 0);
-               this.placed.remove(e.blockPosition().below());
+               this.placed.remove(on);
+               if (this.missed.remove(on)) {
+                  // Kam nur viel später als sonst: Er zählt doch
+                  this.mine.add(on);
+                  this.used++;
+               }
             }
          }
 
          // Taucht er nicht auf, hat der Server ihn abgelehnt: gleich noch einmal
-         if (this.placed.values().removeIf(t -> now - t > lag + 1)) {
+         if (this.placed.entrySet().removeIf(t -> this.refused(t.getKey(), now - t.getValue(), lag) && this.back(t.getKey()))) {
             log(String.format(Locale.ROOT, "Der Crystal kam nicht, Luft war %.2f", this.gapAt));
          }
 
+         // Den hat jemand anders gesprengt: Er ist trotzdem weg
+         this.mine.removeIf(p -> !this.placed.containsKey(p) && Act.crystalOn(p) == null);
+
          this.placed.forEach((p, t) -> b.crystal(p.getX() + 0.5, p.getY() + 1.0, p.getZ() + 0.5, (int)Math.max(1L, t + lag - now)));
+      }
+
+      /** Der Crystal ist nicht da. Wurde er wirklich abgelehnt, oder braucht nur die Antwort länger? Das steht erst fest, wenn der Server den Klick bestätigt hat. */
+      private boolean refused(BlockPos p, long age, int lag) {
+         return age > lag + 1 && (Spots.confirms() ? Spots.done(this.clicks.getOrDefault(p, 0)) : age > lag + 3);
+      }
+
+      /** Diesen Crystal hat der Server nicht angenommen, also ist er noch im Inventar. */
+      private boolean back(BlockPos p) {
+         if (this.mine.remove(p)) {
+            this.used--;
+            this.missed.add(p);
+         }
+
+         return true;
       }
 
       private boolean ready(Item i) {
@@ -2192,6 +2247,7 @@ public final class Crystal {
       }
 
       private static final int THINK = Integer.getInteger("allahclient.denken", 2), WAIT = Integer.getInteger("allahclient.kurzwarten", 1);
+      private static final boolean AWAIT = !Boolean.getBoolean("allahclient.sofort");
 
       private void lay(Planner b, BlockPos p, int in) {
          InteractionHand hand = Crystal.hold(Items.OBSIDIAN);
@@ -2229,6 +2285,7 @@ public final class Crystal {
                log("Obsidian gesetzt bei " + p.toShortString());
                this.early = 0.4 + Math.random() * 0.8;
                this.stones++;
+               this.laid.add(p.immutable());
                this.stall = 0;
                // War das schon der für den nächsten Crystal, wird jetzt erst einmal der gesprengt, der noch steht
                if (this.step != BREAK || !this.arm(b, b.plan[0])) {
@@ -2275,6 +2332,9 @@ public final class Crystal {
                log("Crystal gesetzt bei " + p.toShortString());
                this.early = 0.4 + Math.random() * 0.8;
                this.placed.put(p, Inv.now());
+               this.clicks.put(p, Spots.click());
+               this.mine.add(p.immutable());
+               this.used++;
                this.gapAt = b.gap(p);
                this.stall = 0;
                Planner.Shot n = b.shots > 1 ? b.plan[1] : null;
@@ -2342,6 +2402,11 @@ public final class Crystal {
          this.swings = 0;
          mc.level.removeEntity(c.getId(), net.minecraft.world.entity.Entity.RemovalReason.KILLED);
          this.blown++;
+         if (!this.mine.remove(p)) {
+            // Der stand schon vorher da
+            this.used++;
+         }
+
          this.grounded = 0;
          this.lastBlast = Inv.now();
          this.placed.clear();
@@ -2359,7 +2424,7 @@ public final class Crystal {
 
          if (b.shots > 1) {
             this.ahead(b, 1);
-         } else if (3 - this.pops - this.hopes.size() <= 0) {
+         } else if (this.need() <= 0) {
             this.guard();
          }
       }
@@ -2387,15 +2452,13 @@ public final class Crystal {
          }
 
          this.meet(b, in);
-         if (mc.player.isSprinting()) {
-            mc.player.setSprinting(false);
-         }
-
+         // Schon vorher aufhören zu sprinten, so wie man es auch selbst macht
+         boolean calm = in >= 4 || Act.jog();
          boolean far = Act.distance(this.enemy) > mc.player.entityInteractionRange();
-         if (in > 0 || Inv.changed() || far || this.rotate.value && !Act.looksAt(this.enemy)) {
+         if (in > 0 || !calm || Inv.changed() || far || this.rotate.value && !Act.looksAt(this.enemy)) {
             if (in <= 0 && TRACE) {
                Vec3 l = Rot.look(), to = Act.closest(this.enemy.getBoundingBox()).subtract(mc.player.getEyePosition());
-               log(String.format(Locale.ROOT, "Schlag geht nicht: %s, Abstand %.2f, Blick %.1f Grad daneben, Ziel %.1f Grad, verdeckt %s", far ? "zu weit" : Inv.changed() ? "Hand" : "Blick", to.length(),
+               log(String.format(Locale.ROOT, "Schlag geht nicht: %s, Abstand %.2f, Blick %.1f Grad daneben, Ziel %.1f Grad, verdeckt %s", far ? "zu weit" : !calm ? "Sprint" : Inv.changed() ? "Hand" : "Blick", to.length(),
                   Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, l.dot(to.normalize()))))), Rot.angleTo(this.enemy.getBoundingBox().getCenter()), Act.blocked(Act.closest(this.enemy.getBoundingBox()))));
             }
 
@@ -2413,7 +2476,6 @@ public final class Crystal {
          this.swings++;
          this.dealt(this.enemy, Dmg.melee(mc.player, this.enemy));
          this.ours = true;
-         Act.jog();
 
          try {
             Act.attack(this.enemy);
@@ -2775,12 +2837,39 @@ public final class Crystal {
             return false;
          }
 
+         int left = Pace.until(0.9);
+         if (left > 1 && !this.detour) {
+            Flight f = Spots.ahead(this.enemy, left);
+            if (left > this.runUp(f.x - mc.player.getX(), f.z - mc.player.getZ())) {
+               // Die Waffe lädt noch: Abstand halten und erst so spät losrennen, dass ich genau zum vollen Schlag bei ihm bin
+               this.stopWalk();
+               return false;
+            }
+         }
+
          this.approach();
-         boolean var1 = mc.player.isSprinting() || mc.player.getFoodData().getFoodLevel() <= 6;
+         boolean var1 = mc.player.getFoodData().getFoodLevel() <= 6 || Act.dash();
          double dx = this.enemy.getX() - mc.player.getX();
          double dz = this.enemy.getZ() - mc.player.getZ();
          // Nah genug ran, damit der Platz hinter ihm und der Schlag in der Luft in Reichweite sind
-         return var1 && Pace.until(0.9) == 0 && (this.charging > 14 || dx * dx + dz * dz < 4.0 || Inv.now() - this.landed < 25L);
+         return var1 && left == 0 && (this.charging > 14 || dx * dx + dz * dz < 4.0 || Inv.now() - this.landed < 25L);
+      }
+
+      /** So viele Ticks brauche ich im Sprint bis kurz vor diese Stelle. Mindestens zwei, sonst weiß der Server noch nichts vom Sprint. */
+      private int runUp(double dx, double dz) {
+         double far = Math.max(0.01, Math.sqrt(dx * dx + dz * dz)), push = mc.player.getSpeed() * (mc.player.isSprinting() ? 0.98 : 1.27);
+         Vec3 v = mc.player.getDeltaMovement();
+         double fast = (v.x * dx + v.z * dz) / far, gone = 0.0;
+         int k = 0;
+
+         do {
+            fast += push;
+            gone += fast;
+            fast *= 0.546;
+            k++;
+         } while (k < 40 && gone < far - 1.9);
+
+         return Math.max(2, k);
       }
 
       private final allahclient.util.Walker walker = new allahclient.util.Walker();
@@ -2856,7 +2945,16 @@ public final class Crystal {
          }
 
          if (far > 0.1 && mc.player.onGround() && Planner.edge(mc.player.getX(), mc.player.getY(), mc.player.getZ(), wx / far, wz / far, this.enemy.getY())) {
-            this.stopWalk();
+            if (this.sprints() && !mc.player.isUsingItem() && mc.player.getFoodData().getFoodLevel() > 6 && Act.distance(this.enemy) <= mc.player.entityInteractionRange() - 0.1) {
+               // Das Loch liegt zwischen uns, treffen kann ich ihn aber schon von hier: kurz ansprinten, vor der Kante ducke ich mich
+               this.onward();
+               Press.hold(mc.options.keyUp, true);
+               this.walking = true;
+               this.dash(true);
+               this.chasing = true;
+            } else {
+               this.stopWalk();
+            }
          } else if (!mc.player.isUsingItem()) {
             this.onward();
             Press.hold(mc.options.keyUp, true);
@@ -2989,10 +3087,8 @@ public final class Crystal {
             return;
          }
 
-         if (this.sprints()) {
-            Act.dash();
-         } else if (this.dtap) {
-            Act.jog();
+         if (this.sprints() ? this.charging <= 30 && mc.player.getFoodData().getFoodLevel() > 6 && !Act.dash() : this.dtap && !Act.jog()) {
+            return;
          }
 
          this.hitExtra = Spots.extraKnock();

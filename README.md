@@ -36,6 +36,17 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.22
+
+- T-Tap nimmt nie mehr als drei Crystals, D-Tap nie mehr als zwei. Als abgelehnt gilt ein Crystal erst, wenn der Server den Klick bestätigt hat und trotzdem keiner da ist. Vorher wurde bei hohem Ping manchmal ein vierter gesetzt
+- T-Tap und D-Tap richten sich nach dem, was der Server zurückmeldet: Meldet er einen Treffer, steht genau fest, wann der Gegner losfliegt und ab wann der nächste Treffer voll zählt. Vorher war das nur aus dem Ping geschätzt
+- Der erste Crystal wartet, bis der Server den ersten Schlag gemeldet hat. Bei niedrigem Ping merkt man davon nichts, bei hohem liegt er dafür richtig
+- Vor dem Schlag in der Luft hört der Client einen Schritt früher auf zu sprinten, so wie man es selbst auch macht. Vorher kam beides gleichzeitig an, und manche Server haben den Schlag dann nicht gezählt
+- T-Tap plant den Schlag in der Luft nur noch ein, wenn die Kamera bis dahin auch beim Gegner sein kann. Vorher blieb deswegen manchmal ein fertiger Crystal stehen
+- T-Tap setzt den zweiten Obsidian nicht mehr so früh, dass er den ersten Crystal verdeckt. Vorher flog der Gegner dadurch manchmal zu niedrig, und es fehlte ein Pop
+- D-Tap lädt das Schwert erst mit etwas Abstand auf und läuft nur die letzten Schritte. Vorher rannte man bei hohem Ping währenddessen in den Gegner hinein, und der Schlag kam viel zu spät. Liegt ein Loch zwischen euch, sprintet er kurz an und schlägt von der Kante aus
+- Auto Fullbox springt für die Blöcke oben, sobald man sie nur aus der Luft sauber anklicken kann, und geht notfalls einen Schritt zur Seite. Nimmt der Server einen Block immer wieder weg, wartet der Client, statt weiter dagegen zu klicken, und sagt Bescheid
+
 ## Neu in 1.9.21
 
 - T-Tap setzt keinen Obsidian mehr unter den Gegner

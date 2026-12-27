@@ -907,7 +907,7 @@ public final class Movement {
       public void onTick() {
          if (mc.gui.screen() == null && (!this.hunger.value || mc.player.getFoodData().getFoodLevel() > 6)) {
             Press.hold(mc.options.keySprint, true);
-            if (any()) {
+            if (any() && !allahclient.util.Act.calm()) {
                mc.player.setSprinting(true);
             }
          }

@@ -160,19 +160,41 @@ public final class Act {
       spent = true;
    }
 
-   /** Der nächste Schlag soll ihn nur treffen und nicht noch weiter wegschieben: Das muss der Server vor dem Schlag wissen, sonst erfährt er es erst im nächsten Tick. */
-   public static void jog() {
-      mc.player.setSprinting(false);
-      ClientPlayerAccessor p = (ClientPlayerAccessor)mc.player;
-      if (p.allah$toldSprint()) {
-         mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.STOP_SPRINTING));
-         p.allah$setToldSprint(false);
-         spent = false;
-      }
+   /** Bis zu diesem Tick fange ich nicht von selbst wieder an zu sprinten. */
+   private static long calm = -1L;
+
+   public static boolean calm() {
+      return Inv.now() <= calm;
    }
 
-   /** Der nächste Schlag soll ihn wegschieben: Auch das muss der Server vorher wissen. */
-   public static void dash() {
+   /**
+    * Der nächste Schlag soll ihn nur treffen und nicht noch weiter wegschieben. Dafür höre ich auf zu sprinten, und das erfährt der Server mit
+    * meinem nächsten Schritt. Schlage ich davor, zählt der Schlag bei manchen Servern gar nicht. Wahr: Er weiß es schon, ich kann schlagen.
+    */
+   public static boolean jog() {
+      calm = Inv.now() + 1L;
+      mc.player.setSprinting(false);
+      return !sprints();
+   }
+
+   /** Der nächste Schlag soll ihn wegschieben: Auch das muss der Server schon einen Schritt vorher wissen. Wahr, wenn er es weiß. */
+   public static boolean dash() {
+      if (sprints()) {
+         return true;
+      }
+
+      if (spent) {
+         // Den Sprint hat der Schlag davor verbraucht: erst kurz aufhören, dann neu los
+         jog();
+      } else {
+         mc.player.setSprinting(true);
+      }
+
+      return false;
+   }
+
+   /** Sofort sprinten, wenn der Schlag genau jetzt kommt und nicht warten kann. */
+   public static void dashNow() {
       mc.player.setSprinting(true);
       if (!sprints()) {
          mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.START_SPRINTING));

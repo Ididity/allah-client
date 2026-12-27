@@ -30,7 +30,7 @@ public final class Dmg {
    public static final float CRYSTAL = 6.0F;
    public static final float ANCHOR = 5.0F;
    private static final EquipmentSlot[] ARMOR = new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-   private static final Map<Integer, Dmg.Frame> frames = new HashMap<>();
+   private static final Map<Integer, java.util.List<Strike>> strikes = new HashMap<>();
    private static final int WINDOW = 11;
    private static final Map<Integer, Blast> blasts = new HashMap<>();
 
@@ -370,56 +370,120 @@ public final class Dmg {
       return (float)Math.max(0.0, var1);
    }
 
-   public static void dealt(LivingEntity var0, float var1) {
-      if (mc.level != null && !(var1 <= 0.0F)) {
-         long var2 = Inv.now();
-         Dmg.Frame var4 = frame(var0);
-         long far = var4 == null ? 99L : passed(var4);
-         if (far >= Pace.gap() - Pace.brave() && (var4 == null || var4.seen || var2 - var4.start >= 20L)) {
-            // Ist er noch vom vorigen, bekannten Treffer rot, stört das nicht
-            if (var0.hurtTime > 0 && !(var4 != null && var4.seen && var0.hurtTime <= 14L + Spots.lag() - var2 + var4.start)) {
-               frames.put(var0.getId(), new Dmg.Frame(1000000.0F, var2 - (10 - var0.hurtTime), true));
-            } else {
-               frames.put(var0.getId(), new Dmg.Frame(var1, var2, false));
+   /** Ein Schlag von mir geht raus, mit so viel Schaden vor der Rüstung. */
+   public static void dealt(LivingEntity e, float raw) {
+      strike(e, raw, null);
+   }
+
+   private static void strike(LivingEntity e, float raw, Vec3 at) {
+      if (mc.level != null && raw > 0.0F) {
+         strikes(e).add(new Strike(Inv.now(), Rot.clock.getAsLong(), at, raw));
+      }
+   }
+
+   private static java.util.List<Strike> strikes(LivingEntity e) {
+      long n = Inv.now();
+      if (strikes.size() > 64) {
+         strikes.values().removeIf(l -> l.isEmpty() || n - l.get(l.size() - 1).tick > 40L);
+      }
+
+      java.util.List<Strike> l = strikes.computeIfAbsent(e.getId(), k -> new java.util.ArrayList<>());
+      l.removeIf(s -> n - s.tick > 40L || s.tick > n);
+      return l;
+   }
+
+   private static long feltAt = -1L;
+   private static int feltWho;
+
+   /** Der Server meldet einen vollen Treffer an ihm, ab da schützt der ihn. by: 1 mein Schlag, 2 mein Crystal, 0 unbekannt, -1 von jemand anderem. */
+   public static void felt(LivingEntity e, int by) {
+      long n = Inv.now(), off = 5L + (long)Math.ceil(Pace.slow());
+      if (by == 0 && feltAt == n && feltWho == e.getId()) {
+         // Dasselbe noch einmal, nur für das rote Bild
+         return;
+      }
+
+      feltAt = n;
+      feltWho = e.getId();
+      java.util.List<Strike> l = strikes(e);
+      Strike s = null;
+
+      for (Strike k : l) {
+         long o = Math.abs(n - k.tick - Spots.lag());
+         if (by >= 0 && (k.told == 0 || k.told == -2) && n > k.tick && o < off && (by == 0 || k.at != null == (by == 2))) {
+            s = k;
+            off = o;
+         }
+      }
+
+      if (s == null) {
+         // Den hat ihm jemand anders verpasst. Wie stark, weiß ich nicht
+         long t = n - Spots.lag();
+         s = new Strike(t, Rot.clock.getAsLong() - (n - t) * 50000000L, null, 1000000.0F);
+         s.heard = n;
+         int i = l.size();
+         while (i > 0 && l.get(i - 1).tick > t) {
+            i--;
+         }
+
+         l.add(i, s);
+      }
+
+      s.told = 1;
+      for (Strike k : l) {
+         if (k == s) {
+            break;
+         }
+
+         if (k.told == 0) {
+            // Alles kommt der Reihe nach an: Der davor hat nicht voll gezählt
+            k.told = -1;
+         }
+      }
+   }
+
+   /** Der stärkste Treffer, seit ihn der letzte volle schützt. Gilt nach guard. */
+   private static float top;
+
+   /** Was ihn gerade schützt: der letzte Treffer, den der Server als voll gemeldet hat, oder der eben rausging und voll zählen müsste. */
+   private static Strike guard(LivingEntity e) {
+      java.util.List<Strike> l = strikes.get(e.getId());
+      Strike g = null;
+      top = 0.0F;
+      if (l != null) {
+         long n = Inv.now(), late = Spots.lag() + 2L + (long)Math.ceil(Pace.slow());
+
+         for (Strike s : l) {
+            if (s.told == 0 && n - s.tick > late) {
+               // Es kam nie etwas zurück: Der Server hat ihn nicht gezählt, also schützt er ihn auch nicht
+               s.told = -2;
             }
-         } else {
-            Dmg.Frame f = new Dmg.Frame(Math.max(var4.raw, var1), var4.start, var4.nano, var4.seen);
-            // Vielleicht ist der Schutz auf dem Server schon vorbei. Wird er danach rot, hat dieser Treffer voll gezählt
-            f.next = far >= 7L ? new Dmg.Frame(var1, var2, true) : var4.next;
-            frames.put(var0.getId(), f);
-         }
 
-         if (frames.size() > 64) {
-            frames.values().removeIf(var2x -> var2 - var2x.start > 40L);
+            if (s.told == 1 || s.told == 0 && (g == null || apart(g, s.tick, s.nano) >= Pace.likely())) {
+               g = s;
+               top = s.raw;
+            } else if (s.told != -2) {
+               top = Math.max(top, s.raw);
+            }
          }
       }
+
+      return g;
    }
 
-   /** Was ihn gerade schützt. Wurde er nach einem Treffer, den ich für zu früh hielt, noch einmal rot, gilt ab da der. */
-   private static Dmg.Frame frame(LivingEntity e) {
-      Dmg.Frame f = frames.get(e.getId());
-      if (f != null && f.next != null && red(e, f.next.start)) {
-         f = f.next;
-         frames.put(e.getId(), f);
-      }
-
-      return f;
+   /** So viele Ticks liegt der Treffer davor. Hängt mein Spiel, holt es Ticks auf einmal nach: Für den Server ist dann noch nicht so viel Zeit vergangen. */
+   private static long apart(Strike s, long tick, long nano) {
+      return Math.min(tick - s.tick, Math.round((nano - s.nano) / 5.0E7));
    }
 
-   /** Ist er wegen eines Treffers aus diesem Tick rot, oder noch von einem davor? */
-   private static boolean red(LivingEntity e, long hit) {
-      return e.hurtTime > 0 && Inv.now() - 10L + e.hurtTime >= hit + Math.max(0, Spots.lag() - 3);
-   }
-
-   /** So viele Ticks ist der Treffer her. Hängt mein Spiel, holt es Ticks auf einmal nach: Für den Server ist dann noch nicht so viel Zeit vergangen. */
-   private static long passed(Dmg.Frame f) {
-      return Math.min(Inv.now() - f.start, Math.round((Rot.clock.getAsLong() - f.nano) / 5.0E7));
+   private static long passed(Strike s) {
+      return apart(s, Inv.now(), Rot.clock.getAsLong());
    }
 
    /** Hat der Server meinen letzten Treffer schon gezeigt (er wurde rot)? */
    public static boolean landed(LivingEntity e) {
-      Dmg.Frame f = frame(e);
-      return e.hurtTime > 0 || f != null && f.seen;
+      Strike g = guard(e);
+      return e.hurtTime > 0 || g != null && g.told == 1;
    }
 
    /** Zählt ein Treffer, der jetzt rausgeht, voll? Der letzte Tick Schutz ist nur Vorsicht, solange der Server gleichmäßig läuft. */
@@ -427,27 +491,15 @@ public final class Dmg {
       return protectedFor(e) <= Pace.brave();
    }
 
-   public static int protectedFor(LivingEntity var0) {
-      Dmg.Frame var1 = frame(var0);
-      if (var1 != null && mc.level != null) {
-         long var2 = Inv.now() - var1.start;
-         if (!var1.seen && red(var0, var1.start)) {
-            var1.seen = true;
-         }
+   /** Zählt er wahrscheinlich voll? Kurz vor dem sicheren Ende vom Schutz meistens schon. */
+   public static boolean full(LivingEntity e) {
+      Strike g = guard(e);
+      return g == null ? e.hurtTime <= 0 : passed(g) >= Pace.likely();
+   }
 
-         if (!var1.seen && var2 > Spots.lag() + 2 + (int)Math.ceil(Pace.slow())) {
-            // Er wurde nicht rot: Der Server hat den Treffer nicht gezählt, also schützt er ihn auch nicht
-            frames.remove(var0.getId());
-            return var0.hurtTime;
-         }
-
-         int var4 = (int)Math.max(0L, Pace.gap() - passed(var1));
-
-         // Das Rotwerden gehört zu genau diesem Treffer: dann ist die eigene Rechnung genauer
-         return var1.seen && var0.hurtTime <= 14L + Spots.lag() - var2 ? var4 : Math.max(var4, var0.hurtTime);
-      } else {
-         return var0.hurtTime;
-      }
+   public static int protectedFor(LivingEntity e) {
+      Strike g = guard(e);
+      return g == null || mc.level == null ? e.hurtTime : (int)Math.max(0L, Pace.gap() - passed(g));
    }
 
    /** Letzte Explosion an ihm vor der Rüstung, 0 wenn keine frisch ist. */
@@ -509,6 +561,11 @@ public final class Dmg {
       }
 
       others += own ? 0 : 1;
+      if (own) {
+         quiet(at);
+         Spots.burst(at);
+      }
+
       blasts.values().removeIf(b -> n - b.tick > 10L);
 
       for (Entity e : mc.level.entitiesForRendering()) {
@@ -531,12 +588,25 @@ public final class Dmg {
       }
    }
 
+   /** Eine Explosion von jemand anderem. Zählte sie voll, hat der Server das gerade schon gemeldet, nur nicht, wie stark sie war. */
    private static void foreign(LivingEntity l, float raw, long n) {
-      Dmg.Frame f = frames.get(l.getId());
-      if (l.hurtTime >= 9) {
-         frames.put(l.getId(), new Dmg.Frame(raw, n - Spots.lag(), true));
-      } else if (f != null && raw > f.raw && protectedFor(l) > 0) {
-         frames.put(l.getId(), new Dmg.Frame(raw, f.start, f.nano, f.seen));
+      Strike g = guard(l);
+      if (g != null && g.heard == n) {
+         g.raw = raw;
+      } else if (g != null && protectedFor(l) > 0) {
+         g.raw = Math.max(g.raw, raw);
+      }
+   }
+
+   /** Mein Crystal ist hochgegangen. Hätte er voll gezählt, wäre die Meldung davor gekommen. */
+   private static void quiet(Vec3 at) {
+      for (java.util.List<Strike> l : strikes.values()) {
+         for (Strike s : l) {
+            if (s.told == 0 && s.at != null && s.at.distanceToSqr(at) < 0.25) {
+               s.told = -1;
+               break;
+            }
+         }
       }
    }
 
@@ -553,10 +623,10 @@ public final class Dmg {
                   Flight f = Spots.ahead(var4, 0);
                   float seen = f.seen(var0.x, var0.y, var0.z);
                   raw = raw(var4, f.far(var0.x, var0.y, var0.z), seen, var1);
-                  Spots.blast(var4, var0, seen, open(var4));
+                  Spots.blast(var4, var0, seen, full(var4));
                }
 
-               dealt(var4, raw);
+               strike(var4, raw, var0);
             }
          }
       }
@@ -567,8 +637,8 @@ public final class Dmg {
          return var1;
       }
 
-      Dmg.Frame var2 = frame(var0);
-      return var2 != null && Inv.now() - var2.start < 20L ? Math.max(0.0F, var1 - var2.raw) : 0.0F;
+      Strike g = guard(var0);
+      return g != null && Inv.now() - g.tick < 20L ? Math.max(0.0F, var1 - top) : 0.0F;
    }
 
    /** So viele Ticks schützt ihn sein Schild schon, wenn mein Schlag ankommt, der in k Ticks rausgeht. Unter 0: noch nicht oder gar nicht. */
@@ -586,8 +656,8 @@ public final class Dmg {
 
    /** Der stärkste Treffer, der ihn gerade schützt, vor der Rüstung. */
    public static float shield(LivingEntity e) {
-      Dmg.Frame f = frame(e);
-      return f != null && Inv.now() - f.start < 20L ? f.raw : 1000.0F;
+      Strike g = guard(e);
+      return g != null && Inv.now() - g.tick < 20L ? top : 1000.0F;
    }
 
    public static float health(LivingEntity var0) {
@@ -601,22 +671,24 @@ public final class Dmg {
    private record Blast(float raw, long tick) {
    }
 
-   private static final class Frame {
-      final float raw;
-      final long start, nano;
-      boolean seen;
-      /** Kam knapp vor dem Ende des Schutzes: gilt, sobald er deswegen rot wird. */
-      Dmg.Frame next;
+   /** Ein Treffer, der ihn schützt, sobald er beim Server voll zählt. */
+   private static final class Strike {
+      /** Wann er bei mir rausging. Bei Treffern von anderen: wann er dafür hätte rausgehen müssen. */
+      final long tick, nano;
+      /** Wo es geknallt hat, null bei einem Schlag. */
+      final Vec3 at;
+      /** Schaden vor der Rüstung. */
+      float raw;
+      /** 1: als voller Treffer gemeldet, -1: kam an, zählte aber nicht voll, -2: es kam nie etwas zurück, 0: noch unterwegs. */
+      int told;
+      /** In diesem Tick wurde er gemeldet, wenn er von jemand anderem war. */
+      long heard = -1L;
 
-      Frame(float var1, long var2, boolean var4) {
-         this(var1, var2, Rot.clock.getAsLong() - (Inv.now() - var2) * 50000000L, var4);
-      }
-
-      Frame(float var1, long var2, long nano, boolean var4) {
-         this.raw = var1;
-         this.start = var2;
+      Strike(long tick, long nano, Vec3 at, float raw) {
+         this.tick = tick;
          this.nano = nano;
-         this.seen = var4;
+         this.at = at;
+         this.raw = raw;
       }
    }
 }

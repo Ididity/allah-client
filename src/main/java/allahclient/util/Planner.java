@@ -239,6 +239,10 @@ public final class Planner {
    public int prot;
    /** So viele Ticks zählt nach einem Treffer der nächste nicht voll, und um wie viele früher er schon ziemlich sicher drin ist. */
    private int gap = 11, brave = 1;
+   /** So viele Ticks vor dem sicheren Ende vom Schutz zählt ein Treffer meistens schon voll. */
+   private int soon = 1;
+   /** Wie wahrscheinlich der Schutz so viele Ticks nach einem Treffer schon vorbei ist. */
+   private final double[] past = new double[24];
    /** Wie wahrscheinlich dieser frühe Treffer doch noch zu früh kommt. */
    private double hasty = 0.02;
    public float last;
@@ -329,6 +333,7 @@ public final class Planner {
    /** Wann die ersten Crystals alle weg sind, weil einer davon geknallt hat, und der Crystal der Stufe davor: wo und von wann bis wann. */
    private final int[] gone = new int[DEEP], wasFrom = new int[DEEP];
    private final double[] wasX = new double[DEEP], wasY = new double[DEEP], wasZ = new double[DEEP];
+   private final Spot[] was = new Spot[DEEP];
    /** Es darf auch ein Crystal dabei sein, der ihn nur schwächt. */
    private boolean soft;
    private final float[] myLife = new float[DEEP], myHurt = new float[DEEP];
@@ -983,6 +988,11 @@ public final class Planner {
       this.gap = Pace.gap();
       this.brave = Pace.brave();
       this.hasty = Pace.early(10, this.gap - 1);
+      this.soon = Math.max(this.brave, this.gap - Pace.likely());
+      for (int k = 0; k < this.past.length; k++) {
+         this.past[k] = Pace.over(k);
+      }
+
       this.protAt[0] = this.prot;
       this.lastRaw[0] = this.last;
       this.life[0] = this.health;
@@ -1009,7 +1019,8 @@ public final class Planner {
    /** Der beste Plan. Reicht einer allein nicht, darf vorher einer kommen, der ihn nur schwächt. */
    private double all(int wide) {
       double v = this.stages(Math.min(this.goal, 3), wide, 0.0);
-      if (v < 0.9 && (this.first || this.weaken) && this.goal > 1) {
+      // Einer, der ihn nur schwächt, fehlt am Ende für einen Pop: nur, wenn ich noch einen übrig habe oder es anders gar nicht reicht
+      if (v < 0.9 && (this.first || this.weaken) && this.goal > 1 && (this.heavy || this.gems > this.goal)) {
          for (int i = 0; i < this.lines[0]; i++) {
             this.spare[i].set(this.line[0][i]);
          }
@@ -1892,7 +1903,7 @@ public final class Planner {
          }
 
          int o = -1, early = l == 0 ? 999 : this.pre[l] == -9 ? Math.max(this.obs0[0], this.turn(s)) : this.pre[l] + turn;
-         if (early + turn <= this.start[l] && this.near(this.own(l, early), s, most) && this.fits(l, early, s, true)) {
+         if (early + turn <= this.start[l] && this.near(this.own(l, early), s, most) && this.fits(l, early, s, true) && !this.shades(l, s)) {
             // Vor dem letzten Schritt war noch Zeit, ihn schon hinzulegen
             o = early;
          } else {
@@ -1924,6 +1935,34 @@ public final class Planner {
       this.no(l, this.touch(this.own(l, Math.min(N, c)), s, most) ? 10 : 9);
 
       return 999;
+   }
+
+   /** Stünde der nächste Obsidian beim Knall davor im Weg? Dann bekäme er weniger ab und flöge anders als ausgerechnet, oder ich käme nicht mehr an den Crystal. */
+   private boolean shades(int l, Spot s) {
+      int t = this.start[l];
+      double cx = this.wasX[l], cy = this.wasY[l], cz = this.wasZ[l];
+      Flight e = this.foe(l, t), m = this.own(l, t);
+      boolean his = between(e, s, cx, cy, cz, 0.0), mine = between(m, s, cx, cy, cz, 1.0);
+      if (!his && !mine) {
+         return false;
+      }
+
+      float a = his ? e.seen(cx, cy, cz) : 0.0F, b = mine ? m.seen(cx, cy, cz) : 0.0F;
+      int add = this.grid.dug();
+      this.grid.add(s.pos());
+
+      try {
+         return his && e.seen(cx, cy, cz) < a - 0.01F || mine && (m.seen(cx, cy, cz) < b - 0.01F || !this.sight(l - 1, t, m, this.view(l - 1, t), this.was[l]));
+      } finally {
+         this.grid.fill(add);
+      }
+   }
+
+   /** Könnte dieser Block zwischen ihm und dem Crystal stehen? */
+   private static boolean between(Flight f, Spot s, double cx, double cy, double cz, double r) {
+      return Math.min(cx - r, f.x - f.half) < s.x + 1.0 && Math.max(cx + r, f.x + f.half) > s.x
+         && Math.min(cz - r, f.z - f.half) < s.z + 1.0 && Math.max(cz + r, f.z + f.half) > s.z
+         && Math.min(cy, f.y) < s.y + 1.0 && Math.max(cy + 2.0 * r, f.y + f.tall) > s.y;
    }
 
    /** Wer die Kamera zwischen links und rechts hin und her reißt, klickt leicht daneben. Darum kosten weite Drehungen etwas. */
@@ -2137,7 +2176,7 @@ public final class Planner {
 
    /** Ab wann nach einem Knall in Tick t der nächste zählt. */
    private int after(int l, int t) {
-      return t >= this.protAt[l] - this.brave ? t + this.gap - this.brave : Math.max(t + 1 + this.lag, this.protAt[l] - this.brave);
+      return t >= this.protAt[l] - this.soon ? t + this.gap - this.brave : Math.max(t + 1 + this.lag, this.protAt[l] - this.brave);
    }
 
    /** Dasselbe für die nächsten Totems, von denen das erste frühestens in Tick n platzt. */
@@ -2200,7 +2239,7 @@ public final class Planner {
          }
 
          Flight e = this.foe(l, t), m = this.own(l, t);
-         int wait = Math.max(1 + this.lag, full ? this.gap : this.protAt[l] - t);
+         int wait = Math.max(1 + this.lag, t >= this.protAt[l] - this.soon ? this.gap : this.protAt[l] - t);
 
          for (int j = 0; j < c; j++) {
             int i = this.near[j];
@@ -2274,7 +2313,7 @@ public final class Planner {
             safe = q.at + this.gap;
          } else if (hit && q.at > (q.at < safe - this.brave ? from + 4 + this.lag : safe)) {
             return false;
-         } else if (q.at >= safe - this.brave) {
+         } else if (q.at >= safe - this.soon) {
             safe = q.at + this.gap;
          }
       }
@@ -2700,7 +2739,8 @@ public final class Planner {
                this.grid.dig(this.craters.computeIfAbsent(s.pos().asLong(), k -> this.grid.crater(s.cx, s.cy, s.cz)));
             }
 
-            this.fling(l, t, i, s, seen, full, raw, need);
+            // Kurz vor dem sicheren Ende vom Schutz zählt er meistens schon voll, und dann fängt der Schutz neu an
+            this.fling(l, t, i, s, seen, t >= this.protAt[l] - this.soon, raw, need);
             this.trail[l + 1] = this.follow(l, false, s.pos().asLong());
             this.myLife[l + 1] = saved ? 9.0F : this.myLife[l] - hurt;
             this.mySaves[l + 1] = saved ? this.mySaves[l] - 1 : this.mySaves[l];
@@ -2719,11 +2759,14 @@ public final class Planner {
                this.laid[l + 1][0] = this.laid[l + 1][1] = this.laid[l + 1][2] = -1;
             }
 
+            // Zählt er wider Erwarten schon voll, geht der Schlag danach ins Leere
+            int k = t - this.protAt[l] + this.gap;
+            double keep = t >= this.protAt[l] - this.soon || k < 0 ? 1.0 : 1.0 - 0.6 * this.past[Math.min(k, this.past.length - 1)];
             if (wear) {
                this.life[l + 1] = Math.max(1.0F, need - dmg);
                this.popAt[l + 1] = this.popAt[l];
                double more = this.search(l + 1, left, this.last3, 0.0);
-               v += 0.95 * more;
+               v += 0.95 * keep * more;
                if (this.heavy && more < 0.5) {
                   // Auch der nächste reicht noch nicht: Einer, der viel abzieht, ist trotzdem ein Schritt
                   v = Math.max(v, 0.15 + 0.5 * dmg / need - this.hurry * t);
@@ -2740,7 +2783,7 @@ public final class Planner {
                   }
                }
 
-               v += sure * more;
+               v += sure * keep * more;
             }
 
             this.grid.fill(dug);
@@ -2849,6 +2892,7 @@ public final class Planner {
       this.lookZ[to] = s.cz;
       this.struck[to] = false;
       this.gone[to] = Math.min(this.gone[l], t);
+      this.was[to] = s;
       this.wasX[to] = s.cx;
       this.wasY[to] = s.cy;
       this.wasZ[to] = s.cz;

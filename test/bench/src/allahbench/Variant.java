@@ -20,6 +20,8 @@ final class Variant {
    final boolean exact;
    /** Ab dieser Nummer seine Ausrüstung, aber in jedem Gelände, mit jeder Bewegung und auch gegen echte Spieler. */
    static final int AWAY = 2000;
+   /** Wie beim Test auf einem Server weit weg (-Dbench.fern=true, zusammen mit nutzer): ein echter Spieler, und beide haben gut 100 ms. Jeder vierte hüpft. */
+   static final boolean FAR = Boolean.getBoolean("bench.fern");
    /** So viele Ticks hält der Spieler W nach dem Schlag noch fest. */
    final int hold;
 
@@ -66,13 +68,14 @@ final class Variant {
       this.r = new Random(q.nextLong());
       double k = q.nextDouble();
       boolean home = YOU && id < AWAY;
-      this.kind = home ? 1 : k < 0.06 && !YOU ? 0 : k < 0.53 ? 1 : 2;
-      int ping = this.kind == 2 ? pick(q, 30, 35, 22, 13) : 0;
+      this.kind = FAR ? 2 : home ? 1 : k < 0.06 && !YOU ? 0 : k < 0.53 ? 1 : 2;
+      int ping = FAR ? 2 + id % 2 : this.kind == 2 ? pick(q, 30, 35, 22, 13) : 0;
       this.in = (ping + 1) / 2;
       this.out = ping / 2;
       this.late = q.nextBoolean();
       int mine = pick(q, 55, 30, 15);
       if (YOU) mine = Math.min(mine, 1);
+      if (FAR) mine = 2 + id / 2 % 2;
       this.up = mine / 2;
       this.down = mine - mine / 2;
       int armor = pick(q, 0, 0, 0, 10, 80) == 3 ? 3 : q.nextDouble() < 0.12 ? 0 : 4;
@@ -95,7 +98,7 @@ final class Variant {
       int floor = pick(q, 55, 25, 6, 4, 5, 5);
       this.block = this.exact && home ? 4 : floor;
       // Auf einem einzelnen Block oder im Loch kann er nur stehen oder hüpfen
-      this.move = home || (this.land == 1 || this.land == 6) && m != 5 ? 0 : m;
+      this.move = FAR && home ? id % 4 == 3 ? 5 : 0 : home || (this.land == 1 || this.land == 6) && m != 5 ? 0 : m;
       double a = q.nextDouble() * Math.PI * 2.0;
       this.way = new Vec3(Math.cos(a), 0.0, Math.sin(a));
       this.lead = Boolean.getBoolean("bench.kurz") || this.move == 0 ? 0 : 6 + new Random(id * 31337L + 5L).nextInt(12);

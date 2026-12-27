@@ -75,6 +75,22 @@ public class ClientPlayNetworkHandlerMixin {
       }
    }
 
+   // Welcher Treffer wirklich gezählt hat und wann, sagt nur der Server
+   @Inject(method = "handleDamageEvent", at = @At("TAIL"))
+   private void allah$felt(net.minecraft.network.protocol.game.ClientboundDamageEventPacket p, CallbackInfo ci) {
+      allahclient.util.Spots.felt(p.entityId(), p.sourceCauseId(), p.sourceDirectId());
+   }
+
+   @Inject(method = "handleBlockChangedAck", at = @At("TAIL"))
+   private void allah$answered(net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket p, CallbackInfo ci) {
+      allahclient.util.Spots.answered(p.sequence());
+   }
+
+   @Inject(method = "handleHurtAnimation", at = @At("TAIL"))
+   private void allah$red(net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket p, CallbackInfo ci) {
+      allahclient.util.Spots.felt(p.id(), -1, -1);
+   }
+
    @Inject(method = "handleExplosion", at = @At("TAIL"))
    private void allah$boom(net.minecraft.network.protocol.game.ClientboundExplodePacket p, CallbackInfo ci) {
 //#if >=26.4

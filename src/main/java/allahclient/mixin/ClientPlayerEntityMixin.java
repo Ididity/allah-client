@@ -24,6 +24,12 @@ public class ClientPlayerEntityMixin {
       return v || Movement.Sprint.any();
    }
 
+   /** Kurz vor einem Schlag ohne Sprint nur laufen, auch wenn die Sprint-Taste noch gehalten wird. */
+   @ModifyReturnValue(method = "canStartSprinting", at = @At("RETURN"))
+   private boolean allah$calm(boolean v) {
+      return v && !allahclient.util.Act.calm();
+   }
+
    @ModifyReturnValue(method = "isMovingSlowly", at = @At("RETURN"))
    private boolean allah$sneak(boolean v) {
       Movement.NoSlow n = Modules.get(Movement.NoSlow.class);

@@ -160,6 +160,26 @@ public final class Spots {
       }
    }
 
+   /** Der Server meldet, dass jemand voll getroffen wurde: von wem, und womit (bei einem Schlag dasselbe). */
+   public static void felt(int id, int cause, int direct) {
+      if (mc.player == null || mc.level == null || !(mc.level.getEntity(id) instanceof LivingEntity e)) {
+         return;
+      }
+
+      boolean me = cause == mc.player.getId();
+      // Manche Server sagen nicht dazu, von wem der Treffer war
+      Dmg.felt(e, me ? direct == cause ? 1 : 2 : cause < 0 && direct < 0 ? 0 : -1);
+      Trail t = me ? trails.get(id) : null;
+      if (t != null) {
+         t.felt(direct != cause);
+      }
+   }
+
+   /** Der Server meldet, dass mein Crystal an dieser Stelle hochgegangen ist. */
+   static void burst(Vec3 at) {
+      trails.values().forEach(t -> t.burst(at));
+   }
+
    /** Er wurde versetzt, die alte Bahn gilt nicht mehr. */
    public static void jumped(Entity e) {
       Trail t = e == null ? null : trails.get(e.getId());
@@ -171,18 +191,17 @@ public final class Spots {
    /** Mein Schlag auf ihn geht gerade raus. Vor dem Eintragen des Schadens rufen. */
    public static void hit(LivingEntity e) {
       Trail t = trails.get(e.getId());
-      float raw = Dmg.counts(e, Dmg.meleeRaw(mc.player, e));
+      float raw = Dmg.meleeRaw(mc.player, e);
       if (t != null && raw > 0.0F) {
-         boolean full = Dmg.open(e);
+         boolean full = Dmg.full(e);
          boolean sprint = Act.sprints() && mc.player.getAttackStrengthScale(0.5F) > 0.9F;
          double extra = Inv.enchant(mc.player.getMainHandItem(), Enchantments.KNOCKBACK) * 0.5 + (sprint ? 0.5 : 0.0);
          if (sprint) {
             Act.sprintUsed();
          }
 
-         if (full || extra > 0.0) {
-            t.hit(mc.player.position(), extra, mc.player.getYRot(), kbRes(e), full);
-         }
+         // Mitten im Schutz bewegt ihn der Schlag nur, wenn der Server etwas anderes meldet
+         t.hit(mc.player.position(), extra, mc.player.getYRot(), kbRes(e), full, !full && (extra <= 0.0 || Dmg.counts(e, raw) <= 0.0F));
       }
    }
 
@@ -282,6 +301,18 @@ public final class Spots {
       return t == null ? 0.1 : t.miss();
    }
 
+   /** So viele Ticks noch, bis feststeht, wann mein letzter Schlag angekommen ist. */
+   public static int awaits(LivingEntity e) {
+      Trail t = trails.get(e.getId());
+      return t == null ? 0 : t.awaits();
+   }
+
+   /** Wie unklar ist gerade, wo er hinfliegt? 0: alles passt, 1: die letzte Meldung passte gar nicht. */
+   public static double vague(LivingEntity e) {
+      Trail t = trails.get(e.getId());
+      return t == null ? 0.0 : t.vague();
+   }
+
    public static Spots.State server(LivingEntity var0, int var1) {
       Flight g = ahead(var0, var1 - lag());
       return new Spots.State(g.pos(), g.vel());
@@ -300,6 +331,97 @@ public final class Spots {
    }
 
    // ---- Ping in Ticks
+
+   /** Die letzten drei gemessenen Zeiten auf diesem Server. Es zählt die mittlere, ein einzelner Ausreißer im Netz also nicht. */
+   private static final class Times {
+      private final int[] last = new int[3];
+      private int n;
+      private Object on;
+
+      void add(int ticks) {
+         if (this.on != mc.getConnection()) {
+            this.on = mc.getConnection();
+            this.n = 0;
+         }
+
+         this.last[this.n++ % 3] = ticks;
+      }
+
+      boolean any() {
+         return this.n > 0 && this.on == mc.getConnection();
+      }
+
+      int middle() {
+         int a = this.last[0], b = this.last[1], c = this.last[2];
+         return this.n < 3 ? this.last[this.n - 1] : Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+      }
+   }
+
+   /** So viele Ticks früher als das, was man danach sieht, meldet der Server einen Treffer: null oder eins. */
+   private static final Times leads = new Times();
+   private static boolean tells;
+   private static Object tellsOf;
+
+   /** Dieser Server sagt mir Bescheid, sobald ein Treffer von mir ankommt. */
+   static void told() {
+      tells = true;
+      tellsOf = mc.getConnection();
+   }
+
+   static boolean tells() {
+      return tells && tellsOf == mc.getConnection();
+   }
+
+   /** Erst jetzt sieht man es ihm an, gemeldet war es schon vor so vielen Ticks. */
+   static void led(int ticks) {
+      leads.add(ticks);
+   }
+
+   static int lead() {
+      return leads.any() ? leads.middle() : 0;
+   }
+
+   /** Wie ping(), aber bis man ihm einen Treffer von mir ansieht. */
+   static int way() {
+      return ping() + lead();
+   }
+
+   // ---- Klicks auf Blöcke bestätigt der Server alle, auch wenn er sie ablehnt
+
+   private static int clicked = -1, answeredUpTo = -1;
+   private static long answeredAt;
+   private static Object clicksOf;
+
+   /** Mein Klick auf einen Block geht mit dieser Nummer raus. */
+   public static void clicked(int number) {
+      if (clicksOf != mc.getConnection()) {
+         clicksOf = mc.getConnection();
+         answeredUpTo = -1;
+      }
+
+      clicked = number;
+   }
+
+   /** Der Server hat alle Klicks bis zu dieser Nummer bearbeitet. */
+   public static void answered(int number) {
+      answeredUpTo = Math.max(answeredUpTo, number);
+      answeredAt = Inv.now();
+   }
+
+   /** Die Nummer vom letzten Klick auf einen Block. Unter 0: Es gibt keine. */
+   public static int click() {
+      return clicked;
+   }
+
+   /** Bestätigt dieser Server Klicks überhaupt? */
+   public static boolean confirms() {
+      return answeredUpTo >= 0 && clicksOf == mc.getConnection();
+   }
+
+   /** Ist dieser Klick beim Server durch? Was daraus geworden ist, war dann schon da oder kommt nicht mehr. */
+   public static boolean done(int number) {
+      return number >= 0 && clicksOf == mc.getConnection() && (number < answeredUpTo || number == answeredUpTo && Inv.now() > answeredAt);
+   }
 
    private static final Map<BlockPos, Long> laid = new HashMap<>();
    private static final int[] answers = new int[5];

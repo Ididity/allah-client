@@ -67,6 +67,11 @@ public final class Flight {
    private final double[] ex = new double[MOST];
    private final double[] ey = new double[MOST];
    private final double[] ez = new double[MOST];
+   /** So viele Ticks ist jede Wirkung schon unterwegs, und um so viele kommt sie schon später als gedacht. */
+   private final int[] age = new int[MOST];
+   private final int[] late = new int[MOST];
+   /** So viele Ticks hat die letzte Wirkung gebraucht, die seit dem Anfang bei ihm ankam. Unter 0: keine. */
+   int took = -1;
    /** Dasselbe noch einmal für den Fall, dass seine Pakete in der anderen Reihenfolge ankommen (nur bei Schlägen). */
    private final boolean[] two = new boolean[MOST];
    private final double[] ax = new double[MOST];
@@ -135,6 +140,8 @@ public final class Flight {
          this.ex[i] = o.ex[i];
          this.ey[i] = o.ey[i];
          this.ez[i] = o.ez[i];
+         this.age[i] = o.age[i];
+         this.late[i] = o.late[i];
          this.two[i] = o.two[i];
          this.ax[i] = o.ax[i];
          this.ay[i] = o.ay[i];
@@ -178,6 +185,7 @@ public final class Flight {
       this.pi = this.vi = this.pv = this.ph = 0.0;
       this.vv = this.vh = 1.0;
       this.leapt = false;
+      this.took = -1;
    }
 
    /** Ein Stoß: was danach nicht passt, lag an ihm und nicht am Tempo davor. */
@@ -186,13 +194,72 @@ public final class Flight {
       this.vv = this.vh = 1.0;
    }
 
-   /** Alles, was noch unterwegs ist, kommt so viele Ticks später an. */
+   /** Was als Nächstes bei ihm ankommt, braucht so viele Ticks länger. Überholen kann es nichts, was danach kommt. */
    public void shift(int by) {
-      this.delay = Math.max(this.first ? 0 : 1, this.delay + by);
-
-      for (int i = 0; i < this.n; i++) {
-         this.due[i] = Math.max(0, this.due[i] + by);
+      if (this.n == 0) {
+         this.delay = Math.max(this.first ? 0 : 1, this.delay + by);
+         return;
       }
+
+      this.due[0] = Math.max(0, this.due[0] + by);
+      this.late[0] += by;
+
+      for (int i = 1; i < this.n; i++) {
+         this.due[i] = Math.max(this.due[i], this.due[0]);
+      }
+   }
+
+   /** Was schon länger als so viele Ticks überfällig ist, hat ihn nicht bewegt. */
+   boolean stale(int most) {
+      boolean gone = false;
+
+      while (this.n > 0 && this.late[0] > most) {
+         gone = true;
+         this.cut();
+      }
+
+      return gone;
+   }
+
+   /** Die älteste Wirkung vergessen. */
+   private void cut() {
+      for (int i = 1; i < this.n; i++) {
+         this.due[i - 1] = this.due[i];
+         this.set[i - 1] = this.set[i];
+         this.ex[i - 1] = this.ex[i];
+         this.ey[i - 1] = this.ey[i];
+         this.ez[i - 1] = this.ez[i];
+         this.age[i - 1] = this.age[i];
+         this.late[i - 1] = this.late[i];
+         this.two[i - 1] = this.two[i];
+         this.ax[i - 1] = this.ax[i];
+         this.ay[i - 1] = this.ay[i];
+         this.az[i - 1] = this.az[i];
+      }
+
+      this.n--;
+   }
+
+   /** Ist ein Schlag unterwegs, der ihn je nach Reihenfolge hebt oder nicht? */
+   boolean split() {
+      for (int i = 0; i < this.n; i++) {
+         if (this.two[i] && Math.abs(this.ay[i] - this.ey[i]) > 0.1) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   /** Ist ein Schlag unterwegs, für den es zwei Rechnungen gibt? */
+   boolean twice() {
+      for (int i = 0; i < this.n; i++) {
+         if (this.two[i]) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
    /** Die letzte Wirkung war etwas anders als gerechnet. */
@@ -212,19 +279,13 @@ public final class Flight {
 
    private void send(boolean set, double x, double y, double z) {
       if (this.n == MOST) {
-         System.arraycopy(this.due, 1, this.due, 0, MOST - 1);
-         System.arraycopy(this.set, 1, this.set, 0, MOST - 1);
-         System.arraycopy(this.ex, 1, this.ex, 0, MOST - 1);
-         System.arraycopy(this.ey, 1, this.ey, 0, MOST - 1);
-         System.arraycopy(this.ez, 1, this.ez, 0, MOST - 1);
-         System.arraycopy(this.two, 1, this.two, 0, MOST - 1);
-         System.arraycopy(this.ax, 1, this.ax, 0, MOST - 1);
-         System.arraycopy(this.ay, 1, this.ay, 0, MOST - 1);
-         System.arraycopy(this.az, 1, this.az, 0, MOST - 1);
-         this.n--;
+         this.cut();
       }
 
-      this.due[this.n] = this.delay;
+      // Kommt das davor später an, kann das hier nicht schneller sein
+      this.due[this.n] = this.n > 0 ? Math.max(this.delay, this.due[this.n - 1]) : this.delay;
+      this.age[this.n] = 0;
+      this.late[this.n] = 0;
       this.set[this.n] = set;
       this.ex[this.n] = x;
       this.ey[this.n] = y;
@@ -259,6 +320,8 @@ public final class Flight {
             this.ex[keep] = this.ex[i];
             this.ey[keep] = this.ey[i];
             this.ez[keep] = this.ez[i];
+            this.age[keep] = this.age[i] + 1;
+            this.late[keep] = this.late[i];
             this.two[keep] = this.two[i];
             this.ax[keep] = this.ax[i];
             this.ay[keep] = this.ay[i];
@@ -267,6 +330,7 @@ public final class Flight {
          } else if (!real) {
             continue;
          } else if (this.set[i]) {
+            this.took = this.first ? this.age[i] + 1 : this.age[i];
             boolean b = this.swap && this.two[i];
             this.told |= this.two[i];
             this.vx = b ? this.ax[i] : this.ex[i];
@@ -275,6 +339,7 @@ public final class Flight {
             this.vi = 0.0;
             this.restart();
          } else {
+            this.took = this.first ? this.age[i] + 1 : this.age[i];
             this.vx += this.ex[i];
             this.vy += this.ey[i];
             this.vz += this.ez[i];
@@ -543,6 +608,8 @@ public final class Flight {
          this.ex[i] = o.ex[i];
          this.ey[i] = o.ey[i];
          this.ez[i] = o.ez[i];
+         this.age[i] = o.age[i];
+         this.late[i] = o.late[i];
          this.two[i] = false;
       }
 

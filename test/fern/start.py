@@ -85,7 +85,10 @@ def kampf():
 def main():
     for _ in range(int(A.get('warten',1))):
         try:
-            h,p,weg,j=frage(A['server']); j.pop('favicon',None); notiz('Server',h,p,f'{weg:.0f} ms',json.dumps(j,ensure_ascii=False)[:1500]); break
+            h,p,weg,j=frage(A['server']); j.pop('favicon',None); notiz('Server',h,p,f'{weg:.0f} ms',json.dumps(j,ensure_ascii=False)[:1500])
+            # Ist er aus, antwortet nur der Warteraum vom Anbieter: Da gibt es nichts zu testen
+            if j.get('version',{}).get('protocol',0)<0 or 'offline' in json.dumps(j.get('version',{})).lower(): notiz('Der Server ist aus'); return
+            break
         except Exception as x: notiz('Server antwortet nicht:',repr(x)[:300]); time.sleep(10)
     else: return
     if A.get('was')=='kampf': kampf()

@@ -2115,7 +2115,7 @@
   "Wartet nicht bis zum nächsten Tick": "Does not wait for the next tick",
   "Hochschlagen, Crystal in der Luft (ein Totem weg), nochmal schlagen, Obsidian auf den Boden unter ihm und Dtap darauf": "Hit up, crystal in the air (one totem gone), hit again, obsidian on the ground below and a double tap on it",
   "Ohne Fortschritt. Jeder geschaffte Schritt fängt neu an zu zählen": "Without progress. Every finished step starts counting again",
-  "Kein Airplace: normale Reichweite, die angeklickte Seite zeigt zu dir und nichts ist im Weg. Blöcke hinter dem Gegner kommen zuerst. Aus: an jeden Nachbarblock, aber auch nie in die Luft.": "No airplace: normal reach, the clicked side faces you and nothing is in the way. Blocks behind the enemy come first. Off: against any neighbour block, but never into the air either.",
+  "Kein Airplace: normale Reichweite, die angeklickte Seite zeigt zu dir und nichts ist im Weg. Blöcke hinter dem Gegner kommen zuerst. Nur wenn einer anders gar nicht geht, kommt er an eine verdeckte Seite, und auch das nicht mehr, wenn der Server ihn zurücknimmt. Aus: an jeden Nachbarblock, aber auch nie in die Luft.": "No airplace: normal reach, the clicked side faces you and nothing is in the way. Blocks behind the enemy come first. Only when a block won't go in any other way does it use a hidden side, and not even that once the server takes it back. Off: against any neighbour block, but never into the air either.",
   "Nur wenn jeder Crystal mindestens": "Only if every crystal deals at least",
   "Schon vor dem ersten Crystal wird geschätzt, ob auch der zweite den Gegner noch erreicht. Sonst kommt kein Crystal": "Before the first crystal it estimates whether the second one still reaches the enemy. Otherwise no crystal is placed",
   "Zu weit weg, beide Crystals würden ihn nicht erreichen": "Too far away, both crystals would not reach him",
@@ -2529,7 +2529,7 @@
   "Eintragen": "Use it",
   "Zu ihm führt kein Weg": "There is no way to reach them",
   "Selbst einen Schritt gehen, wenn nötig": "Take a step on its own when needed",
-  "Geht kurz zurück, wenn du einem Block im Weg stehst, und ein Stück ran, wenn die Blöcke hinter dem Gegner zu weit weg sind. Hältst du selbst eine Lauftaste, passiert das nicht": "Steps back briefly when you stand where a block has to go, and a bit closer when the blocks behind the enemy are out of reach. Does nothing while you hold a movement key yourself",
+  "Geht kurz zurück, wenn du einem Block im Weg stehst, ein Stück ran, wenn die Blöcke hinter dem Gegner zu weit weg sind, und um den Gegner herum, wenn du eine Stelle von hier nicht siehst. Hältst du selbst eine Lauftaste, passiert das nicht": "Steps back briefly when you stand where a block has to go, a bit closer when the blocks behind the enemy are out of reach, and around the enemy when you can't see a spot from here. Does nothing while you hold a movement key yourself",
   "Ersten und letzten Crystal mit Totem sprengen": "Blow up the first and last crystal with a totem",
   "Dabei hältst du ein Totem aus der Hotbar in der Hand. Würde dich ein Crystal dazwischen umbringen, dann auch bei dem": "You hold a totem from your hotbar while doing it. If a crystal in between would kill you, also for that one",
   "Enderperle hinterherwerfen": "Throw an ender pearl after him",
@@ -2767,5 +2767,6 @@
   "Wie viele Totems er noch hat, dahinter die verbrauchten. 5: genau, das geht nur in deiner eigenen Welt. ≈5: ihr habt dasselbe Kit bekommen, davon sind seine verbrauchten abgezogen. 1+: mindestens so viele. ?: noch keins gesehen. In sein Inventar lässt dich kein Server schauen": "How many totems he still has, followed by the ones he used. 5: exact, only possible in your own world. ≈5: you both got the same kit, minus the ones he used. 1+: at least that many. ?: none seen yet. No server lets you look into his inventory",
   "Du wurdest getroffen": "You got hit",
   "Abgebrochen, weil ein Menü offen ist": "Stopped because a menu is open",
-  "Gegner blockt mit dem Schild": "Enemy is blocking with the shield"
+  "Gegner blockt mit dem Schild": "Enemy is blocking with the shield",
+  "Der Server nimmt %s Blöcke hier immer wieder weg": "The server keeps removing %s blocks here"
 }
