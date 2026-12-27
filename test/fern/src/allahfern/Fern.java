@@ -122,6 +122,7 @@ public final class Fern implements ClientModInitializer {
          }
 
          log("bin drauf als " + ME);
+         if (Integer.getInteger("fern.ping", 0) > 0) Weg.on(Integer.getInteger("fern.ping"));
          Thread.sleep(5000);
          if (ATTACK) {
             Angriff.run();

@@ -28,6 +28,7 @@ final class Angriff {
    private static final int R = 15;
    private static int x, y, z;
    private static boolean built;
+   private static int rounds;
 
    static void prepare() throws Exception {
       on(() -> {
@@ -88,13 +89,25 @@ final class Angriff {
       }
 
       boolean op = false;
-      for (int i = 0; i < 120 && !op; i++) {
+      for (int i = 0; i < 240 && !op; i++) {
+         if (i == 5) say("Test: Bitte /op " + Fern.ME + " eingeben, dann geht es los");
          op = on(() -> mc.getConnection().getCommands().getRoot().getChild("minecraft:fill") != null || mc.getConnection().getCommands().getRoot().getChild("fill") != null);
          if (!op) Thread.sleep(1000);
       }
 
       log("OP " + op + ", Schwierigkeit " + on(() -> mc.level.getDifficulty()) + ", Welt " + on(() -> mc.level.dimension()) + ", Ping " + ping());
       if (!op) return;
+      if (Integer.getInteger("fern.triple", 6) + Integer.getInteger("fern.sprung", 4) + Integer.getInteger("fern.dtap", 4) > 0) {
+         // Darunter macht ein Crystal zu wenig Schaden für einen Pop
+         for (int i = 0; i < 240 && easy(); i++) {
+            if (i == 0) say("Test: Bitte /difficulty hard eingeben, sonst macht ein Crystal zu wenig Schaden");
+            Thread.sleep(1000);
+         }
+
+         log("Schwierigkeit jetzt " + on(() -> mc.level.getDifficulty()));
+         if (easy()) return;
+      }
+
       Thread.sleep(3000);
       if (!Boolean.getBoolean("fern.leeren") && (!empty(Fern.ME) || !empty(Fern.FOE))) {
          log("INVENTAR NICHT LEER, ich lösche nichts");
@@ -131,7 +144,7 @@ final class Angriff {
          boolean there = false;
          for (int i = 0; i < 80 && !there; i++) {
             Thread.sleep(500);
-            there = on(() -> mc.player.distanceToSqr(x, y, z) < 25 && mc.level.hasChunk(x - R >> 4, z - R >> 4) && mc.level.hasChunk(x + R >> 4, z + R >> 4) && mc.level.hasChunk(x - R >> 4, z + R >> 4) && mc.level.hasChunk(x + R >> 4, z - R >> 4));
+            there = on(() -> mc.player.distanceToSqr(x, y, z) < 25 && loaded());
          }
 
          Thread.sleep(1500);
@@ -139,11 +152,38 @@ final class Angriff {
          log("Platz " + k + (there ? free ? " frei" : " nicht frei" : " nicht geladen"));
          if (free) {
             built = true;
-            return true;
+            // Erst wenn der Boden wirklich da ist, darf jemand darauf stehen
+            for (int i = 0; i < 40; i++) {
+               if (i % 8 == 0) cmd("fill " + box(y - 4, y - 1) + " stone");
+               Thread.sleep(250);
+               if (on(() -> BlockPos.betweenClosedStream(x - R, y - 1, z - R, x + R, y - 1, z + R).allMatch(p -> mc.level.getBlockState(p).is(net.minecraft.world.level.block.Blocks.STONE)))) return true;
+            }
+
+            log("der Boden kommt nicht");
+            return false;
          }
       }
 
       return false;
+   }
+
+   /** Hat der Server mir die ganze Stelle schon geschickt? */
+   private static boolean loaded() {
+      for (int a = x - R - 8 >> 4; a <= x + R + 8 >> 4; a++) {
+         for (int b = z - R - 8 >> 4; b <= z + R + 8 >> 4; b++) {
+            if (mc.level.getChunkSource().getChunk(a, b, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) return false;
+         }
+      }
+
+      return true;
+   }
+
+   private static void say(String s) throws Exception {
+      on(() -> { mc.getConnection().sendChat(s); return 0; });
+   }
+
+   private static boolean easy() throws Exception {
+      return on(() -> mc.level.getDifficulty().getId() < 2);
    }
 
    private static void fights() throws Exception {
@@ -172,17 +212,24 @@ final class Angriff {
 
       double[] s = SPOT[(nr - 1) % SPOT.length];
       String a = "netherite_%s[enchantments={protection:4}]";
+      if (rounds++ % 4 == 0) {
+         for (String w : new String[]{Fern.ME, Fern.FOE}) {
+            cmd("gamemode survival " + w, "item replace entity " + w + " armor.head with " + String.format(a, "helmet"), "item replace entity " + w + " armor.chest with " + String.format(a, "chestplate"),
+               "item replace entity " + w + " armor.legs with " + (w.equals(Fern.FOE) ? "netherite_leggings" : String.format(a, "leggings")), "item replace entity " + w + " armor.feet with " + String.format(a, "boots"));
+         }
+      }
+
+      cmd("effect clear @a[name=" + Fern.ME + "]", "effect clear @a[name=" + Fern.FOE + "]");
       for (String w : new String[]{Fern.ME, Fern.FOE}) {
-         cmd("gamemode survival " + w, "effect clear " + w, "clear " + w, "effect give " + w + " instant_health 1 10 true", "effect give " + w + " saturation 1 10 true",
-            "item replace entity " + w + " armor.head with " + String.format(a, "helmet"), "item replace entity " + w + " armor.chest with " + String.format(a, "chestplate"),
-            "item replace entity " + w + " armor.legs with " + (w.equals(Fern.FOE) ? "netherite_leggings" : String.format(a, "leggings")), "item replace entity " + w + " armor.feet with " + String.format(a, "boots"),
-            "item replace entity " + w + " weapon.offhand with totem_of_undying");
+         cmd("effect give " + w + " instant_health 1 10 true", "effect give " + w + " saturation 1 10 true");
+         for (String i : new String[]{"obsidian", "end_crystal", "netherite_sword", "netherite_pickaxe", "golden_apple", "glowstone", "totem_of_undying", "respawn_anchor", "ender_pearl"}) if (w.equals(Fern.ME) || i.startsWith("totem")) cmd("clear " + w + " " + i);
+         cmd("item replace entity " + w + " weapon.offhand with totem_of_undying");
       }
 
       cmd("kill @e[type=end_crystal" + area() + "]", "fill " + box(y - 4, y - 1) + " stone", "fill " + box(y, y + 14) + " air", "kill @e[type=item" + area() + "]");
-      String[] bar = {"netherite_sword[enchantments={sharpness:5}]", "obsidian 64", "end_crystal 64", "netherite_pickaxe[enchantments={efficiency:5}]", "golden_apple 64", "glowstone 64", "totem_of_undying", "respawn_anchor 16", "ender_pearl 13"};
-      for (int i = 0; i < 9; i++) cmd("item replace entity " + Fern.ME + " hotbar." + i + " with " + bar[i], "item replace entity " + Fern.FOE + " hotbar." + i + " with totem_of_undying");
-      for (int i = 0; i < 9; i++) cmd("item replace entity " + Fern.ME + " inventory." + i + " with totem_of_undying");
+      // Der Reihe nach in die leere Leiste
+      for (String i : new String[]{"netherite_sword[enchantments={sharpness:5}]", "obsidian 64", "end_crystal 64", "netherite_pickaxe[enchantments={efficiency:5}]", "golden_apple 64", "glowstone 64", "totem_of_undying", "respawn_anchor 16", "ender_pearl 13", "totem_of_undying 9"}) cmd("give " + Fern.ME + " " + i);
+      cmd("give " + Fern.FOE + " totem_of_undying 9");
       cmd("tp " + Fern.ME + " " + String.format(Locale.ROOT, "%.2f %d %.2f 0 10", x + s[0], y, z + 2 + s[1] - back), "tp " + Fern.FOE + " " + String.format(Locale.ROOT, "%.2f %d %.2f 180 0", x + s[0], y, z + 2 + s[1]));
       on(() -> {
          mc.gui.setScreen(null);
