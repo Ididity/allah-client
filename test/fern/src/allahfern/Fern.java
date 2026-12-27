@@ -55,6 +55,19 @@ public final class Fern implements ClientModInitializer {
       log("GEIST " + p.toShortString() + ": ich hatte " + now.getBlock() + ", Server sagt " + s.getBlock());
    }
 
+   /** Setzt ein Klick auch da, wo das Fadenkreuz hinzeigt? Alles andere könnte man von Hand gar nicht. */
+   static volatile int clicks, blind;
+
+   public static void click(net.minecraft.client.player.LocalPlayer p, net.minecraft.world.InteractionHand h, net.minecraft.world.phys.BlockHitResult hit) {
+      net.minecraft.world.phys.Vec3 eye = p.getEyePosition(), look = net.minecraft.world.phys.Vec3.directionFromRotation(p.getXRot(), p.getYRot());
+      net.minecraft.world.phys.BlockHitResult see = p.level().clip(new net.minecraft.world.level.ClipContext(eye, eye.add(look.scale(p.blockInteractionRange())), net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+      boolean ok = see.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && see.getBlockPos().equals(hit.getBlockPos()) && see.getDirection() == hit.getDirection();
+      clicks++;
+      if (!ok) blind++;
+      log(String.format(Locale.ROOT, "Klick %s: %s an %s %s, ich %.2f %.2f %.2f, Weg %.2f%s", p.getItemInHand(h).getItem(), hit.getBlockPos().relative(hit.getDirection()).toShortString(), hit.getBlockPos().toShortString(), hit.getDirection(),
+         p.getX(), p.getY(), p.getZ(), hit.getLocation().distanceTo(eye), ok ? "" : " BLIND, dort ist " + (see.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK ? see.getBlockPos().toShortString() + " " + see.getDirection() : "nichts")));
+   }
+
    public static void pop(ClientboundEntityEventPacket p) {
       Minecraft mc = Minecraft.getInstance();
       Entity e = p.getEntity(mc.level);

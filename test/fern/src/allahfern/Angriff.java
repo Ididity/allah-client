@@ -238,7 +238,9 @@ final class Angriff {
       });
       for (int i = 0; i < 100; i++) {
          Thread.sleep(100);
-         if (i > 25 && on(() -> foe() != null && foe().distanceToSqr(x + s[0], y, z + 2 + s[1]) < 0.3 && mc.player.onGround() && mc.player.getInventory().getItem(8).is(Items.ENDER_PEARL) && foe().getMainHandItem().is(Items.TOTEM_OF_UNDYING))) return true;
+         if (i > 25 && on(() -> foe() != null && foe().distanceToSqr(x + s[0], y, z + 2 + s[1]) < 0.3 && mc.player.onGround() && mc.player.getInventory().getItem(8).is(Items.ENDER_PEARL) && foe().getMainHandItem().is(Items.TOTEM_OF_UNDYING))
+            // Erst wenn auch die Heilung angekommen ist. Manche Server verraten fremde Leben nicht, dann nur kurz warten
+            && (i > 70 || on(() -> foe() != null && foe().getHealth() > 19.5F && mc.player.getHealth() > 19.5F))) return true;
       }
 
       log("nicht bereit: " + on(() -> foe() == null ? "kein Gegner" : foe().position() + " ich " + mc.player.position() + " " + mc.player.getInventory().getItem(8)));
@@ -317,7 +319,8 @@ final class Angriff {
       }
 
       Fight.FullBox f = Modules.get(Fight.FullBox.class);
-      int ghosts = Fern.ghosts;
+      int ghosts = Fern.ghosts, clicks = Fern.clicks, blind = Fern.blind;
+      log("Fullbox " + nr + " los, er " + on(() -> foe().position()) + ", ich " + on(() -> mc.player.position()));
       long t = System.currentTimeMillis();
       on(() -> { f.set(true, false); return 0; });
       boolean done = false;
@@ -347,7 +350,7 @@ final class Angriff {
          return -1;
       });
       int used = on(() -> 64 - mc.player.getInventory().countItem(Items.OBSIDIAN));
-      System.out.println("[PROBE] Fullbox " + nr + ": " + (done ? "fertig nach " + took + " ms" : "NICHT FERTIG") + ", " + (open >= 0 && open <= 8 ? "zu" : "OFFEN") + " (" + open + " Felder), " + used + " Obsidian, Ping " + ping() + ", Geister " + (Fern.ghosts - ghosts));
+      System.out.println("[PROBE] Fullbox " + nr + ": " + (done ? "fertig nach " + took + " ms" : "NICHT FERTIG") + ", " + (open >= 0 && open <= 8 ? "zu" : "OFFEN") + " (" + open + " Felder), " + used + " Obsidian, Ping " + ping() + ", Geister " + (Fern.ghosts - ghosts) + ", Klicks " + (Fern.clicks - clicks) + ", davon blind " + (Fern.blind - blind));
       on(() -> { f.set(false, false); return 0; });
    }
 }

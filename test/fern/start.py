@@ -64,11 +64,15 @@ def start(cp,haupt,ai,wer,gegner,angriff,mod,nr):
     e=dict(os.environ,DISPLAY=disp,LIBGL_ALWAYS_SOFTWARE='1',SDL_AUDIODRIVER='dummy',SDL_VIDEO_X11_FORCE_EGL='1',SDL_VIDEO_FORCE_EGL='1'); [e.pop(k,None) for k in ('JAVA_TOOL_OPTIONS','_JAVA_OPTIONS')]
     if not angriff: e['LP_NUM_THREADS']='1'
     p=dict(ich=wer,gegner=gegner,server=A['server'],wort=A.get('wort',''),angriff=str(angriff).lower(),triple=A.get('triple',6),sprung=A.get('sprung',4),zeichen=D+'/huepf',ping=A.get('ping',0),leeren=str(A.get('leeren',False)).lower(),dtap=A.get('dtap',4),fullbox=A.get('fullbox',4))
-    c=[JAVA+'java','-Xmx2200M' if angriff else '-Xmx1500M',*[f'-Dfern.{k}={w}' for k,w in p.items()],'-Dallahclient.ttaptrace=true','-Dallahclient.ttapdebug=true',f'-Dorg.lwjgl.system.SharedLibraryExtractPath={d}/natives','--enable-native-access=ALL-UNNAMED','-cp',':'.join(cp),haupt,
+    c=[JAVA+'java','-Xmx2200M' if angriff else '-Xmx1500M',*[f'-Dfern.{k}={w}' for k,w in p.items()],'-Dallahclient.ttaptrace=true','-Dallahclient.ttapdebug=true','-Dallahclient.spur=true',f'-Dorg.lwjgl.system.SharedLibraryExtractPath={d}/natives','--enable-native-access=ALL-UNNAMED','-cp',':'.join(cp),haupt,
        '--username',wer,'--version',V,'--gameDir',d,'--assetsDir',d+'/assets','--assetIndex',ai,'--uuid','0'*32,'--accessToken','0','--width','640' if angriff else '320','--height','360' if angriff else '240']
     return subprocess.Popen(c,cwd=d,env=e,stdout=open(f"{AUS}/{'ich' if angriff else 'gegner'}.log",'w'),stderr=subprocess.STDOUT),X,e
+def neuer():
+    """Noch nicht veröffentlichter Stand: eine Datei auf dem eigenen Rechner oder auf einem anderen Zweig dieses Projekts."""
+    if A.get('datei'): return A['datei']
+    if A.get('zweig'): return hole(f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{A['zweig']}/allah-client-test+{V}.jar",f"{D}/{A['zweig']}/allah-client-test+{V}.jar")
 def kampf():
-    t=time.time(); cp,haupt,ai=spiel(); mod=glob.glob(f'{W}/dist/mods/allah-client-*+{V}.jar'); mod=sorted(mod)[-1]; pruefmod(cp,mod); notiz('bereit nach',round(time.time()-t),'s',os.path.basename(mod))
+    t=time.time(); cp,haupt,ai=spiel(); mod=neuer() or sorted(glob.glob(f'{W}/dist/mods/allah-client-*+{V}.jar'))[-1]; pruefmod(cp,mod); notiz('bereit nach',round(time.time()-t),'s',os.path.basename(mod))
     if os.path.exists(D+'/huepf'): os.remove(D+'/huepf')
     laeuft=[start(cp,haupt,ai,A['ich'],A['gegner'],True,mod,1),start(cp,haupt,ai,A['gegner'],A['ich'],False,mod,2)]; ende=time.time()+int(A.get('zeit',720)); bild=0
     while time.time()<ende and laeuft[0][0].poll() is None:
