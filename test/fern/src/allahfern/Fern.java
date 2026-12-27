@@ -100,21 +100,23 @@ public final class Fern implements ClientModInitializer {
          while (on(() -> m.gui.overlay() != null || m.gui.screen() == null)) Thread.sleep(200);
          Thread.sleep(1500);
          if (ATTACK) Angriff.prepare();
-         on(() -> {
-            ServerData d = new ServerData("Test", SERVER, ServerData.Type.OTHER);
-            d.setResourcePackStatus(ServerData.ServerPackStatus.ENABLED);
-            m.gui.setScreen(new TitleScreen());
-            ConnectScreen.startConnecting(new TitleScreen(), m, ServerAddress.parseString(SERVER), d, false, null);
-            return 0;
-         });
-         long end = System.currentTimeMillis() + 90000;
-         while (!here()) {
-            if (on(() -> m.gui.screen() instanceof DisconnectedScreen) || System.currentTimeMillis() > end) {
-               log("NICHT DRAUF: " + on(() -> m.gui.screen() == null ? "Zeit um" : m.gui.screen().getNarrationMessage().getString()));
-               return;
-            }
-
-            Thread.sleep(200);
+         // Der Server lässt dieselbe Adresse nur mit Abstand wieder rein
+         if (ATTACK) Thread.sleep(15000);
+         for (int k = 1; !here(); k++) {
+            on(() -> {
+               ServerData d = new ServerData("Test", SERVER, ServerData.Type.OTHER);
+               d.setResourcePackStatus(ServerData.ServerPackStatus.ENABLED);
+               m.gui.setScreen(new TitleScreen());
+               ConnectScreen.startConnecting(new TitleScreen(), m, ServerAddress.parseString(SERVER), d, false, null);
+               return 0;
+            });
+            long end = System.currentTimeMillis() + 90000;
+            while (!here() && !on(() -> m.gui.screen() instanceof DisconnectedScreen) && System.currentTimeMillis() < end) Thread.sleep(200);
+            if (here()) break;
+            String why = on(() -> m.gui.screen() == null ? "Zeit um" : m.gui.screen().getNarrationMessage().getString());
+            log("NICHT DRAUF: " + why);
+            if (k >= 3 || !why.contains("throttled")) return;
+            Thread.sleep(20000);
          }
 
          log("bin drauf als " + ME);
@@ -123,7 +125,7 @@ public final class Fern implements ClientModInitializer {
             Angriff.run();
          } else {
             // Bis der Angreifer fertig ist. Höchstens neun Minuten
-            end = System.currentTimeMillis() + 540000;
+            long end = System.currentTimeMillis() + 540000;
             boolean seen = false;
             while (here() && System.currentTimeMillis() < end) {
                boolean there = on(() -> m.getConnection().getPlayerInfo(FOE) != null);
