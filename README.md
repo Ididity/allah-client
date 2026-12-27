@@ -36,7 +36,7 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
-## Neu in 1.9.22
+## Kommt mit 1.9.22 (noch nicht online)
 
 - T-Tap nimmt nie mehr als drei Crystals, D-Tap nie mehr als zwei. Als abgelehnt gilt ein Crystal erst, wenn der Server den Klick bestätigt hat und trotzdem keiner da ist. Vorher wurde bei hohem Ping manchmal ein vierter gesetzt
 - T-Tap und D-Tap richten sich nach dem, was der Server zurückmeldet: Meldet er einen Treffer, steht genau fest, wann der Gegner losfliegt und ab wann der nächste Treffer voll zählt. Vorher war das nur aus dem Ping geschätzt
