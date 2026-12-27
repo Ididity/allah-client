@@ -5,6 +5,7 @@ import glob,json,os,re,shutil,socket,struct,subprocess,sys,time,urllib.request
 from concurrent.futures import ThreadPoolExecutor
 W=os.path.abspath(os.path.join(os.path.dirname(__file__),'..','..')); AUS=W+'/aus'; os.makedirs(AUS,exist_ok=True)
 A=json.load(open(os.environ['GITHUB_EVENT_PATH'])).get('client_payload',{})
+A.update(A.pop('plan',{})) # GitHub lässt nur zehn Angaben nebeneinander zu
 for k in ('server','ich','gegner','wort'):
     if A.get(k): print(f'::add-mask::{A[k]}')
 def notiz(*a):
