@@ -148,8 +148,9 @@ final class Angriff {
 
    private static void fights() throws Exception {
       int t = Integer.getInteger("fern.triple", 6), d = Integer.getInteger("fern.dtap", 4), f = Integer.getInteger("fern.fullbox", 4);
-      for (int i = 1; i <= t && Fern.here(); i++) fight(i, false);
-      for (int i = 1; i <= d && Fern.here(); i++) fight(i, true);
+      for (int i = 1; i <= t && Fern.here(); i++) fight(i, false, false);
+      for (int i = 1; i <= Integer.getInteger("fern.sprung", 4) && Fern.here(); i++) fight(i, false, true);
+      for (int i = 1; i <= d && Fern.here(); i++) fight(i, true, false);
       for (int i = 1; i <= f && Fern.here(); i++) box(i);
    }
 
@@ -197,8 +198,8 @@ final class Angriff {
       return false;
    }
 
-   private static void fight(int nr, boolean dtap) throws Exception {
-      String name = dtap ? "D-Tap " : "Triple ";
+   private static void fight(int nr, boolean dtap, boolean jump) throws Exception {
+      String name = dtap ? "D-Tap " : jump ? "Triple Sprung " : "Triple ";
       if (!ready(nr, dtap ? 2.6 : 6.0)) {
          log(name + nr + " fällt aus");
          return;
@@ -211,7 +212,8 @@ final class Angriff {
          Modules.get(Crystal.AutoDtap.class).set(dtap, false);
          return 0;
       });
-      Thread.sleep(700);
+      if (jump) Fern.JUMP.createNewFile();
+      Thread.sleep(jump ? 1200 + nr * 130 : 700);
       synchronized (Fern.pops) {
          Fern.pops.clear();
       }
@@ -247,6 +249,7 @@ final class Angriff {
 
       end = System.currentTimeMillis() + 8000;
       while (hit && System.currentTimeMillis() < end && on(tap::running)) Thread.sleep(10);
+      Fern.JUMP.delete();
       on(() -> { mc.options.keyUp.setDown(false); mc.options.keySprint.setDown(false); return 0; });
       Thread.sleep(800);
       List<Long> at;

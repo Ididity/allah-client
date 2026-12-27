@@ -25,6 +25,8 @@ public final class Fern implements ClientModInitializer {
    static final List<long[]> pops = new ArrayList<>();
    static final List<String> lines = new ArrayList<>();
    static volatile int ghosts;
+   /** Beide laufen auf demselben Rechner: Solange es diese Datei gibt, hüpft der Gegner. */
+   static final java.io.File JUMP = new java.io.File(System.getProperty("fern.zeichen", "huepf"));
    private static final long BEGIN = System.currentTimeMillis();
 
    @Override
@@ -132,6 +134,7 @@ public final class Fern implements ClientModInitializer {
                seen |= there;
                if (seen && !there) break;
                on(() -> {
+                  m.options.keyJump.setDown(JUMP.exists());
                   if (m.gui.screen() instanceof DeathScreen) {
                      log("bin gestorben");
                      m.player.respawn();
@@ -139,7 +142,7 @@ public final class Fern implements ClientModInitializer {
 
                   return 0;
                });
-               Thread.sleep(500);
+               Thread.sleep(100);
             }
          }
       } catch (Throwable t) {

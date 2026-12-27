@@ -63,12 +63,13 @@ def start(cp,haupt,ai,wer,gegner,angriff,mod,nr):
     disp=f':{70+nr}'; X=subprocess.Popen(['Xvfb',disp,'-screen','0','1280x720x24'],stderr=subprocess.DEVNULL); time.sleep(1)
     e=dict(os.environ,DISPLAY=disp,LIBGL_ALWAYS_SOFTWARE='1',SDL_AUDIODRIVER='dummy',SDL_VIDEO_X11_FORCE_EGL='1',SDL_VIDEO_FORCE_EGL='1'); [e.pop(k,None) for k in ('JAVA_TOOL_OPTIONS','_JAVA_OPTIONS')]
     if not angriff: e['LP_NUM_THREADS']='1'
-    p=dict(ich=wer,gegner=gegner,server=A['server'],wort=A.get('wort',''),angriff=str(angriff).lower(),triple=A.get('triple',6),dtap=A.get('dtap',4),fullbox=A.get('fullbox',4))
+    p=dict(ich=wer,gegner=gegner,server=A['server'],wort=A.get('wort',''),angriff=str(angriff).lower(),triple=A.get('triple',6),sprung=A.get('sprung',4),zeichen=D+'/huepf',dtap=A.get('dtap',4),fullbox=A.get('fullbox',4))
     c=[JAVA+'java','-Xmx2200M' if angriff else '-Xmx1500M',*[f'-Dfern.{k}={w}' for k,w in p.items()],'-Dallahclient.ttaptrace=true','-Dallahclient.ttapdebug=true',f'-Dorg.lwjgl.system.SharedLibraryExtractPath={d}/natives','--enable-native-access=ALL-UNNAMED','-cp',':'.join(cp),haupt,
        '--username',wer,'--version',V,'--gameDir',d,'--assetsDir',d+'/assets','--assetIndex',ai,'--uuid','0'*32,'--accessToken','0','--width','640' if angriff else '320','--height','360' if angriff else '240']
     return subprocess.Popen(c,cwd=d,env=e,stdout=open(f"{AUS}/{'ich' if angriff else 'gegner'}.log",'w'),stderr=subprocess.STDOUT),X,e
 def kampf():
     t=time.time(); cp,haupt,ai=spiel(); mod=glob.glob(f'{W}/dist/mods/allah-client-*+{V}.jar'); mod=sorted(mod)[-1]; pruefmod(cp,mod); notiz('bereit nach',round(time.time()-t),'s',os.path.basename(mod))
+    if os.path.exists(D+'/huepf'): os.remove(D+'/huepf')
     laeuft=[start(cp,haupt,ai,A['ich'],A['gegner'],True,mod,1),start(cp,haupt,ai,A['gegner'],A['ich'],False,mod,2)]; ende=time.time()+int(A.get('zeit',720)); bild=0
     while time.time()<ende and laeuft[0][0].poll() is None:
         time.sleep(1)
