@@ -118,128 +118,74 @@ public final class Macros {
       }
    }
 
-   private static class Custom extends Module {
-      private static final int STEPS = 14;
-      private static final String[] ACT = new String[]{
-         "Ende",
-         "Hotbar-Platz wählen",
-         "Item wählen",
-         "Rechtsklick",
-         "Rechtsklick halten",
-         "Linksklick",
-         "Springen",
-         "Schleichen an",
-         "Schleichen aus",
-         "Sprint an",
-         "Blick drehen",
-         "Blick auf festen Winkel",
-         "Auf Gegner schauen",
-         "Nebenhand tauschen",
-         "Wegwerfen",
-         "Text schreiben",
-         "Vorheriger Platz",
-         "Nur warten"
-      };
-      private final Setting.Str title;
-      private final Setting.Key macro;
-      private final Setting.Bool repeat;
-      private final Setting.Bool stop;
-      private final Setting.Num speed;
-      private final Setting.Mode[] act = new Setting.Mode[14];
-      private final Setting.Num[] slot = new Setting.Num[14];
-      private final Setting.Num[] delay = new Setting.Num[14];
-      private final Setting.Num[] yaw = new Setting.Num[14];
-      private final Setting.Num[] pitch = new Setting.Num[14];
-      private final Setting.Num[] ticks = new Setting.Num[14];
-      private final Setting.Listing[] item = new Setting.Listing[14];
-      private final Setting.Str[] text = new Setting.Str[14];
+   /** Ein Handgriff. kind steht für den Platz in der Liste Aktion, der Rest gehört dazu, wenn die Aktion ihn braucht. */
+   public record Grip(int kind, int slot, java.util.function.Predicate<ItemStack> item, int ticks, float yaw, float pitch, String text, int delay) {
+   }
+
+   /** Macht Handgriffe nacheinander, für eigene Makros und für die KI. */
+   public static final class Play {
       private final Seq seq = new Seq();
-      private boolean was;
       private boolean sneaking;
       private int sprint;
       private int old;
+      private double speed;
 
-      Custom(int n) {
-         super("Makro " + n, Category.MACRO, false, "Dein eigenes Makro: stell Schritt für Schritt zusammen, was beim Tastendruck passiert.");
-         this.title = this.str("Eigener Name", "", 24);
-         this.macro = this.bind("Makro-Taste", -1);
-         this.repeat = this.bool("Wiederholen solange gehalten", false);
-         this.stop = this.bool("Abbrechen beim Loslassen", false);
-         this.speed = this.num("Dreh-Tempo", 900.0, 60.0, 1800.0, 10.0, "°/s");
-
-         for (int i = 0; i < 14; i++) {
-            int k = i;
-            BooleanSupplier on = () -> k == 0 || !this.act[k - 1].is(0) && this.act[k - 1].visible();
-            Setting.Header h = this.header("Schritt " + (i + 1));
-            h.when(on);
-            this.act[i] = this.mode("Aktion", 0, ACT).when(on);
-            this.slot[i] = this.num("Platz", 1.0, 1.0, 9.0, 1.0, "").when(() -> on.getAsBoolean() && this.act[k].is(1));
-            this.item[i] = this.list("Welches Item (das erste gefundene)", Setting.Kind.ITEM).when(() -> on.getAsBoolean() && this.act[k].is(2));
-            this.ticks[i] = this.num("Halten für", 10.0, 1.0, 100.0, 1.0, "Ticks").when(() -> on.getAsBoolean() && this.act[k].is(4));
-            this.yaw[i] = this.num("Nach rechts", 0.0, -180.0, 180.0, 5.0, "°").when(() -> on.getAsBoolean() && (this.act[k].is(10) || this.act[k].is(11)));
-            this.pitch[i] = this.num("Nach unten", 0.0, -90.0, 90.0, 5.0, "°").when(() -> on.getAsBoolean() && (this.act[k].is(10) || this.act[k].is(11)));
-            this.text[i] = this.str("Text oder /Befehl", "", 200).when(() -> on.getAsBoolean() && this.act[k].is(15));
-            this.delay[i] = this.num("Pause davor", 1.0, 0.0, 100.0, 1.0, "Ticks").when(() -> on.getAsBoolean() && !this.act[k].is(0));
-         }
+      public boolean running() {
+         return this.seq.running();
       }
 
-      @Override
-      public String title() {
-         return this.title.value.isBlank() ? super.title() : this.title.value;
+      public void cancel() {
+         this.seq.cancel();
       }
 
-      @Override
-      public boolean needsKey() {
-         return this.macro.none();
-      }
-
-      @Override
-      public void onDisable() {
+      /** Auch das loslassen, was nach dem letzten Schritt noch gedrückt bleibt. */
+      public void close() {
          this.seq.cancel();
          this.end();
          if (this.sprint > 0) {
             this.sprint = 0;
-            Press.free(mc.options.keySprint);
+            Press.free(mc().options.keySprint);
          }
+      }
+
+      private static net.minecraft.client.Minecraft mc() {
+         return net.minecraft.client.Minecraft.getInstance();
       }
 
       private void end() {
          if (allahclient.util.Eat.own || !allahclient.util.Eat.on()) {
-            Press.hold(mc.options.keyUse, false);
+            Press.hold(mc().options.keyUse, false);
          }
 
          allahclient.util.Eat.own = false;
          if (this.sneaking) {
-            Press.hold(mc.options.keyShift, false);
+            Press.hold(mc().options.keyShift, false);
             this.sneaking = false;
          }
       }
 
       private boolean look(float y, float p) {
          float py = Compat.clamp(p, -90.0F, 90.0F);
-         Rot.look(() -> Rot.far(y, py), this.speed.get(), 0.0, 42);
-         return Math.abs(Mth.wrapDegrees(mc.player.getYRot() - y)) < 1.5 && Math.abs(mc.player.getXRot() - py) < 1.5;
+         Rot.look(() -> Rot.far(y, py), this.speed, 0.0, 42);
+         return Math.abs(Mth.wrapDegrees(mc().player.getYRot() - y)) < 1.5 && Math.abs(mc().player.getXRot() - py) < 1.5;
       }
 
-      private void start() {
+      public void start(java.util.List<Grip> l, double speed) {
+         net.minecraft.client.Minecraft mc = mc();
          this.old = Inv.selected();
+         this.speed = speed;
          this.seq.start(2000, this::end);
 
-         for (int i = 0; i < 14; i++) {
-            int k = i;
-            int d = this.delay[i].i();
-            if (this.act[i].is(0)) {
-               break;
-            }
-
+         for (Grip g : l) {
+            int d = g.delay;
             float[] goal = new float[2];
             boolean[] set = new boolean[]{false};
-            switch (this.act[i].value) {
+            switch (g.kind) {
                case 1:
-                  this.seq.run(d, () -> Inv.select(this.slot[k].i() - 1));
+                  this.seq.run(d, () -> Inv.select(g.slot - 1));
                   break;
                case 2:
-                  this.seq.run(d, () -> Inv.select(Inv.hotbar(s -> !s.isEmpty() && this.item[k].has(s.getItem()))));
+                  this.seq.run(d, () -> Inv.select(Inv.hotbar(s -> !s.isEmpty() && g.item.test(s))));
                   break;
                case 3:
                   this.seq.run(d, () -> ((MinecraftClientAccessor)mc).allah$use());
@@ -249,7 +195,7 @@ public final class Macros {
                      allahclient.util.Eat.own = true;
                      Press.hold(mc.options.keyUse, true);
                      ((MinecraftClientAccessor)mc).allah$use();
-                  }).run(this.ticks[i].i(), () -> {
+                  }).run(g.ticks, () -> {
                      Press.hold(mc.options.keyUse, false);
                      if (mc.player.isUsingItem()) {
                         mc.gameMode.releaseUsingItem(mc.player);
@@ -290,11 +236,13 @@ public final class Macros {
                   break;
                case 10:
                case 11:
+               case DOWN:
+               case UP:
                   this.seq.then(d, () -> {
                      if (!set[0]) {
                         set[0] = true;
-                        goal[0] = (this.act[k].is(10) ? mc.player.getYRot() : 0.0F) + this.yaw[k].f();
-                        goal[1] = (this.act[k].is(10) ? mc.player.getXRot() : 0.0F) + this.pitch[k].f();
+                        goal[0] = (g.kind == 11 ? 0.0F : mc.player.getYRot()) + (g.kind < DOWN ? g.yaw : 0.0F);
+                        goal[1] = g.kind == DOWN ? 90.0F : g.kind == UP ? -90.0F : (g.kind == 10 ? mc.player.getXRot() : 0.0F) + g.pitch;
                      }
 
                      return this.look(goal[0], goal[1]);
@@ -332,10 +280,13 @@ public final class Macros {
                   this.seq.run(d, () -> Compat.drop());
                   break;
                case 15:
-                  this.seq.run(d, () -> Client.say(this.text[k].value));
+                  this.seq.run(d, () -> Client.say(g.text));
                   break;
                case 16:
                   this.seq.run(d, () -> Inv.select(this.old));
+                  break;
+               case ORDER:
+                  this.seq.run(d, () -> allahclient.core.Modules.get(Ki.class).order(g.text));
                   break;
                default:
                   this.seq.run(d, () -> {});
@@ -343,26 +294,171 @@ public final class Macros {
          }
       }
 
-      @Override
-      public void onTick() {
-         boolean d = this.macro.down();
-         if (d && !this.seq.running() && (!this.was || this.repeat.value)) {
-            this.start();
-         }
-
-         if (!d && this.was && this.stop.value) {
-            this.seq.cancel();
-         }
-
-         this.was = d;
+      public void tick() {
          if (this.sprint > 0 && --this.sprint == 0) {
-            Press.free(mc.options.keySprint);
+            Press.free(mc().options.keySprint);
          }
 
          if (this.seq.running()) {
             Pvp.busy = Math.max(Pvp.busy, 2);
             this.seq.tick();
          }
+      }
+   }
+
+   public static final int DOWN = 18;
+   public static final int UP = 19;
+   public static final int ORDER = 20;
+
+   public abstract static class Custom extends Module {
+      public static final int STEPS = 14;
+      private static final String[] ACT = new String[]{
+         "Ende",
+         "Hotbar-Platz wählen",
+         "Item wählen",
+         "Rechtsklick",
+         "Rechtsklick halten",
+         "Linksklick",
+         "Springen",
+         "Schleichen an",
+         "Schleichen aus",
+         "Sprint an",
+         "Blick drehen",
+         "Blick auf festen Winkel",
+         "Auf Gegner schauen",
+         "Nebenhand tauschen",
+         "Wegwerfen",
+         "Text schreiben",
+         "Vorheriger Platz",
+         "Nur warten",
+         "Nach unten schauen",
+         "Nach oben schauen",
+         "Auftrag ausführen"
+      };
+      private final Setting.Str title;
+      private final Setting.Key macro;
+      private final Setting.Bool repeat;
+      private final Setting.Bool stop;
+      private final Setting.Num speed;
+      private final Setting.Mode[] act = new Setting.Mode[STEPS];
+      private final Setting.Num[] slot = new Setting.Num[STEPS];
+      private final Setting.Num[] delay = new Setting.Num[STEPS];
+      private final Setting.Num[] yaw = new Setting.Num[STEPS];
+      private final Setting.Num[] pitch = new Setting.Num[STEPS];
+      private final Setting.Num[] ticks = new Setting.Num[STEPS];
+      private final Setting.Listing[] item = new Setting.Listing[STEPS];
+      private final Setting.Str[] text = new Setting.Str[STEPS];
+      private final Play play = new Play();
+      private boolean was;
+
+      Custom(int n) {
+         super("Makro " + n, Category.MACRO, false, "Dein eigenes Makro: stell Schritt für Schritt zusammen, was beim Tastendruck passiert. Oder erklär es einfach der KI.");
+         this.title = this.str("Eigener Name", "", 24);
+         this.macro = this.bind("Makro-Taste", -1);
+         this.repeat = this.bool("Wiederholen solange gehalten", false);
+         this.stop = this.bool("Abbrechen beim Loslassen", false);
+         this.speed = this.num("Dreh-Tempo", 900.0, 60.0, 1800.0, 10.0, "°/s");
+
+         for (int i = 0; i < STEPS; i++) {
+            int k = i;
+            BooleanSupplier on = () -> k == 0 || !this.act[k - 1].is(0) && this.act[k - 1].visible();
+            Setting.Header h = this.header("Schritt " + (i + 1));
+            h.when(on);
+            this.act[i] = this.mode("Aktion", 0, ACT).when(on);
+            this.slot[i] = this.num("Platz", 1.0, 1.0, 9.0, 1.0, "").when(() -> on.getAsBoolean() && this.act[k].is(1));
+            this.item[i] = this.list("Welches Item (das erste gefundene)", Setting.Kind.ITEM).when(() -> on.getAsBoolean() && this.act[k].is(2));
+            this.ticks[i] = this.num("Halten für", 10.0, 1.0, 100.0, 1.0, "Ticks").when(() -> on.getAsBoolean() && this.act[k].is(4));
+            this.yaw[i] = this.num("Nach rechts", 0.0, -180.0, 180.0, 5.0, "°").when(() -> on.getAsBoolean() && (this.act[k].is(10) || this.act[k].is(11)));
+            this.pitch[i] = this.num("Nach unten", 0.0, -90.0, 90.0, 5.0, "°").when(() -> on.getAsBoolean() && (this.act[k].is(10) || this.act[k].is(11)));
+            this.text[i] = this.str("Text oder /Befehl", "", 200).when(() -> on.getAsBoolean() && (this.act[k].is(15) || this.act[k].is(ORDER)));
+            this.delay[i] = this.num("Pause davor", 1.0, 0.0, 100.0, 1.0, "Ticks").when(() -> on.getAsBoolean() && !this.act[k].is(0));
+         }
+      }
+
+      @Override
+      public String title() {
+         return this.title.value.isBlank() ? super.title() : this.title.value;
+      }
+
+      @Override
+      public boolean needsKey() {
+         return this.macro.none();
+      }
+
+      @Override
+      public void onDisable() {
+         this.play.close();
+      }
+
+      /** Noch nichts eingestellt? */
+      public boolean empty() {
+         return this.act[0].is(0);
+      }
+
+      public boolean on(int key) {
+         return this.macro.binds.stream().anyMatch(b -> b.length == 1 && b[0] == key);
+      }
+
+      public String keys() {
+         return this.macro.none() ? "" : this.macro.text();
+      }
+
+      /** Trägt ein ganzes Makro ein, das alte ist dann weg. ids[i] sind die Items für Schritt i. */
+      public void write(String name, int key, boolean repeat, java.util.List<Grip> l, java.util.List<java.util.List<String>> ids) {
+         this.clear();
+         this.title.value = name.substring(0, Math.min(24, name.length()));
+         this.macro.binds.clear();
+         this.macro.binds.add(new int[]{key});
+         this.repeat.value = repeat;
+
+         for (int i = 0; i < Math.min(STEPS, l.size()); i++) {
+            Grip g = l.get(i);
+            this.act[i].value = g.kind;
+            this.slot[i].value = Math.max(1, g.slot);
+            this.ticks[i].value = Math.max(1, g.ticks);
+            this.yaw[i].value = g.yaw;
+            this.pitch[i].value = g.pitch;
+            this.text[i].value = g.text;
+            this.delay[i].value = g.delay;
+            this.item[i].ids.clear();
+            this.item[i].ids.addAll(ids.get(i));
+         }
+
+         // Die Taste wird vielleicht gerade noch gehalten
+         this.was = true;
+         this.set(true, false);
+         allahclient.core.Config.markDirty();
+      }
+
+      public void clear() {
+         this.set(false, false);
+         this.settings.forEach(Setting::reset);
+         allahclient.core.Config.markDirty();
+      }
+
+      private void start() {
+         java.util.List<Grip> l = new ArrayList<>();
+         for (int i = 0; i < STEPS && !this.act[i].is(0); i++) {
+            Setting.Listing w = this.item[i];
+            l.add(new Grip(this.act[i].value, this.slot[i].i(), s -> w.has(s.getItem()), this.ticks[i].i(), this.yaw[i].f(), this.pitch[i].f(), this.text[i].value, this.delay[i].i()));
+         }
+
+         this.play.start(l, this.speed.get());
+      }
+
+      @Override
+      public void onTick() {
+         boolean d = this.macro.down();
+         if (d && !this.play.running() && (!this.was || this.repeat.value)) {
+            this.start();
+         }
+
+         if (!d && this.was && this.stop.value) {
+            this.play.cancel();
+         }
+
+         this.was = d;
+         this.play.tick();
       }
    }
 
