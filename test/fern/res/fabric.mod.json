@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"allahfern","version":"1","environment":"client","entrypoints":{"client":["allahfern.Fern"]},"mixins":["allahfern.mixins.json"]}

@@ -9,3 +9,4 @@ dist/*
 injector/data/
 live/build/
 live/out/
+/aus/
