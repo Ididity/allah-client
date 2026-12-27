@@ -86,6 +86,7 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
       // Dass ich aufhöre, erfährt er wie im normalen Spiel erst mit meinem nächsten Schritt
       check("hört nicht mitten im Tick auf zu sprinten", !Act.jog() && !mc.player.isSprinting() && Act.calm());
       slow = false;
+      asked = 0;
       int seen = allahclient.util.Life.splashes;
       mc.getConnection().handleLevelEvent(new net.minecraft.network.protocol.game.ClientboundLevelEventPacket(
          2007, feet, net.minecraft.world.effect.MobEffects.INSTANT_HEALTH.value().getColor(), false));
@@ -131,6 +132,9 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
 
    /** Prüft die Haken. Wartet dabei auf Bilder und Pakete statt auf die Uhr, sonst ist ein langsamer Rechner schon ein Fehler. */
    private static void hooked() throws Exception {
+      // Mit offenem Pausemenü steht das Spiel still
+      on(() -> { Minecraft.getInstance().gui.setScreen(null); return 0; });
+      Thread.sleep(300);
       on(() -> { hooks(); return 0; });
       for (int i = 0; i < 300 && !on(LiveTest::slower); i++) Thread.sleep(10);
       frames(4);
@@ -253,13 +257,22 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
    /** Der Server weiß, dass ich nicht mehr sprinte. */
    private static boolean slow;
 
-   /** In den nächsten Ticks nach hooks immer wieder aufrufen: Später sprintet er vielleicht schon wieder, weil alle Module an sind. */
+   private static int asked;
+
+   /** In den nächsten Ticks nach hooks immer wieder aufrufen. Er bleibt dabei stehen, sonst sprintet er mit allen Modulen an gleich wieder los. */
    static boolean slower() {
+      var p = Minecraft.getInstance().player;
+      if (asked++ < 6) {
+         System.out.println("[PROBE] Sprint: Server " + Act.sprints() + ", ich " + p.isSprinting() + ", vor " + p.input.hasForwardImpulse() + ", Tempo " + p.getDeltaMovement().horizontalDistance());
+      }
+
+      Press.go(false, false, false, false);
       return slow |= !Act.sprints();
    }
 
    static void heard() {
       check("sagt dem Server, dass der Sprint vorbei ist", slow);
+      Press.stay();
       check("hört Explosionen von anderen", Dmg.others > booms);
    }
 
