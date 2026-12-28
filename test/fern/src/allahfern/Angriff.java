@@ -263,7 +263,7 @@ final class Angriff {
       if (rounds++ % 4 == 0) {
          for (String w : new String[]{Fern.ME, Fern.FOE}) {
             cmd("gamemode survival " + w, "item replace entity " + w + " armor.head with " + String.format(a, "helmet"), "item replace entity " + w + " armor.chest with " + String.format(a, "chestplate"),
-               "item replace entity " + w + " armor.legs with " + (w.equals(Fern.FOE) ? "netherite_leggings" : String.format(a, "leggings")), "item replace entity " + w + " armor.feet with " + String.format(a, "boots"));
+               "item replace entity " + w + " armor.legs with " + String.format(a, "leggings"), "item replace entity " + w + " armor.feet with " + String.format(a, "boots"));
          }
       }
 

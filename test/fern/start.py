@@ -75,7 +75,7 @@ def neuer():
 def kampf():
     t=time.time(); cp,haupt,ai=spiel(); mod=neuer() or sorted(glob.glob(f'{W}/dist/mods/allah-client-*+{V}.jar'))[-1]; pruefmod(cp,mod); notiz('bereit nach',round(time.time()-t),'s',os.path.basename(mod))
     if os.path.exists(D+'/huepf'): os.remove(D+'/huepf')
-    laeuft=[start(cp,haupt,ai,A['ich'],A['gegner'],True,mod,1),*([] if A.get('mensch') else [start(cp,haupt,ai,A['gegner'],A['ich'],False,mod,2)])]; ende=time.time()+int(A.get('zeit',720)); bild=0
+    laeuft=[start(cp,haupt,ai,A['ich'],A['gegner'],True,mod,1),*([] if A.get('mensch') and not A.get('beide') else [start(cp,haupt,ai,A['gegner'],A['ich'],False,mod,2)])]; ende=time.time()+int(A.get('zeit',720)); bild=0
     while time.time()<ende and laeuft[0][0].poll() is None:
         time.sleep(1)
         if time.time()-t>30+25*bild and bild<20: bild+=1; [subprocess.run(['import','-window','root',f'{AUS}/bild-{bild}-{i+1}.jpg'],env=l[2],stderr=subprocess.DEVNULL) for i,l in enumerate(laeuft)]
