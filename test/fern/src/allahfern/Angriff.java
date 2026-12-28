@@ -29,6 +29,53 @@ final class Angriff {
    private static int x, y, z;
    private static boolean built;
    private static int rounds;
+   /** Der Gegner ist ein echter Spieler: Er bewegt sich, wie er will, und schlägt zurück. */
+   static final boolean HUMAN = Boolean.getBoolean("fern.mensch");
+   private static String his, mode = "survival";
+
+   private static void tell(String s) throws Exception {
+      cmd("tellraw " + Fern.FOE + " {\"text\":\"[Test] " + s + "\",\"color\":\"yellow\"}");
+   }
+
+   /** Was der Server über den Gegner sagt, zum Beispiel wo er steht. null: keine Antwort. */
+   private static String ask(String what) throws Exception {
+      synchronized (Fern.lines) {
+         Fern.lines.clear();
+      }
+
+      cmd("data get entity " + Fern.FOE + " " + what);
+      for (int i = 0; i < 50; i++) {
+         Thread.sleep(100);
+         synchronized (Fern.lines) {
+            for (String l : Fern.lines) if (l.contains("entity data: ")) return l.substring(l.indexOf("entity data: ") + 13).trim();
+         }
+      }
+
+      return null;
+   }
+
+   /** Fragt erst, merkt sich dann, wo er war, und fasst sein Inventar nicht an, solange etwas drin ist. */
+   private static boolean invite() throws Exception {
+      for (int i = 0; !empty(Fern.FOE); i++) {
+         if (i >= 40) return false;
+         if (i % 4 == 0) tell("Leg bitte alles aus deinem Inventar und deine Rüstung in eine Kiste. Sobald es leer ist, geht es los. Es wird vorher nichts gelöscht.");
+         Thread.sleep(5000);
+      }
+
+      String at = ask("Pos"), m = ask("playerGameType"), dim = ask("Dimension");
+      java.util.regex.Matcher g = java.util.regex.Pattern.compile("(-?[\\d.]+)d?, (-?[\\d.]+)d?, (-?[\\d.]+)d?").matcher(at == null ? "" : at);
+      if (!g.find() || m == null || dim == null || !dim.contains("minecraft:overworld")) {
+         log("weiß nicht, wohin er zurück soll: " + at + " " + m + " " + dim);
+         tell("Abgebrochen: Geh bitte in die normale Welt und lass den Test noch einmal starten.");
+         return false;
+      }
+
+      his = g.group(1) + " " + g.group(2) + " " + g.group(3);
+      mode = m.startsWith("1") ? "creative" : m.startsWith("2") ? "adventure" : m.startsWith("3") ? "spectator" : "survival";
+      tell("In 10 Sekunden geht es los. Beweg dich, schlag zurück und spring, wie du willst. Totems füllt der Test nach. Danach kommst du dahin zurück, wo du jetzt stehst.");
+      Thread.sleep(10000);
+      return true;
+   }
 
    static void prepare() throws Exception {
       on(() -> {
@@ -109,7 +156,7 @@ final class Angriff {
       }
 
       Thread.sleep(3000);
-      if (!Boolean.getBoolean("fern.leeren") && (!empty(Fern.ME) || !empty(Fern.FOE))) {
+      if (HUMAN ? !empty(Fern.ME) || !invite() : !Boolean.getBoolean("fern.leeren") && (!empty(Fern.ME) || !empty(Fern.FOE))) {
          log("INVENTAR NICHT LEER, ich lösche nichts");
          return;
       }
@@ -121,7 +168,8 @@ final class Angriff {
          if (Fern.here()) {
             on(() -> { for (Module m : Modules.ALL) if (m.active() && m.switchable && !m.harmless) m.set(false, false); return 0; });
             String back = String.format(Locale.ROOT, "%.2f %.2f %.2f", home.x, home.y, home.z);
-            cmd("gamemode creative " + Fern.ME, "effect clear " + Fern.ME, "effect clear " + Fern.FOE, "clear " + Fern.ME, "clear " + Fern.FOE, "tp " + Fern.FOE + " " + back);
+            cmd("gamemode creative " + Fern.ME, "effect clear " + Fern.ME, "effect clear " + Fern.FOE, "clear " + Fern.ME, "clear " + Fern.FOE, "tp " + Fern.FOE + " " + (his == null ? back : his), "gamemode " + mode + " " + Fern.FOE);
+            if (HUMAN) tell("Fertig, danke! Du kannst deine Sachen wieder nehmen.");
             if (built) cmd("kill @e[type=end_crystal" + area() + "]", "fill " + box(y - 4, y - 1) + " air", "fill " + box(y, y + 14) + " air", "kill @e[type=item" + area() + "]", "kill @e[type=experience_orb" + area() + "]");
             cmd("tp " + Fern.ME + " " + back, "gamemode survival " + Fern.ME);
             Thread.sleep(3000);
@@ -230,6 +278,11 @@ final class Angriff {
       // Der Reihe nach in die leere Leiste
       for (String i : new String[]{"netherite_sword[enchantments={sharpness:5}]", "obsidian 64", "end_crystal 64", "netherite_pickaxe[enchantments={efficiency:5}]", "golden_apple 64", "glowstone 64", "totem_of_undying", "respawn_anchor 16", "ender_pearl 13", "totem_of_undying 9"}) cmd("give " + Fern.ME + " " + i);
       cmd("give " + Fern.FOE + " totem_of_undying 9");
+      if (HUMAN) {
+         cmd("clear " + Fern.FOE + " netherite_sword", "give " + Fern.FOE + " netherite_sword[enchantments={sharpness:5}]");
+         tell("Runde " + rounds + " beginnt");
+      }
+
       cmd("tp " + Fern.ME + " " + String.format(Locale.ROOT, "%.2f %d %.2f 0 10", x + s[0], y, z + 2 + s[1] - back), "tp " + Fern.FOE + " " + String.format(Locale.ROOT, "%.2f %d %.2f 180 0", x + s[0], y, z + 2 + s[1]));
       on(() -> {
          mc.gui.setScreen(null);
@@ -238,7 +291,7 @@ final class Angriff {
       });
       for (int i = 0; i < 100; i++) {
          Thread.sleep(100);
-         if (i > 25 && on(() -> foe() != null && foe().distanceToSqr(x + s[0], y, z + 2 + s[1]) < 0.3 && mc.player.onGround() && mc.player.getInventory().getItem(8).is(Items.ENDER_PEARL) && foe().getMainHandItem().is(Items.TOTEM_OF_UNDYING))
+         if (i > 25 && on(() -> foe() != null && foe().distanceToSqr(x + s[0], y, z + 2 + s[1]) < (HUMAN ? 144.0 : 0.3) && mc.player.onGround() && mc.player.getInventory().getItem(8).is(Items.ENDER_PEARL) && (HUMAN || foe().getMainHandItem().is(Items.TOTEM_OF_UNDYING)))
             // Erst wenn auch die Heilung angekommen ist. Manche Server verraten fremde Leben nicht, dann nur kurz warten
             && (i > 70 || on(() -> foe() != null && foe().getHealth() > 19.5F && mc.player.getHealth() > 19.5F))) return true;
       }
@@ -269,19 +322,27 @@ final class Angriff {
 
       int ghosts = Fern.ghosts;
       boolean hit = false;
-      long end = System.currentTimeMillis() + 5000;
+      long end = System.currentTimeMillis() + (HUMAN ? 20000 : 5000);
       while (!hit && System.currentTimeMillis() < end) {
          hit = on(() -> {
             Player e = foe();
             if (e == null) return false;
             if (dtap) {
+               if (HUMAN && Act.distance(e) > 2.8) {
+                  mc.options.keyUp.setDown(true);
+                  mc.options.keySprint.setDown(true);
+                  allahclient.util.Rot.look(() -> allahclient.util.Rot.body(e), 700.0, 0.3, 5);
+                  return false;
+               }
+
                tap.trigger(true, true);
                return true;
             }
 
             mc.options.keyUp.setDown(true);
             mc.options.keySprint.setDown(true);
-            mc.player.setYRot((float)Math.toDegrees(Math.atan2(mc.player.getX() - e.getX(), e.getZ() - mc.player.getZ())));
+            if (HUMAN) allahclient.util.Rot.look(() -> allahclient.util.Rot.body(e), 700.0, 0.3, 5);
+            else mc.player.setYRot((float)Math.toDegrees(Math.atan2(mc.player.getX() - e.getX(), e.getZ() - mc.player.getZ())));
             if (!mc.player.isSprinting() || Act.distance(e) > 2.2 || !(mc.hitResult instanceof EntityHitResult h) || h.getEntity() != e) return false;
             KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.getKey(mc.options.keyAttack.saveString()));
             return true;

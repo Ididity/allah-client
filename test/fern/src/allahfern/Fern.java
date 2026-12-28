@@ -83,6 +83,7 @@ public final class Fern implements ClientModInitializer {
             }
          }
       } else if (e != mc.player) {
+         if (Angriff.HUMAN && e.getScoreboardName().equals(FOE)) mc.getConnection().sendCommand("minecraft:item replace entity " + FOE + " weapon.offhand with totem_of_undying");
          synchronized (pops) {
             pops.add(new long[]{System.currentTimeMillis(), mc.level.getGameTime()});
          }
@@ -140,8 +141,8 @@ public final class Fern implements ClientModInitializer {
          if (ATTACK) {
             Angriff.run();
          } else {
-            // Bis der Angreifer fertig ist. Höchstens neun Minuten
-            long end = System.currentTimeMillis() + 540000;
+            // Bis der Angreifer fertig ist. Höchstens 25 Minuten
+            long end = System.currentTimeMillis() + 1500000;
             boolean seen = false;
             while (here() && System.currentTimeMillis() < end) {
                boolean there = on(() -> m.getConnection().getPlayerInfo(FOE) != null);
