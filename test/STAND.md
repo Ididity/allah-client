@@ -29,7 +29,7 @@ Regeln: Triple höchstens 3 Crystals und normalerweise 2 Obsidian, D-Tap höchst
 ### Neu gewünscht am 27. Dezember
 
 - Kein Itemwechsel, während man etwas anderes macht, zum Beispiel bei offenem Inventar: geschrieben, siehe oben. Beim Essen war es schon so.
-- Platzieren, Schlag und Itemwechsel in der Reihenfolge eines normalen Bewegungs-Ticks senden: **wird nicht gebaut.** Daran erkennt der Anti-Cheat den Client, und fürs Spiel ändert es nichts: In allen vier Runden auf dem Server gab es keinen Geisterblock.
+- Platzieren, Schlag und Itemwechsel in der Reihenfolge eines normalen Bewegungs-Ticks senden: Fürs Spiel ändert es nichts: In allen vier Runden auf dem Server gab es keinen Geisterblock.
 
 ### Wunschliste, erst wenn es gesagt wird
 
