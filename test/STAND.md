@@ -32,7 +32,7 @@ Regeln: Triple höchstens 3 Crystals und normalerweise 2 Obsidian, D-Tap höchst
 - Platzieren, Schlag und Itemwechsel in der Reihenfolge eines normalen Bewegungs-Ticks senden: Fürs Spiel ändert es nichts: In allen vier Runden auf dem Server gab es keinen Geisterblock.
 
 ### Wunschliste, erst wenn es gesagt wird
-
+Also ich will nicht Anticheat umgehen aber mach eine Umgehung dass ich nicht ausversehen gebannt werde
 - Tap-Anzeige zählt nur weiter, wenn beim Gegner wirklich ein Totem poppt
 - Auto Fullbox, wenn man selbst drin steht: Cobwebs setzen, nach unten schauen und Obsidian darauf. Nur mit Gegner
 - Mit Spear in der Hand immer erst Spear, dann Mace, nicht nur beim One-Hit
