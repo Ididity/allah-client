@@ -22,7 +22,7 @@ Ziel: Triple, D-Tap und Auto Fullbox klappen auf echten Servern, ohne dass der S
 | 2. Ein einziger verspäteter Crystal darf die Verzögerung nicht lange verfälschen. Auch an Blockklicks messen, Ausreißer ignorieren, alte Werte früher vergessen | geschrieben und getestet, kommt mit 1.9.22 |
 | 3. Lehnt der Server einen Block oder Crystal ab: merken, neu versuchen oder sauber abbrechen. Nichts darf nur bei einem selbst zu sehen sein | geschrieben und getestet, kommt mit 1.9.22 |
 | 4. Stun Slam: Auf dem Weg zum Gegner soll die Bewegung ruhiger und natürlicher aussehen | offen |
-| 5. Bewegungen allgemein ruhiger und natürlicher | offen. Nur, damit es besser aussieht. Der Client wird nicht darauf gebaut, einen Anti-Cheat zu umgehen |
+| 5. Bewegungen allgemein ruhiger und natürlicher also kommplett menschlich
 
 Regeln: Triple höchstens 3 Crystals und normalerweise 2 Obsidian, D-Tap höchstens 2 Crystals, kein Airplace.
 
