@@ -15,7 +15,7 @@ public final class Rot {
    /** Wie weit der Tick gerade ist, von 0 bis 1. Auch das tauscht nur die Testanlage aus. */
    public static java.util.function.DoubleSupplier part = () -> mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
    private static Supplier<Vec3> target;
-   private static Vec3 lead = Vec3.ZERO;
+   private static Vec3 lead = Vec3.ZERO, way = Vec3.ZERO;
    /** Ich laufe am Ziel vorbei: Es wandert gleichmäßig durchs Bild, und der Blick wandert mit, statt jeden Tick neu anzufahren und zu bremsen. */
    private static boolean along;
    /** So viel von diesem Schritt ist der Blick schon mitgegangen, von 0 bis 1. */
@@ -109,6 +109,7 @@ public final class Rot {
          boolean fresh = ttl <= 0;
          target = to;
          lead = Vec3.ZERO;
+         way = Vec3.ZERO;
          along = false;
          owner = Modules.current;
          Rot.speed = speed;
@@ -167,15 +168,18 @@ public final class Rot {
       return now >= quits && now < wakes;
    }
 
-   /** So weit bewege ich mich bis zum nächsten Tick: Der Blick soll von dort aus stimmen, nicht von hier. Gilt nur für das eben gesetzte Ziel. */
-   public static void lead(Vec3 step) {
-      lead = step;
+   /**
+    * Bis zum Klick gehe ich nach dem Schritt von diesem Tick noch so viel weiter: Der Blick soll von dort aus stimmen. Der Schritt selbst zählt
+    * nicht mit, denn gedreht wird erst danach. Gilt nur für das eben gesetzte Ziel.
+    */
+   public static void lead(Vec3 more) {
+      lead = more;
    }
 
-   /** Dasselbe für genau einen Schritt. Der Blick geht ihn Bild für Bild mit. */
+   /** Ich laufe am Ziel vorbei, der Blick geht jeden Schritt Bild für Bild mit. step: So weit komme ich in diesem Tick ungefähr. */
    public static void stride(Vec3 step) {
-      lead = step;
-      along = step.lengthSqr() > 1.0E-6;
+      way = step;
+      along = true;
       gone = 0.0;
    }
 
@@ -250,6 +254,11 @@ public final class Rot {
       return sent;
    }
 
+   /** Dahin schaue ich für den Server: der Blick aus dem letzten Bewegungs-Paket. */
+   public static Vec3 told() {
+      return Vec3.directionFromRotation(sentPitch, sent);
+   }
+
    /** So schaut mein Kopf gerade auf dem Server: hoch und runter sofort, nach links und rechts erst einen Tick später. Danach richtet sich der Speer. */
    public static Vec3 head() {
       return Vec3.directionFromRotation(sentPitch, before);
@@ -312,16 +321,18 @@ public final class Rot {
       LocalPlayer p = mc.player;
       Vec3 t = target == null ? null : target.get();
       if (p != null && t != null && dt > 0.0) {
-         float[] a = angles(t.subtract(lead));
+         t = t.subtract(lead);
+         float[] a = angles(t);
          // So weit wandert das Ziel bis zum nächsten Bild, weil ich daran vorbeilaufe. Fast unter mir dreht jeder kleine Schritt den Blick weit herum, da nicht
          double wy = 0.0, wp = 0.0;
-         if (along) {
-            float[] b = angles(t);
+         Vec3 step = along ? new Vec3(p.getX() - p.xo, p.getY() - p.yo, p.getZ() - p.zo) : Vec3.ZERO;
+         if (step.lengthSqr() > 1.0E-6 && step.lengthSqr() < 4.0) {
+            float[] b = angles(t.add(step));
             if (Math.abs(Mth.wrapDegrees(a[0] - b[0])) < 25.0F && Math.abs(a[1] - b[1]) < 25.0F) {
-               // In gleich großen Stücken bis zum nächsten Tick. Beim letzten Bild davor muss es ganz stimmen, darum etwas Vorsprung
+               // Von da, wo ich eben noch war, in gleich großen Stücken bis zum nächsten Tick. Beim letzten Bild davor muss es ganz stimmen, darum etwas Vorsprung
                double to = gone + (1.0 - gone) * Math.min(1.0, dt * 25.0 / Math.max(1.0E-3, 1.0 - part.getAsDouble()));
-               a = angles(t.subtract(lead.scale(gone)));
-               b = angles(t.subtract(lead.scale(to)));
+               a = angles(t.add(step.scale(1.0 - gone)));
+               b = angles(t.add(step.scale(1.0 - to)));
                wy = Mth.wrapDegrees(b[0] - a[0]);
                wp = b[1] - a[1];
                gone = to;
@@ -393,7 +404,7 @@ public final class Rot {
          return p.getYRot();
       }
 
-      float[] a = angles(t.subtract(lead));
+      float[] a = angles(t.subtract(lead).subtract(way));
       double dy = Mth.wrapDegrees(a[0] - p.getYRot()), dist = Math.hypot(dy, a[1] - p.getXRot());
       double left = Math.max((due - clock.getAsLong()) / 1.0E9, Math.max(0.03, dist < 4.0 ? dist * 1.3 * (1.0 + smooth) / speed : 0.0));
       return p.getYRot() + (float)step(dy, vy, ay, left, 0.05 * (ticks - 1))[0];

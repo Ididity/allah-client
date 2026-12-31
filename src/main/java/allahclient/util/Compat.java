@@ -8,6 +8,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Holder;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 //#if >=26.3
 import net.minecraft.network.protocol.game.ServerboundPunchPacket;
 //#else
@@ -127,12 +128,19 @@ public final class Compat {
       //#endif
    }
 
-   /** Schwung nach dem Benutzen. Ab 26.3 kennt der Server ihn schon, er ist nur noch Anzeige. */
-   public static void swingUse(InteractionHand hand) {
+   /**
+    * Schwung nach dem Benutzen, aber nur wenn Minecraft selbst dabei die Hand bewegt: beim Spannen, Essen oder Blocken tut es das nicht.
+    * Ab 26.3 kennt der Server ihn schon, er ist nur noch Anzeige.
+    */
+   public static void swingUse(InteractionHand hand, InteractionResult how) {
       //#if >=26.3
-      mc.player.swing(hand, mc.player.getItemInHand(hand).getInteractAnimation(), false);
+      if (how instanceof InteractionResult.Success s && s.swingSource() == InteractionResult.SwingSource.PREDICTED) {
+         mc.player.swing(hand, mc.player.getItemInHand(hand).getInteractAnimation(), false);
+      }
       //#else
-      mc.player.swing(hand);
+      if (how instanceof InteractionResult.Success s && s.swingSource() == InteractionResult.SwingSource.CLIENT) {
+         mc.player.swing(hand);
+      }
       //#endif
    }
 

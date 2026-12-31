@@ -26,7 +26,6 @@ import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
@@ -885,6 +884,7 @@ public final class Build {
       private final Map<BlockPos, Long> tried = new HashMap<>();
       private final List<BlockPos> errors = new ArrayList<>();
       private long told;
+      private int stuck;
       private boolean sneaking;
 
       public LitematicaPlacer() {
@@ -1012,8 +1012,10 @@ public final class Build {
                   this.order.is(1) ? var20 : Comparator.<BlockPos>comparingInt(var1x -> this.order.is(0) ? var1x.getY() : -var1x.getY()).thenComparing(var20)
                );
                long var21 = System.currentTimeMillis();
-               this.tried.values().removeIf(var2x -> var21 - var2x > 900L);
+               this.tried.values().removeIf(var2x -> Inv.now() - var2x > 18L);
                int var22 = 0;
+               BlockPos last = this.next;
+               double far = Math.min(this.range.get() + 0.5, mc.player.blockInteractionRange());
                this.next = null;
 
                for (BlockPos var11 : var4) {
@@ -1021,12 +1023,17 @@ public final class Build {
                      BlockState var12 = var1.getBlockState(var11);
                      BlockState var13 = Act.state(var11);
                      if (this.click.value && Placement.needsClick(var13, var12)) {
+                        BlockHitResult on = Act.touch(var11);
+                        if (on == null) {
+                           continue;
+                        }
+
                         this.sneak(false);
                         if (mc.player.isShiftKeyDown()) {
                            return;
                         }
 
-                        Act.use(new BlockHitResult(Vec3.atCenterOf(var11), Direction.UP, var11, false), InteractionHand.MAIN_HAND);
+                        Act.use(on, InteractionHand.MAIN_HAND);
                         this.timer = Math.max(1, this.delay.i());
                         return;
                      }
@@ -1041,47 +1048,39 @@ public final class Build {
                                  Notify.warn(this.name, Lang.f("%s fehlt", var14.getDefaultInstance().getHoverName().getString()));
                               }
                            } else {
-                              Placement.Plan var16 = Placement.find(var11, var12, Inv.get(var15), this.range.get() + 0.5);
+                              Placement.Plan var16 = Placement.find(var11, var12, Inv.get(var15), far);
+                              if (var16 == null && !this.rotate.value) {
+                                 var16 = Placement.any(var11, far);
+                              }
+
                               if (var16 == null) {
-                                 if (this.rotate.value) {
-                                    continue;
-                                 }
-
-                                 BlockHitResult var17 = Act.placeHit(var11);
-                                 if (var17 == null) {
-                                    continue;
-                                 }
-
-                                 var16 = new Placement.Plan(var17, 0.0F, 0.0F, false, false);
+                                 continue;
                               }
 
                               this.next = var11;
+                              this.stuck = var11.equals(last) ? this.stuck + 1 : 0;
+                              if (this.stuck > 20 + 3600.0 / this.speed.get()) {
+                                 // Von hier aus wird das nichts: erst einmal die anderen
+                                 this.tried.put(var11, Inv.now());
+                                 this.stuck = 0;
+                                 continue;
+                              }
+
                               if (var16.sneak() != this.sneaking) {
                                  this.sneak(var16.sneak());
                                  return;
                               }
 
-                              if (this.rotate.value && var16.turn()) {
-                                 float var23 = var16.yaw();
-                                 float var18 = var16.pitch();
-                                 Rot.look(() -> Rot.far(var23, var18), this.speed.get(), 0.0, 22);
-                                 if (Math.abs(Mth.wrapDegrees(mc.player.getYRot() - var23)) > 2.0F || Math.abs(mc.player.getXRot() - var18) > 2.0F) {
-                                    return;
-                                 }
-                              }
-
-                              if (this.rotate.value) {
-                                 mc.getConnection()
-                                    .send(
-                                       new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Rot(
-                                          mc.player.getYRot(), mc.player.getXRot(), mc.player.onGround(), mc.player.horizontalCollision
-                                       )
-                                    );
-                              }
-
                               Inv.select(var15);
+                              Vec3 to = var16.hit().getLocation();
+                              Rot.look(() -> to, this.speed.get(), 0.0, 22);
+                              if (var16.turn() || !var16.ready() || Inv.changed()) {
+                                 // Erst hinschauen, einen Tick später klicken: Dann steht der Block auch auf dem Server richtig herum
+                                 return;
+                              }
+
                               boolean var25 = Act.use(var16.hit(), InteractionHand.MAIN_HAND);
-                              this.tried.put(var11, var21);
+                              this.tried.put(var11, Inv.now());
                               if (var25 && ++var22 >= this.perTick.i()) {
                                  break;
                               }

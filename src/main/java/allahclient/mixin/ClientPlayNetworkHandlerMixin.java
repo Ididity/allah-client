@@ -104,6 +104,15 @@ public class ClientPlayNetworkHandlerMixin {
       }
    }
 
+   @Inject(method = "handleRemoveEntities", at = @At("TAIL"))
+   private void allah$removed(net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket p, CallbackInfo ci) {
+//#if >=26.3
+      allahclient.util.Gone.removed(p.entityIds());
+//#else
+      allahclient.util.Gone.removed(p.getEntityIds());
+//#endif
+   }
+
    @Inject(method = "handleLevelEvent", at = @At("TAIL"))
    private void allah$splash(net.minecraft.network.protocol.game.ClientboundLevelEventPacket p, CallbackInfo ci) {
       if (p.getType() == 2007) {

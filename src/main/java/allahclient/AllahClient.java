@@ -248,6 +248,8 @@ public class AllahClient {
       Modules.get(Client.AutoReconnect.class).always();
       allahclient.util.Pace.tick();
       Spots.tick();
+      allahclient.util.Gone.tick();
+      Act.care();
       allahclient.util.Learn.tick();
       allahclient.util.Human.tick();
       long var0 = Perf.start();

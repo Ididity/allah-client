@@ -55,6 +55,40 @@ public final class Fern implements ClientModInitializer {
       log("GEIST " + p.toShortString() + ": ich hatte " + now.getBlock() + ", Server sagt " + s.getBlock());
    }
 
+   /** Schläge auf Crystals, zu denen der Server den Crystal noch nicht entfernt hat. So lange weiß niemand, ob sie zählten. */
+   private static final java.util.Map<Integer, Long> struck = new java.util.HashMap<>();
+   /** So viele Schläge hat der Server nicht gezählt, und so viele Crystals standen danach unsichtbar im Weg. */
+   static volatile int lost, unseen;
+   private static final double DROP = Double.parseDouble(System.getProperty("fern.nein", "0"));
+
+   /** Geht dieser Schlag zum Server raus? Für den Test gehen manche verloren, so als hätte ein Anticheat sie verworfen. */
+   public static boolean lets(Entity e) {
+      if (!(e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal)) return true;
+      boolean drop = Math.random() < DROP;
+      if (drop) log("Dieser Schlag geht verloren: " + e.getId());
+      struck.put(e.getId(), Minecraft.getInstance().level.getGameTime());
+      return !drop;
+   }
+
+   public static void removed(List<Integer> ids) {
+      ids.forEach(struck::remove);
+   }
+
+   /** Einmal pro Tick: Der Server hatte eine halbe Sekunde länger Zeit als nötig. Steht der Crystal bei mir auch wieder da, ist es kein Geist. */
+   public static void tick() {
+      Minecraft mc = Minecraft.getInstance();
+      if (mc.level == null || mc.player == null || struck.isEmpty()) return;
+      long now = mc.level.getGameTime(), most = 10L + allahclient.util.Spots.lag();
+      struck.entrySet().removeIf(h -> {
+         if (now - h.getValue() <= most) return false;
+         lost++;
+         boolean see = mc.level.getEntity(h.getKey()) != null;
+         if (!see) unseen++;
+         log("Schlag auf Crystal " + h.getKey() + " zählte nicht, " + (see ? "er ist wieder zu sehen" : "er steht unsichtbar da"));
+         return true;
+      });
+   }
+
    /** Setzt ein Klick auch da, wo das Fadenkreuz hinzeigt? Alles andere könnte man von Hand gar nicht. */
    static volatile int clicks, blind;
 
@@ -136,7 +170,7 @@ public final class Fern implements ClientModInitializer {
          }
 
          log("bin drauf als " + ME);
-         if (Integer.getInteger("fern.ping", 0) > 0) Weg.on(Integer.getInteger("fern.ping"));
+         Weg.on(Integer.getInteger("fern.ping", 0));
          Thread.sleep(5000);
          // Beim letzten Mal gestorben: Tote dürfen keine Befehle schicken
          on(() -> { if (m.player.isDeadOrDying() || m.gui.screen() instanceof DeathScreen) m.player.respawn(); return 0; });

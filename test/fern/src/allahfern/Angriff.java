@@ -216,10 +216,18 @@ final class Angriff {
       }
 
       Vec3 home = on(() -> mc.player.position());
+      boolean live = toggle("verbose", "verbose enabled");
+      log(live ? "Grim meldet alles sofort im Chat" : "Hier meldet Grim nichts im Chat");
       try {
          if (arena(home)) fights();
       } finally {
          if (Fern.here()) {
+            if (live) {
+               // So wie vorher: Einschalten schaltet auch die normalen Meldungen mit ein
+               toggle("verbose", "verbose disabled");
+               toggle("alerts", "alerts disabled", "benachrichtigungen deaktiviert");
+            }
+
             // Tote dürfen keine Befehle schicken, dann bliebe alles liegen
             if (on(() -> { boolean dead = mc.player.isDeadOrDying(); if (dead) mc.player.respawn(); return dead; })) Thread.sleep(1500);
             on(() -> { for (Module m : Modules.ALL) if (m.active() && m.switchable && !m.harmless) m.set(false, false); return 0; });
@@ -232,6 +240,22 @@ final class Angriff {
             log("aufgeräumt");
          }
       }
+   }
+
+   /** Ein Schalter von Grim, den man nur umlegen kann: so lange, bis die Antwort passt. Falsch: Grim antwortet nicht, oder das Recht fehlt. */
+   private static boolean toggle(String what, String... want) throws Exception {
+      for (int i = 0; i < 2; i++) {
+         int from;
+         synchronized (Fern.lines) { from = Fern.lines.size(); }
+         on(() -> { mc.getConnection().sendCommand("grim " + what); return 0; });
+         Thread.sleep(1200);
+         String all;
+         synchronized (Fern.lines) { all = String.join(" ", Fern.lines.subList(Math.min(from, Fern.lines.size()), Fern.lines.size())).toLowerCase(Locale.ROOT); }
+         for (String w : want) if (all.contains(w)) return true;
+         if (!all.contains("abled") && !all.contains("aktiviert")) return false;
+      }
+
+      return false;
    }
 
    private static int ping() throws Exception {
@@ -376,7 +400,7 @@ final class Angriff {
          Fern.pops.clear();
       }
 
-      int ghosts = Fern.ghosts;
+      int ghosts = Fern.ghosts, lost = Fern.lost, unseen = Fern.unseen;
       boolean hit = false;
       long end = System.currentTimeMillis() + (HUMAN ? 20000 : 5000);
       while (!hit && System.currentTimeMillis() < end) {
@@ -431,7 +455,7 @@ final class Angriff {
 
       int[] n = on(() -> new int[]{64 - mc.player.getInventory().countItem(Items.OBSIDIAN), 64 - mc.player.getInventory().countItem(Items.END_CRYSTAL), mc.getFps(), mc.player.isAlive() ? 1 : 0});
       System.out.println("[PROBE] " + name + nr + ": " + (hit ? ran ? "" : "läuft nicht los, " : "kein Schlag, ") + at.size() + " Pops nach " + at + " Ticks" + (at.size() < 2 ? "" : floor.subSet(at.get(0), true, at.get(at.size() - 1), false).isEmpty() ? " in einem Flug" : " MIT LANDUNG") + ", " + n[0] + " Obsidian, " + n[1] + " Crystals, " + n[2] + " FPS, Ping " + ping()
-         + ", Geister " + (Fern.ghosts - ghosts) + (n[3] == 1 ? "" : ", ICH TOT"));
+         + ", Geister " + (Fern.ghosts - ghosts) + ", Schläge verworfen " + (Fern.lost - lost) + ", davon unsichtbar " + (Fern.unseen - unseen) + (n[3] == 1 ? "" : ", ICH TOT"));
       on(() -> { tap.set(false, false); Modules.get(Crystal.AutoDtap.class).set(false, false); return 0; });
    }
 

@@ -742,7 +742,11 @@ public final class World {
             for (double t = 0.2; t <= this.range.get(); t += 0.1) {
                BlockPos p = BlockPos.containing(e.add(v.scale(t)));
                if (this.ok(p)) {
-                  mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(p), Direction.UP, p, false));
+                  BlockHitResult at = net.minecraft.world.phys.AABB.clip(java.util.List.of(new net.minecraft.world.phys.AABB(BlockPos.ZERO)), e, e.add(v.scale(this.range.get() + 1.0)), p);
+                  if (at != null) {
+                     Act.use(at, InteractionHand.MAIN_HAND);
+                  }
+
                   return;
                }
             }

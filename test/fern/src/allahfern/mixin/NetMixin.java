@@ -17,6 +17,11 @@ public class NetMixin {
       if (p.getEventId() == 35) Fern.pop(p);
    }
 
+   @Inject(method = "handleRemoveEntities", at = @At("RETURN"))
+   private void fern$removed(net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket p, CallbackInfo ci) {
+      Fern.removed(p.getEntityIds());
+   }
+
    @Inject(method = "handleSystemChat", at = @At("RETURN"))
    private void fern$chat(ClientboundSystemChatPacket p, CallbackInfo ci) {
       Fern.chat(p.content().getString());

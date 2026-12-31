@@ -522,7 +522,7 @@ public final class Planner {
       this.olds = 0;
       this.oldFrom = 0;
       this.mores = 0;
-      this.patient = false;
+      this.patient = this.brief = false;
       this.jumpAt = 0;
       this.tossIn = 999;
       this.time = -1L;
@@ -703,7 +703,8 @@ public final class Planner {
          this.old(i, this.plan[i]);
       }
 
-      this.patient = LATE && !this.dream && this.shots > 0 && this.later(v);
+      this.patient = LATE && !this.dream && this.shots > 0 && this.later(v, this.scant() ? 1 : 1 + SPARE + Spots.shaky(), this.scant() ? 0.12 : 0.02);
+      this.brief = this.patient || BRIEF && LATE && !this.dream && this.shots > 0 && this.untold() && !this.sinks() && this.later(v, 1, 0.002);
       this.close();
       this.cap = 0L;
       if (!this.dream) {
@@ -731,6 +732,7 @@ public final class Planner {
       this.myFree = 1.0 - Compat.clamp(mc.player.getAttributeValue(Attributes.EXPLOSION_KNOCKBACK_RESISTANCE), 0.0, 1.0);
       this.pace = mc.player.getAttributeValue(Attributes.MOVEMENT_SPEED) / (mc.player.isSprinting() ? 1.3 : 1.0);
       this.look = Rot.look();
+      this.told = Rot.told();
       this.eye = mc.player.getEyePosition();
       this.behind = Math.min(this.shown.length, Spots.behind(this.enemy));
       this.shown[0] = this.enemy.position();
@@ -839,7 +841,7 @@ public final class Planner {
                this.plan[0].set(out.get(0));
                this.shots = 1;
                this.olds = 0;
-               this.patient = false;
+               this.patient = this.brief = false;
             }
 
             return out;
@@ -883,8 +885,31 @@ public final class Planner {
     * Je später er steht, desto länger kann ich noch rechnen, und desto weniger kann er dagegen tun.
     */
    public boolean patient;
+   /** Einen einzigen Tick kann er noch warten. Der reicht, damit auch der Server meinen neuen Blick kennt. */
+   public boolean brief;
 
-   private boolean later(double v) {
+   private static final boolean BRIEF = !Boolean.getBoolean("allahclient.ohnekurz");
+
+   /** Landet er gleich? Dann zählt jeder Tick. */
+   private boolean sinks() {
+      for (int k = 0; k <= 4; k++) {
+         if (this.view(0, k).ground) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   /** Kennt der Server den Blick auf die Stelle, die jetzt dran ist, noch nicht? */
+   private boolean untold() {
+      Shot s = this.plan[0], n = this.shots > 1 ? this.plan[1] : null;
+      Shot due = !s.hit && (s.obs == 0 || s.obs < 0 && s.cry == 0) ? s : !s.hit && s.obs < 0 && s.cry < 0 && n != null && !n.hit && n.obs == 0 && n.obs < s.at ? n : null;
+      return due != null && this.jumpAt <= 0 && this.turn(due.spot, this.told, this.block) > 0;
+   }
+
+   /** by: so viele Ticks später. slack: So viel schlechter darf es dadurch werden. */
+   private boolean later(double v, int by, double slack) {
       Shot s = this.plan[0], n = this.shots > 1 ? this.plan[1] : null;
       int due = s.hit ? -1 : s.obs >= 0 ? s.obs : s.cry >= 0 ? s.cry : n != null && !n.hit && n.obs >= 0 && n.obs < s.at ? n.obs : -1;
       if (due != 0) {
@@ -895,7 +920,6 @@ public final class Planner {
       int o = this.obs0[0], c = this.cry0[0];
       double got = 0.0;
       boolean scant = this.scant();
-      int by = scant ? 1 : 1 + SPARE + Spots.shaky();
       if (s.obs < 0 && s.cry < 0 && s.at <= by) {
          // Sein Crystal steht schon: Mit jedem Warten käme auch das Sprengen einen Tick später
          return false;
@@ -921,7 +945,7 @@ public final class Planner {
       this.soft = false;
       this.obs0[0] = o;
       this.cry0[0] = c;
-      return got > v - (scant ? 0.12 : 0.02);
+      return got > v - slack;
    }
 
    /** So viele Ticks nach dem Schlag darf der erste Obsidian warten, solange im Plan noch etwas fehlt. */
@@ -1440,6 +1464,9 @@ public final class Planner {
       this.reserve = o.reserve;
       this.ground = o.ground;
       this.look = o.look;
+      this.told = o.told;
+      this.aims = o.aims;
+      this.sure = o.sure;
       this.eye = o.eye;
       this.behind = o.behind;
       System.arraycopy(o.shown, 0, this.shown, 0, this.shown.length);
@@ -1894,7 +1921,7 @@ public final class Planner {
       this.cryAt[l][i] = -1;
       if (s.live >= 0 && this.gone[l] > 900) {
          // Steht schon da, nur noch hinschauen und schlagen
-         return Math.max(this.liveFrom[s.live], l == 0 ? this.onto(s) : this.start[l] + this.swing(l, s));
+         return Math.max(this.liveFrom[s.live], l == 0 ? this.onto(s) : this.start[l] + this.swing(l, s, this.sure));
       }
 
       if (this.left[l] <= 0) {
@@ -1906,7 +1933,7 @@ public final class Planner {
       int until = Math.min(N, this.end[l]);
       int which = l == 0 && this.first ? 0 : 1;
       // So lange dauert es, vom letzten Schritt hierher zu schauen
-      int turn = l == 0 ? this.turn(s) : this.swing(l, s);
+      int turn = l == 0 ? this.turn(s) : this.swing(l, s, this.aims);
       int c = Math.max(this.cry0[l], this.start[l] + turn);
       if (!s.lies && !this.laid(l, i)) {
          if (this.stock[l] <= 0) {
@@ -1999,17 +2026,28 @@ public final class Planner {
    }
 
    /** Vom letzten Schritt zu dieser Stelle schauen: ein Tick, bei großen Drehungen zwei. */
-   private int swing(int l, Spot s) {
+   private int swing(int l, Spot s, boolean first) {
       Flight m = this.own(l, this.start[l]);
       double ax = this.lookX[l] - m.x, ay = this.lookY[l] - m.y - m.eye, az = this.lookZ[l] - m.z;
       double bx = s.cx - m.x, by = s.y + 0.5 - m.y - m.eye, bz = s.cz - m.z;
       double c = (ax * bx + ay * by + az * bz) / Math.sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz));
-      return c > 0.4 ? 1 : 2;
+      // Bleibt der Blick auf derselben Stelle, kennt der Server ihn schon
+      int more = first && (this.lookX[l] != s.cx || this.lookZ[l] != s.cz) ? 1 : 0;
+      return (c > 0.4 ? 1 : 2) + more;
    }
+
+   /** Erst hinschauen, dann klicken: Es zählt erst, wenn auch der Blick passt, den der Server zuletzt bekommen hat. aims: beim Setzen, sure: beim Sprengen. */
+   public boolean aims, sure;
+   private Vec3 told = Vec3.ZERO;
 
    /** So viele Ticks brauche ich, um auf den Crystal hier zu schauen. */
    private int onto(Spot s) {
-      Vec3 look = this.look, eye = this.eye;
+      int t = this.onto(s, this.look);
+      return !this.sure ? t : t > 0 ? t + 1 : this.onto(s, this.told) > 0 ? 1 : 0;
+   }
+
+   private int onto(Spot s, Vec3 look) {
+      Vec3 eye = this.eye;
       double in = 0.0, out = 99.0;
 
       for (int a = 0; a < 3; a++) {
@@ -2035,7 +2073,13 @@ public final class Planner {
          return this.jumpAt;
       }
 
-      Vec3 look = this.look, eye = this.eye;
+      int t = this.turn(s, this.look, 99.0);
+      return !this.aims ? t : t > 0 ? t + 1 : this.turn(s, this.told, this.block) > 0 ? 1 : 0;
+   }
+
+   /** most: Weiter weg als so zählt der Klick mit diesem Blick nicht. */
+   private int turn(Spot s, Vec3 look, double most) {
+      Vec3 eye = this.eye;
       double ax = (look.x > 0.0 ? s.x : s.x + 1) - eye.x, bx = (look.x > 0.0 ? s.x + 1 : s.x) - eye.x;
       double ay = (look.y > 0.0 ? s.y : s.y + 1) - eye.y, by = (look.y > 0.0 ? s.y + 1 : s.y) - eye.y;
       double az = (look.z > 0.0 ? s.z : s.z + 1) - eye.z, bz = (look.z > 0.0 ? s.z + 1 : s.z) - eye.z;
@@ -2043,7 +2087,7 @@ public final class Planner {
       double in = Math.max(x0, Math.max(y0, z0)), out = Math.min(x1, Math.min(y1, z1));
       if (in <= out && out > 0.0) {
          int side = out == y1 ? look.y < 0.0 ? 1 : 0 : out == x1 ? look.x < 0.0 ? 2 : 4 : look.z < 0.0 ? 8 : 16;
-         if (s.lies || (s.sides & side) != 0) {
+         if ((s.lies ? in : out) <= most && (s.lies || (s.sides & side) != 0)) {
             return 0;
          }
       }
@@ -3621,7 +3665,23 @@ public final class Planner {
    /** Wo am Crystal ich beim Sprengen hinschauen muss. Bis dahin sind er und ich ja schon wieder woanders. */
    public Vec3 peek(Shot s) {
       int k = Math.max(0, Math.min(N, s.at));
-      return this.sight(0, k, this.own(0, k), this.view(0, k), s.spot, Rot.look());
+      Flight m = this.own(0, k), e = this.view(0, k);
+      Vec3 look = Rot.look(), stay = this.stay(k, m, e, s.spot, look);
+      return stay != null ? stay : this.sight(0, k, m, e, s.spot, look);
+   }
+
+   /** Liegt der Blick, so wie er ist, dann auch auf dem Crystal? Dann muss sich die Kamera gar nicht bewegen. */
+   private Vec3 stay(int k, Flight m, Flight e, Spot s, Vec3 look) {
+      double ox = m.x, oy = m.y + m.eye, oz = m.z;
+      Vec3 eye = new Vec3(ox, oy, oz);
+      // Etwas kleiner, als er ist: Am Rand rutscht der Blick beim Laufen leicht ab
+      net.minecraft.world.phys.AABB c = new net.minecraft.world.phys.AABB(s.cx - 0.85, s.cy + 0.05, s.cz - 0.85, s.cx + 0.85, s.cy + 1.85, s.cz + 0.85);
+      Vec3 p = c.contains(eye) ? null : c.clip(eye, eye.add(look.scale(this.reach - 0.05))).orElse(null);
+      if (p == null || cuts(e, ox, oy, oz, p.x, p.y, p.z) || this.hidden(0, k, ox, oy, oz, p.x, p.y, p.z, s.live) || !this.grid.looks(ox, oy, oz, p.x, p.y, p.z)) {
+         return null;
+      }
+
+      return p.add(look.scale(0.4));
    }
 
    /** Mit look: von allen freien Stellen die, zu der es am wenigsten zu drehen ist. */

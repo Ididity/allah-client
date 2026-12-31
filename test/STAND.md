@@ -1,16 +1,15 @@
 # Stand für das nächste Mal
 
-Stand 27. Dezember, 21:40 Uhr. **Angehalten. Erst weitermachen, wenn es ausdrücklich gesagt wird.**
-Online ist 1.9.21. 1.9.22 ist geschrieben, aber noch nicht online.
+Stand 31. Dezember. Online ist 1.9.21. Der Quellcode von 1.9.22 liegt auf `main`, `dist/` noch nicht: erst hochladen, wenn der Test auf dem Server sauber war.
 
 ## Was 1.9.22 noch fehlt
 
-1. Ganz neu und noch nicht getestet: Sind Inventar oder Kiste offen, wechselt kein Modul das Item in der Hand (`Eat.sorting`). Ausnahme wie beim Essen: Auto D-Hand.
-   Dafür gibt es vier Prüfungen „wartet, solange das Inventar offen ist“, dann alle Modul-Prüfungen einmal (`q.sh <name> 0 133 -Dbench.module=true`).
-2. Alles bauen und prüfen: `fertig22.sh`, `exe22.sh`, `gotest22.sh`, `schnell22.sh`. Mit dem Bau davor waren 26.4.1 und 1.21.11 als Mod und 26.3 injiziert sauber, der Rest war noch nicht dran.
-3. Kurz Stun Slam und Spear (der Lauf `st22` in `rest22b.sh`) und Triple gegen Gegner in Bewegung, Nummern 2090 bis 2179. Bisher 77 von 87, die Fassung davor 80 von 87, wahrscheinlich Zufall.
-4. README: Überschrift auf „Neu in 1.9.22“ und das mit dem offenen Inventar dazu. In `hoch22.sh` den Commit eintragen, aus dem gebaut wurde.
-5. `hoch22.sh`, dann commit und push, dann `online22.sh`. `dist/` erst hochladen, wenn alles sauber war.
+1. Lauf auf dem echten Server mit der neuesten Fassung, danach die Grim-Historie lesen: `fern.geschichte`, alle Seiten (`fern.seiten`). Eine Seite zeigt nicht alles, die Zahl in der Übersicht zählt.
+2. `EntityPierce`: Kam in Runde 7 noch vor, obwohl die Sperre schon drin war. Mit dem öffentlichen Grim und einer nachgebauten Prüfung kam sie lokal in zwei Läufen kein einziges Mal, der Grim auf dem Server ist aber eine neuere, nicht öffentliche Fassung. Vermutung: Er sieht den Gegner ein bis drei Ticks später als der Client. Jeder Crystal-Schlag steht jetzt als `[SCHLAG]` im Protokoll, mit allen Positionen. Damit lässt sich jede Meldung zuordnen.
+3. Danach gegen einen echten Spieler, der sich bewegt und zurückschlägt.
+4. Offenes Inventar: vier Prüfungen „wartet, solange das Inventar offen ist“, dann alle Modul-Prüfungen einmal (`q.sh <name> 0 999 -Dbench.module=true`).
+5. **Vor der Veröffentlichung reparieren:** Alle Modul-Prüfungen am 31. Dezember, 1.9.21 gegen den jetzigen Stand. Diese gehen seit der neuen Klick-Regel nicht mehr: Air Place, Auto Farm, Chest Aura, KB Replace, Pearl Catch, Scaffold (sprinten und springen), Shield Drain. Schon vorher nicht: Crystal Aura bei offenem Inventar, Crystal Makro mit Crystal-Timing und eigenem Schwert.
+6. Alles bauen und prüfen: `fertig22.sh`, `exe22.sh`, `gotest22.sh`, `schnell22.sh`. README: Überschrift auf „Neu in 1.9.22“. In `hoch22.sh` den Commit eintragen, aus dem gebaut wurde. `hoch22.sh`, dann commit und push, dann `online22.sh`.
 
 ## Auftrag für das nächste Mal
 
@@ -21,7 +20,7 @@ Ziel: Triple, D-Tap und Auto Fullbox klappen auf echten Servern, ohne dass der S
 | 1. Bei niedrigem Ping wieder so genau schätzen wie in 1.9.21, wann der Gegner nach dem Schlag abhebt | geschrieben und getestet, kommt mit 1.9.22 |
 | 2. Ein einziger verspäteter Crystal darf die Verzögerung nicht lange verfälschen. Auch an Blockklicks messen, Ausreißer ignorieren, alte Werte früher vergessen | geschrieben und getestet, kommt mit 1.9.22 |
 | 3. Lehnt der Server einen Block oder Crystal ab: merken, neu versuchen oder sauber abbrechen. Nichts darf nur bei einem selbst zu sehen sein | geschrieben und getestet, kommt mit 1.9.22 |
-| 4. Stun Slam: Auf dem Weg zum Gegner soll die Bewegung ruhiger und natürlicher aussehen | offen |
+| 4. Stun Slam: Auf dem Weg zum Gegner soll die Bewegung ruhiger und natürlicher aussehen | geschrieben, noch nicht mit der Fassung davor verglichen |
 | 5. Bewegungen allgemein ruhiger und natürlicher also kommplett menschlich
 
 Regeln: Triple höchstens 3 Crystals und normalerweise 2 Obsidian, D-Tap höchstens 2 Crystals, kein Airplace.
@@ -30,6 +29,13 @@ Regeln: Triple höchstens 3 Crystals und normalerweise 2 Obsidian, D-Tap höchst
 
 - Kein Itemwechsel, während man etwas anderes macht, zum Beispiel bei offenem Inventar: geschrieben, siehe oben. Beim Essen war es schon so.
 - Platzieren, Schlag und Itemwechsel in der Reihenfolge eines normalen Bewegungs-Ticks senden: Fürs Spiel ändert es nichts: In allen vier Runden auf dem Server gab es keinen Geisterblock.
+
+### Neu gewünscht am 28. und 31. Dezember
+
+- Alle Pops in einem Flug, und Schluss, wenn der Gegner landet, außer der nächste Crystal poppt ihn auch so: geschrieben
+- Geht kein ganzer Triple, gar nicht erst anfangen: geschrieben („Nur anfangen, wenn es für alle reicht“)
+- Außer bei den Taps soll die Kamera nicht immer von selbst drehen und manchmal abbrechen, dabei menschlich bleiben: geschrieben („Kamera dreht nicht immer von selbst“ unter „Menschliches Timing“)
+- Was Grim meldet, wird behoben, aber nur mit Sachen, die auch ein Mensch könnte
 
 ### Wunschliste, erst wenn es gesagt wird
 Also ich will nicht Anticheat umgehen aber mach eine Umgehung dass ich nicht ausversehen gebannt werde
@@ -52,10 +58,27 @@ Zwei echte Clients, Schwierigkeit schwer, volle Netherite-Rüstung, Rückstoß-S
 | 2 | vorher | 118 ms | 5 von 12 | 6 von 6 | 1 von 1 | 0 |
 | 3 | fast 1.9.22 | 87 ms | 12 von 15 | 5 von 6 | 2 von 2 | 0 |
 | 4 | 1.9.22 | 165 ms | 8 von 18 | 5 von 6 | 2 von 2 | 0 |
+| 5 | Takt, erste Fassung | 13 ms | 4 von 10 | 3 von 5 | 3 von 3 | 0 |
+| 6 | Wechsel und Klick im selben Tick | 12 ms | 15 von 15 | 6 von 6 | 3 von 3 | 0 |
+| 7 | dasselbe, dazu die Sperre für `EntityPierce` | 12 bis 16 ms | 10 von 15, mit Sprung 2 von 5 | 6 von 6 | 3 von 3 | 0 |
 
 - Die geschätzte Verzögerung blieb in Runde 3 und 4 durchgehend richtig, vorher hing sie minutenlang zu hoch.
 - In Runde 3 hielt der Client den gerade geheilten Gegner manchmal für fast tot und nahm zu schwache Crystals. Daran lagen alle vier Fehlversuche. Behoben (`Life`), in Runde 4 stimmte das Leben in jedem Kampf.
+- Ab Runde 5 laufen beide Clients auf dem PC statt bei GitHub, darum der niedrige Ping. Grim meldete vor dem Takt 213 bis 634 Sachen pro Sitzung, in Runde 5 und 6 noch 6 und 4, in Runde 7 waren es 17. Davon sind nur zwei `EntityPierce` gelesen, der Rest ist offen.
+- Warum Runde 7 schlechter war als Runde 6, ist nicht geklärt: Die Fehlversuche 4, 6, 8, 9 und 10 lagen dicht beieinander. Bei den Sprung-Runden kam außerdem ein dritter Spieler direkt dazu.
+- „0 Geisterblöcke“ zählte nur Blöcke. Crystals, die der Server noch hatte und der Client nicht mehr, wurden bis Runde 7 nicht gezählt. Seitdem stehen sie als „davon unsichtbar“ in jeder Zeile.
 - Der Ping ist jedes Mal anders, weil die Rechner von GitHub woanders stehen. Runden mit verschiedenem Ping darum nicht direkt vergleichen.
+
+### Was Grim verwirft und was der Client daraus macht
+
+- `RotationPlace`: Kommt das Bewegungs-Paket mehr als etwa 15 ms nach dem Klick an, zählt nur der alte Blick. Danach prüft Grim eine Weile jeden Klick streng, und nach fünf Verstößen verwirft er den Block. Lokal mit 90 ms entstanden so sieben Geisterblöcke und gleich darauf `AirLiquidPlace` beim Crystal, angefangen hat es mit einem einzigen Paket, das 13 ms zu spät war. Der Client merkt sich das (`Care`): Nach einem späten Paket oder einem verworfenen Block schaut er erst hin und klickt einen Tick später, bis zwölf Klicks sauber waren.
+- `Reach`, `Hitboxes`, `EntityPierce`: Danach zählt ein paar Schläge lang nur der alte Blick. Der Schlag auf den Crystal wird verworfen, bei einem selbst war er aber schon weg (`Gone`: er taucht wieder auf und wird noch einmal geschlagen). Gesprengt wird nur noch, wenn auch der zuletzt gesendete Blick den Crystal trifft.
+- Seit die Klicks am Anfang vom Tick kommen, zielte die Kamera einen Schritt zu weit voraus. Behoben (`Rot.lead`, `Rot.stride`).
+- Reicht die Zeit, klickt T-Tap immer erst einen Tick nach dem Hinschauen (`Planner.brief`). Am Prüfstand kostet das nichts: 70 von 100 mit drei Pops, ohne 71, dazu mit engerer Sichtlinie 73, je zwei Läufe, ein Lauf schwankt um 4.
+
+### Litematica Placer
+
+Mit der neuen Klick-Regel (`Act.use` klickt nur noch, wenn das Fadenkreuz den Block trifft) setzte er keinen einzigen Block mehr. Neu geschrieben (`Placement.find`). Prüfung ohne Litematica: `-Dbench.module=true -Dbench.modul=Placer`, der Prüfstand bringt dafür eine Attrappe mit.
 
 ## Was bei hohem Ping noch fehlt
 

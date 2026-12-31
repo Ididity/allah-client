@@ -44,7 +44,6 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Entity.RemovalReason;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.player.Player;
@@ -1516,7 +1515,8 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
 
       /** Von hier geht es nicht: noch einmal ran und richtig schlagen, höchstens zweimal. */
       private boolean retry(String why) {
-         if (!this.redo.value || this.gems() < 1) {
+         if (!this.redo.value || this.gems() < 1 || this.land.value && this.blown > 0) {
+            // Nach dem ersten Knall noch einmal hochschlagen hieße: Er war dazwischen am Boden. Alles soll aber in einem Flug gehen
             return false;
          }
 
@@ -1593,6 +1593,8 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          b.enough = this.dtap ? 1 : 2;
          b.stone = this.dtap ? STONE * 0.25 : STONE;
          b.aside = !this.dtap;
+         b.sure = STEADY && this.rotate.value;
+         b.aims = this.rotate.value && (AIMS || Act.wary());
          b.tossIn = this.pearls() ? (int)Math.max(0L, this.tossed + Pace.wait(20, true) - 1 - now) : 999;
       }
 
@@ -2148,6 +2150,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
             this.used--;
             this.missed.add(p);
             this.refusals++;
+            Act.doubt();
          }
 
          return true;
@@ -2243,8 +2246,8 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          this.look(to, 0);
       }
 
-      /** So viele Ticks vor dem Klick ist der Blick da. Nach jedem Klick etwas anders, sonst sähe jede Drehung gleich aus. */
-      private double early = 0.6;
+      /** So viele Ticks vor dem Klick ist der Blick da, wenn die Zeit reicht: über einen, dann kennt ihn auch der Server schon. Nach jedem Klick etwas anders, sonst sähe jede Drehung gleich aus. */
+      private double early = 1.2;
 
       /** Dreht dorthin. in: So viele Ticks ist noch Zeit bis zum Klick, die nutze ich aus, statt hinzuspringen und dann zu warten. */
       private void look(Vec3 to, int in) {
@@ -2314,16 +2317,24 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          if (in <= 0 && b.patient) {
             // Reicht auch später noch: solange weiterrechnen
             log("Obsidian " + p.toShortString() + " kann noch warten");
+         } else if (in <= 0 && (b.aims || b.brief) && this.rotate.value && on != null && !Act.known(on)) {
+            log("Obsidian: Der Server kennt den Blick noch nicht" + (b.aims ? "" : ", und es ist noch Zeit"));
          } else if (in <= 0 && !Inv.blocked() && on != null) {
             if (Act.use(on, hand)) {
                log("Obsidian gesetzt bei " + p.toShortString());
-               this.early = 0.4 + Math.random() * 0.8;
+               this.early = 1.05 + Math.random() * 0.5;
                this.stones++;
                this.laid.add(p.immutable());
                this.stall = 0;
                // War das schon der für den nächsten Crystal, wird jetzt erst einmal der gesprengt, der noch steht
                if (this.step != BREAK || !this.arm(b, b.plan[0])) {
                   this.preselect(Items.END_CRYSTAL);
+               }
+
+               BlockHitResult up = this.step != BREAK && this.rotate.value ? Act.crown(p, b.eyes(1), false) : null;
+               if (up != null) {
+                  // Gleich oben auf den neuen Obsidian schauen: Der Crystal und der Schlag danach gehen von dort ohne Drehung
+                  this.look(up.getLocation(), 1);
                }
             } else {
                log("Obsidian abgelehnt bei " + p.toShortString());
@@ -2363,14 +2374,18 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          }
 
          BlockHitResult on = this.rotate.value ? Act.under(p) : h;
-         // Das Fadenkreuz liegt nach dem Obsidian schon richtig: Dann bleibt es da
-         this.look((on != null && Act.firm(on) ? on : h).getLocation(), in);
+         boolean good = on != null && Act.firm(on);
+         // Liegt das Fadenkreuz schon richtig, bleibt es da. Am besten so, dass auch der Schlag danach ohne Drehung trifft
+         BlockHitResult up = good && Act.over(p, mc.player.getEyePosition(), on.getLocation()) ? on : Act.crown(p, mc.player.getEyePosition(), true);
+         this.look((up != null ? up : good ? on : h).getLocation(), in);
          if (in <= 0 && b.patient) {
             log("Crystal " + p.toShortString() + " kann noch warten");
+         } else if (in <= 0 && (b.aims || b.brief) && this.rotate.value && on != null && !Act.known(on)) {
+            log("Crystal: Der Server kennt den Blick noch nicht" + (b.aims ? "" : ", und es ist noch Zeit"));
          } else if (in <= 0 && !Inv.blocked() && on != null) {
             if (Act.use(on, hand)) {
                log("Crystal gesetzt bei " + p.toShortString());
-               this.early = 0.4 + Math.random() * 0.8;
+               this.early = 1.05 + Math.random() * 0.5;
                this.placed.put(p, Inv.now());
                this.clicks.put(p, Spots.click());
                this.mine.add(p.immutable());
@@ -2393,6 +2408,10 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
             }
          } else if (in <= 0) {
             log("Crystal: " + (Inv.changed() ? "Hand" : "Blick") + " noch nicht da");
+         } else if (TRACE) {
+            Vec3 l = Rot.look(), w = (up != null ? up : good ? on : h).getLocation().subtract(mc.player.getEyePosition()).normalize();
+            log(String.format(Locale.ROOT, "Crystal %s in %d: Hand %s, oben %s, Blick %.2f %.2f %.2f soll %.2f %.2f %.2f, trifft %s %s", p.toShortString(), in, this.ready(Items.END_CRYSTAL), up != null,
+               l.x, l.y, l.z, w.x, w.y, w.z, on != null, good) + this.why(b, p));
          }
       }
 
@@ -2417,6 +2436,17 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
 
          if (!Act.clear(c)) {
             log("Sprengen: Er ist noch im Weg");
+            return;
+         }
+
+         if (!Act.now()) {
+            // Erst im nächsten Tick wäre er vielleicht schon in die Linie geflogen: dann lieber neu hinschauen
+            log("Sprengen: In diesem Tick war schon etwas anderes dran");
+            return;
+         }
+
+         if (STEADY && this.rotate.value && !Act.known(c)) {
+            log("Sprengen: Der Server kennt den Blick noch nicht");
             return;
          }
 
@@ -2447,7 +2477,10 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          b.next();
          this.stall = 0;
          this.swings = 0;
-         mc.level.removeEntity(c.getId(), net.minecraft.world.entity.Entity.RemovalReason.KILLED);
+         int id = c.getId();
+         long at = Inv.now();
+         boolean own = this.mine.contains(p);
+         allahclient.util.Gone.take(c, () -> this.stands(id, p, at, own));
          this.blown++;
          if (!this.mine.remove(p)) {
             // Der stand schon vorher da
@@ -2474,6 +2507,42 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          } else if (this.need() <= 0) {
             this.guard();
          }
+      }
+
+      private static final boolean STEADY = !Boolean.getBoolean("allahclient.vorschnell"), AIMS = Boolean.getBoolean("allahclient.vorsicht");
+
+      /** Der Server hat diesen Schlag nicht gezählt, der Crystal steht noch: Was ich danach angenommen habe, stimmt nicht, und ich kann ihn noch einmal schlagen. */
+      private void stands(int id, BlockPos p, long at, boolean own) {
+         if (this.step < 0 || this.blown <= 0) {
+            return;
+         }
+
+         if (this.brokenId == id) {
+            this.brokenId = -1;
+         }
+
+         if (this.lastBlast == at) {
+            this.lastBlast = -100L;
+         }
+
+         this.blown--;
+         this.hopes.removeIf(t -> t == at);
+         this.proofs.removeIf(x -> x[0] == at);
+         // Den neuen an derselben Stelle konnte der Server gar nicht annehmen, da stand ja noch der alte
+         if (this.placed.remove(p) != null) {
+            this.used--;
+            this.mine.remove(p);
+         }
+
+         this.missed.remove(p);
+         this.refusals = 0;
+         if (own) {
+            this.mine.add(p);
+         } else {
+            this.used--;
+         }
+
+         log("Der Schlag auf den Crystal bei " + p.toShortString() + " zählte nicht, er steht noch");
       }
 
       /** Alles gesprengt: sofort ein Totem in die Hand. */
@@ -3287,7 +3356,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          }
       }
 
-      /** Bleibt weich am Gegner dran und schaut dorthin, wo er im nächsten Tick ist. */
+      /** Bleibt weich am Gegner dran, so wie er über den Bildschirm fliegt. */
       private void track() {
          LivingEntity e = this.enemy;
          Vec3 near = Act.closest(e.getBoundingBox().deflate(0.15));
@@ -3295,7 +3364,8 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          Vec3 free = near.distanceToSqr(mc.player.getEyePosition()) > 0.01 && (Act.blocked(near) || !Act.open(near, e)) ? Act.point(e) : null, off = free == null ? null : free.subtract(e.position());
          double wide = off != null ? 0.0 : this.roam(e, near);
          Rot.look(() -> {
-            double k = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+            // Von da, wo er eben noch zu sehen war, bis dahin, wo ihn der nächste Schlag trifft
+            double k = Rot.part.getAsDouble() - 1.0;
             if (off != null) {
                return e.position().add(off).add((e.getX() - e.xo) * k, (e.getY() - e.yo) * k, (e.getZ() - e.zo) * k);
             }
@@ -3304,7 +3374,6 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
             Vec3 p = Act.closest(b);
             return p.distanceToSqr(mc.player.getEyePosition()) < 0.01 ? b.getCenter() : wide > 0.0 ? p.lerp(Rot.body(e, b), wide) : p;
          }, this.turn(), 0.0, 26, this.eta);
-         // Bis zum Schlag bin ich einen Schritt weiter: Von dort aus muss der Blick stimmen
          Rot.stride(new Vec3(mc.player.getX() - mc.player.xo, mc.player.getY() - mc.player.yo, mc.player.getZ() - mc.player.zo));
       }
 
@@ -3316,7 +3385,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
 
          int k = Math.max(1, in);
          AABB box = b.seen(k);
-         Vec3 eye = b.eyes(k), from = mc.player.getEyePosition(), body = Rot.body(this.enemy, box), to = null;
+         Vec3 eye = b.eyes(k), body = Rot.body(this.enemy, box), to = null;
          Vec3 near = new Vec3(Compat.clamp(eye.x, box.minX + 0.05, box.maxX - 0.05), Compat.clamp(eye.y, box.minY + 0.05, box.maxY - 0.05), Compat.clamp(eye.z, box.minZ + 0.05, box.maxZ - 0.05));
          double reach = mc.player.entityInteractionRange(), best = 0.0;
 
@@ -3332,7 +3401,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
 
          Vec3 at = to == null ? near : to;
          Rot.look(() -> at, this.turn(), 0.0, 26, Math.max(0, k - 1));
-         Rot.lead(eye.subtract(from));
+         Rot.lead(eye.subtract(b.eyes(1)));
       }
 
       /** Nicht immer die nächste Stelle treffen: So weit darf der Blick zu einer anderen Stelle wandern, dass der Schlag sicher noch sitzt. */
@@ -3903,7 +3972,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
             EndCrystal c = pick;
             if (!Act.looksAt(c)) {
                Rot.look(() -> Act.point(c), this.speed.get(), 0.2, 20);
-            } else if (Act.clear(c) && this.gate.go(Human.aimSlack(c, mc.player.entityInteractionRange()))) {
+            } else if (Act.known(c) && Act.clear(c) && this.gate.go(Human.aimSlack(c, mc.player.entityInteractionRange()))) {
                Act.attack(c);
                // Steht er nach einer Sekunde immer noch, ging der Schlag verloren
                this.hit = c.getId();
@@ -3921,10 +3990,10 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
 
       @Override
       public void afterAttack(Entity var1) {
-         if (var1 instanceof EndCrystal && (!mc.hasSingleplayerServer() || !mc.player.isCreative())) {
+         if (var1 instanceof EndCrystal c && (!mc.hasSingleplayerServer() || !mc.player.isCreative())) {
             MobEffectInstance var2 = mc.player.getEffect(MobEffects.WEAKNESS);
             if (var2 == null || !(Inv.attribute(mc.player.getMainHandItem(), EquipmentSlot.MAINHAND, Attributes.ATTACK_DAMAGE) <= 4.0)) {
-               mc.level.removeEntity(var1.getId(), RemovalReason.KILLED);
+               allahclient.util.Gone.take(c, null);
             }
          }
       }

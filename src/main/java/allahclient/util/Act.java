@@ -41,6 +41,11 @@ public final class Act {
       return !LATER.isEmpty();
    }
 
+   /** Geht eine Handlung noch in diesem Tick raus? */
+   public static boolean now() {
+      return Takt.free();
+   }
+
    public static void flush() {
       if (!LATER.isEmpty()) {
          if (mc.player != null && mc.level != null && mc.gameMode != null) {
@@ -103,6 +108,43 @@ public final class Act {
       return held;
    }
 
+   /** Der Schlag von eben, der erst jetzt drankommt. */
+   private static boolean late;
+
+   /** Trifft der Blick dieses Wesen auch jetzt noch, und steht niemand davor? */
+   private static boolean aimed(Entity e) {
+      return looksAt(e) && clear(e);
+   }
+
+   /** Nur für Testläufe: Wer steht bei welcher Blickrichtung vor diesem Wesen? Hier zählen auch Zuschauer. */
+   private static String sight(Entity e) {
+      Vec3 eye = mc.player.getEyePosition();
+      float yaw = mc.player.getYRot(), pitch = mc.player.getXRot();
+      float[][] looks = {{pitch, yaw}, {pitch, Rot.sent()}, {Rot.sentPitch(), Rot.sent()}};
+      StringBuilder out = new StringBuilder(String.format(java.util.Locale.ROOT, " bei %.3f %.3f %.3f, Auge %.3f %.3f %.3f, Blick %.2f %.2f, davor %.2f %.2f:",
+         e.getX(), e.getY(), e.getZ(), eye.x, eye.y, eye.z, yaw, pitch, Rot.sent(), Rot.sentPitch()));
+
+      for (int i = 0; i < looks.length; i++) {
+         Vec3 p = e.getBoundingBox().clip(eye, eye.add(Vec3.directionFromRotation(looks[i][0], looks[i][1]).scale(6.0))).orElse(null);
+         out.append(i == 0 ? " Blick " : i == 1 ? ", halb alt " : ", alt ").append(p == null ? "daneben" : "trifft");
+
+         for (net.minecraft.world.entity.player.Player o : mc.level.players()) {
+            if (p != null && o != mc.player && o.getBoundingBox().clip(eye, p).isPresent()) {
+               out.append(" durch ").append(o.getName().getString()).append(o.isSpectator() ? " (Zuschauer)" : "");
+            }
+         }
+      }
+
+      for (net.minecraft.world.entity.player.Player o : mc.level.players()) {
+         if (o != mc.player && o != e && o.distanceToSqr(mc.player) < 64.0) {
+            Vec3 told = Spots.target(o);
+            out.append(String.format(java.util.Locale.ROOT, "; %s%s %.3f %.3f %.3f, gemeldet %.3f %.3f %.3f", o.getName().getString(), o.isSpectator() ? " (Zuschauer)" : "", o.getX(), o.getY(), o.getZ(), told.x, told.y, told.z));
+         }
+      }
+
+      return out.toString();
+   }
+
    public static void defer(Entity var0) {
       defer(var0, true);
    }
@@ -112,12 +154,19 @@ public final class Act {
       hold();
       later(() -> {
          if (var0.isAlive() && !var0.isRemoved() && var0.level() == mc.level) {
+            if (var0 instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal && !aimed(var0)) {
+               // Seit dem Klick ist der Blick weiter oder jemand davor geflogen: Von Hand ginge der Schlag jetzt auch daneben
+               return;
+            }
+
             replaying = told;
+            late = true;
 
             try {
                attack(var0);
             } finally {
                replaying = false;
+               late = false;
             }
          }
       });
@@ -143,6 +192,10 @@ public final class Act {
       } else {
          deferred = false;
          Spots.struck();
+         if (DEBUG) {
+            System.out.println("[SCHLAG] " + Inv.now() + " " + var0.getType().toShortString() + (late ? " einen Tick später" : "") + sight(var0));
+         }
+
          mc.gameMode.attack(mc.player, var0);
          if (!deferred) {
             Compat.punch();
@@ -250,16 +303,42 @@ public final class Act {
    /** Der Klick kommt gerade vom Client, nicht von der Maus. */
    static boolean clicking;
 
-   private static final boolean DEBUG = Boolean.getBoolean("allahclient.ttapdebug");
+   private static final boolean DEBUG = Boolean.getBoolean("allahclient.ttapdebug"), PATH = !Boolean.getBoolean("allahclient.eng");
    private static BlockHitResult put;
+   private static boolean putKnown;
    private static long putAt;
+   /** Kommt mein Blick so viele Millisekunden nach dem Klick, zählt für manche Server noch der alte. Bei ihnen sind es 15, unterwegs schwankt es etwas. */
+   private static final double LATE = 11.0;
 
-   /** Nur für Tests: Zeigt der Blick, der jetzt rausgeht, noch auf den Block von eben? */
+   /** Einmal pro Tick: Stehen die Blöcke von eben auch für den Server? */
+   public static void care() {
+      Care.tick();
+   }
+
+   /** Der Server hat etwas von mir verworfen: ab jetzt eine Weile erst hinschauen, dann klicken. */
+   public static void doubt() {
+      Care.doubt();
+   }
+
+   /** Muss der Server gerade meinen Blick schon kennen, bevor ich klicke? */
+   public static boolean wary() {
+      return Care.on();
+   }
+
+   /** Gleich geht mein Schritt raus, und mit ihm der Blick zum Klick von eben. */
    static void check() {
       if (put != null && mc.player != null) {
-         System.out.println("[SETZEN] " + Inv.now() + " raus mit " + mc.player.getYRot() + " " + mc.player.getXRot() + (meets(put) ? "" : " DANEBEN") + " nach " + (System.nanoTime() - putAt) / 100000L / 10.0 + " ms");
-         put = null;
+         double ms = (System.nanoTime() - putAt) / 1.0E6;
+         if (ms > LATE && !putKnown) {
+            Care.doubt();
+         }
+
+         if (DEBUG) {
+            System.out.println("[SETZEN] " + Inv.now() + " raus mit " + mc.player.getYRot() + " " + mc.player.getXRot() + (meets(put) ? "" : " DANEBEN") + (putKnown ? " bekannt" : " neu") + " nach " + Math.round(ms * 10.0) / 10.0 + " ms" + (Care.on() ? ", erst hinschauen" : ""));
+         }
       }
+
+      put = null;
    }
 
    public static boolean use(BlockHitResult var0, InteractionHand var1) {
@@ -276,8 +355,15 @@ public final class Act {
          // Der Blick zeigt (noch) nicht auf diesen Block, zum Beispiel weil er sich weitergedreht hat: von Hand ginge so kein Klick. Erst hinschauen
          Rot.look(var0::getLocation, 900.0, 0.2, 20);
          return false;
+      } else if (Care.on() && !known(var0)) {
+         // Zuletzt hat der Server so einen Klick verworfen: diesmal erst den Blick melden, dann klicken
+         Rot.look(var0::getLocation, 900.0, 0.2, 20);
+         return false;
       } else {
-         boolean crystal = mc.player.getItemInHand(var1).is(net.minecraft.world.item.Items.END_CRYSTAL);
+         net.minecraft.world.item.ItemStack held = mc.player.getItemInHand(var1);
+         boolean crystal = held.is(net.minecraft.world.item.Items.END_CRYSTAL), block = held.getItem() instanceof net.minecraft.world.item.BlockItem;
+         BlockPos at = state(var0.getBlockPos()).canBeReplaced() ? var0.getBlockPos() : var0.getBlockPos().relative(var0.getDirection());
+         boolean empty = block && state(at).canBeReplaced();
          clicking = true;
          InteractionResult var2;
 
@@ -287,9 +373,18 @@ public final class Act {
             clicking = false;
          }
 
+         put = var0;
+         putAt = System.nanoTime();
+         putKnown = known(var0);
+         if (putKnown) {
+            Care.clean();
+         }
+
+         if (empty && !state(at).canBeReplaced()) {
+            Care.laid(at, state(at));
+         }
+
          if (DEBUG) {
-            put = var0;
-            putAt = System.nanoTime();
             System.out.println("[SETZEN] " + Inv.now() + " " + var0.getBlockPos().toShortString() + " Auge " + mc.player.getEyePosition() + " Blick " + mc.player.getYRot() + " " + mc.player.getXRot() + " gesendet " + Rot.sent() + " " + var2);
          }
 
@@ -301,7 +396,7 @@ public final class Act {
                Grid.MAIN.next();
             }
 
-            Compat.swingUse(var1);
+            Compat.swingUse(var1, var2);
             return true;
          } else {
             return false;
@@ -320,9 +415,7 @@ public final class Act {
          later(() -> useItem(var0));
       } else {
          Inv.used();
-         if (mc.gameMode.useItem(mc.player, var0).consumesAction()) {
-            Compat.swingUse(var0);
-         }
+         Compat.swingUse(var0, mc.gameMode.useItem(mc.player, var0));
       }
    }
 
@@ -342,13 +435,14 @@ public final class Act {
       } else {
          Inv.used();
 //#if >=26.0
-         mc.gameMode.interact(mc.player, var0, new EntityHitResult(var0), var1);
+         InteractionResult r = mc.gameMode.interact(mc.player, var0, new EntityHitResult(var0), var1);
 //#else
-         if (!mc.gameMode.interactAt(mc.player, var0, new EntityHitResult(var0), var1).consumesAction()) {
-            mc.gameMode.interact(mc.player, var0, var1);
+         InteractionResult r = mc.gameMode.interactAt(mc.player, var0, new EntityHitResult(var0), var1);
+         if (!r.consumesAction()) {
+            r = mc.gameMode.interact(mc.player, var0, var1);
          }
 //#endif
-         Compat.swingUse(var1);
+         Compat.swingUse(var1, r);
       }
    }
 
@@ -435,6 +529,19 @@ public final class Act {
    /** Ein kleines Stück hinter diesem Punkt auf derselben Sichtlinie. Sonst trifft ein flacher Blick den Block davor. */
    private static Vec3 beyond(Vec3 eye, Vec3 p) {
       return p.add(p.subtract(eye).normalize().scale(0.05));
+   }
+
+   /** Schaue ich dorthin, trifft das Fadenkreuz dann wirklich diese Seite dieses Blocks? Dann die genaue Stelle, sonst null. */
+   public static BlockHitResult touch(BlockHitResult want) {
+      Vec3 eye = mc.player.getEyePosition();
+      BlockHitResult h = mc.level.clip(new ClipContext(eye, beyond(eye, want.getLocation()), Block.OUTLINE, Fluid.NONE, mc.player));
+      return h.getType() == Type.BLOCK && h.getBlockPos().equals(want.getBlockPos()) && (want.isInside() || h.getDirection() == want.getDirection()) && open(h.getLocation(), null) ? h : null;
+   }
+
+   /** Wo man diesen Block von hier aus anklicken würde, auch wenn er flach ist, zum Beispiel ein Verstärker. */
+   public static BlockHitResult touch(BlockPos b) {
+      net.minecraft.world.phys.shapes.VoxelShape s = state(b).getShape(mc.level, b);
+      return s.isEmpty() ? null : touch(new BlockHitResult(s.bounds().getCenter().add(b.getX(), b.getY(), b.getZ()), Direction.UP, b, true));
    }
 
    private static final long SEED = System.nanoTime() * 0x9E3779B97F4A7C15L;
@@ -548,8 +655,9 @@ public final class Act {
    }
 
    /**
-    * Steht auch für den Server niemand vor diesem Wesen? Er kennt meinen neuen Blick noch nicht und den Gegner schon dort, wo er zuletzt gemeldet
-    * war: Aus keiner dieser Richtungen darf der Schlag durch ihn hindurch gehen.
+    * Steht auch für den Server niemand vor diesem Wesen? Er kennt meinen neuen Blick noch nicht. Und wo er den anderen gerade sieht, weiß ich nur
+    * ungefähr: irgendwo zwischen der Stelle, an der er eben noch war, und der, die zuletzt gemeldet wurde. Auf diesem ganzen Weg darf er nicht
+    * in der Linie sein.
     */
    public static boolean clear(Entity e) {
       Vec3 eye = mc.player.getEyePosition();
@@ -568,14 +676,75 @@ public final class Act {
          }
 
          for (Entity o : mc.level.getEntities(mc.player, new AABB(eye, p).inflate(2.0), x -> x != e && x instanceof net.minecraft.world.entity.LivingEntity && !x.isSpectator() && x.isPickable())) {
-            AABB now = o.getBoundingBox(), told = now.move(Spots.target((net.minecraft.world.entity.LivingEntity)o).subtract(o.position()));
-            if (now.contains(eye) || now.clip(eye, p).isPresent() || told.contains(eye) || told.clip(eye, p).isPresent()) {
-               return false;
+            AABB now = o.getBoundingBox();
+            Vec3 at = o.position(), told = Spots.target((net.minecraft.world.entity.LivingEntity)o).subtract(at), was = new Vec3(o.xo, o.yo, o.zo).subtract(at);
+            if (was.lengthSqr() > 9.0) {
+               // Gerade umgesetzt, nicht geflogen
+               was = Vec3.ZERO;
+            }
+
+            for (int k = PATH ? -2 : 0; k <= 2; k += PATH ? 1 : 2) {
+               AABB there = now.move((k < 0 ? was : told).scale(Math.abs(k) / 2.0));
+               if (there.contains(eye) || there.clip(eye, p).isPresent()) {
+                  return false;
+               }
             }
          }
       }
 
       return true;
+   }
+
+   /** Erst das Fadenkreuz drauf, dann klicken: Kennt der Server meinen Blick auf dieses Wesen schon? Sonst kann er den Schlag verwerfen. */
+   public static boolean known(Entity e) {
+      Vec3 eye = mc.player.getEyePosition();
+      AABB b = e.getBoundingBox();
+      return b.contains(eye) || b.clip(eye, eye.add(Rot.told().scale(mc.player.entityInteractionRange()))).isPresent();
+   }
+
+   /**
+    * Trifft auch der Blick, den der Server schon kennt, den angeklickten Block? Dann passt der Klick immer, selbst wenn mein Bewegungs-Paket
+    * einmal spät ankommt. Sonst kann er ihn verwerfen, und danach jeden weiteren, bis ich ein paarmal erst hinschaue und dann klicke.
+    */
+   public static boolean known(BlockHitResult h) {
+      Vec3 eye = mc.player.getEyePosition();
+      AABB box = new AABB(h.getBlockPos());
+      return box.contains(eye) || box.clip(eye, eye.add(Rot.told().scale(mc.player.blockInteractionRange()))).isPresent();
+   }
+
+   /** Geht die Sichtlinie zu diesem Punkt in Schlagweite durch den Crystal, der auf dem Block steht oder gleich steht? */
+   public static boolean over(BlockPos b, Vec3 eye, Vec3 to) {
+      AABB c = new AABB(b.getX() - 0.4, b.getY() + 1.0, b.getZ() - 0.4, b.getX() + 1.4, b.getY() + 3.0, b.getZ() + 1.4);
+      Vec3 p = c.contains(eye) ? eye : c.clip(eye, beyond(eye, to)).orElse(null);
+      return p != null && p.distanceTo(eye) <= mc.player.entityInteractionRange() - 0.05;
+   }
+
+   /**
+    * Eine Stelle oben auf diesem Block, über die der Blick auch schon auf dem Crystal liegt: So setzt und schlägt man, ohne die Maus dazwischen zu
+    * bewegen. Null: Von hier geht das nicht.
+    */
+   public static BlockHitResult crown(BlockPos b, Vec3 eye, boolean entities) {
+      Vec3 mid = Vec3.atCenterOf(b).add(0.0, 0.5, 0.0);
+      BlockHitResult best = null;
+      double near = Double.MAX_VALUE;
+      if (eye.y - mid.y < 0.05) {
+         return null;
+      }
+
+      for (double[] g : FACE) {
+         double fx = off(b, 1, g[0]), fz = off(b, 9, g[1]);
+         Vec3 p = mid.add(fx, 0.0, fz);
+         double w = Rot.angleTo(p) + 25.0 * Math.max(Math.abs(fx), Math.abs(fz));
+         if (w < near && p.distanceTo(eye) <= mc.player.blockInteractionRange() && over(b, eye, p)) {
+            BlockHitResult h = mc.level.clip(new ClipContext(eye, beyond(eye, p), Block.OUTLINE, Fluid.NONE, mc.player));
+            if (h.getType() == Type.BLOCK && h.getBlockPos().equals(b) && h.getDirection() == Direction.UP && (!entities || open(p, null))) {
+               near = w;
+               best = new BlockHitResult(p, Direction.UP, b, false);
+            }
+         }
+      }
+
+      return best;
    }
 
    /** Die Stelle an diesem Wesen, die man mit der kleinsten Drehung wirklich trifft. */

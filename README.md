@@ -50,11 +50,16 @@ Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nich
 - T-Tap setzt den zweiten Obsidian nicht mehr so früh, dass er den ersten Crystal verdeckt. Vorher flog der Gegner dadurch manchmal zu niedrig, und es fehlte ein Pop
 - D-Tap lädt das Schwert erst mit etwas Abstand auf und läuft nur die letzten Schritte. Vorher rannte man bei hohem Ping währenddessen in den Gegner hinein, und der Schlag kam viel zu spät. Liegt ein Loch zwischen euch, sprintet er kurz an und schlägt von der Kante aus
 - Auto Fullbox springt für die Blöcke oben, sobald man sie nur aus der Luft sauber anklicken kann, und geht notfalls einen Schritt zur Seite. Nimmt der Server einen Block immer wieder weg, wartet der Client, statt weiter dagegen zu klicken, und sagt Bescheid
-- T-Tap macht alle drei Pops in einem Flug: Obsidian und Crystal kommen einen Tick schneller hintereinander, und nach einem Pop rechnet er sofort mit dem neuen Leben. Landet der Gegner, ist Schluss, außer der nächste Crystal poppt ihn auch am Boden noch
+- T-Tap macht alle drei Pops in einem Flug: Obsidian und Crystal kommen einen Tick schneller hintereinander, und nach einem Pop rechnet er sofort mit dem neuen Leben. Landet der Gegner, ist Schluss, außer der nächste Crystal poppt ihn auch am Boden noch. Neu hochgeschlagen wird nur, solange noch kein Crystal hochging
 - T-Tap und D-Tap fangen erst an zu bauen, wenn der Plan für alle Totems reicht (abschaltbar). Nimmt der Server drei Crystals nicht an, bricht er ab, statt weiter dagegen zu klicken
 - Alles, was der Client tut, geht in der Reihenfolge von Minecraft selbst raus: erst der Platz in der Leiste, dann höchstens eine Handlung, dann der Schritt. Gesetzt und abgebaut wird nur, wenn das Fadenkreuz wirklich darauf zeigt, im Inventar geklickt nur im Stehen, und ein Crystal wird nur gesprengt, wenn niemand davor steht
 - Unter „Menschliches Timing“ neu: „Kamera dreht nicht immer von selbst“. Manchmal läuft eine Drehung aus, dann schaut man selbst hin. Gilt nicht für D-Tap und T-Tap
 - Stun Slam läuft ruhiger auf den Gegner zu und reißt die Kamera nicht mehr weit herum
+- Zählt der Server einen Schlag auf einen Crystal nicht, taucht der Crystal wieder auf und wird noch einmal geschlagen. Vorher stand er unsichtbar im Weg, und an dieser Stelle ging kein Crystal mehr
+- T-Tap und D-Tap schauen gleich so auf den neuen Obsidian, dass Crystal und Schlag ohne weitere Drehung gehen. Gesprengt wird erst, wenn auch der Server diesen Blick schon kennt
+- Verwirft der Server einen Block, oder kam ein Klick bei ihm zu spät an, schauen alle Module eine Weile erst hin und klicken einen Tick später. Danach nimmt er wieder alles an
+- Litematica Placer schaut wirklich auf die Stelle, an der er klickt, und klickt einen Tick später. So stehen Treppen, Kolben und Stufen auch auf dem Server richtig herum. Geht ein Block von deinem Platz aus nicht richtig herum, kommt er dran, sobald du besser stehst
+- Spannt ein Modul den Bogen, legt den Speer an oder isst, schwingt die Hand nicht mehr dabei. Das macht Minecraft selbst auch nicht
 
 ## Neu in 1.9.21
 

@@ -845,6 +845,11 @@ public final class Walker {
       }
 
       off = 0;
+      if (Takt.full()) {
+         // In diesem Tick war schon etwas anderes dran
+         return true;
+      }
+
       mc.gameMode.continueDestroyBlock(q, h.getDirection());
       Compat.punch();
       return true;

@@ -127,59 +127,87 @@ public final class Placement {
       }
    }
 
+   /**
+    * So wie von Hand: Der Blick geht genau dorthin, wo geklickt wird. Zuerst der, den ich schon habe, dann jede Stelle, die man von hier aus wirklich
+    * anklicken kann. Passt keiner, geht es von hier aus nicht, und man muss einen Schritt weiter.
+    */
    public static Placement.Plan find(BlockPos pos, BlockState want, ItemStack stack, double range) {
-      Minecraft mc = Minecraft.getInstance();
-      LocalPlayer p = mc.player;
+      LocalPlayer p = Minecraft.getInstance().player;
       if (!(stack.getItem() instanceof BlockItem item)) {
          return null;
-      } else {
-         BlockState var27 = Act.state(pos);
-         BlockState goal = want;
-         boolean twice = want.getBlock() instanceof SlabBlock && want.getValue(SlabBlock.TYPE) == SlabType.DOUBLE;
-         float yaw0 = p.getYRot();
-         float pitch0 = p.getXRot();
-         float oy = p.yRotO;
-         float op = p.xRotO;
-         List<float[]> views = new ArrayList<>();
-         views.add(new float[]{yaw0, pitch0});
-         if (want.hasProperty(BlockStateProperties.ROTATION_16)) {
-            float r = want.getValue(BlockStateProperties.ROTATION_16).intValue() * 22.5F;
-            views.add(new float[]{r, 20.0F});
-            views.add(new float[]{r + 180.0F, 20.0F});
-         }
-
-         for (float pi : new float[]{20.0F, 89.0F, -89.0F}) {
-            for (float y : new float[]{0.0F, 90.0F, 180.0F, -90.0F}) {
-               views.add(new float[]{y, pi});
-            }
-         }
-
-         List<BlockHitResult> hits = hits(pos, var27, want);
-         hits.removeIf(h -> h.getLocation().distanceTo(p.getEyePosition()) > range);
-
-         try {
-            for (float[] v : views) {
-               p.setYRot(v[0]);
-               p.setXRot(v[1]);
-
-               for (BlockHitResult h : hits) {
-                  BlockState got = ((BlockItemAccessor)item).allah$state(new BlockPlaceContext(p, InteractionHand.MAIN_HAND, stack, h));
-                  if (got != null && got.getBlock() == goal.getBlock() && (twice || same(got, goal, SET))) {
-                     return new Placement.Plan(h, v[0], v[1], v != views.getFirst(), interactive(h.getBlockPos()));
-                  }
-               }
-            }
-         } finally {
-            p.setYRot(yaw0);
-            p.setXRot(pitch0);
-            p.yRotO = oy;
-            p.xRotO = op;
-         }
-
-         return null;
       }
+
+      float yaw = p.getYRot(), pitch = p.getXRot(), oy = p.yRotO, op = p.xRotO;
+      List<BlockHitResult> hits = new ArrayList<>();
+      // Zweite Stufe, noch eine Kerze: Da klickt man auf den Block selbst
+      BlockHitResult now = Act.state(pos).canBeReplaced() ? Act.aimed(pos, false) : Act.under(pos);
+      if (now != null) {
+         hits.add(now);
+      }
+
+      for (BlockHitResult h : hits(pos, Act.state(pos), want)) {
+         BlockHitResult r = Act.touch(h);
+         if (r != null) {
+            hits.add(r);
+         }
+      }
+
+      hits.removeIf(h -> h.getLocation().distanceTo(p.getEyePosition()) > range);
+      Placement.Plan best = null;
+      double near = Double.MAX_VALUE;
+
+      try {
+         for (BlockHitResult h : hits) {
+            float[] v = h == now ? new float[]{yaw, pitch} : Rot.angles(h.getLocation());
+            // Die kleinste Drehung, und nichts anklicken, das sich dabei öffnet, wenn es auch anders geht
+            double turn = h == now ? 0.0 : Math.hypot(net.minecraft.util.Mth.wrapDegrees(v[0] - yaw), v[1] - pitch);
+            double cost = turn + (interactive(h.getBlockPos()) ? 1000.0 : 0.0);
+            if (cost >= near) {
+               continue;
+            }
+
+            if (fits(item, pos, want, stack, h, v[0], v[1])) {
+               near = cost;
+               // Wie herum der Block steht, richtet sich nach dem Blick, den der Server zuletzt bekommen hat
+               best = new Placement.Plan(h, h != now, interactive(h.getBlockPos()), h == now && Act.known(h) && fits(item, pos, want, stack, h, Rot.sent(), Rot.sentPitch()));
+            }
+         }
+      } finally {
+         p.setYRot(yaw);
+         p.setXRot(pitch);
+         p.yRotO = oy;
+         p.xRotO = op;
+      }
+
+      return best;
    }
 
-   public record Plan(BlockHitResult hit, float yaw, float pitch, boolean turn, boolean sneak) {
+   /** Kommt mit diesem Klick und diesem Blick genau der gewünschte Block heraus, und zwar an dieser Stelle? */
+   private static boolean fits(BlockItem item, BlockPos pos, BlockState want, ItemStack stack, BlockHitResult h, float yaw, float pitch) {
+      LocalPlayer p = Minecraft.getInstance().player;
+      p.setYRot(yaw);
+      p.setXRot(pitch);
+      BlockPlaceContext c = new BlockPlaceContext(p, InteractionHand.MAIN_HAND, stack, h);
+      if (!c.getClickedPos().equals(pos)) {
+         return false;
+      }
+
+      BlockState got = ((BlockItemAccessor)item).allah$state(c);
+      boolean twice = want.getBlock() instanceof SlabBlock && want.getValue(SlabBlock.TYPE) == SlabType.DOUBLE;
+      return got != null && got.getBlock() == want.getBlock() && (twice || same(got, want, SET));
+   }
+
+   /** Egal wie herum: irgendein sauberer Klick für diese Stelle. */
+   public static Placement.Plan any(BlockPos pos, double range) {
+      BlockHitResult now = Act.aimed(pos, false), h = now != null ? now : Act.legitHit(pos);
+      if (h == null || h.getLocation().distanceTo(Minecraft.getInstance().player.getEyePosition()) > range) {
+         return null;
+      }
+
+      return new Placement.Plan(h, now == null, interactive(h.getBlockPos()), now != null && Act.known(now));
+   }
+
+   /** turn: Die Kamera muss erst noch dorthin. sneak: Ohne Schleichen ginge dabei etwas auf. ready: Auch der Server kennt den Blick schon, es kann geklickt werden. */
+   public record Plan(BlockHitResult hit, boolean turn, boolean sneak, boolean ready) {
    }
 }

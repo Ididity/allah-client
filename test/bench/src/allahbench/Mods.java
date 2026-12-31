@@ -694,6 +694,29 @@ final class Mods {
          if (t == 6) mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
       }).until(() -> me.getZ() > 3.5);
 
+      new Task("Litematica Placer", "Treppe, Ofen, obere Stufe, Stamm und Verstärker richtig herum").ticks(180).look(0, 20).build(() -> {
+         // Daran klickt man für die obere Stufe und den liegenden Stamm
+         put(-2, 101, 3, Blocks.STONE);
+         put(2, 101, 4, Blocks.STONE);
+         give(0, Items.OAK_STAIRS, 8);
+         give(1, Items.FURNACE, 8);
+         give(2, Items.STONE_SLAB, 8);
+         give(3, Items.OAK_LOG, 8);
+         give(4, Items.REPEATER, 8);
+         net.minecraft.core.Direction north = net.minecraft.core.Direction.NORTH, south = north.getOpposite(), west = net.minecraft.core.Direction.WEST;
+         Plan.WANT.clear();
+         Plan.want(0, 101, 3, Blocks.OAK_STAIRS.defaultBlockState().setValue(net.minecraft.world.level.block.StairBlock.FACING, south));
+         Plan.want(3, 101, 0, Blocks.FURNACE.defaultBlockState().setValue(net.minecraft.world.level.block.FurnaceBlock.FACING, west));
+         Plan.want(-2, 101, 2, Blocks.STONE_SLAB.defaultBlockState().setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.TOP));
+         Plan.want(2, 101, 3, Blocks.OAK_LOG.defaultBlockState().setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, net.minecraft.core.Direction.Axis.Z));
+         Plan.want(0, 101, -2, Blocks.REPEATER.defaultBlockState().setValue(net.minecraft.world.level.block.RepeaterBlock.FACING, south).setValue(net.minecraft.world.level.block.RepeaterBlock.DELAY, 3));
+         fi.dy.masa.litematica.world.SchematicWorldHandler.plan = Plan.make();
+      }).value(() -> {
+         List<String> wrong = Plan.WANT.entrySet().stream().filter(w -> !l.getBlockState(w.getKey()).equals(w.getValue())).map(w -> l.getBlockState(w.getKey()) + " statt " + w.getValue()).toList();
+         told = wrong.toString();
+         return Plan.WANT.size() - wrong.size();
+      }).until(() -> Plan.WANT.entrySet().stream().allMatch(w -> l.getBlockState(w.getKey()).equals(w.getValue())));
+
       // Wer gerade sein Inventar offen hat, dem nimmt kein Modul das Item aus der Hand. Danach geht es normal weiter
       String[] still = {"Auto Fackel", "Auto Löschen", "Auto Web", "Crystal Aura"};
       for (String who : still) {
@@ -1219,6 +1242,11 @@ final class Mods {
       l = level;
       me = player;
       Task q = ALL.get(id);
+      if (!q.module.contains(System.getProperty("bench.modul", ""))) {
+         // Nur ein bestimmtes Modul, zum Beispiel -Dbench.modul=Placer
+         return;
+      }
+
       Module m = Modules.ALL.stream().filter(x -> x.name.equals(q.module)).findFirst().orElse(null);
       if (m == null) {
          System.out.println("[BENCH] MODUL " + id + "|" + q.module + "|" + q.what + "|GIBT ES NICHT|0|0|");
@@ -1230,6 +1258,7 @@ final class Mods {
       int with = run(c, w, q, m, true);
       String more = q.value == null ? "" : String.format(Locale.ROOT, " Wert %.2f statt %.2f", worth, first);
       if (q.module.equals("Gegner-Leiste")) more += " gezeigt " + told;
+      if (q.module.equals("Litematica Placer")) more += " falsch " + told;
       if (foe != null) more += " Treffer " + foe.hurts.stream().map(h -> (h.blast() ? "C" : "S") + String.format(Locale.ROOT, "%.1f:%.1f>%.1f~%d@%d %s", h.raw(), h.before(), h.after(), h.cool(), h.tick(), h.with())).toList();
       System.out.println(String.format(Locale.ROOT, "[BENCH] MODUL %d|%s|%s|%s|%d|%d|%s", id, q.module, q.what, with < 0 ? "GEHT NICHT" : bare >= 0 ? "geht auch ohne" : "ok", with, bare, String.format(Locale.ROOT, "ich %.2f %.2f %.2f Blick %.0f %.0f Hand %s%s", me.getX(), me.getY(), me.getZ(), me.getYRot(), me.getXRot(), me.getMainHandItem().getItem(), more)));
    }
