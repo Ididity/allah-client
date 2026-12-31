@@ -148,7 +148,6 @@ public final class Live {
    }
 
    static void tick() {
-      AllahClient.tick();
       boolean j = Compat.keyDown(74);
       Minecraft mc = Minecraft.getInstance();
       if (j && !mixerKey && mc.gui.screen() == null && mc.gui.overlay() == null) {

@@ -138,6 +138,9 @@ public final class Fern implements ClientModInitializer {
          log("bin drauf als " + ME);
          if (Integer.getInteger("fern.ping", 0) > 0) Weg.on(Integer.getInteger("fern.ping"));
          Thread.sleep(5000);
+         // Beim letzten Mal gestorben: Tote dürfen keine Befehle schicken
+         on(() -> { if (m.player.isDeadOrDying() || m.gui.screen() instanceof DeathScreen) m.player.respawn(); return 0; });
+         Thread.sleep(1000);
          if (ATTACK) {
             Angriff.run();
          } else {

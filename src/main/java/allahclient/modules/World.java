@@ -1038,9 +1038,7 @@ public final class World {
                   }
                }
 
-               Direction side = Direction.getApproximateNearest(mc.player.getEyePosition().subtract(c));
-               mc.gameMode.continueDestroyBlock(this.now, side);
-               Compat.punch();
+               Act.mine(this.now);
                if (!Act.state(this.now).isAir()) {
                   return;
                }
@@ -1558,12 +1556,10 @@ public final class World {
                own = true;
 
                try {
-                  mc.gameMode.continueDestroyBlock(now, Direction.getApproximateNearest(mc.player.getEyePosition().subtract(c)));
+                  Act.mine(now);
                } finally {
                   own = false;
                }
-
-               Compat.punch();
             }
          }
       }

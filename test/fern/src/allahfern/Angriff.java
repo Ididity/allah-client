@@ -128,9 +128,47 @@ final class Angriff {
       return false;
    }
 
+   /** So viele Sachen dieser Art hat er dabei. Löscht nichts. -1: keine Antwort. */
+   private static int count(String who, String item) throws Exception {
+      synchronized (Fern.lines) {
+         Fern.lines.clear();
+      }
+
+      cmd("clear " + who + " " + item + " 0");
+      for (int i = 0; i < 60; i++) {
+         Thread.sleep(100);
+         synchronized (Fern.lines) {
+            for (String l : Fern.lines) {
+               if (l.contains("No items were found")) return 0;
+               java.util.regex.Matcher m = java.util.regex.Pattern.compile("Found (\\d+) matching item").matcher(l);
+               if (m.find()) return Integer.parseInt(m.group(1));
+            }
+         }
+      }
+
+      return -1;
+   }
+
+   /** Leer, oder nur noch genau die Ausrüstung aus einem Test, der sich nicht mehr aufräumen konnte. */
+   private static boolean kit(String who) throws Exception {
+      if (empty(who)) return true;
+      if (!who.equals(Fern.FOE)) return false;
+      int all = count(who, "*"), mine = 0;
+      for (String i : new String[]{"helmet", "chestplate", "leggings", "boots", "sword"}) {
+         int n = count(who, "minecraft:netherite_" + i);
+         if (n < 0 || n > 1) return false;
+         mine += n;
+      }
+
+      int t = count(who, "minecraft:totem_of_undying");
+      log("Bei " + who + " liegen " + all + " Sachen, davon Testausrüstung " + (mine + t) + " (" + t + " Totems)");
+      return t >= 0 && t <= 10 && all > 0 && all == mine + t;
+   }
+
    static void run() throws Exception {
-      for (int i = 0; i < 240 && on(() -> mc.getConnection().getPlayerInfo(Fern.FOE) == null); i++) Thread.sleep(500);
-      if (on(() -> mc.getConnection().getPlayerInfo(Fern.FOE) == null)) {
+      boolean look = Boolean.getBoolean("fern.geschichte");
+      for (int i = 0; i < 240 && !look && on(() -> mc.getConnection().getPlayerInfo(Fern.FOE) == null); i++) Thread.sleep(500);
+      if (!look && on(() -> mc.getConnection().getPlayerInfo(Fern.FOE) == null)) {
          log("Gegner kommt nicht");
          return;
       }
@@ -155,8 +193,24 @@ final class Angriff {
          if (easy()) return;
       }
 
+      if (Boolean.getBoolean("fern.geschichte")) {
+         // Nur nachsehen, was Grim sich gemerkt hat
+         { on(() -> { mc.getConnection().sendCommand("grim history " + Fern.ME); return 0; }); }
+         Thread.sleep(4000);
+         for (int k = Integer.getInteger("fern.von", 1); k <= Integer.getInteger("fern.bis", 30); k++) {
+            for (int q = 1; q <= Integer.getInteger("fern.seiten", 1); q++) {
+               String ask = "grim history " + Fern.ME + " session " + k + " page " + q + " -d -v";
+               on(() -> { mc.getConnection().sendCommand(ask); return 0; });
+               Thread.sleep(1500);
+            }
+
+         }
+
+         return;
+      }
+
       Thread.sleep(3000);
-      if (HUMAN ? !empty(Fern.ME) || !invite() : !Boolean.getBoolean("fern.leeren") && (!empty(Fern.ME) || !empty(Fern.FOE))) {
+      if (HUMAN ? !empty(Fern.ME) || !invite() : !Boolean.getBoolean("fern.leeren") && (!kit(Fern.ME) || !kit(Fern.FOE))) {
          log("INVENTAR NICHT LEER, ich lösche nichts");
          return;
       }
@@ -166,6 +220,8 @@ final class Angriff {
          if (arena(home)) fights();
       } finally {
          if (Fern.here()) {
+            // Tote dürfen keine Befehle schicken, dann bliebe alles liegen
+            if (on(() -> { boolean dead = mc.player.isDeadOrDying(); if (dead) mc.player.respawn(); return dead; })) Thread.sleep(1500);
             on(() -> { for (Module m : Modules.ALL) if (m.active() && m.switchable && !m.harmless) m.set(false, false); return 0; });
             String back = String.format(Locale.ROOT, "%.2f %.2f %.2f", home.x, home.y, home.z);
             cmd("gamemode creative " + Fern.ME, "effect clear " + Fern.ME, "effect clear " + Fern.FOE, "clear " + Fern.ME, "clear " + Fern.FOE, "tp " + Fern.FOE + " " + (his == null ? back : his), "gamemode " + mode + " " + Fern.FOE);
@@ -358,7 +414,13 @@ final class Angriff {
       }
 
       end = System.currentTimeMillis() + 8000;
-      while (hit && System.currentTimeMillis() < end && on(tap::running)) Thread.sleep(10);
+      // Zählt nur, wenn er zwischen den Pops nicht wieder am Boden war: Ticks, in denen er steht
+      java.util.TreeSet<Long> floor = new java.util.TreeSet<>();
+      while (hit && System.currentTimeMillis() < end && on(() -> {
+         Player e = foe();
+         if (e != null && e.onGround()) floor.add(mc.level.getGameTime() - t0);
+         return tap.running();
+      })) Thread.sleep(10);
       Fern.JUMP.delete();
       on(() -> { mc.options.keyUp.setDown(false); mc.options.keySprint.setDown(false); return 0; });
       Thread.sleep(800);
@@ -368,7 +430,7 @@ final class Angriff {
       }
 
       int[] n = on(() -> new int[]{64 - mc.player.getInventory().countItem(Items.OBSIDIAN), 64 - mc.player.getInventory().countItem(Items.END_CRYSTAL), mc.getFps(), mc.player.isAlive() ? 1 : 0});
-      System.out.println("[PROBE] " + name + nr + ": " + (hit ? ran ? "" : "läuft nicht los, " : "kein Schlag, ") + at.size() + " Pops nach " + at + " Ticks, " + n[0] + " Obsidian, " + n[1] + " Crystals, " + n[2] + " FPS, Ping " + ping()
+      System.out.println("[PROBE] " + name + nr + ": " + (hit ? ran ? "" : "läuft nicht los, " : "kein Schlag, ") + at.size() + " Pops nach " + at + " Ticks" + (at.size() < 2 ? "" : floor.subSet(at.get(0), true, at.get(at.size() - 1), false).isEmpty() ? " in einem Flug" : " MIT LANDUNG") + ", " + n[0] + " Obsidian, " + n[1] + " Crystals, " + n[2] + " FPS, Ping " + ping()
          + ", Geister " + (Fern.ghosts - ghosts) + (n[3] == 1 ? "" : ", ICH TOT"));
       on(() -> { tap.set(false, false); Modules.get(Crystal.AutoDtap.class).set(false, false); return 0; });
    }

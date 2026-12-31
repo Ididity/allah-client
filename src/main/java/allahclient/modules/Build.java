@@ -419,8 +419,7 @@ public final class Build {
                }
             }
 
-            mc.gameMode.continueDestroyBlock(this.now, Direction.getApproximateNearest(eye.subtract(c)));
-            Compat.punch();
+            Act.mine(this.now);
             if (!Act.state(this.now).isAir()) {
                return;
             }
@@ -701,9 +700,7 @@ public final class Build {
                            return;
                         }
 
-                        mc.gameMode.continueDestroyBlock(var7, Direction.UP);
-                        Compat.punch();
-                        var9 = true;
+                        var9 = Act.mine(var7);
                      } else if (this.berry.value && var8.getBlock() instanceof SweetBerryBushBlock && var8.getValue(SweetBerryBushBlock.AGE) >= 2) {
                         if (!this.look(Act.near(var7, 0.0))) {
                            return;

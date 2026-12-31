@@ -1067,7 +1067,7 @@ public final class Combat {
             return;
          }
 
-         if (!mc.player.isUsingItem()) {
+         if (!mc.player.isUsingItem() && !Inv.changed()) {
             mc.gameMode.useItem(mc.player, InteractionHand.OFF_HAND);
             Inv.used();
          }

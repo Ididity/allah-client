@@ -8,7 +8,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -23,7 +22,6 @@ public class FabricEntry implements ClientModInitializer {
    @Override
    public void onInitializeClient() {
       AllahClient.init();
-      ClientTickEvents.END_CLIENT_TICK.register(mc -> AllahClient.tick());
       ClientEntityEvents.ENTITY_LOAD.register((e, l) -> AllahClient.spawned(e));
       ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Config.save());
       Identifier world = Identifier.fromNamespaceAndPath("allahclient", "world");

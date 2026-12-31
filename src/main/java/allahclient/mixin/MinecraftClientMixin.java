@@ -20,8 +20,25 @@ public class MinecraftClientMixin {
       allahclient.modules.Combat.ShieldGuard.clicks();
    }
 
-   @Inject(method = "startAttack", at = @At("HEAD"))
+   /** Vor den Tasten: Was hier rausgeht, liegt für den Server vor meinem Schritt, so wie bei jedem Klick von Hand. */
+   @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;pick(F)V", shift = At.Shift.AFTER))
+   private void allah$tick(CallbackInfo ci) {
+      allahclient.AllahClient.tick();
+   }
+
+   /** Danach kommt nur noch mein Schritt. */
+   @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;tickEntities()V"))
+   private void allah$step(CallbackInfo ci) {
+      allahclient.util.Takt.end();
+   }
+
+   @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
    private void allah$before(CallbackInfoReturnable<Boolean> cir) {
+      if (allahclient.util.Takt.full()) {
+         cir.setReturnValue(false);
+         return;
+      }
+
       allahclient.util.Act.click();
       Pvp.HitThrough.beforeAttack();
       Pvp.KbReplace.before();
@@ -41,8 +58,13 @@ public class MinecraftClientMixin {
    }
 //#endif
 
-   @Inject(method = "startUseItem", at = @At("HEAD"))
+   @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
    private void allah$beforeUse(CallbackInfo ci) {
+      if (allahclient.util.Takt.full()) {
+         ci.cancel();
+         return;
+      }
+
       Pvp.HitThrough.beforeUse();
    }
 

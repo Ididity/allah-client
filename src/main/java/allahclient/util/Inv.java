@@ -47,7 +47,7 @@ public final class Inv {
             pending = -1;
          } else if (Eat.keepsSlot()) {
             pending = -1;
-         } else if ((switchTick != now || var0 != before) && !Act.waiting()) {
+         } else if ((switchTick != now || var0 != before) && !Act.waiting() && Takt.free()) {
             before = selected();
             switchTick = now;
             pending = -1;
@@ -65,11 +65,37 @@ public final class Inv {
       if (slot >= 0 && slot < 9 && mc.player != null) {
          pending = -1;
          if (slot != selected() && !Eat.keepsSlot()) {
+            if (!Takt.free()) {
+               pending = slot;
+               asked = Modules.current;
+               return;
+            }
+
             before = selected();
             switchTick = now;
             mc.player.getInventory().setSelectedSlot(slot);
             sync();
          }
+      }
+   }
+
+   /** Dieser Wechsel gehört zu dem, was gleich gemerkt wird. */
+   static int claim() {
+      int s = pending >= 0 && asked == Modules.current ? pending : -1;
+      if (s >= 0) {
+         pending = -1;
+      }
+
+      return s;
+   }
+
+   /** Nachgeholt, direkt bevor die gemerkte Handlung kommt. */
+   static void force(int slot) {
+      if (slot >= 0 && slot != selected() && !Eat.keepsSlot()) {
+         before = selected();
+         switchTick = now;
+         mc.player.getInventory().setSelectedSlot(slot);
+         sync();
       }
    }
 
@@ -94,16 +120,31 @@ public final class Inv {
       return clickTick == now;
    }
 
+   /** Passt in diesen Tick keine Handlung mehr? Nach einem Wechsel, einem Klick im Inventar oder einer anderen Handlung erst im nächsten. */
    public static boolean changed() {
-      return switchTick == now || clickTick == now;
+      return switchTick == now || clickTick == now || Takt.full();
+   }
+
+   /**
+    * Klicken mit rechts geht auch im selben Tick wie der Wechsel in der Leiste: Minecraft liest erst die Zahlentasten und dann die Maustasten, genau so
+    * kommt es auch beim Server an. Nur ein Schlag wartet, sonst wäre er ohne Ladung.
+    */
+   public static boolean blocked() {
+      return pending >= 0 || clickTick == now || Takt.full();
+   }
+
+   /** Kann ich diesen Platz in diesem Tick noch in die Hand nehmen? */
+   public static boolean can(int slot) {
+      return slot >= 0 && slot < 9 && (slot == selected() || switchTick != now && !Act.waiting() && Takt.free() && !Eat.keepsSlot());
    }
 
    public static void used() {
       usedTick = now;
    }
 
-   public static void tick() {
-      if (pending >= 0 && switchTick < now && !Act.waiting() && mc.player != null) {
+   /** Holt einen Wechsel nach, der im letzten Tick nicht mehr ging. */
+   public static void settle() {
+      if (pending >= 0 && switchTick < now && !Act.waiting() && Takt.free() && mc.player != null) {
          int var0 = pending;
          Module was = Modules.current;
          Modules.current = asked;
@@ -115,7 +156,18 @@ public final class Inv {
             Modules.current = was;
          }
       }
+   }
 
+   public static void tick() {
+      settle();
+      Takt.keys();
+   }
+
+   /**
+    * Mein Schritt geht raus, damit ist dieser Tick vorbei. Vorher nicht: Was der Spieler nach den Modulen klickt, geht noch mit demselben Schritt
+    * raus. Zählte es schon zum nächsten, wäre der gemessene Ping einen Tick zu kurz.
+    */
+   static void step() {
       now++;
    }
 
@@ -193,20 +245,66 @@ public final class Inv {
       }
    }
 
+   private static boolean sorting;
+
+   /**
+    * Von Hand klickt niemand im Inventar, während er läuft: erst stehen bleiben, und erst wenn der Server das weiß, der Klick.
+    * false: Der Klick ist vorgemerkt und kommt gleich.
+    */
+   private static boolean still(int slot, Runnable again) {
+      allahclient.modules.Movement.freeze = Math.max(allahclient.modules.Movement.freeze, 1);
+      if (Takt.free() && !Act.told() && mc.player.input.keyPresses.equals(net.minecraft.world.entity.player.Input.EMPTY)) {
+         return true;
+      }
+
+      if (!sorting) {
+         sorting = true;
+         Item was = get(slot).getItem();
+         Act.wait(() -> {
+            sorting = false;
+            if (get(slot).is(was) && ownInventory()) {
+               again.run();
+            }
+         });
+      }
+
+      return false;
+   }
+
+   static void unsorted() {
+      sorting = false;
+   }
+
    public static void toOffhand(int var0) {
+      if (!still(var0, () -> toOffhand(var0))) {
+         return;
+      }
+
       click(screenSlot(var0), 40, ContainerInput.SWAP);
    }
 
    public static void toHotbar(int var0, int var1) {
+      if (!still(var0, () -> toHotbar(var0, var1))) {
+         return;
+      }
+
       click(screenSlot(var0), var1, ContainerInput.SWAP);
    }
 
    public static void quickMove(int var0) {
+      if (!still(var0, () -> quickMove(var0))) {
+         return;
+      }
+
       click(screenSlot(var0), 0, ContainerInput.QUICK_MOVE);
    }
 
    public static void swap(int var0, int var1) {
       if (Eat.keeps(screenSlot(var0), 0, false) || Eat.keeps(var1, 0, false)) {
+         return;
+      }
+
+      if (!still(var0, () -> swap(var0, var1))) {
          return;
       }
 

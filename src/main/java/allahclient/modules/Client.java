@@ -76,6 +76,8 @@ public final class Client {
    public static class Timing extends Module {
       public final Setting.Num most;
       public final Setting.Bool combos;
+      public final Setting.Bool lazy;
+      public final Setting.Num often;
 
       public Timing() {
          super("Menschliches Timing", Category.CLIENT, true, "Schläge, Crits, Crystals und Anker kommen zufällig ein bisschen später statt immer im perfekten Moment. In einer Crit-Kette kommt ab dem zweiten Crit jeder sofort.");
@@ -84,6 +86,9 @@ public final class Client {
             .tip("Ein Tick ist eine Zwanzigstelsekunde. Würde der Treffer oder Crit dabei verloren gehen, kommt der Schlag sofort");
          this.combos = this.bool("Auch mitten in Dtap und T-Tap", true)
             .tip("Dort höchstens ein Tick pro Schritt, und nur wenn der nächste Tick laut Vorschau genauso gut ist");
+         this.lazy = this.bool("Kamera dreht nicht immer von selbst", true)
+            .tip("Manchmal fängt eine Drehung gar nicht erst an oder läuft auf halbem Weg aus, dann musst du kurz selbst hinschauen. D-Tap, T-Tap, das Laufen von selbst und alles, was dich vor dem Tod rettet, drehen immer");
+         this.often = this.num("So oft nicht", 20.0, 5.0, 60.0, 5.0, "%").when(() -> this.lazy.value);
          this.defaultOn();
       }
    }

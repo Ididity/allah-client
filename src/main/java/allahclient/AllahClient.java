@@ -210,7 +210,9 @@ public class AllahClient {
       menuKeyHeld = var0;
    }
 
+   /** Am Anfang vom Tick, genau da, wo Minecraft selbst die Tasten liest. */
    public static void tick() {
+      allahclient.util.Takt.begin();
       pollMenuKey();
       if (openMenu) {
          openMenu = false;
@@ -231,6 +233,7 @@ public class AllahClient {
       Rot.tick();
       allahclient.util.Fallen.tick();
       Act.flush();
+      Inv.settle();
       if (Pvp.busy > 0) {
          Pvp.busy--;
       }

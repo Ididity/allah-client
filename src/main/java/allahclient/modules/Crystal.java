@@ -441,6 +441,7 @@ public final class Crystal {
 
    public static class AutoTTap extends Module {
       private final Setting.Bool land;
+      private final Setting.Bool whole;
       private static final int HIT = 0, OBS = 1, CRY = 2, BREAK = 3, AIR = 4;
       private static final String[] STEPS = new String[]{"Erster Schlag", "Obsidian", "Crystal", "Sprengen", "Schlag in der Luft"};
       private final Setting.Mode start;
@@ -530,8 +531,11 @@ public final class Crystal {
             .tip("Übungs-Bots legen endlos Totems nach. Ist das an, hört es bei ihnen nach dem ersten Pop auf");
          this.land = this.bool("Abbrechen, wenn er wieder am Boden ist", true)
             .<Setting>more()
-            .tip("Sobald er nach dem Hochschlagen landet, kommt kein Crystal mehr. Gilt für Dtap und T-Tap");
-         this.header("Zeiten").more();
+            .tip("Sobald er nach dem Hochschlagen landet, ist Schluss. Nur wenn ihn ein Crystal unter ihm sicher noch poppt, geht es weiter. Gilt für Dtap und T-Tap");
+this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
+            .<Setting>more()
+            .tip("Setzt erst Obsidian, wenn der Plan alle Totems platzen lässt. Sonst schlägt er neu oder lässt es ganz");
+                  this.header("Zeiten").more();
          this.waitHurt = this.bool("Auf die Schutzzeit achten", true)
             .<Setting>more()
             .tip("Nach jedem Treffer ist der Gegner einen halben Moment geschützt. Schläge und Crystals kommen dann so, dass ihr Schaden auch zählt");
@@ -581,6 +585,7 @@ public final class Crystal {
       public void onTotemPop(LivingEntity var1) {
          if (this.step >= 0 && var1 == this.enemy) {
             this.pops++;
+            this.poppedAt = Inv.now();
             if (!this.proofs.isEmpty()) {
                allahclient.util.Learn.shot(this.proofs.remove(0)[1], true);
             }
@@ -778,6 +783,7 @@ public final class Crystal {
          this.used = 0;
          this.mine.clear();
          this.missed.clear();
+         this.refusals = 0;
          this.clicks.clear();
          this.laid.clear();
          this.placed.clear();
@@ -863,6 +869,10 @@ public final class Crystal {
       private float before;
       private int idle;
       private int standing;
+      private long poppedAt = -100L;
+      /** So oft hat der Server in dieser Combo schon einen Crystal nicht angenommen. */
+      private int refusals;
+      private static final int REFUSALS = 3;
       /** Wie standing, aber seine eigenen Hüpfer zählen nicht als Flug: alle Ticks am Boden seit dem letzten Crystal. */
       private int grounded;
       private boolean flown;
@@ -990,6 +1000,9 @@ public final class Crystal {
          float life = this.effHealth(this.enemy);
          if (!this.hopes.isEmpty()) {
             life = 10.0F;
+         } else if (now - this.poppedAt <= 2L && life > 10.0F) {
+            // Das Totem meldet der Server sofort, sein neues Leben erst einen Tick später: ein halbes Herz und vier goldene
+            life = 10.0F;
          } else if (now - this.hurtTick < lag + 3L && life > this.before - this.hurt * 0.5F) {
             // Die Antwort vom Server ist noch unterwegs. Kommt sie später als sonst, gilt so lange, was ich ausgerechnet habe
             life -= this.hurt;
@@ -1002,6 +1015,10 @@ public final class Crystal {
          int wait = this.blown > 0 ? 0 : Math.max(AWAIT ? Spots.awaits(this.enemy) : 0, (int)(this.afterHit.get() - (now - this.lastAttack)));
          b.obsIn = Math.max(wait, this.ready(Items.OBSIDIAN) ? 0 : 1);
          b.cryIn = Math.max(wait, this.ready(Items.END_CRYSTAL) ? 0 : 1);
+         if (TRACE) {
+            log("Bereit: Obsidian in " + b.obsIn + ", Crystal in " + b.cryIn + ", Meldung in " + Spots.awaits(this.enemy) + ", Ping " + Spots.ping() + ", Hand " + mc.player.getMainHandItem().getItem() + (Inv.changed() ? " gerade gewechselt" : ""));
+         }
+
          this.feed(b, now, lag);
          int left = this.gems() + b.alive();
          if (left <= 0) {
@@ -1085,6 +1102,12 @@ public final class Crystal {
          Planner.Shot s = b.plan[0];
          boolean coming = this.tossAt >= 0L;
          this.blank = ok || coming ? 0 : this.blank + 1;
+         // Er ist nach dem ersten Knall gelandet: Schluss, außer der nächste Crystal mit Obsidian unter ihm poppt ihn auch so noch. Vor dem ersten setzt er neu an
+         if (!coming && this.land.value && this.flown && this.blown > 0 && this.standing > 1 && this.hopes.isEmpty() && (!ok || s.hit || (s.soft ? !b.heavy : s.sure < 0.55) || s.at > 12)) {
+            this.abort("Er ist gelandet");
+            return;
+         }
+
          if (this.blank > 2 && (this.blown > 0 || now - this.hitAt >= 4L) && this.again(now)) {
             return;
          }
@@ -1122,6 +1145,16 @@ public final class Crystal {
                this.abort("Der erste Crystal würde ihn nicht poppen, darum gar nicht erst gesetzt");
             } else if (this.rotate.value) {
                this.track();
+            }
+
+            return;
+         }
+
+         if (this.whole.value && this.used == 0 && this.blown == 0 && this.stones == 0 && this.laid.isEmpty() && goal > 1 && b.crystals() < goal) {
+            // Noch reicht es nicht für alle: dann gar nicht erst Obsidian setzen
+            this.track();
+            if (++this.idle > 8 && !this.retry("Für alle reicht es so nicht")) {
+               this.abort("Hier geht gerade kein ganzer Tap, darum gar nicht erst angefangen");
             }
 
             return;
@@ -2114,13 +2147,14 @@ public final class Crystal {
          if (this.mine.remove(p)) {
             this.used--;
             this.missed.add(p);
+            this.refusals++;
          }
 
          return true;
       }
 
       private boolean ready(Item i) {
-         return !Inv.changed() && (mc.player.getMainHandItem().is(i) || mc.player.getOffhandItem().is(i));
+         return !Inv.blocked() && (mc.player.getMainHandItem().is(i) || mc.player.getOffhandItem().is(i) || Inv.can(Inv.hotbar(i)));
       }
 
       /** Mein Crystal auf diesem Obsidian, aber nicht der, den ich gerade schon gesprengt habe. */
@@ -2280,7 +2314,7 @@ public final class Crystal {
          if (in <= 0 && b.patient) {
             // Reicht auch später noch: solange weiterrechnen
             log("Obsidian " + p.toShortString() + " kann noch warten");
-         } else if (in <= 0 && !Inv.changed() && on != null) {
+         } else if (in <= 0 && !Inv.blocked() && on != null) {
             if (Act.use(on, hand)) {
                log("Obsidian gesetzt bei " + p.toShortString());
                this.early = 0.4 + Math.random() * 0.8;
@@ -2305,6 +2339,12 @@ public final class Crystal {
       }
 
       private void put(Planner b, BlockPos p, int in) {
+         if (this.refusals >= REFUSALS) {
+            // Da steht für den Server noch etwas, das ich nicht sehe: nicht immer wieder dagegen klicken
+            this.abort("Der Server nimmt hier keine Crystals an");
+            return;
+         }
+
          InteractionHand hand = Crystal.hold(Items.END_CRYSTAL);
          if (hand == null) {
             this.abort("Keine Crystals in der Hotbar");
@@ -2327,7 +2367,7 @@ public final class Crystal {
          this.look((on != null && Act.firm(on) ? on : h).getLocation(), in);
          if (in <= 0 && b.patient) {
             log("Crystal " + p.toShortString() + " kann noch warten");
-         } else if (in <= 0 && !Inv.changed() && on != null) {
+         } else if (in <= 0 && !Inv.blocked() && on != null) {
             if (Act.use(on, hand)) {
                log("Crystal gesetzt bei " + p.toShortString());
                this.early = 0.4 + Math.random() * 0.8;
@@ -2372,6 +2412,11 @@ public final class Crystal {
 
          if (this.rotate.value && !Act.looksAt(c)) {
             log("Sprengen: Blick noch nicht da");
+            return;
+         }
+
+         if (!Act.clear(c)) {
+            log("Sprengen: Er ist noch im Weg");
             return;
          }
 
@@ -3858,7 +3903,7 @@ public final class Crystal {
             EndCrystal c = pick;
             if (!Act.looksAt(c)) {
                Rot.look(() -> Act.point(c), this.speed.get(), 0.2, 20);
-            } else if (this.gate.go(Human.aimSlack(c, mc.player.entityInteractionRange()))) {
+            } else if (Act.clear(c) && this.gate.go(Human.aimSlack(c, mc.player.entityInteractionRange()))) {
                Act.attack(c);
                // Steht er nach einer Sekunde immer noch, ging der Schlag verloren
                this.hit = c.getId();

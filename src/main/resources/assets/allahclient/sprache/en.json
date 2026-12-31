@@ -1,4 +1,12 @@
 {
+  "Nur anfangen, wenn es für alle reicht": "Only start if it works for all",
+  "Setzt erst Obsidian, wenn der Plan alle Totems platzen lässt. Sonst schlägt er neu oder lässt es ganz": "Only places obsidian once the plan pops every totem. Otherwise it hits again or leaves it",
+  "Kamera dreht nicht immer von selbst": "Camera does not always turn by itself",
+  "Manchmal fängt eine Drehung gar nicht erst an oder läuft auf halbem Weg aus, dann musst du kurz selbst hinschauen. D-Tap, T-Tap, das Laufen von selbst und alles, was dich vor dem Tod rettet, drehen immer": "Sometimes a turn never starts or fades out halfway, then you have to look there yourself. D-Tap, T-Tap, automatic walking and everything that saves you from dying always turn",
+  "So oft nicht": "How often not",
+  "Der Server nimmt hier keine Crystals an": "The server does not accept crystals here",
+  "Hier geht gerade kein ganzer Tap, darum gar nicht erst angefangen": "No full tap possible here right now, so it did not even start",
+  "Er ist gelandet": "He landed",
   "Isst jemand einen Goldapfel, steht gelb daneben, wie viel Leben er bringt: 8 (gelbe Herzen und Regeneration), beim verzauberten 32": "When someone eats a golden apple, the health it gives is shown in yellow next to them: 8 (absorption and regeneration), 32 for the enchanted one",
   "Skelett": "Skeleton",
   "Balken für Leben": "Health bar",

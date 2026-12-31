@@ -103,7 +103,7 @@ public final class Rot {
     * speed ist die Obergrenze, arriveTicks der Moment, in dem der Blick dort sein muss. Ohne Angabe so zügig wie eine schnelle Hand.
     */
    public static void look(Supplier<Vec3> to, double speed, double smooth, int prio, double arriveTicks) {
-      if (ttl <= 0 || Rot.prio <= prio) {
+      if ((ttl <= 0 || Rot.prio <= prio) && !rests(to, prio)) {
          long now = clock.getAsLong();
          Vec3 t = to.get();
          boolean fresh = ttl <= 0;
@@ -127,6 +127,44 @@ public final class Rot {
 
          due = Math.max(soonest, now + (long)(Math.max(0.0, arriveTicks) * 5.0E7));
       }
+   }
+
+   /** Von wann bis wann dieses Modul nicht dreht, und ab wann neu gewürfelt wird. */
+   private static long quits, wakes, rolls;
+   private static Module idle;
+
+   /** Bei diesen Modulen muss jede Drehung sitzen: Taps, Laufen von selbst und alles, was mich rettet. */
+   private static boolean must(Module m) {
+      return m == null || m instanceof allahclient.modules.Crystal.AutoTTap || m instanceof allahclient.modules.Pvp.AutoClutch
+         || m instanceof allahclient.modules.Fight.Extinguish || m instanceof allahclient.modules.World.Scaffold || m.getClass().getEnclosingClass() == allahclient.modules.Baritone.class;
+   }
+
+   /** Manchmal lässt die Hand eine Drehung bleiben oder hört mittendrin auf. Der Blick läuft dann weich aus, und der Spieler schaut selbst hin. */
+   private static boolean rests(Supplier<Vec3> to, int prio) {
+      Module m = Modules.current;
+      double p = Human.lazy();
+      if (p <= 0.0 || must(m) || mc.player == null) {
+         return false;
+      }
+
+      long now = clock.getAsLong();
+      if (idle != m || now >= rolls) {
+         Vec3 t = to.get();
+         float[] a = t == null ? null : angles(t);
+         if (a == null || Math.hypot(Mth.wrapDegrees(a[0] - mc.player.getYRot()), a[1] - mc.player.getXRot()) < 12.0) {
+            // Kleine Korrekturen macht jeder
+            return false;
+         }
+
+         idle = m;
+         rolls = now + (long)((2.5 + Math.random() * 2.5) * 1.0E9);
+         boolean skip = Math.random() < p;
+         // Jedes dritte Mal gar nicht erst angefangen, sonst irgendwo unterwegs
+         quits = !skip ? Long.MAX_VALUE : now + (Math.random() < 0.33 ? 0L : (long)((0.03 + Math.random() * 0.12) * 1.0E9));
+         wakes = skip ? now + (long)((0.6 + Math.random() * 0.9) * 1.0E9) : 0L;
+      }
+
+      return now >= quits && now < wakes;
    }
 
    /** So weit bewege ich mich bis zum nächsten Tick: Der Blick soll von dort aus stimmen, nicht von hier. Gilt nur für das eben gesetzte Ziel. */
@@ -185,19 +223,27 @@ public final class Rot {
    }
 
    /** Wohin ich nach links und rechts schaue: so, wie es in diesem und im letzten Tick zum Server ging. */
-   private static float sent, before;
+   private static float sent, before, sentPitch;
 
    public static void tick() {
-      if (mc.player != null) {
-         before = sent;
-         sent = mc.player.getYRot();
-      }
-
       if (ttl > 0) {
          ttl--;
       }
 
       gone = 0.0;
+   }
+
+   /** Mein Schritt geht raus, und mit ihm dieser Blick. */
+   static void went() {
+      if (mc.player != null) {
+         before = sent;
+         sent = mc.player.getYRot();
+         sentPitch = mc.player.getXRot();
+      }
+   }
+
+   public static float sentPitch() {
+      return sentPitch;
    }
 
    public static float sent() {
@@ -206,7 +252,7 @@ public final class Rot {
 
    /** So schaut mein Kopf gerade auf dem Server: hoch und runter sofort, nach links und rechts erst einen Tick später. Danach richtet sich der Speer. */
    public static Vec3 head() {
-      return Vec3.directionFromRotation(mc.player.getXRot(), before);
+      return Vec3.directionFromRotation(sentPitch, before);
    }
 
    public static void stop() {
@@ -341,7 +387,8 @@ public final class Rot {
 
    public static float soon(int ticks) {
       LocalPlayer p = mc.player;
-      Vec3 t = ttl > 0 && target != null ? target.get() : null;
+      // Der nächste Schritt geht noch in diesem Tick raus, bis dahin dreht sich nichts mehr
+      Vec3 t = ticks > 1 && ttl > 0 && target != null ? target.get() : null;
       if (t == null) {
          return p.getYRot();
       }
@@ -349,7 +396,7 @@ public final class Rot {
       float[] a = angles(t.subtract(lead));
       double dy = Mth.wrapDegrees(a[0] - p.getYRot()), dist = Math.hypot(dy, a[1] - p.getXRot());
       double left = Math.max((due - clock.getAsLong()) / 1.0E9, Math.max(0.03, dist < 4.0 ? dist * 1.3 * (1.0 + smooth) / speed : 0.0));
-      return p.getYRot() + (float)step(dy, vy, ay, left, 0.05 * ticks)[0];
+      return p.getYRot() + (float)step(dy, vy, ay, left, 0.05 * (ticks - 1))[0];
    }
 
    /** Ein Stück der ruckärmsten Bahn, die nach left Sekunden genau d weiter und dort in Ruhe ist: {Weg, Tempo, Beschleunigung}. */

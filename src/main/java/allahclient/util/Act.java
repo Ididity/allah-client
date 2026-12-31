@@ -9,7 +9,6 @@ import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -45,14 +44,14 @@ public final class Act {
    public static void flush() {
       if (!LATER.isEmpty()) {
          if (mc.player != null && mc.level != null && mc.gameMode != null) {
-            ArrayList<Act.Later> var0 = new ArrayList<>();
-            LATER.removeIf(var1 -> var1.tick() < Inv.now() && var0.add(var1));
-
-            for (Act.Later var2 : var0) {
+            // Immer nur, was in diesen Tick noch passt. Der Rest bleibt in der Reihe
+            for (int n = LATER.size(); n > 0 && !LATER.isEmpty() && LATER.get(0).tick() < Inv.now() && Takt.free(); n--) {
+               Act.Later var2 = LATER.remove(0);
                allahclient.core.Module was = allahclient.core.Modules.current;
                allahclient.core.Modules.current = var2.owner();
 
                try {
+                  Inv.force(var2.slot());
                   var2.run().run();
                } catch (RuntimeException var4) {
                   AllahClient.LOG.warn("Verzögerte Aktion fehlgeschlagen", var4);
@@ -62,16 +61,30 @@ public final class Act {
             }
          } else {
             LATER.clear();
+            Inv.unsorted();
          }
       }
    }
 
    public static void drop(allahclient.core.Module m) {
-      LATER.removeIf(x -> x.owner() == m);
+      if (LATER.removeIf(x -> x.owner() == m)) {
+         Inv.unsorted();
+      }
+   }
+
+   /** Läuft gleich am Anfang vom nächsten Tick, in dem es passt. */
+   static void wait(Runnable r) {
+      later(r);
+   }
+
+   /** Glaubt der Server gerade, dass ich sprinte? */
+   static boolean told() {
+      return ((ClientPlayerAccessor)mc.player).allah$toldSprint();
    }
 
    private static void later(Runnable var0) {
-      LATER.add(new Act.Later(Inv.now(), var0, allahclient.core.Modules.current));
+      // Beim Klick vom Spieler oder zwischen den Ticks gemerkt: gleich am Anfang vom nächsten. Wollte das Modul vorher noch etwas anderes in die Hand, gehört das dazu
+      LATER.add(new Act.Later(Takt.open() ? Inv.now() : Inv.now() - 1L, var0, allahclient.core.Modules.current, Inv.claim()));
    }
 
    /** Dieser Schlag wird jetzt nicht ausgeführt, ein Modul holt ihn gleich selbst nach. */
@@ -91,10 +104,15 @@ public final class Act {
    }
 
    public static void defer(Entity var0) {
+      defer(var0, true);
+   }
+
+   /** told: Die Module wissen schon von diesem Schlag. */
+   private static void defer(Entity var0, boolean told) {
       hold();
       later(() -> {
          if (var0.isAlive() && !var0.isRemoved() && var0.level() == mc.level) {
-            replaying = true;
+            replaying = told;
 
             try {
                attack(var0);
@@ -110,7 +128,12 @@ public final class Act {
          return;
       }
 
-      if (Inv.changed() && !replaying) {
+      if (!Takt.free()) {
+         if (LATER.isEmpty()) {
+            defer(var0, replaying);
+            deferred = false;
+         }
+      } else if (Inv.changed() && !replaying) {
          defer(var0);
          deferred = false;
       } else if (Spear.held()) {
@@ -195,25 +218,64 @@ public final class Act {
 
    /** Sofort sprinten, wenn der Schlag genau jetzt kommt und nicht warten kann. */
    public static void dashNow() {
+      // Gemeldet wird er wie immer mit dem nächsten Schritt, vor einem Schlag im selben Tick kommt er sonst in der falschen Reihenfolge an
       mc.player.setSprinting(true);
-      if (!sprints()) {
-         mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.START_SPRINTING));
-         ((ClientPlayerAccessor)mc.player).allah$setToldSprint(true);
-         spent = false;
+   }
+
+   /** Baut diesen Block weiter ab, so wie mit gedrückter Maustaste: nur wenn der Blick ihn wirklich trifft, und von der Seite, die er trifft. */
+   public static boolean mine(BlockPos b) {
+      Vec3 eye = mc.player.getEyePosition();
+      BlockHitResult h = AABB.clip(java.util.List.of(new AABB(BlockPos.ZERO)), eye, eye.add(Rot.look().scale(mc.player.blockInteractionRange())), b);
+      if (h == null || Takt.full()) {
+         return false;
       }
+
+      mc.gameMode.continueDestroyBlock(b, h.getDirection());
+      Compat.punch();
+      return true;
+   }
+
+   /** Trifft der Blick, der mit diesem Schritt rausgeht, den angeklickten Block, und steht da überhaupt einer? */
+   private static boolean meets(BlockHitResult h) {
+      BlockPos b = h.getBlockPos();
+      if (state(b).isAir() || state(b).getBlock() instanceof net.minecraft.world.level.block.LiquidBlock) {
+         return false;
+      }
+
+      Vec3 eye = mc.player.getEyePosition();
+      AABB box = new AABB(b);
+      return box.contains(eye) || box.clip(eye, eye.add(Rot.look().scale(mc.player.blockInteractionRange()))).isPresent();
    }
 
    /** Der Klick kommt gerade vom Client, nicht von der Maus. */
    static boolean clicking;
+
+   private static final boolean DEBUG = Boolean.getBoolean("allahclient.ttapdebug");
+   private static BlockHitResult put;
+   private static long putAt;
+
+   /** Nur für Tests: Zeigt der Blick, der jetzt rausgeht, noch auf den Block von eben? */
+   static void check() {
+      if (put != null && mc.player != null) {
+         System.out.println("[SETZEN] " + Inv.now() + " raus mit " + mc.player.getYRot() + " " + mc.player.getXRot() + (meets(put) ? "" : " DANEBEN") + " nach " + (System.nanoTime() - putAt) / 100000L / 10.0 + " ms");
+         put = null;
+      }
+   }
 
    public static boolean use(BlockHitResult var0, InteractionHand var1) {
       if (Eat.keepsHand()) {
          return false;
       }
 
-      if (Inv.changed()) {
+      if (!Takt.free() && !LATER.isEmpty()) {
+         return false;
+      } else if (!Takt.free() || Inv.blocked()) {
          later(() -> use(var0, var1));
          return true;
+      } else if (!meets(var0)) {
+         // Der Blick zeigt (noch) nicht auf diesen Block, zum Beispiel weil er sich weitergedreht hat: von Hand ginge so kein Klick. Erst hinschauen
+         Rot.look(var0::getLocation, 900.0, 0.2, 20);
+         return false;
       } else {
          boolean crystal = mc.player.getItemInHand(var1).is(net.minecraft.world.item.Items.END_CRYSTAL);
          clicking = true;
@@ -223,6 +285,12 @@ public final class Act {
             var2 = mc.gameMode.useItemOn(mc.player, var1, var0);
          } finally {
             clicking = false;
+         }
+
+         if (DEBUG) {
+            put = var0;
+            putAt = System.nanoTime();
+            System.out.println("[SETZEN] " + Inv.now() + " " + var0.getBlockPos().toShortString() + " Auge " + mc.player.getEyePosition() + " Blick " + mc.player.getYRot() + " " + mc.player.getXRot() + " gesendet " + Rot.sent() + " " + var2);
          }
 
          Inv.used();
@@ -246,7 +314,9 @@ public final class Act {
          return;
       }
 
-      if (Inv.changed()) {
+      if (!Takt.free() && !LATER.isEmpty()) {
+         return;
+      } else if (!Takt.free() || Inv.blocked()) {
          later(() -> useItem(var0));
       } else {
          Inv.used();
@@ -261,7 +331,9 @@ public final class Act {
          return;
       }
 
-      if (Inv.changed()) {
+      if (!Takt.free() && !LATER.isEmpty()) {
+         return;
+      } else if (!Takt.free() || Inv.blocked()) {
          later(() -> {
             if (var0.isAlive() && !var0.isRemoved()) {
                interact(var0, var1);
@@ -473,6 +545,37 @@ public final class Act {
 
       Vec3 p = b.clip(eye, eye.add(Rot.look().scale(mc.player.entityInteractionRange()))).orElse(null);
       return p != null && !blockedLook(p) && open(p, e);
+   }
+
+   /**
+    * Steht auch für den Server niemand vor diesem Wesen? Er kennt meinen neuen Blick noch nicht und den Gegner schon dort, wo er zuletzt gemeldet
+    * war: Aus keiner dieser Richtungen darf der Schlag durch ihn hindurch gehen.
+    */
+   public static boolean clear(Entity e) {
+      Vec3 eye = mc.player.getEyePosition();
+      AABB b = e.getBoundingBox();
+      if (b.contains(eye)) {
+         return true;
+      }
+
+      float yaw = mc.player.getYRot(), pitch = mc.player.getXRot();
+      Vec3[] looks = {Vec3.directionFromRotation(pitch, yaw), Vec3.directionFromRotation(pitch, Rot.sent()), Vec3.directionFromRotation(Rot.sentPitch(), Rot.sent())};
+
+      for (Vec3 l : looks) {
+         Vec3 p = b.clip(eye, eye.add(l.scale(6.0))).orElse(null);
+         if (p == null) {
+            continue;
+         }
+
+         for (Entity o : mc.level.getEntities(mc.player, new AABB(eye, p).inflate(2.0), x -> x != e && x instanceof net.minecraft.world.entity.LivingEntity && !x.isSpectator() && x.isPickable())) {
+            AABB now = o.getBoundingBox(), told = now.move(Spots.target((net.minecraft.world.entity.LivingEntity)o).subtract(o.position()));
+            if (now.contains(eye) || now.clip(eye, p).isPresent() || told.contains(eye) || told.clip(eye, p).isPresent()) {
+               return false;
+            }
+         }
+      }
+
+      return true;
    }
 
    /** Die Stelle an diesem Wesen, die man mit der kleinsten Drehung wirklich trifft. */
@@ -694,6 +797,6 @@ public final class Act {
       return Vec3.atCenterOf(b).add(off(b, 1, 0.0), up, off(b, 3, 0.0));
    }
 
-   private record Later(long tick, Runnable run, allahclient.core.Module owner) {
+   private record Later(long tick, Runnable run, allahclient.core.Module owner, int slot) {
    }
 }

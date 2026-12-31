@@ -1617,6 +1617,11 @@ public final class Pvp {
       private final Setting.Bool turn;
       private final Setting.Bool steer;
       private boolean steering;
+      /** Diese Richtung ist gedrückt, seit wann, und so lange bleibt sie es mindestens. */
+      private float pressing;
+      private long pressed0;
+      private int hold;
+      private static final double FLICK = 45.0;
       private static final int AHEAD = 14;
       private static final int BRACE = 22;
       /** So viele Ticks Fallen rechnet das Hinlenken voraus. */
@@ -1675,7 +1680,7 @@ public final class Pvp {
          this.toSpear = 0;
          if (mc.player != null) {
             this.end();
-            this.drift(0.0, 0.0);
+            this.drift(0.0, 0.0, true);
          }
       }
 
@@ -1737,18 +1742,33 @@ public final class Pvp {
             }
          }
 
-         this.drift(x, z);
+         this.drift(x, z, own || mc.player.onGround() || mc.gui.screen() != null);
       }
 
       /** Drückt die Bewegungstasten in diese Richtung. 0, 0 lässt sie los. */
-      private void drift(double x, double z) {
+      private void drift(double x, double z, boolean calm) {
          boolean on = x != 0.0 || z != 0.0;
          if (!on && !this.steering) {
             return;
          }
 
+         float want = on ? Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-x, z)) - Rot.soon()) : 0.0F;
+         if (!calm && mc.player != null) {
+            // Eine Hand tippt nicht jeden Tick andere Tasten: Was gedrückt ist, bleibt ein paar Ticks und bei kleinen Abweichungen auch länger
+            boolean same = on && this.steering && Math.abs(Mth.wrapDegrees(want - this.pressing)) < 36.0F;
+            if (same || on == this.steering && !on || Inv.now() - this.pressed0 < this.hold) {
+               return;
+            }
+         }
+
+         if (on != this.steering || on) {
+            this.pressed0 = Inv.now();
+            this.hold = 3 + java.util.concurrent.ThreadLocalRandom.current().nextInt(3);
+         }
+
          this.steering = on;
-         float a = on ? 45.0F * Math.round(Mth.wrapDegrees((float)Math.toDegrees(Math.atan2(-x, z)) - Rot.soon()) / 45.0F) : 0.0F, b = Math.abs(a);
+         float a = on ? 45.0F * Math.round(want / 45.0F) : 0.0F, b = Math.abs(a);
+         this.pressing = a;
          Press.set(mc.options.keyUp, on && b < 67.5F);
          Press.set(mc.options.keyDown, on && b > 112.5F);
          Press.set(mc.options.keyRight, on && a > 22.5F && a < 157.5F);
@@ -2077,6 +2097,11 @@ public final class Pvp {
          }
 
          float[] a = Rot.angles(to);
+         if (Rot.angleTo(to) > FLICK) {
+            // So weit dreht keine Hand in einem Tick
+            return false;
+         }
+
          Rot.snap(a[0], a[1]);
          return true;
       }
@@ -2191,7 +2216,7 @@ public final class Pvp {
                this.timer = p[0];
                this.look(this.target, p[0]);
             } else if (end || --this.timer <= 0 && (this.first <= 0.0F || this.second(this.target, this.first, mc.player.fallDistance, this.need) >= 0)) {
-               this.slam(end || Inv.selected() != this.weapon(this.target));
+               this.slam(end || Inv.changed() || Inv.selected() != this.weapon(this.target));
             } else {
                this.look(this.target, 1);
             }
@@ -2713,8 +2738,8 @@ public final class Pvp {
                   Movement.tapBack = this.time.i();
                   break;
                default:
-                  mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, Action.STOP_SPRINTING));
-                  mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, Action.START_SPRINTING));
+                  // Aufhören meldet dieser Schritt, wieder loslaufen der übernächste. Beides auf einmal geht von Hand nicht
+                  Act.jog();
             }
 
             this.sprint = this.time.i() + 4;

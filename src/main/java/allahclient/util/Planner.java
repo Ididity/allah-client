@@ -1153,6 +1153,17 @@ public final class Planner {
    }
 
    /** So viele Totems platzen mit diesem Plan im Schnitt, ohne den Zuschlag für einen Schlag in der Luft und für Tempo. */
+   /** So viele Crystals zünden in diesem Plan. */
+   public int crystals() {
+      int n = 0;
+
+      for (int i = 0; i < this.shots; i++) {
+         n += this.plan[i].hit ? 0 : 1;
+      }
+
+      return n;
+   }
+
    public double worth() {
       double v = this.value;
 

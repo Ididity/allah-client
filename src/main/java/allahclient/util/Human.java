@@ -35,6 +35,12 @@ public final class Human {
       return (int)Math.round((r.nextDouble() + r.nextDouble()) / 2.0 * Math.min(most, t.most.i()));
    }
 
+   /** Wie oft eine Drehung von selbst nicht zu Ende geht, von 0 bis 1. */
+   static double lazy() {
+      Client.Timing t = cfg();
+      return t != null && t.lazy.value ? t.often.get() / 100.0 : 0.0;
+   }
+
    /** Eine feste Pause plus Zufall. */
    public static int pause(int base) {
       return base + roll(FREE);

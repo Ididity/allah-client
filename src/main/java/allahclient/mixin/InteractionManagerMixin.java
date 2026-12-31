@@ -65,6 +65,7 @@ public class InteractionManagerMixin {
 //#endif
          }
 
+         allahclient.util.Takt.did();
          if (var2 instanceof LivingEntity var4) {
             allahclient.util.Spots.hit(var4);
             Dmg.dealt(var4, Dmg.meleeRaw(var1, var4));
@@ -87,6 +88,7 @@ public class InteractionManagerMixin {
 
    @Inject(method = "useItemOn", at = @At("HEAD"))
    private void allah$place(net.minecraft.client.player.LocalPlayer me, net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hit, CallbackInfoReturnable<net.minecraft.world.InteractionResult> cir) {
+      allahclient.util.Takt.did();
       allah$mark = allahclient.util.Marks.click(me.getItemInHand(hand), hand, hit);
    }
 
@@ -102,6 +104,7 @@ public class InteractionManagerMixin {
    /** Auch ein Stich mit dem Speer startet den Treffer-Schutz. Sonst schlägt der Dtap danach zu früh nach. */
    @Inject(method = "piercingAttack", at = @At("HEAD"))
    private void allah$stab(CallbackInfo ci) {
+      allahclient.util.Takt.did();
       allahclient.util.Spear.stabbed();
    }
 
@@ -111,10 +114,22 @@ public class InteractionManagerMixin {
       Modules.afterAttack(var2);
    }
 
+   @Inject(method = "useItem", at = @At("HEAD"))
+   private void allah$use(CallbackInfoReturnable<net.minecraft.world.InteractionResult> cir) {
+      allahclient.util.Takt.did();
+   }
+
+   @Inject(method = "interact", at = @At("HEAD"))
+   private void allah$interact(CallbackInfoReturnable<net.minecraft.world.InteractionResult> cir) {
+      allahclient.util.Takt.did();
+   }
+
    @Inject(method = "startDestroyBlock", at = @At("HEAD"), cancellable = true)
    private void allah$block(BlockPos var1, Direction var2, CallbackInfoReturnable<Boolean> var3) {
       if (World.Misclick.protects(var1) || World.ToolSaver.stop()) {
          var3.setReturnValue(false);
+      } else {
+         allahclient.util.Takt.did();
       }
    }
 
@@ -122,6 +137,11 @@ public class InteractionManagerMixin {
    private void allah$mine(BlockPos var1, Direction var2, CallbackInfoReturnable<Boolean> var3) {
       if (World.Misclick.protects(var1)) {
          var3.setReturnValue(false);
+      } else if (allahclient.util.Takt.full()) {
+         // Erst im nächsten Tick weiter
+         var3.setReturnValue(true);
+      } else {
+         allahclient.util.Takt.did();
       }
    }
 
