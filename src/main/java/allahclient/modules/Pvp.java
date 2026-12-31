@@ -900,8 +900,8 @@ public final class Pvp {
 
          Vec3 p = Act.closest(t.getBoundingBox().deflate(0.1));
          float[] a = Rot.angles(p);
-         mc.player.setYRot(this.yaw + Mth.wrapDegrees(a[0] - this.yaw));
-         mc.player.setXRot(a[1]);
+         mc.player.setYRot(this.yaw + Rot.notched(Mth.wrapDegrees(a[0] - this.yaw)));
+         mc.player.setXRot(Compat.clamp(this.pitch + Rot.notched(a[1] - this.pitch), -90.0F, 90.0F));
          if (this.stay.get() > 0.0) {
             Rot.glide(this.yaw, this.pitch);
          }
@@ -1773,7 +1773,7 @@ public final class Pvp {
 
                while (k < n - 1 && way[k].y > e.getY() + 2.0) k++;
 
-               if (way[k].y > e.getY() + 4.0 || mc.player.fallDistance + mc.player.getY() - way[k].y < this.fall.get() || this.weapon(e) < 0) {
+               if (way[k].y > e.getY() + 4.0 || this.fallen() + mc.player.getY() - way[k].y < this.fall.get() || this.weapon(e) < 0) {
                   continue;
                }
 
@@ -1869,7 +1869,7 @@ public final class Pvp {
       }
 
       private int weapon(LivingEntity e) {
-         int mace = this.first > 0.0F ? this.second(e, this.first, mc.player.fallDistance, 0.01F) : -1;
+         int mace = this.first > 0.0F ? this.second(e, this.first, this.fallen(), 0.01F) : -1;
          return mace >= 0 ? mace : this.then.is(0) ? Pvp.bestMace(e, 0) : (this.then.is(1) ? Inv.hotbar(x -> x.is(ItemTags.SWORDS)) : (this.old >= 0 ? this.old : Inv.selected()));
       }
 
@@ -1881,8 +1881,23 @@ public final class Pvp {
 
       /** Rechnet den Fall voraus: {in wie vielen Ticks der erste Schlag geht, in wie vielen der letzte}. Beides -1: gar nicht. */
       private int[] plan(LivingEntity e) {
-         Fall f = this.slam(e, this.falling.value ? this.fall.get() : -1.0);
+         Fall f = this.slam(e, this.falling.value ? this.least() : -1.0);
          return new int[]{f.first(), f.last()};
+      }
+
+      /** So tief muss ich gefallen sein. Nach einem Treffer mit dem Streitkolben mindestens so weit, dass er wieder richtig zuschlägt. */
+      private double least() {
+         return Double.isNaN(this.peak) ? this.fall.get() : Math.max(1.5, this.fall.get());
+      }
+
+      /** So tief bin ich gefallen. Ein Treffer mit dem Streitkolben fängt den Fall auf, danach zählt nur noch, was ich neu falle. */
+      private double fallen() {
+         return Double.isNaN(this.peak) ? mc.player.fallDistance : Math.min(mc.player.fallDistance, this.peak - mc.player.getY());
+      }
+
+      /** Wann er in der Luft in Reichweite ist, egal wie tief ich bis dahin gefallen bin. */
+      private Fall reach(LivingEntity e) {
+         return this.slam(e, this.falling.value ? 0.0 : -1.0);
       }
 
       /** least: nötige Fallhöhe, unter 0 auch am Boden. */
@@ -1991,7 +2006,7 @@ public final class Pvp {
          Vec3 eye = mc.player.getEyePosition();
          AABB box = mc.player.getBoundingBox();
          boolean ground = mc.player.onGround();
-         double fallen = mc.player.fallDistance;
+         double fallen = this.fallen();
          double pull = mc.player.hasEffect(net.minecraft.world.effect.MobEffects.SLOW_FALLING) ? 0.01 : 0.08;
          int first = -1;
          int last = -1;
@@ -2042,7 +2057,7 @@ public final class Pvp {
 
          boolean using = mc.player.isUsingItem() && mc.player.getUseItem() == s;
          Fall stab = this.stab(e, s, left(s));
-         Fall slam = this.slam(e, this.fall.get());
+         Fall slam = this.slam(e, this.least());
          // Weit weg stimmt der Schaden nur ungefähr. Anlegen kostet nichts, entschieden wird erst kurz vorher
          boolean far = stab.first() > 1;
          float raw = (float)stab.raw(), hp = Dmg.health(e), poke = Dmg.soak(raw + (far ? 3.0F : 0.0F), e, s), sure = far ? 0.0F : SURE;
@@ -2122,21 +2137,39 @@ public final class Pvp {
 
       /** Wohin der Blick jetzt schon muss, damit das Fadenkreuz in k Ticks auf dem Gegner liegt. */
       private Vec3 aim(LivingEntity e, int k) {
-         Vec3 v = mc.player.getDeltaMovement();
-         Vec3 move = Vec3.ZERO;
+         AABB b = Human.box(e, k).inflate(-0.12).move(way(k).scale(-1.0));
+         return b.contains(mc.player.getEyePosition()) ? b.getCenter() : Act.closest(b);
+      }
 
-         for (int i = 0; i < k && !mc.player.onGround(); i++) {
-            move = move.add(v);
-            v = new Vec3(v.x * 0.91, (v.y - 0.08) * 0.98, v.z * 0.91);
+      /** So weit komme ich in den nächsten k Ticks, im Fallen höchstens bis zum Boden. */
+      private static Vec3 way(int k) {
+         if (mc.player.onGround()) {
+            Vec3 s = Act.step();
+            return new Vec3(s.x * k, 0.0, s.z * k);
          }
 
-         AABB b = Human.box(e, k).inflate(-0.12).move(move.scale(-1.0));
-         return b.contains(mc.player.getEyePosition()) ? b.getCenter() : Act.closest(b);
+         Vec3 v = mc.player.getDeltaMovement(), all = Vec3.ZERO;
+         AABB box = mc.player.getBoundingBox();
+         double pull = mc.player.hasEffect(net.minecraft.world.effect.MobEffects.SLOW_FALLING) ? 0.01 : 0.08;
+
+         for (int i = 0; i < k; i++) {
+            Vec3 s = Entity.collideBoundingBox(mc.player, v, box, mc.level, java.util.List.of());
+            all = all.add(s);
+            if (s.y != v.y) {
+               break;
+            }
+
+            box = box.move(s);
+            v = new Vec3(v.x * 0.91, (v.y - pull) * 0.98, v.z * 0.91);
+         }
+
+         return all;
       }
 
       private void look(LivingEntity e, int k) {
          if (this.auto.value && this.turn.value) {
-            Vec3 to = this.aim(e, k);
+            // Gedreht wird erst nach dem Schritt aus diesem Tick, also schon von dort aus
+            Vec3 to = this.aim(e, k).add(way(1));
             Rot.look(() -> e.isAlive() ? to : null, 1100.0, 0.3, 14, k);
          }
       }
@@ -2169,7 +2202,7 @@ public final class Pvp {
             && (!this.players.value || var1 instanceof Player)
             && !Pvp.wings()
             && Dmg.raised(e, 0) >= 0
-            && (!this.falling.value || !mc.player.onGround() && !(mc.player.fallDistance < this.fall.get()))) {
+            && (!this.falling.value || !mc.player.onGround() && !(this.fallen() < this.least()))) {
             int axe = axe();
             if (axe >= 0 && this.weapon(e) >= 0) {
                this.remember();
@@ -2233,8 +2266,8 @@ public final class Pvp {
          this.state = IDLE;
       }
 
-      /** Ein Treffer mit dem Streitkolben fängt den Fall auf, danach zählt nur noch, was ich neu falle. */
-      private boolean caught() {
+      /** Merkt sich, wo mich ein Treffer mit dem Streitkolben aufgefangen hat und wie hoch es danach wieder ging. */
+      private void watch() {
          double y = mc.player.getY();
          double v = mc.player.getDeltaMovement().y;
          if (mc.player.onGround()) {
@@ -2245,12 +2278,11 @@ public final class Pvp {
 
          this.vy = v;
          this.peak = Math.max(this.peak, y);
-         return this.peak - y < Math.max(1.5, this.fall.get());
       }
 
       @Override
       public void onTick() {
-         boolean caught = this.caught();
+         this.watch();
          this.spearBack();
          this.steer();
          if (Pvp.wings()) {
@@ -2271,12 +2303,12 @@ public final class Pvp {
                Inv.select(this.weapon(this.target));
                this.timer = p[0];
                this.look(this.target, p[0]);
-            } else if (end || --this.timer <= 0 && (this.first <= 0.0F || this.second(this.target, this.first, mc.player.fallDistance, this.need) >= 0)) {
+            } else if (end || --this.timer <= 0 && (this.first <= 0.0F || this.second(this.target, this.first, this.fallen(), this.need) >= 0)) {
                this.slam(end || Inv.changed() || Inv.selected() != this.weapon(this.target));
             } else {
                this.look(this.target, 1);
             }
-         } else if (!this.auto.value || mc.gui.screen() != null || this.falling.value && (caught || mc.player.onGround() || mc.player.getDeltaMovement().y >= 0.0) || !this.fly()) {
+         } else if (!this.auto.value || mc.gui.screen() != null || this.falling.value && (mc.player.onGround() || mc.player.getDeltaMovement().y >= 0.0) || !this.fly()) {
             if (this.armed > 0 && --this.armed == 0) {
                this.end();
             }
@@ -2304,15 +2336,20 @@ public final class Pvp {
             return false;
          }
 
-         this.look(e, Math.max(1, p[0]));
          int up = Dmg.raised(e, p[0]);
          int axe = up >= 0 ? axe() : -1;
          int slot = axe >= 0 && this.weapon(e) >= 0 ? axe : Pvp.bestMace(e, 0);
+         boolean stun = slot >= 0 && slot == axe;
+         if (stun) {
+            // Die Axt braucht keine Fallhöhe, nur der Streitkolben danach. So bleibt für ihn auch bei einem kurzen Fall noch ein Tick
+            p[0] = Math.max(this.reach(e).first(), p[0] - this.delay.i());
+         }
+
+         this.look(e, Math.max(1, p[0]));
          if (slot < 0) {
             return true;
          }
 
-         boolean stun = slot == axe;
          // Hältst du den Speer selbst angelegt, muss er weg sein, bevor er trifft
          ItemStack s = mc.player.getMainHandItem();
          int poke = Pvp.spear(s) && mc.player.isUsingItem() && this.spear.value ? this.stab(e, s, left(s)).first() : -1;
@@ -2326,6 +2363,11 @@ public final class Pvp {
             Pvp.busy = Math.max(Pvp.busy, 2);
          }
 
+         if (LOG && p[0] <= 3) {
+            System.out.println(String.format(java.util.Locale.ROOT, "[SLAM] %d Schlag in %d bis %d, gefallen %.2f, Schild seit %d (benutzt %s %d, Verzögerung %d, vor ihm %s), %s, trifft %s, fehlt %.0f Grad", allahclient.util.Inv.now(), p[0], p[1], mc.player.fallDistance, up, e.isUsingItem(), e.getTicksUsingItem(),
+               Spots.lag(), Dmg.front(e), stun ? "Axt" : "Streitkolben", Act.aimsAt(e, this.range.get() + 0.2, false), Rot.angleTo(this.aim(e, 0))));
+         }
+
          if (p[0] == 0 && (up == -1 || up == 0) && p[1] > this.delay.i() && axe() >= 0) {
             // Er hebt den Schild gerade hoch, genau jetzt ist es auf der Kippe. Einen Tick später nimmt ihm die Axt den Schild sicher ab
             return true;
@@ -2335,7 +2377,9 @@ public final class Pvp {
             // Mit Schild braucht es danach noch einen Tick für den zweiten Schlag
             boolean late = p[1] <= (stun ? this.delay.i() : 0);
             boolean ready = stun || this.falling.value || allahclient.util.Pace.charge(true) >= 0.9F;
-            if (ready && this.aimed(e, late) && this.gate.go(p[1] - (stun ? this.delay.i() : 0))) {
+            int slack = p[1] - (stun ? this.delay.i() : 0);
+            // Gleich ist sein Schild oben: jetzt oder gar nicht
+            if (ready && this.aimed(e, late) && this.gate.go(!stun && up > -99 ? Math.min(slack, -up - 1) : slack)) {
                this.remember();
                this.target = e;
                if (stun) {

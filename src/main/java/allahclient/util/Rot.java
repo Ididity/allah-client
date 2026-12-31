@@ -120,6 +120,10 @@ public final class Rot {
          Rot.smooth = Compat.clamp(smooth, 0.0, 1.0);
          Rot.prio = prio;
          ttl = 2;
+         if (fresh) {
+            restYaw = restPitch = 0.0;
+         }
+
          if (t != null && mc.player != null) {
             float[] a = angles(t);
             if (fresh || Math.hypot(Mth.wrapDegrees(a[0] - aimYaw), a[1] - aimPitch) > 15.0) {
@@ -167,9 +171,9 @@ public final class Rot {
    private static long quits, wakes, rolls;
    private static Module idle;
 
-   /** Bei diesen Modulen muss jede Drehung sitzen: Taps, Laufen von selbst und alles, was mich rettet. Und wer um seinen Gegner kreist, verlöre ihn sonst. */
+   /** Bei diesen Modulen muss jede Drehung sitzen: Taps, Laufen von selbst und alles, was mich rettet, auch der Streitkolben im Fallen. Und wer um seinen Gegner kreist, verlöre ihn sonst. */
    private static boolean must(Module m) {
-      return m == null || m instanceof allahclient.modules.Crystal.AutoTTap || m instanceof allahclient.modules.Pvp.AutoClutch
+      return m == null || m instanceof allahclient.modules.Crystal.AutoTTap || m instanceof allahclient.modules.Pvp.AutoClutch || m instanceof allahclient.modules.Pvp.StunSlam
          || m instanceof allahclient.modules.Fight.Extinguish || m instanceof allahclient.modules.World.Scaffold || m.getClass().getEnclosingClass() == allahclient.modules.Baritone.class
          || m instanceof allahclient.modules.Combat.KillAura && allahclient.core.Modules.get(allahclient.modules.Movement.TargetStrafe.class).active();
    }
@@ -242,8 +246,9 @@ public final class Rot {
    /** Der Blick springt sofort dorthin und bleibt da, das Bild gleitet hinterher. Für Schläge, bei denen es auf genau diesen Tick ankommt. */
    public static void snap(float yaw, float pitch) {
       float y = mc.player.getYRot(), p = mc.player.getXRot();
-      mc.player.setYRot(y + Mth.wrapDegrees(yaw - y));
-      mc.player.setXRot(Compat.clamp(pitch, -90.0F, 90.0F));
+      mc.player.setYRot(y + notched(Mth.wrapDegrees(yaw - y)));
+      mc.player.setXRot(Compat.clamp(p + notched(pitch - p), -90.0F, 90.0F));
+      restYaw = restPitch = 0.0;
       glide(y, p);
       ttl = 0;
       vy = vp = ay = ap = 0.0;
@@ -373,8 +378,8 @@ public final class Rot {
             }
          }
 
-         double dy = Mth.wrapDegrees(a[0] - p.getYRot());
-         double dp = a[1] - p.getXRot();
+         double dy = Mth.wrapDegrees(a[0] - p.getYRot()) - restYaw;
+         double dp = a[1] - p.getXRot() - restPitch;
          double dist = Math.hypot(dy, dp);
          double left = (due - now) / 1.0E9;
          if (left <= 0.0 && dist > 4.0) {
@@ -462,10 +467,23 @@ public final class Rot {
       };
    }
 
+   /** So viel vom Weg fehlt noch, weil die Maus nur ganze Schritte kennt. */
+   private static double restYaw, restPitch;
+
+   /** Eine Maus dreht nur in ganzen Schritten, wie groß die sind, sagt die Empfindlichkeit. Dazwischen bleibt auch hier kein Blick stehen. */
+   public static float notched(double way) {
+      double s = mc.options.sensitivity().get() * 0.6F + 0.2F, n = s * s * s * 8.0;
+      return (float)(Math.rint(way / (n * 0.15F)) * n) * 0.15F;
+   }
+
    private static void turn(double yaw, double pitch) {
       LocalPlayer p = mc.player;
-      float y = (float)yaw;
-      float np = Compat.clamp((float)(p.getXRot() + pitch), -90.0F, 90.0F);
+      restYaw += yaw;
+      restPitch += pitch;
+      float y = notched(restYaw), x = notched(restPitch);
+      restYaw -= y;
+      restPitch -= x;
+      float np = Compat.clamp(p.getXRot() + x, -90.0F, 90.0F);
       p.setYRot(p.getYRot() + y);
       p.yRotO += y;
       p.xRotO = p.xRotO + (np - p.getXRot());

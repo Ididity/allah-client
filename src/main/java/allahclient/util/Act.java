@@ -356,12 +356,12 @@ public final class Act {
    static void check() {
       if (put != null && mc.player != null) {
          double ms = (System.nanoTime() - putAt) / 1.0E6;
-         if (ms > LATE && !putKnown) {
+         if (ms > LATE && !putKnown && !Takt.held()) {
             Care.doubt();
          }
 
          if (DEBUG) {
-            System.out.println("[SETZEN] " + Inv.now() + " raus mit " + mc.player.getYRot() + " " + mc.player.getXRot() + (meets(put, true) ? "" : " DANEBEN") + (putKnown ? " bekannt" : " neu") + " nach " + Math.round(ms * 10.0) / 10.0 + " ms" + (Care.on() ? ", erst hinschauen" : ""));
+            System.out.println("[SETZEN] " + Inv.now() + " raus mit " + mc.player.getYRot() + " " + mc.player.getXRot() + (meets(put, true) ? "" : " DANEBEN") + (putKnown ? " bekannt" : " neu") + " nach " + Math.round(ms * 10.0) / 10.0 + " ms" + (Takt.held() ? " zusammen" : "") + (Care.on() ? ", erst hinschauen" : ""));
          }
       }
 
@@ -504,6 +504,7 @@ public final class Act {
          BlockPos at = state(var0.getBlockPos()).canBeReplaced() ? var0.getBlockPos() : var0.getBlockPos().relative(var0.getDirection());
          boolean empty = block && state(at).canBeReplaced();
          clicking = true;
+         Takt.together();
          InteractionResult var2;
 
          try {

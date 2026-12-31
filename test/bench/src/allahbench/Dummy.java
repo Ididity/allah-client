@@ -234,7 +234,13 @@ final class Dummy extends ServerPlayer {
       int t = this.totems(), cool = this.damageCooldownTime;
       String with = s.getWeaponItem() == null ? "-" : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getWeaponItem().getItem()).getPath();
       double fallen = s.getEntity() == null ? 0.0 : s.getEntity().fallDistance;
+      if (Boolean.getBoolean("bench.trace")) {
+         net.minecraft.world.phys.Vec3 at = s.getSourcePosition();
+         System.out.println(String.format(java.util.Locale.ROOT, "[BENCH] TREFFER %s roh %.1f, Schild %s seit %d, Kopf %.0f, er %.2f %.2f %.2f, Quelle %s, Schutz %d, letzter %.1f", with, raw, this.getItemBlockingWith(), this.getTicksUsingItem(), this.getYHeadRot(), this.getX(), this.getY(), this.getZ(), at == null ? "-" : String.format(java.util.Locale.ROOT, "%.2f %.2f %.2f", at.x, at.y, at.z), cool, this.lastHurt));
+      }
+
       boolean ok = super.hurtServer(l, s, raw);
+      if (Boolean.getBoolean("bench.trace")) System.out.println("[BENCH] TREFFER danach " + ok + " Leben " + before + " > " + (this.getHealth() + this.getAbsorptionAmount()) + ", gezählt " + this.lastHurt + ", Wirkung " + this.getActiveEffects() + ", Schutz " + this.damageCooldownTime);
       Bench.struck(s.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION));
       this.hurts.add(new Hurt(Sync.cycle, s.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION), raw, before, this.getHealth() + this.getAbsorptionAmount(), this.totems() < t, !this.isAlive(), cool, with, fallen));
       return ok;

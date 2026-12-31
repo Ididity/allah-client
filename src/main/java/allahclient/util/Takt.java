@@ -1,5 +1,9 @@
 package allahclient.util;
 
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundClientTickEndPacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+
 /**
  * Alles, was ich tue, geht in der Reihenfolge von Minecraft selbst zum Server: erst der Platz in der Leiste, dann höchstens eine Handlung, dann mein
  * Schritt. Zwischen dem Schritt und dem nächsten Tick geht nichts raus, das wartet bis dahin.
@@ -21,6 +25,7 @@ public final class Takt {
       open = true;
       acted = false;
       keys = false;
+      waits = held = false;
    }
 
    /** Gleich geht mein Schritt raus. */
@@ -31,6 +36,32 @@ public final class Takt {
          Rot.went();
          Inv.step();
       }
+   }
+
+   private static boolean waits;
+   private static boolean held;
+
+   /**
+    * Was ab jetzt rausgeht, wartet auf meinen Schritt aus demselben Tick und kommt mit ihm zusammen an. Hängt es unterwegs dazwischen auch nur kurz,
+    * rechnet der Server den Klick sonst noch mit meinem alten Blick.
+    */
+   static void together() {
+      waits = open;
+   }
+
+   /** Geht dieses Paket sofort raus? */
+   public static boolean goes(Packet<?> p) {
+      if (waits && (p instanceof ServerboundMovePlayerPacket || p instanceof ServerboundClientTickEndPacket)) {
+         waits = false;
+      }
+
+      held |= waits;
+      return !waits;
+   }
+
+   /** Hat in diesem Tick wirklich etwas auf den Schritt gewartet? */
+   static boolean held() {
+      return held;
    }
 
    /** Geschlagen, benutzt, gesetzt oder abgebaut. */

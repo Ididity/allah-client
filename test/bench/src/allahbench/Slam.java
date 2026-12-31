@@ -100,7 +100,7 @@ final class Slam {
       Sync.down = mine - mine / 2;
       c.runOnClient(mc -> {
          try {
-            latency.invoke(mc.getConnection().getPlayerInfo(mc.player.getUUID()), mine * 50);
+            Bench.ping(mc, mine);
             PlayerInfo he = mc.getConnection().getPlayerInfo(new UUID(id + 1L, 4712L));
             if (he != null) latency.invoke(he, human ? ping * 50 + 3 + id % 23 : 0);
             charge.setInt(mc.player, 100);
@@ -172,7 +172,8 @@ final class Slam {
             }
          }
 
-         foe.yaw(guard == 2 ? yaw + 180.0F : yaw);
+         // Nie genau um 180 Grad: Da rechnet das Spiel acos(-1.0000001), und der Schild hält plötzlich von allen Seiten
+         foe.yaw(guard == 2 ? yaw + 175.0F : yaw);
          boolean up = guard == 0 || guard == 2 || guard == 3 && at[0] >= 0 && me.getY() - foe.getY() < 9.0;
          if (up && !foe.isUsingItem() && !foe.getCooldowns().isOnCooldown(foe.getOffhandItem())) {
             foe.startUsingItem(InteractionHand.OFF_HAND);

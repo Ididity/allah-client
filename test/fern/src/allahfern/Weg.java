@@ -11,12 +11,13 @@ final class Weg extends io.netty.channel.ChannelDuplexHandler {
       this.half = ms * 500000L;
    }
 
-   /** Nach so vielen Klicks von hundert kommt mein Blick 20 ms zu spät an, so wie bei einem kurzen Ruckler im Netz. */
+   /** Nach so vielen Klicks von hundert kommt mein Blick 20 ms zu spät an, so wie bei einem kurzen Ruckler im Netz. Was zusammen rausgeht, kommt aber auch zusammen an. */
    private static final double LATE = Double.parseDouble(System.getProperty("fern.spaet", "0"));
 
    private static final class Late extends io.netty.channel.ChannelDuplexHandler {
       private final java.util.ArrayDeque<Object[]> queue = new java.util.ArrayDeque<>();
       private boolean hold;
+      private boolean alone;
 
       @Override
       public void write(io.netty.channel.ChannelHandlerContext x, Object o, io.netty.channel.ChannelPromise done) throws Exception {
@@ -26,7 +27,15 @@ final class Weg extends io.netty.channel.ChannelDuplexHandler {
          }
 
          x.write(o, done);
-         if (o instanceof net.minecraft.network.protocol.game.ServerboundUseItemOnPacket && Math.random() * 100.0 < LATE) {
+         alone = o instanceof net.minecraft.network.protocol.game.ServerboundUseItemOnPacket || alone && !(o instanceof net.minecraft.network.protocol.game.ServerboundMovePlayerPacket);
+      }
+
+      @Override
+      public void flush(io.netty.channel.ChannelHandlerContext x) {
+         x.flush();
+         boolean click = alone;
+         alone = false;
+         if (click && !hold && Math.random() * 100.0 < LATE) {
             hold = true;
             Fern.log("Der Blick zu diesem Klick kommt zu spät an");
             // Der Klick selbst geht gleich raus, alles danach 20 ms später in derselben Reihenfolge
@@ -39,6 +48,37 @@ final class Weg extends io.netty.channel.ChannelDuplexHandler {
       }
    }
 
+   /** Schreibt mit, was ab einem Klick bis zum Schritt danach rausgeht. */
+   private static final boolean LIST = Boolean.getBoolean("fern.pakete");
+
+   private static final class List extends io.netty.channel.ChannelDuplexHandler {
+      private StringBuilder now;
+      private long from;
+
+      @Override
+      public void write(io.netty.channel.ChannelHandlerContext x, Object o, io.netty.channel.ChannelPromise done) throws Exception {
+         x.write(o, done);
+         if (now == null && o instanceof net.minecraft.network.protocol.game.ServerboundUseItemOnPacket) {
+            now = new StringBuilder();
+            from = System.nanoTime();
+         }
+
+         if (now != null) {
+            now.append(' ').append(o.getClass().getSimpleName().replace("Serverbound", "").replace("Packet", "")).append('@').append((System.nanoTime() - from) / 100000L / 10.0);
+            if (o instanceof net.minecraft.network.protocol.game.ServerboundClientTickEndPacket) {
+               Fern.log("Raus:" + now);
+               now = null;
+            }
+         }
+      }
+
+      @Override
+      public void flush(io.netty.channel.ChannelHandlerContext x) {
+         x.flush();
+         if (now != null) now.append(" |");
+      }
+   }
+
    static void on(int ms) throws Exception {
       net.minecraft.network.Connection c = Minecraft.getInstance().getConnection().getConnection();
       for (java.lang.reflect.Field f : net.minecraft.network.Connection.class.getDeclaredFields()) {
@@ -47,6 +87,7 @@ final class Weg extends io.netty.channel.ChannelDuplexHandler {
             io.netty.channel.ChannelPipeline p = ((io.netty.channel.Channel)f.get(c)).pipeline();
             if (ms > 0) p.addFirst("fernweg", new Weg(ms));
             if (LATE > 0.0) p.addLast("fernspaet", new Late());
+            if (LIST) p.addLast("fernliste", new List());
          }
       }
    }
@@ -56,8 +97,22 @@ final class Weg extends io.netty.channel.ChannelDuplexHandler {
       x.executor().schedule(() -> { x.fireChannelRead(o); x.fireChannelReadComplete(); }, half, TimeUnit.NANOSECONDS);
    }
 
+   private java.util.List<Object[]> out = new java.util.ArrayList<>();
+
    @Override
    public void write(io.netty.channel.ChannelHandlerContext x, Object o, io.netty.channel.ChannelPromise done) {
-      x.executor().schedule(() -> { x.writeAndFlush(o, done); }, half, TimeUnit.NANOSECONDS);
+      out.add(new Object[]{o, done});
+   }
+
+   @Override
+   public void flush(io.netty.channel.ChannelHandlerContext x) {
+      java.util.List<Object[]> all = out;
+      out = new java.util.ArrayList<>();
+      if (!all.isEmpty()) {
+         x.executor().schedule(() -> {
+            for (Object[] q : all) x.write(q[0], (io.netty.channel.ChannelPromise)q[1]);
+            x.flush();
+         }, half, TimeUnit.NANOSECONDS);
+      }
    }
 }

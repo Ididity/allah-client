@@ -644,7 +644,8 @@ public final class Dmg {
    /** So viele Ticks schützt ihn sein Schild schon, wenn mein Schlag ankommt, der in k Ticks rausgeht. Unter 0: noch nicht oder gar nicht. */
    public static int raised(LivingEntity e, int k) {
       net.minecraft.world.item.component.BlocksAttacks b = e.isUsingItem() ? e.getUseItem().get(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS) : null;
-      return b == null || k <= 0 && !front(e) ? -99 : e.getTicksUsingItem() + Spots.lag() - 1 + k - b.blockDelayTicks();
+      // Ich schlage am Anfang vom Tick, seine Uhr steht da noch auf dem letzten
+      return b == null || k <= 0 && !front(e) ? -99 : e.getTicksUsingItem() + Spots.lag() + k - b.blockDelayTicks();
    }
 
    /** Stehe ich vor ihm? Von hinten hält ein Schild nichts ab. Was auf der Kippe ist, zählt als vorne: Bin ich fast genau über ihm, dreht er sich in einem Tick ganz herum. */

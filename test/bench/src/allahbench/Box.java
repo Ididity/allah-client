@@ -152,7 +152,7 @@ public final class Box {
       Sync.down = mine - mine / 2;
       c.runOnClient(mc -> {
          try {
-            latency.invoke(mc.getConnection().getPlayerInfo(mc.player.getUUID()), mine * 50);
+            Bench.ping(mc, mine);
          } catch (ReflectiveOperationException e) {
             throw new RuntimeException(e);
          }

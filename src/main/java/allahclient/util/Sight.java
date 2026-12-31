@@ -68,8 +68,8 @@ public final class Sight {
    /** Sofort wieder zusammen, zum Beispiel beim Beenden. */
    public static void drop() {
       if (on && mc.player != null && mc.level == world) {
-         mc.player.setYRot(mc.player.getYRot() + Mth.wrapDegrees(yaw - mc.player.getYRot()));
-         mc.player.setXRot(pitch);
+         mc.player.setYRot(mc.player.getYRot() + Rot.notched(Mth.wrapDegrees(yaw - mc.player.getYRot())));
+         mc.player.setXRot(Compat.clamp(mc.player.getXRot() + Rot.notched(pitch - mc.player.getXRot()), -90.0F, 90.0F));
       }
 
       on = false;

@@ -123,7 +123,7 @@ final class Stab {
       Sync.down = mine - mine / 2;
       c.runOnClient(mc -> {
          try {
-            latency.invoke(mc.getConnection().getPlayerInfo(mc.player.getUUID()), mine * 50);
+            Bench.ping(mc, mine);
             PlayerInfo he = mc.getConnection().getPlayerInfo(new UUID(id + 1L, 4713L));
             if (he != null) latency.invoke(he, human ? ping * 50 + 3 + id % 23 : 0);
             charge.setInt(mc.player, 100);

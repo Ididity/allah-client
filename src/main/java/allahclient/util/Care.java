@@ -2,6 +2,7 @@ package allahclient.util;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -12,8 +13,11 @@ import net.minecraft.world.level.block.state.BlockState;
 final class Care {
    /** So viele saubere Klicks lang. */
    private static final int AFTER = 12;
+   /** Auch die ersten Klicks auf einem Server: Der braucht für den allerersten viel länger und rechnet ihn sonst noch mit dem alten Blick. */
+   private static final int FIRST = 5;
    private static final List<Laid> laid = new ArrayList<>();
    private static int left;
+   private static Object server;
    /** Nur für Tests: immer vorsichtig. */
    private static final boolean ALWAYS = Boolean.getBoolean("allahclient.vorsicht");
 
@@ -45,6 +49,13 @@ final class Care {
    }
 
    static void tick() {
+      Object now = Minecraft.getInstance().getConnection();
+      if (now != server) {
+         server = now;
+         laid.clear();
+         left = FIRST;
+      }
+
       laid.removeIf(l -> {
          if (Spots.done(l.click)) {
             if (Act.state(l.at).canBeReplaced() && !l.is.canBeReplaced()) {

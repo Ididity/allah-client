@@ -20,7 +20,7 @@ Ziel: Triple, D-Tap und Auto Fullbox klappen auf echten Servern, ohne dass der S
 | 1. Bei niedrigem Ping wieder so genau schätzen wie in 1.9.21, wann der Gegner nach dem Schlag abhebt | geschrieben und getestet, kommt mit 1.9.22 |
 | 2. Ein einziger verspäteter Crystal darf die Verzögerung nicht lange verfälschen. Auch an Blockklicks messen, Ausreißer ignorieren, alte Werte früher vergessen | geschrieben und getestet, kommt mit 1.9.22 |
 | 3. Lehnt der Server einen Block oder Crystal ab: merken, neu versuchen oder sauber abbrechen. Nichts darf nur bei einem selbst zu sehen sein | geschrieben und getestet, kommt mit 1.9.22 |
-| 4. Stun Slam: Auf dem Weg zum Gegner soll die Bewegung ruhiger und natürlicher aussehen | geschrieben, noch nicht mit der Fassung davor verglichen |
+| 4. Stun Slam: Auf dem Weg zum Gegner soll die Bewegung ruhiger und natürlicher aussehen | geschrieben und getestet, kommt mit 1.9.22 |
 | 5. Bewegungen allgemein ruhiger und natürlicher also kommplett menschlich
 
 Regeln: Triple höchstens 3 Crystals und normalerweise 2 Obsidian, D-Tap höchstens 2 Crystals, kein Airplace.
@@ -73,6 +73,9 @@ Zwei echte Clients, Schwierigkeit schwer, volle Netherite-Rüstung, Rückstoß-S
 
 - `RotationPlace`: Kommt das Bewegungs-Paket mehr als etwa 15 ms nach dem Klick an, zählt nur der alte Blick. Danach prüft Grim eine Weile jeden Klick streng, und nach fünf Verstößen verwirft er den Block. Lokal mit 90 ms entstanden so sieben Geisterblöcke und gleich darauf `AirLiquidPlace` beim Crystal, angefangen hat es mit einem einzigen Paket, das 13 ms zu spät war. Der Client merkt sich das (`Care`): Nach einem späten Paket oder einem verworfenen Block schaut er erst hin und klickt einen Tick später, bis zwölf Klicks sauber waren.
 - `Reach`, `Hitboxes`, `EntityPierce`: Danach zählt ein paar Schläge lang nur der alte Blick. Der Schlag auf den Crystal wird verworfen, bei einem selbst war er aber schon weg (`Gone`: er taucht wieder auf und wird noch einmal geschlagen). Gesprengt wird nur noch, wenn auch der zuletzt gesendete Blick den Crystal trifft.
+- Seit dem 31. Dezember gehen Klick und Schritt zusammen raus (`Takt.together`, `ConnectionMixin`): Der Klick wartet höchstens ein paar Millisekunden auf den Schritt aus demselben Tick, dann kann unterwegs nichts mehr dazwischenkommen. Lokal mit 40 % künstlichen Rucklern kam kein einziger Klick mehr zu spät an, vorher einer von zehn.
+- Beim allerersten Block nach einem Serverstart braucht Grim selbst 30 ms, danach kamen immer ein paar Meldungen hinterher. Darum sind die ersten fünf Klicks auf jedem Server vorsichtig (`Care.FIRST`).
+- Eine Maus dreht nur in ganzen Schritten, je nach Empfindlichkeit. Seit dem 31. Dezember hält sich auch der Client daran (`Rot.notched`), der Blick ist dadurch bis zu einem halben Schritt neben dem Ziel.
 - Seit die Klicks am Anfang vom Tick kommen, zielte die Kamera einen Schritt zu weit voraus. Behoben (`Rot.lead`, `Rot.stride`).
 - Reicht die Zeit, klickt T-Tap immer erst einen Tick nach dem Hinschauen (`Planner.brief`). Am Prüfstand kostet das nichts: 70 von 100 mit drei Pops, ohne 71, dazu mit engerer Sichtlinie 73, je zwei Läufe, ein Lauf schwankt um 4.
 
@@ -81,6 +84,15 @@ Zwei echte Clients, Schwierigkeit schwer, volle Netherite-Rüstung, Rückstoß-S
 `Act.use` klickt nur, wenn das Fadenkreuz die Seite wirklich trifft. Sonst dreht es sich selbst hin (`Act.turning()` sagt dann: gleich noch einmal). Bei allem außer Crystals und Auto Clutch (`Act.swift`) muss außerdem der Server den Blick schon kennen. Wer sich dabei bewegt, schaut dafür zwei Schritte voraus (`Act.early`) und hält den Blick dann einen Tick still (`Act.still`). Ein neues Modul muss also auf das Ergebnis von `Act.use` achten: Falsch und `Act.turning()` heißt, dass noch nichts passiert ist.
 
 Test: `-Dallahclient.vorsicht=true` macht auch die Taps immer so vorsichtig.
+
+### Module laufen am Anfang vom Tick
+
+Seit 1.9.22 entscheidet ein Modul, bevor der eigene Schritt und der Schritt des Gegners aus diesem Tick gerechnet sind. Zwei Sachen gehen dabei leicht schief:
+
+- Ein Ziel, das vom eigenen Auge aus gerechnet ist, muss um den eigenen Schritt verschoben werden, denn gedreht wird erst danach (`Rot.lead`, bei Stun Slam `way(1)`).
+- Eine Uhr, die man beim Gegner abliest, steht noch auf dem Tick davor. Was man jetzt schickt, kommt einen Tick später an (`Dmg.raised`).
+
+An beidem lag es, dass Stun Slam zwischendurch nur noch halb so oft traf (siehe unten).
 
 ### Perlen und Windkugeln
 
@@ -113,6 +125,13 @@ schlägt er manchmal fünf- oder sechsmal hintereinander (`Crystal.retry`, `outl
 | dasselbe bei hohem Ping | 52 von 59 | 41 von 59 |
 | D-Tap, Server lehnt 12 % ab | 59 von 59 | |
 
+| Stun Slam (`-Dbench.slam=true`) | 174 von 180 | 1.9.21: 180 von 180 |
+| Speer und Streitkolben, beide Totems (`-Dbench.stich=true`) | 37 von 42 | 1.9.21: 36 von 42 |
+| nur der Streitkolben möglich | 37 von 37 | 1.9.21: 36 von 37 |
+
+- Bei Stun Slam fehlen sechs Runden: Schild oben und mehr als 25 Blöcke gefallen, da ist er nur einen einzigen Tick lang in Reichweite. 1.9.21 schlug dann mit Axt und Streitkolben im selben Tick zu. Das macht der Client mit Absicht nicht mehr.
+- Einzelne Runden ansehen: `-Dbench.only=8,60 -Dbench.trace=true -Dallahclient.slamtrace=true`. `TREFFER` zeigt, was der Server aus dem Schlag gemacht hat.
+- Der Prüfstand rechnete bis zum 31. Dezember am Anfang einer Runde noch mit dem Ping aus der Runde davor. Bei höherem eigenem Ping kam darum zu wenig heraus. Mit der Korrektur sind es 74 und 76 von 100 mit drei Pops (vorher 71 und 72). Zahlen von davor nicht damit vergleichen.
 - In echter Zeit nur auf ruhigem Rechner messen, mindestens zweimal 16 Kämpfe.
 - Prüfungen im Spiel nie gleichzeitig mit dem Prüfstand laufen lassen: Der Speicher reicht nicht, dann fallen sie um, obwohl alles stimmt.
 - Einzelne Modul-Prüfungen: `-Dbench.module=true -Dbench.modul=Scaffold,Air_Place` (Komma trennt, `_` ist ein Leerzeichen, `Scaffold:_schräg` nimmt nur diese eine). `-Dbench.mal=20` wiederholt jede und zeigt „x von 20“, `-Dbench.modlog=true` schreibt jeden Tick mit und dazu, was auf dem Server gerade fliegt. Mit `CLIENTJAR=<jar>` baut `test/bench/build.sh` gegen eine andere Fassung.

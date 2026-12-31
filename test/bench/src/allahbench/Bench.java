@@ -253,6 +253,24 @@ public final class Bench implements FabricClientGameTest {
       events.clear();
    }
 
+   /** Mein Ping in dieser Runde. Ein echter Server hat nicht alle paar Sekunden einen anderen, darum gilt das in der Runde davor Gemessene nicht mehr. */
+   static void ping(Minecraft mc, int ticks) throws ReflectiveOperationException {
+      latency.invoke(mc.getConnection().getPlayerInfo(mc.player.getUUID()), ticks * 50);
+
+      try {
+         for (String f : new String[]{"trips", "acks"}) {
+            java.lang.reflect.Field g = allahclient.util.Spots.class.getDeclaredField(f);
+            g.setAccessible(true);
+            Object o = g.get(null);
+            java.lang.reflect.Field n = o.getClass().getDeclaredField("n");
+            n.setAccessible(true);
+            n.setInt(o, 0);
+         }
+      } catch (NoSuchFieldException e) {
+         // Bis 1.9.21 merkte er selbst, dass der Ping nicht mehr passt
+      }
+   }
+
    static final java.util.List<Long> events = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
 
    /** Schlag oder Explosion hat ihn erreicht. */
@@ -717,7 +735,7 @@ public final class Bench implements FabricClientGameTest {
       Sync.down = v.down + more;
       c.runOnClient(mc -> {
          try {
-            latency.invoke(mc.getConnection().getPlayerInfo(mc.player.getUUID()), (v.up + v.down + 2 * more) * 50);
+            ping(mc, v.up + v.down + 2 * more);
             PlayerInfo he = v.kind == 0 ? null : mc.getConnection().getPlayerInfo(new UUID(v.id + 1L, 4711L));
             if (he != null) latency.invoke(he, v.kind == 1 ? 0 : (v.in + v.out) * 50 + 3 + v.id % 23);
             charge.setInt(mc.player, 100);
