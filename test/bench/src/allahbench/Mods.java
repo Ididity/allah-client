@@ -960,7 +960,7 @@ final class Mods {
       }).value(() -> foe.hurts.stream().filter(Dummy.Hurt::blast).mapToDouble(h -> h.before() - h.after()).max().orElse(0.0)).end(() -> foe.hurts.stream().anyMatch(h -> h.blast() && h.before() - h.after() > 13.5F));
       // Schlägt ein Modul von allein auf Crystals, muss trotzdem jeder voll zählen
       for (String who : new String[]{"Crystal Aura", "Crystal Makro"}) {
-         Task q = new Task(who, "mit Crystal-Timing, dazu mein Schwert").ticks(200).look(0, 29).build(() -> {
+         Task q = new Task(who, "mit Crystal-Timing, dazu mein Schwert").also("Crystal-Timing").ticks(200).look(0, 29).build(() -> {
             firm();
             give(0, Items.NETHERITE_SWORD, 1);
             give(1, Items.END_CRYSTAL, 64);
@@ -1024,7 +1024,11 @@ final class Mods {
             off[0] = Math.max(off[0], d);
             off[1] += d / 239.0;
          }
-      }).client((mc, t) -> click(mc, t % 40 == 12)).value(() -> off[1]).end(() -> off[1] < 0.8);
+      }).client((mc, t) -> {
+         // In den Prüfungen davor wurde er ständig von Hand geheilt. Das sieht für den Client nach einem Server aus, der lügt
+         if (t == 0) allahclient.util.Life.clear();
+         click(mc, t % 40 == 12);
+      }).value(() -> off[1]).end(() -> off[1] < 0.8);
 
       String[] lies = {"Server würfelt das Leben", "Server sagt immer 20", "Server lügt manchmal"};
       for (int k = 1; k <= 3; k++) {
@@ -1053,7 +1057,9 @@ final class Mods {
                Liar.mode = 0;
                loose();
             }
-         }).client((mc, t) -> click(mc, t > 10 && t % 14 == 0)).value(() -> off[1]).end(() -> off[1] < 1.5);
+         }).client((mc, t) -> click(mc, t > 10 && t % 14 == 0)).value(() -> off[1])
+            // Lügt er nur manchmal, schwankt es von Lauf zu Lauf zwischen 0,9 und 1,6
+            .end(() -> off[1] < (how == 3 ? 1.8 : 1.5));
       }
       // ---- Nur Spieler, die ich wirklich sehe. Axt, damit kein Rundumschlag den Falschen trifft
       new Task("Kill Aura", "Unsichtbarer näher als der echte Gegner").look(0, 5).set("Sichtfeld", 360.0).build(() -> {

@@ -20,7 +20,9 @@ public class CrystalTiming extends Module {
    private final Setting.Num least = this.num("Nur ab diesem Schaden", 3.0, 0.0, 20.0, 0.5, "").tip("Macht der Crystal beim Gegner weniger Schaden, wird nicht gewartet");
    private Entity crystal;
    private LivingEntity prey;
-   private long until;
+   private long until, since;
+   /** So lange schützt ihn sein letzter Treffer noch. */
+   private int left;
    /** Der zurückgehaltene Schlag geht gerade raus. */
    private static boolean now;
 
@@ -91,6 +93,8 @@ public class CrystalTiming extends Module {
       m.crystal = e;
       m.prey = p;
       m.until = tick + left + 2L;
+      m.since = tick;
+      m.left = left;
       return true;
    }
 
@@ -101,9 +105,16 @@ public class CrystalTiming extends Module {
          return;
       }
 
+      int left = Dmg.protectedFor(this.prey);
+      if (left > this.left && Inv.now() - this.since < 2L * this.most.i()) {
+         // Inzwischen hat ihn noch jemand getroffen, der Schutz fängt von vorne an. Trifft ihn ständig einer, wartet der Crystal aber nicht ewig
+         this.until = Inv.now() + left + 2L;
+      }
+
+      this.left = left;
       if (c.isRemoved() || c.level() != mc.level || Act.distance(c) > mc.player.entityInteractionRange()) {
          this.crystal = null;
-      } else if (Inv.now() >= this.until || Dmg.protectedFor(this.prey) <= 0) {
+      } else if (Inv.now() >= this.until || left <= 0) {
          this.crystal = null;
          now = true;
 

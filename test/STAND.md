@@ -8,7 +8,7 @@ Stand 31. Dezember. Online ist 1.9.21. Der Quellcode von 1.9.22 liegt auf `main`
 2. `EntityPierce`: Kam in Runde 7 noch vor, obwohl die Sperre schon drin war. Mit dem öffentlichen Grim und einer nachgebauten Prüfung kam sie lokal in fünf Läufen kein einziges Mal, der Grim auf dem Server ist aber eine neuere, nicht öffentliche Fassung. Vermutung: Er sieht den Gegner ein bis drei Ticks später als der Client. Jeder Crystal-Schlag steht jetzt als `[SCHLAG]` im Protokoll, mit allen Positionen. Damit lässt sich jede Meldung zuordnen.
 3. Danach gegen einen echten Spieler, der sich bewegt und zurückschlägt.
 4. Offenes Inventar: vier Prüfungen „wartet, solange das Inventar offen ist“, dann alle Modul-Prüfungen einmal (`q.sh <name> 0 999 -Dbench.module=true`).
-5. Repariert am 31. Dezember, vorher gingen sie seit der neuen Klick-Regel nicht mehr: Air Place, Auto Farm, Chest Aura, KB Replace, Pearl Catch, Scaffold, Shield Drain, Litematica Placer (Verstärker), Auto Fackel, Target Strafe. Alle 137 Modul-Prüfungen laufen jetzt mindestens so gut wie mit 1.9.21. Weiter offen, auch in 1.9.21 schon: Crystal Makro mit Crystal-Timing und eigenem Schwert (119), Gegner-Karte „Befehl heilt ihn ganz“ (121).
+5. Repariert am 31. Dezember, vorher gingen sie seit der neuen Klick-Regel nicht mehr: Air Place, Auto Farm, Chest Aura, KB Replace, Pearl Catch, Scaffold, Shield Drain, Litematica Placer (Verstärker), Auto Fackel, Target Strafe. Alle 137 Modul-Prüfungen laufen jetzt, auch die beiden, die in 1.9.21 schon durchfielen: Beim Crystal Makro (119) war Crystal-Timing von der Prüfung davor aus, bei der Gegner-Karte (121) hielt der Client den Server wegen der Prüfung davor für einen Lügner. Dabei gefunden: Trifft jemand den Gegner, während ein Crystal schon wartet, fing Crystal-Timing nicht neu an zu zählen.
 6. Alles bauen und prüfen: `fertig22.sh`, `exe22.sh`, `gotest22.sh`, `schnell22.sh`. README: Überschrift auf „Neu in 1.9.22“. In `hoch22.sh` den Commit eintragen, aus dem gebaut wurde. `hoch22.sh`, dann commit und push, dann `online22.sh`.
 
 ## Auftrag für das nächste Mal
@@ -65,7 +65,7 @@ Zwei echte Clients, Schwierigkeit schwer, volle Netherite-Rüstung, Rückstoß-S
 - Die geschätzte Verzögerung blieb in Runde 3 und 4 durchgehend richtig, vorher hing sie minutenlang zu hoch.
 - In Runde 3 hielt der Client den gerade geheilten Gegner manchmal für fast tot und nahm zu schwache Crystals. Daran lagen alle vier Fehlversuche. Behoben (`Life`), in Runde 4 stimmte das Leben in jedem Kampf.
 - Ab Runde 5 laufen beide Clients auf dem PC statt bei GitHub, darum der niedrige Ping. Grim meldete vor dem Takt 213 bis 634 Sachen pro Sitzung, in Runde 5 und 6 noch 6 und 4, in Runde 7 waren es 17. Davon sind nur zwei `EntityPierce` gelesen, der Rest ist offen.
-- Warum Runde 7 schlechter war als Runde 6, ist nicht geklärt: Die Fehlversuche 4, 6, 8, 9 und 10 lagen dicht beieinander. Bei den Sprung-Runden kam außerdem ein dritter Spieler direkt dazu.
+- Warum Runde 7 schlechter war als Runde 6: Der einzige Unterschied war die Sperre für `EntityPierce`, und der Plan wusste nichts von ihr. Der Crystal stand, durfte aber nicht hochgehen, solange der Gegner davor war („Sprengen: Er ist noch im Weg“), und dann war er gelandet. Örtlich lagen zwei von vier Fehlversuchen daran. Seit dem 31. Dezember plant er nur Stellen, an denen das nicht passiert (`Planner.shields`). Ob das auch die Fehlversuche in Runde 7 waren, steht im Protokoll auf dem PC (`lauf3.log`), das ist noch nicht nachgesehen. Bei den Sprung-Runden kam außerdem ein dritter Spieler direkt dazu.
 - „0 Geisterblöcke“ zählte nur Blöcke. Crystals, die der Server noch hatte und der Client nicht mehr, wurden bis Runde 7 nicht gezählt. Seitdem stehen sie als „davon unsichtbar“ in jeder Zeile.
 - Der Ping ist jedes Mal anders, weil die Rechner von GitHub woanders stehen. Runden mit verschiedenem Ping darum nicht direkt vergleichen.
 
@@ -75,6 +75,7 @@ Zwei echte Clients, Schwierigkeit schwer, volle Netherite-Rüstung, Rückstoß-S
 - `Reach`, `Hitboxes`, `EntityPierce`: Danach zählt ein paar Schläge lang nur der alte Blick. Der Schlag auf den Crystal wird verworfen, bei einem selbst war er aber schon weg (`Gone`: er taucht wieder auf und wird noch einmal geschlagen). Gesprengt wird nur noch, wenn auch der zuletzt gesendete Blick den Crystal trifft.
 - Seit dem 31. Dezember gehen Klick und Schritt zusammen raus (`Takt.together`, `ConnectionMixin`): Der Klick wartet höchstens ein paar Millisekunden auf den Schritt aus demselben Tick, dann kann unterwegs nichts mehr dazwischenkommen. Lokal mit 40 % künstlichen Rucklern kam kein einziger Klick mehr zu spät an, vorher einer von zehn.
 - Beim allerersten Block nach einem Serverstart braucht Grim selbst 30 ms, danach kamen immer ein paar Meldungen hinterher. Darum sind die ersten fünf Klicks auf jedem Server vorsichtig (`Care.FIRST`).
+- Bekam eine laufende Drehung plötzlich mehr Zeit, zum Beispiel nach einem Schlag, schwang der Blick erst weit in die falsche Richtung (Kill Aura mit Target Strafe: bis zu 26 Grad, danach war der Gegner aus dem Sichtfeld). Seit dem 31. Dezember bremst er sofort ab (`Rot.apply`, `planned`): kein einziger Tick mehr in die falsche Richtung, vorher einer pro Kampf.
 - Eine Maus dreht nur in ganzen Schritten, je nach Empfindlichkeit. Seit dem 31. Dezember hält sich auch der Client daran (`Rot.notched`), der Blick ist dadurch bis zu einem halben Schritt neben dem Ziel.
 - Seit die Klicks am Anfang vom Tick kommen, zielte die Kamera einen Schritt zu weit voraus. Behoben (`Rot.lead`, `Rot.stride`).
 - Reicht die Zeit, klickt T-Tap immer erst einen Tick nach dem Hinschauen (`Planner.brief`). Am Prüfstand kostet das nichts: 70 von 100 mit drei Pops, ohne 71, dazu mit engerer Sichtlinie 73, je zwei Läufe, ein Lauf schwankt um 4.
@@ -132,10 +133,11 @@ schlägt er manchmal fünf- oder sechsmal hintereinander (`Crystal.retry`, `outl
 - Bei Stun Slam fehlen sechs Runden: Schild oben und mehr als 25 Blöcke gefallen, da ist er nur einen einzigen Tick lang in Reichweite. 1.9.21 schlug dann mit Axt und Streitkolben im selben Tick zu. Das macht der Client mit Absicht nicht mehr.
 - Einzelne Runden ansehen: `-Dbench.only=8,60 -Dbench.trace=true -Dallahclient.slamtrace=true`. `TREFFER` zeigt, was der Server aus dem Schlag gemacht hat.
 - Der Prüfstand rechnete bis zum 31. Dezember am Anfang einer Runde noch mit dem Ping aus der Runde davor. Bei höherem eigenem Ping kam darum zu wenig heraus. Mit der Korrektur sind es 74 und 76 von 100 mit drei Pops (vorher 71 und 72). Zahlen von davor nicht damit vergleichen.
+- Mit der Regel „beim Sprengen darf er nicht davor stehen“ im Plan: 77 von 100 mit drei Pops statt 74, je vier Läufe. Örtlich gegen Grim 14 von 18, mit Sprung 3 von 3, D-Tap 7 von 7.
+- Ausprobiert und wieder verworfen: den Schutz nach einem Treffer nach der echten Zeit statt nach Ticks zu zählen. Örtlich nur noch 10 von 18, weil ein Crystal manchmal mit Absicht noch im Schutz hochgehen soll.
 - In echter Zeit nur auf ruhigem Rechner messen, mindestens zweimal 16 Kämpfe.
 - Prüfungen im Spiel nie gleichzeitig mit dem Prüfstand laufen lassen: Der Speicher reicht nicht, dann fallen sie um, obwohl alles stimmt.
 - Einzelne Modul-Prüfungen: `-Dbench.module=true -Dbench.modul=Scaffold,Air_Place` (Komma trennt, `_` ist ein Leerzeichen, `Scaffold:_schräg` nimmt nur diese eine). `-Dbench.mal=20` wiederholt jede und zeigt „x von 20“, `-Dbench.modlog=true` schreibt jeden Tick mit und dazu, was auf dem Server gerade fliegt. Mit `CLIENTJAR=<jar>` baut `test/bench/build.sh` gegen eine andere Fassung.
-- „Crystal Makro, mit Crystal-Timing, dazu mein Schwert“ fällt am Prüfstand durch, mit der Fassung davor genauso. Noch nicht untersucht.
 
 ## Servertest
 

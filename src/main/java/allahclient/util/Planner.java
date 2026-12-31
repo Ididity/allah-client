@@ -808,7 +808,7 @@ public final class Planner {
             }
 
             try {
-               if (this.boxFar(m, s) > hit * hit || !this.sight(0, t, m, this.view(0, t), s) || !this.clicks(0, i, s)) {
+               if (this.boxFar(m, s) > hit * hit || !this.sight(0, t, m, s) || !this.clicks(0, i, s)) {
                   continue;
                }
 
@@ -1990,7 +1990,7 @@ public final class Planner {
       this.grid.add(s.pos());
 
       try {
-         return his && e.seen(cx, cy, cz) < a - 0.01F || mine && (m.seen(cx, cy, cz) < b - 0.01F || !this.sight(l - 1, t, m, this.view(l - 1, t), this.was[l]));
+         return his && e.seen(cx, cy, cz) < a - 0.01F || mine && (m.seen(cx, cy, cz) < b - 0.01F || !this.sight(l - 1, t, m, this.was[l]));
       } finally {
          this.grid.fill(add);
       }
@@ -2744,7 +2744,7 @@ public final class Planner {
             return SKIP;
          }
 
-         if (!this.sight(l, t, m, this.view(l, t), s)) {
+         if (!this.sight(l, t, m, s)) {
             return this.no(l, 4);
          }
 
@@ -3657,27 +3657,42 @@ public final class Planner {
       return t0 <= t1;
    }
 
+   /**
+    * Ist er beim Sprengen davor? Wo ihn der Server dabei sieht, weiß ich nur ungefähr: irgendwo zwischen der Stelle, an der er eben noch war, und
+    * der letzten Meldung. Act.clear sprengt erst, wenn er auf dem ganzen Weg nicht in der Linie ist, also gilt das auch hier. Sonst steht der
+    * Crystal da und geht nicht hoch, bevor er landet.
+    */
+   private boolean shields(int l, int k, double ox, double oy, double oz, double px, double py, double pz) {
+      for (int j = k - 1; j <= k + 2; j++) {
+         if (cuts(this.view(l, j), ox, oy, oz, px, py, pz)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
    /** Kann ich den Crystal in diesem Tick treffen, ohne dass er oder ein Block davor ist? */
-   private boolean sight(int l, int k, Flight m, Flight e, Spot s) {
-      return this.sight(l, k, m, e, s, null) != null;
+   private boolean sight(int l, int k, Flight m, Spot s) {
+      return this.sight(l, k, m, s, null) != null;
    }
 
    /** Wo am Crystal ich beim Sprengen hinschauen muss. Bis dahin sind er und ich ja schon wieder woanders. */
    public Vec3 peek(Shot s) {
       int k = Math.max(0, Math.min(N, s.at));
-      Flight m = this.own(0, k), e = this.view(0, k);
-      Vec3 look = Rot.look(), stay = this.stay(k, m, e, s.spot, look);
-      return stay != null ? stay : this.sight(0, k, m, e, s.spot, look);
+      Flight m = this.own(0, k);
+      Vec3 look = Rot.look(), stay = this.stay(k, m, s.spot, look);
+      return stay != null ? stay : this.sight(0, k, m, s.spot, look);
    }
 
    /** Liegt der Blick, so wie er ist, dann auch auf dem Crystal? Dann muss sich die Kamera gar nicht bewegen. */
-   private Vec3 stay(int k, Flight m, Flight e, Spot s, Vec3 look) {
+   private Vec3 stay(int k, Flight m, Spot s, Vec3 look) {
       double ox = m.x, oy = m.y + m.eye, oz = m.z;
       Vec3 eye = new Vec3(ox, oy, oz);
       // Etwas kleiner, als er ist: Am Rand rutscht der Blick beim Laufen leicht ab
       net.minecraft.world.phys.AABB c = new net.minecraft.world.phys.AABB(s.cx - 0.85, s.cy + 0.05, s.cz - 0.85, s.cx + 0.85, s.cy + 1.85, s.cz + 0.85);
       Vec3 p = c.contains(eye) ? null : c.clip(eye, eye.add(look.scale(this.reach - 0.05))).orElse(null);
-      if (p == null || cuts(e, ox, oy, oz, p.x, p.y, p.z) || this.hidden(0, k, ox, oy, oz, p.x, p.y, p.z, s.live) || !this.grid.looks(ox, oy, oz, p.x, p.y, p.z)) {
+      if (p == null || this.shields(0, k, ox, oy, oz, p.x, p.y, p.z) || this.hidden(0, k, ox, oy, oz, p.x, p.y, p.z, s.live) || !this.grid.looks(ox, oy, oz, p.x, p.y, p.z)) {
          return null;
       }
 
@@ -3685,7 +3700,7 @@ public final class Planner {
    }
 
    /** Mit look: von allen freien Stellen die, zu der es am wenigsten zu drehen ist. */
-   private Vec3 sight(int l, int k, Flight m, Flight e, Spot s, Vec3 look) {
+   private Vec3 sight(int l, int k, Flight m, Spot s, Vec3 look) {
       double ox = m.x, oy = m.y + m.eye, oz = m.z;
       double most = (this.reach - 0.05) * (this.reach - 0.05), near = -2.0;
       Vec3 best = null;
@@ -3704,7 +3719,7 @@ public final class Planner {
          if (Math.abs(d) > 1.0E-7) t = Math.max(t, Math.min((s.cy - oy) / d, (s.cy + 2.0 - oy) / d));
          double ix = ox + (px - ox) * t, iy = oy + (py - oy) * t, iz = oz + (pz - oz) * t;
          double far = (ix - ox) * (ix - ox) + (iy - oy) * (iy - oy) + (iz - oz) * (iz - oz);
-         if (far <= most && !cuts(e, ox, oy, oz, ix, iy, iz) && !this.hidden(l, k, ox, oy, oz, ix, iy, iz, s.live) && this.grid.looks(ox, oy, oz, ix, iy, iz)) {
+         if (far <= most && !this.shields(l, k, ox, oy, oz, ix, iy, iz) && !this.hidden(l, k, ox, oy, oz, ix, iy, iz, s.live) && this.grid.looks(ox, oy, oz, ix, iy, iz)) {
             if (look == null) {
                return Vec3.ZERO;
             }

@@ -356,6 +356,9 @@ public final class Rot {
       }
    }
 
+   /** So lange hatte der Blick im letzten Bild noch bis zum Ziel. */
+   private static double planned;
+
    private static void apply(long now, double dt) {
       LocalPlayer p = mc.player;
       Vec3 t = target == null ? null : target.get();
@@ -395,6 +398,21 @@ public final class Rot {
             left = dt;
          }
 
+         // Ist der Blick schon unterwegs und hat auf einmal viel mehr Zeit, kommt eine Hand trotzdem gleich an, statt daran vorbei oder erst in die falsche Richtung zu schwingen
+         double fast = dist < 1.0E-6 ? 0.0 : ((vy - wy / dt) * dy + (vp - wp / dt) * dp) / dist;
+         if (fast > 1.0) {
+            left = Math.min(left, Math.max(0.05, 2.2 * dist / fast));
+         } else if (fast < -20.0) {
+            left = Math.min(left, Math.max(0.1, 1.5 * duration(dist)));
+         }
+
+         if (left > planned) {
+            double k = planned / left;
+            ay *= k * k;
+            ap *= k * k;
+         }
+
+         planned = Math.max(dt, left - dt);
          // Leichter Bogen, der zum Ziel hin verschwindet
          double by = dy - dp * curve;
          double bp = dp + dy * curve;
