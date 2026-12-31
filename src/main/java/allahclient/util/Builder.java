@@ -55,10 +55,11 @@ public final class Builder {
                return Builder.Result.WAIT;
             }
 
-            if (Act.wary() && !Act.known(hit)) {
-               // Auf diesem Block bleiben, bis auch der Server den Blick kennt. Sonst springt die Kamera jeden Tick zum nächsten
-               return Builder.Result.WAIT;
-            }
+         }
+
+         if (!Act.ready(hit)) {
+            // Auf diesem Block bleiben, bis auch der Server den Blick kennt. Sonst springt die Kamera jeden Tick zum nächsten
+            return Builder.Result.WAIT;
          }
 
          Inv.select(slot);

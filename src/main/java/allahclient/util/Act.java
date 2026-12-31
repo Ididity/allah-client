@@ -275,23 +275,50 @@ public final class Act {
       mc.player.setSprinting(true);
    }
 
-   /** Baut diesen Block weiter ab, so wie mit gedrückter Maustaste: nur wenn der Blick ihn wirklich trifft, und von der Seite, die er trifft. */
+   /** Wohin ich schaue, um diesen Block abzubauen: auf eine Stelle, die ich von hier sehe. */
+   public static Vec3 dig(BlockPos b) {
+      BlockHitResult h = touch(b);
+      return h != null ? h.getLocation() : core(b);
+   }
+
+   /** Baut diesen Block weiter ab, so wie mit gedrückter Maustaste: nur wenn das Fadenkreuz wirklich auf ihm liegt, und von der Seite, die es trifft. */
    public static boolean mine(BlockPos b) {
+      turning = false;
       Vec3 eye = mc.player.getEyePosition();
-      BlockHitResult h = AABB.clip(java.util.List.of(new AABB(BlockPos.ZERO)), eye, eye.add(Rot.look().scale(mc.player.blockInteractionRange())), b);
-      if (h == null || Takt.full()) {
+      BlockHitResult at = touch(b);
+      // Steckt er ganz hinter anderen, reicht es, wenn der Blick durch ihn hindurchgeht
+      BlockHitResult h = at != null ? under(b) : AABB.clip(java.util.List.of(new AABB(BlockPos.ZERO)), eye, eye.add(Rot.look().scale(mc.player.blockInteractionRange())), b);
+      if (h == null) {
+         toward(at != null ? at.getLocation() : core(b));
          return false;
       }
 
-      mc.gameMode.continueDestroyBlock(b, h.getDirection());
-      Compat.punch();
+      if (Takt.full()) {
+         return false;
+      }
+
+      dig(b, h.getDirection());
       return true;
    }
 
-   /** Trifft der Blick, der mit diesem Schritt rausgeht, den angeklickten Block, und steht da überhaupt einer? */
-   private static boolean meets(BlockHitResult h) {
+   private static long dug = -1L;
+
+   /** Ein Tick abbauen. */
+   static void dig(BlockPos b, Direction side) {
+      dug = Inv.now();
+      mc.gameMode.continueDestroyBlock(b, side);
+      Compat.punch();
+   }
+
+   /** Baut in diesem Tick ein Modul etwas ab? Das Spiel sieht keine gedrückte Taste und bräche es sonst jeden Tick wieder ab. */
+   public static boolean digs() {
+      return dug == Inv.now();
+   }
+
+   /** Trifft der Blick, der mit diesem Schritt rausgeht, den angeklickten Block, und steht da überhaupt einer? air: Es darf auch keiner da stehen. */
+   private static boolean meets(BlockHitResult h, boolean air) {
       BlockPos b = h.getBlockPos();
-      if (state(b).isAir() || state(b).getBlock() instanceof net.minecraft.world.level.block.LiquidBlock) {
+      if (!air && (state(b).isAir() || state(b).getBlock() instanceof net.minecraft.world.level.block.LiquidBlock)) {
          return false;
       }
 
@@ -334,14 +361,129 @@ public final class Act {
          }
 
          if (DEBUG) {
-            System.out.println("[SETZEN] " + Inv.now() + " raus mit " + mc.player.getYRot() + " " + mc.player.getXRot() + (meets(put) ? "" : " DANEBEN") + (putKnown ? " bekannt" : " neu") + " nach " + Math.round(ms * 10.0) / 10.0 + " ms" + (Care.on() ? ", erst hinschauen" : ""));
+            System.out.println("[SETZEN] " + Inv.now() + " raus mit " + mc.player.getYRot() + " " + mc.player.getXRot() + (meets(put, true) ? "" : " DANEBEN") + (putKnown ? " bekannt" : " neu") + " nach " + Math.round(ms * 10.0) / 10.0 + " ms" + (Care.on() ? ", erst hinschauen" : ""));
          }
       }
 
       put = null;
    }
 
+   private static boolean turning;
+
+   /** Ging der letzte Klick nur deshalb noch nicht raus, weil der Blick erst hin muss? Dann im nächsten Tick denselben noch einmal versuchen. */
+   public static boolean turning() {
+      return turning;
+   }
+
+   /** Schaut dorthin, wo gleich geklickt oder abgebaut wird. Dreht das Modul nicht schon selbst, bleibt das Bild stehen, und nur der Kopf geht hin. */
+   private static void toward(Vec3 to) {
+      turning = true;
+      if (!Rot.self()) {
+         Sight.hold();
+      }
+
+      Rot.help(() -> to);
+   }
+
+   /** So weit komme ich in diesem Tick ungefähr. */
+   public static Vec3 step() {
+      Vec3 m = new Vec3(mc.player.getX() - mc.player.xo, 0.0, mc.player.getZ() - mc.player.zo);
+      double up = !mc.player.onGround() ? mc.player.getDeltaMovement().y : mc.options.keyJump.isDown() ? 0.42 : 0.0;
+      return m.lengthSqr() > 9.0 ? new Vec3(0.0, up, 0.0) : new Vec3(m.x, up, m.z);
+   }
+
+   /** Und so weit im Tick danach. */
+   public static Vec3 after(Vec3 step) {
+      return new Vec3(step.x, mc.player.onGround() && step.y == 0.0 ? 0.0 : (step.y - 0.08) * 0.98, step.z);
+   }
+
+   /** Vorsichtig klicken: Der Server erfährt den Blick mit einem Schritt, und nach diesem Schritt muss er stimmen. Dann bleibt er still, bis im nächsten Tick geklickt wird. */
+   private static void ahead(BlockHitResult want) {
+      turning = true;
+      if (!Rot.self()) {
+         Sight.hold();
+      }
+
+      Vec3 eye = mc.player.getEyePosition().add(step());
+      BlockHitResult h = ray(eye);
+      if (h.getType() == Type.BLOCK && h.getBlockPos().equals(want.getBlockPos()) && h.getDirection() == want.getDirection() && open(eye, h.getLocation(), null)) {
+         still();
+      } else {
+         // Steht jemand davor, dann daneben auf dieselbe Seite
+         BlockHitResult free = touch(want) != null ? want : touch(want.getBlockPos(), want.getDirection());
+         early((free != null ? free : want).getLocation(), Rot.pace());
+      }
+   }
+
+   /** Der Blick bleibt genau so. */
+   public static void still() {
+      float yaw = mc.player.getYRot(), pitch = mc.player.getXRot();
+      Rot.help(() -> Rot.far(yaw, pitch));
+   }
+
+   /** Dreht so, dass der Blick nach meinen nächsten beiden Schritten genau dorthin zeigt. Den ersten Schritt danach kennt ihn dann auch der Server. */
+   public static void early(Vec3 to, double pace) {
+      Vec3 step = step(), v = to.subtract(mc.player.getEyePosition().add(step).add(after(step)));
+      float yaw = (float)Math.toDegrees(Math.atan2(-v.x, v.z)), pitch = (float)-Math.toDegrees(Math.atan2(v.y, Math.hypot(v.x, v.z)));
+      // Kleine Wege schafft jede Hand in einem Tick, und nur dann passt es auf den Punkt
+      boolean near = Math.hypot(Mth.wrapDegrees(yaw - mc.player.getYRot()) * Math.cos(Math.toRadians(pitch)), pitch - mc.player.getXRot()) < 20.0;
+      Rot.help(() -> Rot.far(yaw, pitch), near ? 1400.0 : pace, 0.0, near ? 1.0 : 0.0);
+   }
+
+   private static BlockHitResult ray(Vec3 eye) {
+      return mc.level.clip(new ClipContext(eye, eye.add(Rot.look().scale(mc.player.blockInteractionRange())), Block.OUTLINE, Fluid.NONE, mc.player));
+   }
+
+   /** Bei diesen Modulen zählt jeder Tick. Alle anderen melden dem Server immer erst den Blick und klicken dann. */
+   private static boolean swift(allahclient.core.Module m) {
+      Class<?> c = m == null ? null : m.getClass().getEnclosingClass();
+      return m == null || c == allahclient.modules.Crystal.class || c == allahclient.modules.Explosive.class || m instanceof allahclient.modules.Pvp.AutoClutch;
+   }
+
+   /** Womit genau geklickt wird: da, wo das Fadenkreuz liegt. Null: Der Blick zeigt noch nicht auf diese Seite, oder der Server kennt ihn noch nicht. Dann geht er jetzt hin. */
+   private static BlockHitResult line(BlockHitResult want, InteractionHand hand, boolean air) {
+      // Ein Crystal kommt immer oben drauf, egal auf welche Seite man klickt
+      boolean any = hand != null && mc.player.getItemInHand(hand).is(net.minecraft.world.item.Items.END_CRYSTAL);
+      BlockHitResult seen = air ? null : under(want.getBlockPos()), hit = seen != null && (any || seen.getDirection() == want.getDirection()) ? seen : want;
+      boolean slow = Care.on() || !swift(allahclient.core.Modules.current);
+      if (meets(hit, air) && (air || hit == seen || touch(want) == null) && (!slow || known(hit))) {
+         return hit;
+      }
+
+      if (slow && !air) {
+         ahead(want);
+      } else {
+         toward(want.getLocation());
+      }
+
+      return null;
+   }
+
+   /** Passt der Blick schon für diesen Klick? Wenn nicht, geht er jetzt hin. So kommt das Item erst in die Hand, wenn wirklich geklickt wird. */
+   public static boolean ready(BlockHitResult want) {
+      turning = false;
+      return line(want, null, false) != null;
+   }
+
+   /** Falsch: Es ging kein Klick raus, oder er hat nichts bewirkt. Was von beidem, sagt {@link #turning()}. */
    public static boolean use(BlockHitResult var0, InteractionHand var1) {
+      return use(var0, var1, false);
+   }
+
+   /** Klickt auch dorthin, wo gar kein Block ist. Nur für die Module, bei denen das dransteht. */
+   public static boolean useAir(BlockHitResult h, InteractionHand hand) {
+      return use(h, hand, true);
+   }
+
+   /** Ein gemerkter Klick. Das Modul hält ihn schon für erledigt, darum wartet er selbst noch kurz, bis der Blick da ist. */
+   private static void again(BlockHitResult want, InteractionHand hand, boolean air, int more) {
+      if (!use(want, hand, air) && turning && more > 0) {
+         later(() -> again(want, hand, air, more - 1));
+      }
+   }
+
+   private static boolean use(BlockHitResult want, InteractionHand var1, boolean air) {
+      turning = false;
       if (Eat.keepsHand()) {
          return false;
       }
@@ -349,15 +491,12 @@ public final class Act {
       if (!Takt.free() && !LATER.isEmpty()) {
          return false;
       } else if (!Takt.free() || Inv.blocked()) {
-         later(() -> use(var0, var1));
+         later(() -> again(want, var1, air, 6));
          return true;
-      } else if (!meets(var0)) {
-         // Der Blick zeigt (noch) nicht auf diesen Block, zum Beispiel weil er sich weitergedreht hat: von Hand ginge so kein Klick. Erst hinschauen
-         Rot.look(var0::getLocation, 900.0, 0.2, 20);
-         return false;
-      } else if (Care.on() && !known(var0)) {
-         // Zuletzt hat der Server so einen Klick verworfen: diesmal erst den Blick melden, dann klicken
-         Rot.look(var0::getLocation, 900.0, 0.2, 20);
+      }
+
+      BlockHitResult var0 = line(want, var1, air);
+      if (var0 == null) {
          return false;
       } else {
          net.minecraft.world.item.ItemStack held = mc.player.getItemInHand(var1);
@@ -512,10 +651,19 @@ public final class Act {
       return legitHit(var0, false);
    }
 
+   /** Wo ich klicke, damit hier ein Block hinkommt: am liebsten auf eine Fläche, die ich wirklich sehe, sonst an irgendeinen Nachbarn. */
+   public static BlockHitResult spot(BlockPos p) {
+      BlockHitResult h = handHit(p, true);
+      h = h != null ? h : handHit(p, false);
+      return h != null ? h : placeHit(p);
+   }
+
    /** Liegt zwischen Auge und Punkt kein anderes Wesen? In Vanilla träfe der Klick sonst das. */
    public static boolean open(Vec3 to, Entity ignore) {
-      Vec3 eye = mc.player.getEyePosition();
+      return open(mc.player.getEyePosition(), to, ignore);
+   }
 
+   private static boolean open(Vec3 eye, Vec3 to, Entity ignore) {
       for (Entity e : mc.level.getEntities(mc.player, new AABB(eye, to).inflate(1.0), x -> x != ignore && !x.isSpectator() && x.isPickable())) {
          AABB b = e.getBoundingBox().inflate(e.getPickRadius());
          if (b.contains(eye) || b.clip(eye, to).isPresent()) {
@@ -538,10 +686,48 @@ public final class Act {
       return h.getType() == Type.BLOCK && h.getBlockPos().equals(want.getBlockPos()) && (want.isInside() || h.getDirection() == want.getDirection()) && open(h.getLocation(), null) ? h : null;
    }
 
-   /** Wo man diesen Block von hier aus anklicken würde, auch wenn er flach ist, zum Beispiel ein Verstärker. */
+   /** Wo man diesen Block von hier aus anklicken würde, auch wenn er flach oder schmal ist, zum Beispiel ein Verstärker oder eine Kiste. */
    public static BlockHitResult touch(BlockPos b) {
+      return touch(b, null);
+   }
+
+   /** side: nur auf dieser Seite. */
+   public static BlockHitResult touch(BlockPos b, Direction side) {
       net.minecraft.world.phys.shapes.VoxelShape s = state(b).getShape(mc.level, b);
-      return s.isEmpty() ? null : touch(new BlockHitResult(s.bounds().getCenter().add(b.getX(), b.getY(), b.getZ()), Direction.UP, b, true));
+      if (s.isEmpty()) {
+         return null;
+      }
+
+      Vec3 eye = mc.player.getEyePosition();
+      AABB a = s.bounds().move(b);
+      double hx = a.getXsize() / 2.0, hy = a.getYsize() / 2.0, hz = a.getZsize() / 2.0, near = Double.MAX_VALUE;
+      BlockHitResult best = null;
+
+      for (Direction d : side == null ? Direction.values() : new Direction[]{side}) {
+         Vec3 mid = a.getCenter().add(d.getStepX() * hx, d.getStepY() * hy, d.getStepZ() * hz);
+         if (eye.subtract(mid).dot(Vec3.atLowerCornerOf(d.getUnitVec3i())) < 0.01) {
+            continue;
+         }
+
+         for (double[] g : FACE) {
+            double u = off(b, d.ordinal(), g[0]) * 2.0, v = off(b, d.ordinal() + 8, g[1]) * 2.0;
+            Vec3 p = switch (d.getAxis()) {
+               case X -> mid.add(0.0, u * hy, v * hz);
+               case Y -> mid.add(u * hx, 0.0, v * hz);
+               case Z -> mid.add(u * hx, v * hy, 0.0);
+            };
+            double w = Rot.angleTo(p) + 12.0 * Math.max(Math.abs(u), Math.abs(v));
+            if (w < near && p.distanceTo(eye) <= mc.player.blockInteractionRange()) {
+               BlockHitResult h = touch(new BlockHitResult(p, d, b, false));
+               if (h != null) {
+                  near = w;
+                  best = h;
+               }
+            }
+         }
+      }
+
+      return best;
    }
 
    private static final long SEED = System.nanoTime() * 0x9E3779B97F4A7C15L;
@@ -617,9 +803,12 @@ public final class Act {
 
    /** entities: Auch ein Wesen im Weg zählt. */
    public static BlockHitResult aimed(BlockPos b, boolean entities) {
-      Vec3 eye = mc.player.getEyePosition();
-      BlockHitResult h = mc.level
-         .clip(new ClipContext(eye, eye.add(Rot.look().scale(mc.player.blockInteractionRange())), Block.OUTLINE, Fluid.NONE, mc.player));
+      return aimed(b, entities, mc.player.getEyePosition());
+   }
+
+   /** eye: von hier aus gesehen, mit dem Blick von jetzt. */
+   public static BlockHitResult aimed(BlockPos b, boolean entities, Vec3 eye) {
+      BlockHitResult h = ray(eye);
       if (h.getType() != Type.BLOCK || !state(b).canBeReplaced()) {
          return null;
       }

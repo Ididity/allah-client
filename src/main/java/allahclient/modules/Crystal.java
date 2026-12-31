@@ -177,15 +177,18 @@ public final class Crystal {
          return Human.pause(base);
       }
 
-      private void cover() {
+      /** Schutzblock zwischen mich und den Anker. Wahr: Der Blick ist noch auf dem Weg dorthin. */
+      private boolean cover() {
          Direction var1 = Direction.getApproximateNearest(mc.player.getX() - this.pos.getX() - 0.5, 0.0, mc.player.getZ() - this.pos.getZ() - 0.5);
          BlockPos var2 = this.pos.relative(var1);
          int var3 = Inv.hotbar(var1x -> var1x.getItem() instanceof BlockItem var2x && this.cover.has(var2x.getBlock()));
-         BlockHitResult var4 = var3 >= 0 && Act.free(var2) ? Act.placeHit(var2) : null;
+         BlockHitResult var4 = var3 >= 0 && Act.state(var2).canBeReplaced() && Act.free(var2) ? Act.spot(var2) : null;
          if (var4 != null && !var4.getBlockPos().equals(this.pos)) {
             Inv.select(var3);
-            Act.use(var4, InteractionHand.MAIN_HAND);
+            return !Act.use(var4, InteractionHand.MAIN_HAND) && Act.turning();
          }
+
+         return false;
       }
 
       public void fireForTest() {
@@ -260,10 +263,13 @@ public final class Crystal {
                      }
                   } else {
                      if (this.step < 2) {
+                        if ((this.shield.value || this.safe.value) && this.cover() && this.life < 30) {
+                           return;
+                        }
+
                         this.step = 2;
                         this.timer = this.delay(this.boomDelay.i());
                         if (this.shield.value || this.safe.value) {
-                           this.cover();
                            this.timer = Math.max(1, this.timer);
                         }
 
@@ -299,8 +305,9 @@ public final class Crystal {
                         }
 
                         Inv.select(var4);
-                        Act.use(this.hit(), InteractionHand.MAIN_HAND);
-                        this.step = 3;
+                        if (Act.use(this.hit(), InteractionHand.MAIN_HAND) || !Act.turning()) {
+                           this.step = 3;
+                        }
                      }
                   }
                } else if (this.step >= 2) {
@@ -333,19 +340,21 @@ public final class Crystal {
          // Wohin der Anker kommt: auf einen Block (normal) oder frei in die Luft, wohin ich schaue
          BlockPos target = null;
          BlockHitResult where = null;
+         boolean air = false;
          if (mc.hitResult instanceof BlockHitResult var2 && var2.getType() == Type.BLOCK) {
             target = Act.state(var2.getBlockPos()).canBeReplaced() ? var2.getBlockPos() : var2.getBlockPos().relative(var2.getDirection());
             where = var2;
          } else if (this.airplace.value) {
             target = this.airTarget();
             where = target == null ? null : this.airHit(target);
+            air = true;
          }
 
          if (where != null && target != null && Act.state(target).canBeReplaced()) {
             InteractionHand var3 = Crystal.hold(Items.RESPAWN_ANCHOR);
             if (var3 == null) {
                Notify.bad(this.name, "Kein Seelenanker in der Hotbar");
-            } else if (Act.use(where, var3)) {
+            } else if (air ? Act.useAir(where, var3) : Act.use(where, var3)) {
                this.pos = target;
                this.timer = this.delay(this.placeDelay.i());
             }
@@ -3717,8 +3726,9 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
                      Inv.select(var1);
                   }
 
-                  Act.use(Act.top(var6), var13);
-                  this.pt = Human.pause(this.placeDelay.i());
+                  if (Act.use(Act.top(var6), var13) || !Act.turning()) {
+                     this.pt = Human.pause(this.placeDelay.i());
+                  }
                }
             }
          }

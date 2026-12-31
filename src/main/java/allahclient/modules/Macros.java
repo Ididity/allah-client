@@ -42,6 +42,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.HitResult.Type;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -543,7 +544,10 @@ public final class Macros {
       private Vec3 vel;
       private Supplier<Vec3> look;
       private long shown;
-      private Vec3 meet;
+      private Meet meet;
+      /** Treffpunkt, wenn die Windkugel erst im nächsten Tick fliegt: dorthin dreht sich die Kamera schon. */
+      private Meet next;
+      private Entity pearl;
 
       public PearlCatch() {
          super("Pearl Catch", Category.MACRO, false, "Wirft eine Perle, rechnet ihre Flugbahn aus und trifft sie mit einer Windkugel in der Luft.");
@@ -575,32 +579,138 @@ public final class Macros {
          this.seq.cancel();
       }
 
-      private static Vec3 at(Vec3 p, Vec3 v, int t) {
-         for (int i = 0; i < t; i++) {
-            p = p.add(v);
-            v = v.scale(0.99).add(0.0, -0.03, 0.0);
-         }
-
-         return p;
+      /** at: Dort treffen sich beide. aim: Dorthin muss ich dafür schauen, mein eigener Schwung ist schon abgezogen. */
+      private record Meet(Vec3 at, Vec3 aim) {
       }
 
-      private static Vec3 meet(Vec3 from, Vec3 vel, int now, Vec3 eye) {
-         Vec3 p = at(from, vel, now);
-         Vec3 v = vel;
+      /**
+       * since: So viele Ticks nach der Perle kommt die Windkugel. Der Server bewegt in jedem Tick erst die Perle, und die prüft dabei, ob auf ihrem
+       * Stück gerade die Windkugel steht. Danach fliegt die Windkugel weiter.
+       */
+      private static Meet meet(Vec3 from, Vec3 vel, int since, Vec3 eye) {
+         Vec3 p = from, v = vel, own = Ballistics.own();
 
-         for (int i = 0; i < now; i++) {
-            v = v.scale(0.99).add(0.0, -0.03, 0.0);
-         }
-
-         for (int t = 1; t < 80; t++) {
+         for (int n = 1; n < 100; n++) {
+            Vec3 was = p;
+            v = Ballistics.next(v, 0.03, 0.99, true);
             p = p.add(v);
-            v = v.scale(0.99).add(0.0, -0.03, 0.0);
-            if (p.distanceTo(eye) <= 1.5 * t) {
-               return p;
+            int k = n - 1 - since;
+            if (k > 0) {
+               Vec3 gone = own.scale(k), a = was.subtract(gone).subtract(eye), b = p.subtract(gone).subtract(eye);
+               double r = 1.5 * k;
+               if (a.length() <= r) {
+                  // Auf dem Stück von a nach b ist die Windkugel genau so weit
+                  double lo = 0.0, hi = 1.0;
+
+                  for (int i = 0; i < 12 && b.length() > r; i++) {
+                     double m = (lo + hi) / 2.0;
+                     if (a.lerp(b, m).length() > r) {
+                        hi = m;
+                     } else {
+                        lo = m;
+                     }
+                  }
+
+                  Vec3 q = a.lerp(b, hi).add(eye);
+                  return new Meet(q.add(gone), q);
+               }
             }
          }
 
          return null;
+      }
+
+      /**
+       * Wo die Perle in die Windkugel fliegt, oder null. Nur die Perle prüft das, und sie muss dafür von außen in deren Hülle hinein: Die Windkugel
+       * muss also schon ein Stück vor ihr sein.
+       */
+      private static Vec3 hit(Vec3 from, Vec3 vel, Vec3 eye, Vec3 wind, int since) {
+         Vec3 p = from, v = vel, w = null;
+
+         for (int n = 1; n < 80; n++) {
+            if (n - 1 == since) {
+               w = eye;
+            }
+
+            v = Ballistics.next(v, 0.03, 0.99, true);
+            Vec3 to = p.add(v);
+            if (w != null) {
+               double m = Math.max(0.0, Math.min(0.3, (n - 2) / 20.0)), r = 0.15625 + m;
+               Vec3 h = new AABB(w.x - r, w.y - m, w.z - r, w.x + r, w.y + 0.3125 + m, w.z + r).clip(p, to).orElse(null);
+               if (h != null) {
+                  return h;
+               }
+
+               w = w.add(wind);
+            }
+
+            p = to;
+         }
+
+         return null;
+      }
+
+      /** Der Blick, bei dem es am sichersten klappt: Jeder Wurf streut bis zu ein Grad, und die Windkugel kann einen Tick früher oder später ankommen. */
+      private static Meet plan(Vec3 from, Vec3 vel, int since, Vec3 eye) {
+         Meet m = meet(from, vel, since, eye);
+         if (m == null) {
+            return null;
+         }
+
+         Vec3 own = Ballistics.own();
+         float[] a = Rot.angles(m.aim());
+         int n = 57;
+         double[] good = new double[n];
+         Vec3[] at = new Vec3[n];
+         double best = 0.0;
+         int pick = -1;
+
+         for (int i = 0; i < n; i++) {
+            Vec3 w = Vec3.directionFromRotation(a[1] + (i - n / 2) * 0.25F, a[0]).scale(1.5).add(own);
+            at[i] = hit(from, vel, eye, w, since);
+            good[i] = (at[i] != null ? 0.7 : 0.0) + (hit(from, vel, eye, w, since + 1) != null ? 0.15 : 0.0) + (since > 1 && hit(from, vel, eye, w, since - 1) != null ? 0.15 : 0.0);
+         }
+
+         for (int i = 0; i < n; i++) {
+            double sum = 0.0;
+
+            for (int j = -4; j <= 4; j++) {
+               sum += i + j < 0 || i + j >= n ? 0.0 : good[i + j] * (5 - Math.abs(j));
+            }
+
+            if (at[i] != null && sum > best) {
+               best = sum;
+               pick = i;
+            }
+         }
+
+         return pick < 0 ? null : new Meet(at[pick], eye.add(Vec3.directionFromRotation(a[1] + (pick - n / 2) * 0.25F, a[0]).scale(20.0)));
+      }
+
+      /** Sobald meine Perle zu sehen ist, steht fest, wie sie beim Abwurf gestreut hat. */
+      private void track() {
+         if (this.pearl == null) {
+            for (Entity e : mc.level.entitiesForRendering()) {
+               if (e instanceof ThrownEnderpearl p && p.getOwner() == mc.player && p.tickCount <= Math.min(5, this.age) && p.position().distanceTo(this.from) < 9.0) {
+                  Vec3 at = p.position(), v = p.getDeltaMovement();
+
+                  // Je nach Server kommt sie mit dem Stand vor oder nach ihrem ersten Tick an: so weit zurückrechnen, bis sie bei mir am Auge ist
+                  for (int i = 0; i < 8; i++) {
+                     if (at.distanceTo(this.from) < 0.6 && v.distanceTo(this.vel) < 0.2) {
+                        this.from = at;
+                        this.vel = v;
+                        break;
+                     }
+
+                     at = at.subtract(v);
+                     v = v.scale(1.0 / 0.99).add(0.0, 0.03, 0.0);
+                  }
+
+                  this.pearl = p;
+                  return;
+               }
+            }
+         }
       }
 
       private float[] aim() {
@@ -623,7 +733,7 @@ public final class Macros {
             }
 
             if (t != null) {
-               float p = Ballistics.pitchFor(mc.player.getEyePosition(), t.getEyePosition().add(0.0, 2.0, 0.0), 1.5, 0.03);
+               float p = Ballistics.pitchFor(mc.player.getEyePosition(), t.getEyePosition().add(0.0, 2.0, 0.0), 1.5, 0.03, true);
                if (!Float.isNaN(p)) {
                   return new float[]{Rot.angles(t.getEyePosition())[0], p};
                }
@@ -634,7 +744,12 @@ public final class Macros {
       }
 
       private static Vec3 throwVel(float yaw, float pitch) {
-         return Ballistics.velocity(new Ballistics.Shot(1.5, 0.03, 0.0F), yaw, pitch, true);
+         return Ballistics.velocity(Ballistics.PEARL, yaw, pitch, true);
+      }
+
+      /** Geht der Wurf damit genau in diesem Tick raus? Einen Tick später fliegen beide aneinander vorbei. */
+      private boolean now(net.minecraft.world.item.Item i) {
+         return mc.player.getMainHandItem().is(i) && Act.now() && !Inv.blocked();
       }
 
       private void start() {
@@ -660,27 +775,34 @@ public final class Macros {
                      () -> Math.abs(Mth.wrapDegrees(mc.player.getYRot() - a[0])) < this.tolerance.get()
                         && Math.abs(mc.player.getXRot() - a[1]) < this.tolerance.get()
                   )
-                  .run(0, () -> {
+                  .then(0, () -> {
                      Inv.select(Inv.hotbar(Items.ENDER_PEARL));
+                     if (!this.now(Items.ENDER_PEARL)) {
+                        return false;
+                     }
+
                      this.from = mc.player.getEyePosition().add(0.0, -0.1, 0.0);
                      this.vel = throwVel(mc.player.getYRot(), mc.player.getXRot());
                      this.age = 0;
+                     this.pearl = null;
+                     this.meet = null;
                      this.shown = System.currentTimeMillis();
                      Act.useItem(InteractionHand.MAIN_HAND);
                      Inv.select(Inv.hotbar(Items.WIND_CHARGE));
-                     this.look = () -> {
-                        // Der Treffpunkt wandert, geworfen wird erst im nächsten Tick
-                        this.meet = meet(this.from, this.vel, this.age + 1, mc.player.getEyePosition());
-                        return this.meet == null ? Rot.far(a[0], a[1]) : this.meet;
-                     };
+                     // Der Treffpunkt wandert, geworfen wird frühestens im nächsten Tick
+                     this.next = plan(this.from, this.vel, 1, mc.player.getEyePosition().add(Ballistics.own()));
+                     this.look = () -> this.next == null ? Rot.far(a[0], a[1]) : this.next.aim();
+                     return true;
                   })
                   .then(this.delay.i(), () -> {
                      if (this.age > 60) {
                         return true;
                      } else {
-                        Vec3 m = meet(this.from, this.vel, this.age, mc.player.getEyePosition());
-                        if (m != null && !(Rot.angleTo(m) > this.tolerance.get())) {
-                           this.meet = m;
+                        this.track();
+                        Meet m = plan(this.from, this.vel, this.age, mc.player.getEyePosition());
+                        this.next = plan(this.from, this.vel, this.age + 1, mc.player.getEyePosition().add(Ballistics.own()));
+                        this.meet = m;
+                        if (m != null && this.now(Items.WIND_CHARGE) && !(Rot.angleTo(m.aim()) > this.tolerance.get())) {
                            Act.useItem(InteractionHand.MAIN_HAND);
                            Movement.Velocity.boost = 20;
                            return true;
@@ -729,9 +851,9 @@ public final class Macros {
          Vec3 p = f;
 
          for (int i = 0; i < 70; i++) {
+            v = Ballistics.next(v, 0.03, 0.99, true);
             Vec3 n = p.add(v);
             d.line3d(p, n, 1.6F, Draw.fade(this.cPearl.get(), a));
-            v = v.scale(0.99).add(0.0, -0.03, 0.0);
             if (m != null && n.distanceTo(m) < 0.8) {
                break;
             }
@@ -755,12 +877,13 @@ public final class Macros {
             Vec3 eye = mc.player.getEyePosition(d.partial).add(0.0, -0.15, 0.0);
             float f = 1.0F - (float)(System.currentTimeMillis() - this.shown) / 3000.0F;
             if (this.from != null && f > 0.0F) {
-               this.draw(d, this.from, this.vel, this.meet, eye, Math.min(1.0F, f * 2.0F));
+               this.draw(d, this.from, this.vel, this.meet == null ? null : this.meet.at(), eye, Math.min(1.0F, f * 2.0F));
             } else if (this.preview.value && mc.player.getMainHandItem().is(Items.ENDER_PEARL)) {
                float[] a = this.aim();
                Vec3 v = throwVel(a[0], a[1]);
                Vec3 p = mc.player.getEyePosition().add(0.0, -0.1, 0.0);
-               this.draw(d, p, v, meet(p, v, this.delay.i(), eye), eye, 0.7F);
+               Meet m = meet(p, v, Math.max(3, this.delay.i()), eye);
+               this.draw(d, p, v, m == null ? null : m.at(), eye, 0.7F);
             }
          }
       }
@@ -821,7 +944,7 @@ public final class Macros {
                      this.done.clear();
                   }
 
-                  Ballistics.Flight f = Ballistics.fly(p.position(), p.getDeltaMovement(), 0.03, 0.99, o, 200);
+                  Ballistics.Flight f = Ballistics.fly(p.position(), p.getDeltaMovement(), 0.03, 0.99, true, o, 200);
                   this.aim = null;
                   if (f.landed() && !(f.end().distanceTo(mc.player.position()) < this.min.get())) {
                      Vec3 target = this.where.is(0) ? f.end() : this.beside(f.end(), o);
@@ -894,9 +1017,10 @@ public final class Macros {
             if (a != null) {
                double d = Ballistics.fly(
                      mc.player.getEyePosition().add(0.0, -0.1, 0.0),
-                     Ballistics.velocity(new Ballistics.Shot(1.5, 0.03, 0.0F), a[0], a[1], true),
+                     Ballistics.velocity(Ballistics.PEARL, a[0], a[1], true),
                      0.03,
                      0.99,
+                     true,
                      mc.player,
                      200
                   )

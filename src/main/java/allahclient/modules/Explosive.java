@@ -108,14 +108,14 @@ public final class Explosive {
                } else {
                   BlockPos b = this.best();
                   if (b != null) {
-                     BlockHitResult h = Act.placeHit(b);
+                     BlockHitResult h = Act.spot(b);
                      if (h != null && this.aimed(h.getLocation())) {
                         this.hold(a);
                         if (Act.use(h, InteractionHand.MAIN_HAND)) {
                            this.pos = b;
                            this.life = 0;
                            this.timer = this.place.i();
-                        } else {
+                        } else if (!Act.turning()) {
                            this.drop();
                         }
                      }
@@ -135,8 +135,9 @@ public final class Explosive {
                      this.drop();
                   } else {
                      this.hold(g);
-                     Act.use(this.hit(this.pos), InteractionHand.MAIN_HAND);
-                     this.timer = s.getValue(RespawnAnchorBlock.CHARGE) + 1 >= this.charges.i() ? Math.max(this.charge.i(), this.boom.i()) : this.charge.i();
+                     if (Act.use(this.hit(this.pos), InteractionHand.MAIN_HAND) || !Act.turning()) {
+                        this.timer = s.getValue(RespawnAnchorBlock.CHARGE) + 1 >= this.charges.i() ? Math.max(this.charge.i(), this.boom.i()) : this.charge.i();
+                     }
                   }
                } else if (this.when.hurts(this.target) && this.good(Vec3.atCenterOf(this.pos))) {
                   int t = this.trigger();
@@ -144,9 +145,10 @@ public final class Explosive {
                      this.drop();
                   } else {
                      this.hold(t);
-                     Act.use(this.hit(this.pos), InteractionHand.MAIN_HAND);
-                     this.drop();
-                     this.timer = this.place.i();
+                     if (Act.use(this.hit(this.pos), InteractionHand.MAIN_HAND) || !Act.turning()) {
+                        this.drop();
+                        this.timer = this.place.i();
+                     }
                   }
                }
             }
@@ -287,7 +289,13 @@ public final class Explosive {
          Inv.select(slot);
       }
 
+      /** Wo ich diesen Block anklicke: am liebsten da, wo ich ihn wirklich sehe. */
       protected BlockHitResult hit(BlockPos p) {
+         BlockHitResult seen = Act.touch(p);
+         if (seen != null) {
+            return seen;
+         }
+
          Direction side = Direction.getApproximateNearest(mc.player.getEyePosition().subtract(Vec3.atCenterOf(p)));
          return new BlockHitResult(Vec3.atCenterOf(p).add(side.getStepX() * 0.5, side.getStepY() * 0.5, side.getStepZ() * 0.5), side, p, false);
       }
@@ -305,8 +313,6 @@ public final class Explosive {
    }
 
    public static class BedAura extends Explosive.Aura {
-      private Direction dir;
-
       public BedAura() {
          super("Bett Aura", "Setzt und sprengt Betten im Nether und im Ende automatisch beim Gegner.", 5.0F);
       }
@@ -315,20 +321,11 @@ public final class Explosive {
          return Inv.hotbar(s -> s.is(ItemTags.BEDS));
       }
 
+      /** Das Bett liegt immer in der Richtung, in die ich beim Klicken schaue. Dort muss dann auch der zweite Teil hinpassen. */
       @Override
       protected boolean fits(BlockPos p) {
-         if (Act.state(p.below()).getCollisionShape(mc.level, p.below()).isEmpty()) {
-            return false;
-         }
-
-         for (Direction d : Plane.HORIZONTAL) {
-            if (Act.state(p.relative(d)).canBeReplaced()) {
-               this.dir = d;
-               return true;
-            }
-         }
-
-         return false;
+         return !Act.state(p.below()).getCollisionShape(mc.level, p.below()).isEmpty()
+            && Act.state(p.relative(Direction.fromYRot(Rot.angles(Act.top(p.below()).getLocation())[0]))).canBeReplaced();
       }
 
       @Override
@@ -340,18 +337,14 @@ public final class Explosive {
             int b = this.bed();
             if (b >= 0) {
                BlockPos p = this.best();
-               if (p != null && this.fits(p)) {
-                  float yaw = Direction.getYRot(this.dir);
-                  Rot.look(() -> Rot.far(yaw, 60.0F), this.speed.get(), 0.0, 16);
-                  if (!(Math.abs(Mth.wrapDegrees(mc.player.getYRot() - yaw)) > 20.0F)) {
-                     this.hold(b);
-                     if (Act.use(Act.top(p.below()), InteractionHand.MAIN_HAND)) {
-                        this.pos = p;
-                        this.life = 0;
-                        this.timer = Human.pause(Math.max(this.place.i(), this.boom.i()));
-                     } else {
-                        this.drop();
-                     }
+               if (p != null && this.fits(p) && this.aimed(Act.top(p.below()).getLocation())) {
+                  this.hold(b);
+                  if (Act.use(Act.top(p.below()), InteractionHand.MAIN_HAND)) {
+                     this.pos = p;
+                     this.life = 0;
+                     this.timer = Human.pause(Math.max(this.place.i(), this.boom.i()));
+                  } else if (!Act.turning()) {
+                     this.drop();
                   }
                }
             }
@@ -359,10 +352,11 @@ public final class Explosive {
             if (this.life > 8) {
                this.drop();
             }
-         } else if (this.when.hurts(this.target) && this.good(Vec3.atCenterOf(this.pos))) {
-            Act.use(this.hit(this.pos), InteractionHand.MAIN_HAND);
-            this.drop();
-            this.timer = Human.pause(this.place.i());
+         } else if (this.when.hurts(this.target) && this.good(Vec3.atCenterOf(this.pos)) && this.aimed(this.hit(this.pos).getLocation())) {
+            if (Act.use(this.hit(this.pos), InteractionHand.MAIN_HAND) || !Act.turning()) {
+               this.drop();
+               this.timer = Human.pause(this.place.i());
+            }
          }
       }
    }

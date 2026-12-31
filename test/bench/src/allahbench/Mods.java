@@ -720,7 +720,7 @@ final class Mods {
       // Wer gerade sein Inventar offen hat, dem nimmt kein Modul das Item aus der Hand. Danach geht es normal weiter
       String[] still = {"Auto Fackel", "Auto Löschen", "Auto Web", "Crystal Aura"};
       for (String who : still) {
-         new Task(who, "wartet, solange das Inventar offen ist").ticks(140).look(0, 20).build(() -> {
+         Task q = new Task(who, "wartet, solange das Inventar offen ist").ticks(140).look(0, 20).build(() -> {
             give(0, Items.STICK, 1);
             give(3, Items.TORCH, 64);
             give(4, Items.COBWEB, 16);
@@ -729,13 +729,21 @@ final class Mods {
             give(7, Items.END_CRYSTAL, 64);
             mark = 0;
             if (who.equals("Auto Löschen")) me.setRemainingFireTicks(400);
-            if (who.equals("Auto Web") || who.equals("Crystal Aura")) foe(0.5, 101, 3.5, 180.0F);
+            if (who.equals("Auto Web")) foe(0.5, 101, 3.5, 180.0F);
+            if (who.equals("Crystal Aura")) {
+               // Ohne Rüstung bekäme sie selbst zu viel ab, und ohne Totem wäre er nach dem ersten Crystal weg
+               foe(0.5, 101, 4.4, 180.0F);
+               foe.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+               Bench.armor(me, 4);
+               for (int x = -6; x <= 6; x++) for (int z = -3; z <= 9; z++) put(x, 100, z, Blocks.OBSIDIAN);
+            }
          }).client((mc, t) -> {
             if (t == 1) mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
             if (t == 40) mc.gui.setScreen(null);
          }).server(t -> {
             if (t > 3 && t < 40 && me.getInventory().getSelectedSlot() != 0) mark++;
          }).value(() -> mark).never(() -> mark > 0).until(() -> tick > 42 && me.getInventory().getSelectedSlot() != 0);
+         if (who.equals("Crystal Aura")) q.set("Aktiv", 1);
       }
 
       // ---- Dazu gekommen
@@ -927,9 +935,8 @@ final class Mods {
       }).server(t -> {
          if (t % 5 == 0 && !foe.isUsingItem()) foe.startUsingItem(net.minecraft.world.InteractionHand.OFF_HAND);
       }).client((mc, t) -> {
-         // Wer im Fallen zielt, schaut dahin, wo er gleich ist
-         double y = mc.player.onGround() ? 0.0 : mc.player.getDeltaMovement().y;
-         aim(mc, 0.5, 102.2 - y, 3.0);
+         // Die Module lesen den Blick ganz am Anfang vom nächsten Tick, da stehe ich noch genau hier
+         aim(mc, 0.5, 102.2, 3.0);
       }).value(() -> foe.getOffhandItem().getDamageValue()).end(() -> foe.getOffhandItem().isEmpty() || foe.getOffhandItem().getDamageValue() > 10);
       new Task("Crystal-Timing", "zweiter Crystal gleich nach dem ersten").ticks(60).look(0, 22).build(() -> {
          firm();
@@ -1242,8 +1249,8 @@ final class Mods {
       l = level;
       me = player;
       Task q = ALL.get(id);
-      if (!q.module.contains(System.getProperty("bench.modul", ""))) {
-         // Nur ein bestimmtes Modul, zum Beispiel -Dbench.modul=Placer
+      if (java.util.Arrays.stream(System.getProperty("bench.modul", "").split(",")).noneMatch(x -> (q.module + ": " + q.what).contains(x.replace('_', ' ')))) {
+         // Nur bestimmte Module oder Prüfungen, zum Beispiel -Dbench.modul=Placer,Air_Place oder -Dbench.modul=Scaffold:_schräg
          return;
       }
 
@@ -1255,7 +1262,17 @@ final class Mods {
 
       int bare = run(c, w, q, m, false);
       double first = worth;
-      int with = run(c, w, q, m, true);
+
+      // Was vom Zufall abhängt, lieber öfter: -Dbench.mal=20
+      int often = Integer.getInteger("bench.mal", 1), with = -1;
+      List<Integer> good = new java.util.ArrayList<>();
+
+      for (int k = 0; k < often; k++) {
+         with = run(c, w, q, m, true);
+         if (with >= 0) good.add(with);
+      }
+
+      if (often > 1) System.out.println(String.format(Locale.ROOT, "[BENCH] MODUL %d %s: %d von %d, im Schnitt %.0f Ticks | %s", id, q.module, good.size(), often, good.stream().mapToInt(x -> x).average().orElse(0.0), q.what));
       String more = q.value == null ? "" : String.format(Locale.ROOT, " Wert %.2f statt %.2f", worth, first);
       if (q.module.equals("Gegner-Leiste")) more += " gezeigt " + told;
       if (q.module.equals("Litematica Placer")) more += " falsch " + told;
@@ -1306,6 +1323,11 @@ final class Mods {
       });
       c.runOnClient(mc -> {
          mc.gui.setScreen(null);
+         // Vom letzten Durchgang kann das Bild noch vom Kopf getrennt sein
+         allahclient.util.Sight.drop();
+         allahclient.util.Rot.stop();
+         mc.player.setYRot(q.yaw);
+         mc.player.setXRot(q.pitch);
          mc.player.getInventory().setSelectedSlot(0);
          free(mc);
          ((allahclient.mixin.InteractionManagerAccessor)mc.gameMode).allah$setBreakCooldown(0);
@@ -1348,6 +1370,7 @@ final class Mods {
          w.getServer().runOnServer(x -> {
             tick = now;
             q.server.accept(now);
+            if (on) flying(now);
          });
          c.waitTicks(1);
          w.getServer().runOnServer(x -> {
@@ -1375,6 +1398,17 @@ final class Mods {
       for (Module x : Modules.ALL) if (q.also.contains(x.name)) x.set(on, false);
    }
 
+   /** Schreibt mit -Dbench.modlog=true auch mit, wo auf dem Server gerade etwas fliegt. */
+   private static void flying(int t) {
+      if (Boolean.getBoolean("bench.modlog")) {
+         for (Entity e : l.getAllEntities()) {
+            if (e instanceof Projectile p) {
+               System.out.println(String.format(Locale.ROOT, "[BENCH] FLUG t%d %s %d von %s %.3f %.3f %.3f Tempo %.4f %.4f %.4f alt %d", t, e.getType().toShortString(), e.getId(), p.getOwner() == null ? "?" : p.getOwner().getName().getString(), e.getX(), e.getY(), e.getZ(), e.getDeltaMovement().x, e.getDeltaMovement().y, e.getDeltaMovement().z, e.tickCount));
+            }
+         }
+      }
+   }
+
    /** Schreibt mit -Dbench.modlog=true jeden Tick mit, wie es im Spiel aussieht. */
    private static void trace(Task q, int t) {
       if (Boolean.getBoolean("bench.modlog")) {
@@ -1382,7 +1416,7 @@ final class Mods {
          System.out.println(String.format(Locale.ROOT, "[BENCH] MODSPUR %s t%d ich %.2f %.2f %.2f Blick %.1f %.1f %s Hand %s benutzt %s Ziel %s", q.module, t, mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.getYRot(), mc.player.getXRot(),
             mc.player.onGround() ? "Boden" : "Luft", mc.player.getMainHandItem().getItem(), mc.player.isUsingItem(), mc.hitResult == null ? "nichts" : mc.hitResult.getType())
             + (mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult b ? " " + b.getBlockPos().toShortString() : "") + " Abbau-Pause " + ((allahclient.mixin.InteractionManagerAccessor)mc.gameMode).allah$breakCooldown()
-            + (mc.gui.screen() == null ? "" : " Bild " + mc.gui.screen().getClass().getSimpleName()) + " Nutzen " + mc.options.keyUse.isDown() + " Pause " + ((allahclient.mixin.MinecraftClientAccessor)mc).allah$useCooldown());
+            + (mc.gui.screen() == null ? "" : " Fenster " + mc.gui.screen().getClass().getSimpleName()) + String.format(Locale.ROOT, " Bild %.1f %.1f %s", allahclient.util.Sight.yaw(), allahclient.util.Sight.pitch(), allahclient.util.Sight.split() ? "getrennt" : "zusammen") + " Nutzen " + mc.options.keyUse.isDown() + " Pause " + ((allahclient.mixin.MinecraftClientAccessor)mc).allah$useCooldown());
       }
    }
 

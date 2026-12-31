@@ -103,6 +103,10 @@ public final class Rot {
     * speed ist die Obergrenze, arriveTicks der Moment, in dem der Blick dort sein muss. Ohne Angabe so zügig wie eine schnelle Hand.
     */
    public static void look(Supplier<Vec3> to, double speed, double smooth, int prio, double arriveTicks) {
+      if (Modules.current != null && !helping) {
+         TURNS.put(Modules.current, Inv.now());
+      }
+
       if ((ttl <= 0 || Rot.prio <= prio) && !rests(to, prio)) {
          long now = clock.getAsLong();
          Vec3 t = to.get();
@@ -130,14 +134,44 @@ public final class Rot {
       }
    }
 
+   /** Wann welches Modul zuletzt selbst gedreht hat. */
+   private static final java.util.Map<Module, Long> TURNS = new java.util.IdentityHashMap<>();
+   private static boolean helping;
+
+   /** Dreht dieses Modul die Kamera gerade selbst? Sonst hat es die Einstellung dafür aus, oder es gibt keine. */
+   static boolean self() {
+      return Modules.current == null || Inv.now() - TURNS.getOrDefault(Modules.current, -100L) <= 1L;
+   }
+
+   /** Für einen Klick, zu dem der Blick noch nicht passt. Dreht das Modul schon selbst, dann so schnell, wie es dort eingestellt ist. */
+   static void help(Supplier<Vec3> to) {
+      help(to, pace(), 0.2, 0.0);
+   }
+
+   /** Dreht das Modul schon selbst, dann das Tempo, das dort eingestellt ist. */
+   static double pace() {
+      return self() && owner == Modules.current && ttl > 0 ? speed : 900.0;
+   }
+
+   static void help(Supplier<Vec3> to, double pace, double smooth, double arriveTicks) {
+      helping = true;
+
+      try {
+         look(to, pace, smooth, 20, arriveTicks);
+      } finally {
+         helping = false;
+      }
+   }
+
    /** Von wann bis wann dieses Modul nicht dreht, und ab wann neu gewürfelt wird. */
    private static long quits, wakes, rolls;
    private static Module idle;
 
-   /** Bei diesen Modulen muss jede Drehung sitzen: Taps, Laufen von selbst und alles, was mich rettet. */
+   /** Bei diesen Modulen muss jede Drehung sitzen: Taps, Laufen von selbst und alles, was mich rettet. Und wer um seinen Gegner kreist, verlöre ihn sonst. */
    private static boolean must(Module m) {
       return m == null || m instanceof allahclient.modules.Crystal.AutoTTap || m instanceof allahclient.modules.Pvp.AutoClutch
-         || m instanceof allahclient.modules.Fight.Extinguish || m instanceof allahclient.modules.World.Scaffold || m.getClass().getEnclosingClass() == allahclient.modules.Baritone.class;
+         || m instanceof allahclient.modules.Fight.Extinguish || m instanceof allahclient.modules.World.Scaffold || m.getClass().getEnclosingClass() == allahclient.modules.Baritone.class
+         || m instanceof allahclient.modules.Combat.KillAura && allahclient.core.Modules.get(allahclient.modules.Movement.TargetStrafe.class).active();
    }
 
    /** Manchmal lässt die Hand eine Drehung bleiben oder hört mittendrin auf. Der Blick läuft dann weich aus, und der Spieler schaut selbst hin. */

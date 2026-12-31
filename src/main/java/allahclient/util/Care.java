@@ -14,6 +14,8 @@ final class Care {
    private static final int AFTER = 12;
    private static final List<Laid> laid = new ArrayList<>();
    private static int left;
+   /** Nur für Tests: immer vorsichtig. */
+   private static final boolean ALWAYS = Boolean.getBoolean("allahclient.vorsicht");
 
    private Care() {
    }
@@ -23,7 +25,7 @@ final class Care {
 
    /** Erst hinschauen, dann klicken? */
    static boolean on() {
-      return left > 0;
+      return left > 0 || ALWAYS;
    }
 
    static void doubt() {

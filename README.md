@@ -57,8 +57,13 @@ Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nich
 - Stun Slam läuft ruhiger auf den Gegner zu und reißt die Kamera nicht mehr weit herum
 - Zählt der Server einen Schlag auf einen Crystal nicht, taucht der Crystal wieder auf und wird noch einmal geschlagen. Vorher stand er unsichtbar im Weg, und an dieser Stelle ging kein Crystal mehr
 - T-Tap und D-Tap schauen gleich so auf den neuen Obsidian, dass Crystal und Schlag ohne weitere Drehung gehen. Gesprengt wird erst, wenn auch der Server diesen Blick schon kennt
-- Verwirft der Server einen Block, oder kam ein Klick bei ihm zu spät an, schauen alle Module eine Weile erst hin und klicken einen Tick später. Danach nimmt er wieder alles an
-- Litematica Placer schaut wirklich auf die Stelle, an der er klickt, und klickt einen Tick später. So stehen Treppen, Kolben und Stufen auch auf dem Server richtig herum. Geht ein Block von deinem Platz aus nicht richtig herum, kommt er dran, sobald du besser stehst
+- Alle Module, die Blöcke setzen, anklicken oder abbauen, schauen jetzt wirklich auf die Stelle und klicken erst, wenn auch der Server diesen Blick kennt. Das gilt zum Beispiel für Scaffold, Surround, Auto Web, Auto Farm, Air Place, Auto Fackel und Chest Aura. Hat ein Modul keine eigene Drehung, bleibt dein Bild dabei stehen und nur dein Kopf schaut hin
+- Nur bei Crystals zählt jeder Tick: Da schaut der Client erst dann immer vorher hin, wenn der Server etwas verworfen hat oder ein Klick bei ihm zu spät ankam. Nach ein paar sauberen Klicks geht es wieder normal weiter
+- Scaffold behält die Kante genau im Blick, auch beim Sprinten und Springen
+- Auto Fackel und „Lava zumachen“ nehmen das Item erst in die Hand, wenn sie wirklich klicken
+- Litematica Placer schaut wirklich auf die Stelle, an der er klickt, und klickt einen Tick später. So stehen Treppen, Kolben und Stufen auch auf dem Server richtig herum, und Verstärker werden zu Ende eingestellt. Geht ein Block von deinem Platz aus nicht richtig herum, kommt er dran, sobald du besser stehst
+- Perlen, Schneebälle, Tränke und Windkugeln fliegen in der Rechnung jetzt genau wie auf dem Server. „Perle hinterher“ übersieht dabei keinen Gegner mehr, der im Weg steht. Pearl Catch nimmt den Blick, der auch dann noch trifft, wenn die Windkugel einen Tick früher oder später ankommt
+- KB Replace schlägt erst, wenn der Server deinen Sprint kennt. Sonst fliegt der Gegner nicht weiter
 - Spannt ein Modul den Bogen, legt den Speer an oder isst, schwingt die Hand nicht mehr dabei. Das macht Minecraft selbst auch nicht
 
 ## Neu in 1.9.21

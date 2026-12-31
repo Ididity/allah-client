@@ -1135,7 +1135,7 @@ public final class Combat {
                         var8 = var8.below();
                      }
 
-                     BlockHitResult var9 = Act.placeHit(var8);
+                     BlockHitResult var9 = Act.spot(var8);
                      if (var9 != null && Act.free(var8)) {
                         if (this.rotate.value) {
                            Vec3 var10 = var9.getLocation();
@@ -1148,6 +1148,8 @@ public final class Combat {
                         Inv.select(var1);
                         if (Act.use(var9, InteractionHand.MAIN_HAND)) {
                            var3++;
+                        } else if (Act.turning()) {
+                           return;
                         }
                      }
                   }

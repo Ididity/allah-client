@@ -236,8 +236,8 @@ public final class Pvp {
                         ItemStack var4 = Inv.get(var3);
                         if (var4.is(Items.WATER_BUCKET)) {
                            Act.useItem(InteractionHand.MAIN_HAND);
-                        } else {
-                           Act.use(Act.top(var2.getBlockPos()), InteractionHand.MAIN_HAND);
+                        } else if (!Act.use(Act.top(var2.getBlockPos()), InteractionHand.MAIN_HAND) && Act.turning()) {
+                           return;
                         }
 
                         this.placed = var2.getBlockPos().above();
@@ -823,11 +823,48 @@ public final class Pvp {
          return m != null && MC.player != null && MC.level != null ? m : null;
       }
 
+      /** Dieser Schlag kommt gleich, sobald der Server weiß, dass ich sprinte. Vorher flöge der Gegner nur von mir weg und nicht in meine Blickrichtung. */
+      private LivingEntity due;
+      private int wait;
+
+      public static boolean waits() {
+         Pvp.KbReplace m = on();
+         if (m == null || !m.active() || m.turned || !m.sprint.value || !m.may() || Act.sprints() || MC.player.getFoodData().getFoodLevel() <= 6) {
+            return false;
+         }
+
+         LivingEntity t = m.pick();
+         if (t == null) {
+            return false;
+         }
+
+         if (m.due == null) {
+            m.due = t;
+            m.wait = 4;
+            m.run();
+         }
+
+         return true;
+      }
+
+      /** Ein, zwei Schritte mit Sprint nach vorne, wie bei einem W-Tap. Wahr: Der Server weiß es jetzt. */
+      private boolean run() {
+         if (Act.dash()) {
+            return true;
+         }
+
+         allahclient.util.Press.go(true, false, mc.options.keyLeft.isDown(), mc.options.keyRight.isDown());
+         return false;
+      }
+
       /** Am Anfang jedes normalen Schlags. */
       public static void before() {
          Pvp.KbReplace m = on();
-         if (m != null && m.active() && !m.turned) {
-            m.aim();
+         if (m != null && m.active() && !m.turned && m.may()) {
+            LivingEntity t = m.pick();
+            if (t != null) {
+               m.aim(t);
+            }
          }
       }
 
@@ -839,38 +876,39 @@ public final class Pvp {
          }
       }
 
-      private void aim() {
-         if (mc.gui.screen() != null
-            || mc.hitResult == null
-            || mc.hitResult.getType() == Type.ENTITY
-            || !this.blocks.value && mc.hitResult.getType() == Type.BLOCK
-            || ((MinecraftClientAccessor)mc).allah$attackCooldown() > 0
-            || mc.player.isUsingItem()) {
-            return;
+      private boolean may() {
+         return mc.gui.screen() == null
+            && mc.hitResult != null
+            && mc.hitResult.getType() != Type.ENTITY
+            && (this.blocks.value || mc.hitResult.getType() != Type.BLOCK)
+            && ((MinecraftClientAccessor)mc).allah$attackCooldown() <= 0
+            && !mc.player.isUsingItem();
+      }
+
+      private LivingEntity pick() {
+         return Pvp.nearest(this.targets, this.range.get(), this.fov.get(), this.priority.value, false);
+      }
+
+      private void aim(LivingEntity t) {
+         this.saved = mc.hitResult;
+         this.yaw = mc.player.getYRot();
+         this.pitch = mc.player.getXRot();
+         this.turned = true;
+         if (this.sprint.value) {
+            Act.dashNow();
          }
 
-         LivingEntity t = Pvp.nearest(this.targets, this.range.get(), this.fov.get(), this.priority.value, false);
-         if (t != null) {
-            this.saved = mc.hitResult;
-            this.yaw = mc.player.getYRot();
-            this.pitch = mc.player.getXRot();
-            this.turned = true;
-            if (this.sprint.value) {
-               Act.dashNow();
-            }
-
-            Vec3 p = Act.closest(t.getBoundingBox().deflate(0.1));
-            float[] a = Rot.angles(p);
-            mc.player.setYRot(this.yaw + Mth.wrapDegrees(a[0] - this.yaw));
-            mc.player.setXRot(a[1]);
-            if (this.stay.get() > 0.0) {
-               Rot.glide(this.yaw, this.pitch);
-            }
-
-            mc.hitResult = new EntityHitResult(t, p);
-            this.left = this.stay.i();
-            this.home = 0;
+         Vec3 p = Act.closest(t.getBoundingBox().deflate(0.1));
+         float[] a = Rot.angles(p);
+         mc.player.setYRot(this.yaw + Mth.wrapDegrees(a[0] - this.yaw));
+         mc.player.setXRot(a[1]);
+         if (this.stay.get() > 0.0) {
+            Rot.glide(this.yaw, this.pitch);
          }
+
+         mc.hitResult = new EntityHitResult(t, p);
+         this.left = this.stay.i();
+         this.home = 0;
       }
 
       private void back() {
@@ -892,6 +930,11 @@ public final class Pvp {
       /** Der Schlag-Tick ist vorbei, der Server hat den Blick auf den Gegner bekommen: kurz bleiben, dann zurückdrehen. */
       @Override
       public void onTick() {
+         if (this.due != null) {
+            this.strike();
+            return;
+         }
+
          if (!this.turned) {
             return;
          }
@@ -907,8 +950,21 @@ public final class Pvp {
          }
       }
 
+      private void strike() {
+         LivingEntity t = this.due;
+         if (!t.isAlive() || Act.distance(t) > this.range.get() || mc.gui.screen() != null) {
+            this.due = null;
+         } else if (this.run() || --this.wait <= 0) {
+            this.due = null;
+            this.aim(t);
+            Act.attack(t);
+            after();
+         }
+      }
+
       @Override
       public void onDisable() {
+         this.due = null;
          if (this.turned) {
             this.back();
          }
@@ -2456,9 +2512,19 @@ public final class Pvp {
                return false;
             } else {
                Inv.select(var1);
-               return Act.use(Act.top(this.base), InteractionHand.MAIN_HAND);
+               return this.click(Act.top(this.base));
             }
          }
+      }
+
+      /** Passt der Blick für diesen Klick noch nicht, schaut er kurz genau dorthin und danach wieder auf die Lore. */
+      private boolean click(BlockHitResult h) {
+         boolean did = Act.use(h, InteractionHand.MAIN_HAND);
+         if (this.aim != null) {
+            this.aim = !did && Act.turning() ? h::getLocation : this::spot;
+         }
+
+         return did;
       }
 
       private boolean placeCart() {
@@ -2469,7 +2535,7 @@ public final class Pvp {
 
          Inv.select(var1);
          BlockPos var2 = this.base.above();
-         return Act.use(new BlockHitResult(Vec3.atCenterOf(var2).add(0.0, -0.4, 0.0), Direction.UP, var2, false), InteractionHand.MAIN_HAND);
+         return this.click(new BlockHitResult(Vec3.atCenterOf(var2).add(0.0, -0.4, 0.0), Direction.UP, var2, false));
       }
 
       private void end() {
@@ -2548,11 +2614,10 @@ public final class Pvp {
                      BlockPos var2x = this.base.relative(var1x);
                      if (Act.state(var2x.above()).isAir() && !Act.state(var2x).getCollisionShape(mc.level, var2x).isEmpty()) {
                         Inv.select(Inv.hotbar(Items.FLINT_AND_STEEL));
-                        Act.use(Act.top(var2x), InteractionHand.MAIN_HAND);
-                        return true;
-                     } else {
-                        return true;
+                        return this.click(Act.top(var2x)) || !Act.turning();
                      }
+
+                     return true;
                   }).then(0, () -> Rot.angleTo(this.spot()) < 4.0).run(this.shootDelay.i(), () -> {
                      Inv.select(var3);
                      Act.useItem(InteractionHand.MAIN_HAND);
@@ -2632,10 +2697,7 @@ public final class Pvp {
                         this.look = null;
                      }).then(0, () -> this.look == null || Rot.angleTo(this.look) < 6.0).then(this.delay.i(), () -> this.put(var5));
                      if (this.what.is(0) && this.where.is(2)) {
-                        this.seq.then(0, () -> {
-                           this.put(var3.above());
-                           return true;
-                        });
+                        this.seq.then(0, () -> this.put(var3.above()));
                      }
 
                      if (this.what.is(1) && this.pick.value) {
@@ -2666,20 +2728,22 @@ public final class Pvp {
          }
 
          Inv.select(var2);
-         if (this.what.is(0)) {
-            BlockHitResult var3 = Act.placeHit(var1);
-            if (var3 != null) {
-               Act.use(var3, InteractionHand.MAIN_HAND);
-            }
-         } else if (this.what.is(2)) {
-            Act.use(Act.top(var1.below()), InteractionHand.MAIN_HAND);
-         } else if (this.what.is(3)) {
-            Act.use(Act.top(var1.below()), InteractionHand.MAIN_HAND);
-         } else {
+         if (this.what.is(1)) {
             Act.useItem(InteractionHand.MAIN_HAND);
+            return true;
          }
 
-         return true;
+         // Liegt das Fadenkreuz schon so, dass es passt, dann genau da. Sonst dorthin, wo ich es von Hand anklicken würde
+         BlockHitResult h = !this.what.is(0) ? Act.top(var1.below()) : Act.aimed(var1, false) != null ? Act.aimed(var1, false) : Act.spot(var1);
+         if (h == null || Act.use(h, InteractionHand.MAIN_HAND) || !Act.turning()) {
+            return true;
+         }
+
+         if (this.look != null) {
+            this.look = h.getLocation();
+         }
+
+         return false;
       }
 
       @Override

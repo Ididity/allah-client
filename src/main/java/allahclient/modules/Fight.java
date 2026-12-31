@@ -209,7 +209,7 @@ public final class Fight {
 
                      for (BlockPos var9 : this.head.value ? new BlockPos[]{var5, var5.above()} : new BlockPos[]{var5}) {
                         if (Act.state(var9).isAir()) {
-                           BlockHitResult var10 = Act.placeHit(var9);
+                           BlockHitResult var10 = Act.spot(var9);
                            if (var10 != null) {
                               if (this.rotate.value) {
                                  Vec3 var11 = var10.getLocation();
@@ -293,7 +293,7 @@ public final class Fight {
                      var17 = var17.add(var16.x * var11, var5.onGround() ? 0.0 : var16.y * Math.min(var11, 5.0), var16.z * var11);
                   }
 
-                  float var13 = Ballistics.pitchFor(var15, var17, var4.speed(), var4.gravity());
+                  float var13 = Ballistics.pitchFor(var15, var17, var4.speed(), var4.gravity(), var4.thrown());
                   if (!Float.isNaN(var13)) {
                      float var14 = Rot.angles(var17)[0];
                      Rot.look(() -> Rot.far(var14, var13 - var4.up()), this.speed.get(), this.smooth.get(), 9);
@@ -493,6 +493,7 @@ public final class Fight {
       private int lastId = -1;
       private Vec3 lastPos = Vec3.ZERO;
       private int stuck;
+      private int webs;
       private int closed;
       private boolean told;
       private boolean hidden;
@@ -566,6 +567,7 @@ public final class Fight {
       public void onDisable() {
          this.target = null;
          this.hops = 0;
+         this.webs = 0;
          this.hold = 0;
          this.lastId = -1;
          this.stuck = 0;
@@ -925,6 +927,7 @@ public final class Fight {
                   this.hops = 0;
                   this.hold = 0;
                   this.stuck = 0;
+                  this.webs = 0;
                   this.hidden = false;
                   this.stay();
                }
@@ -959,7 +962,10 @@ public final class Fight {
                      BlockHitResult var12 = this.legit.value ? Act.legitHit(var5) : Act.placeHit(var5);
                      if (var12 != null) {
                         Inv.select(var11);
-                        Act.use(var12, InteractionHand.MAIN_HAND);
+                        if (!Act.use(var12, InteractionHand.MAIN_HAND) && Act.turning() && this.webs++ < 15) {
+                           // Erst das Netz: Stehen die Wände, kommt man da nicht mehr hin
+                           return;
+                        }
                      }
                   }
                }

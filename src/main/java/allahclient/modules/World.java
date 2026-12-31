@@ -504,7 +504,8 @@ public final class World {
       private final Setting.Num delay;
       private final Setting.Num again;
       private final Map<BlockPos, Long> done = new HashMap<>();
-      private int timer;
+      private int timer, tries;
+      private BlockPos at;
 
       public ChestAura() {
          super("Chest Aura", Category.WORLD, false, "Öffnet Kisten in der Nähe nacheinander. Zusammen mit Chest Stealer oder Chest Filler benutzen.");
@@ -531,16 +532,29 @@ public final class World {
             long now = System.currentTimeMillis();
             this.done.values().removeIf(t -> now - t > this.again.get() * 1000.0);
             int r = (int)Math.ceil(this.range.get());
+            BlockHitResult best = null;
+            double near = Double.MAX_VALUE;
 
             for (BlockPos q : BlockPos.withinManhattan(BlockPos.containing(mc.player.getEyePosition()), r, r, r)) {
                BlockPos p = q.immutable();
                if (!this.done.containsKey(p)
                   && this.blocks.has(Act.state(p).getBlock())
                   && !(Vec3.atCenterOf(p).distanceTo(mc.player.getEyePosition()) > this.range.get())) {
-                  this.done.put(p, now);
-                  Act.use(new BlockHitResult(Vec3.atCenterOf(p), Direction.UP, p, false), InteractionHand.MAIN_HAND);
+                  // Nur Kisten, die ich von hier auch sehe. Zuerst die, für die ich am wenigsten drehen muss
+                  BlockHitResult h = Act.touch(p);
+                  if (h != null && Rot.angleTo(h.getLocation()) < near) {
+                     near = Rot.angleTo(h.getLocation());
+                     best = h;
+                  }
+               }
+            }
+
+            if (best != null) {
+               this.tries = best.getBlockPos().equals(this.at) ? this.tries + 1 : 0;
+               this.at = best.getBlockPos();
+               if (Act.use(best, InteractionHand.MAIN_HAND) || !Act.turning() || this.tries > 60) {
+                  this.done.put(this.at, now);
                   this.timer = Human.around(this.delay.i());
-                  return;
                }
             }
          }
@@ -720,6 +734,9 @@ public final class World {
       );
       private final Setting.Num range = this.num("Reichweite", 4.5, 1.0, 6.0, 0.1, "Blöcke").<Setting.Num>van(4.5);
       private boolean was;
+      /** Der Behälter, der gleich aufgeht, und bis wann ich es versuche. */
+      private BlockPos box;
+      private long until;
 
       public GhostHand() {
          super("Ghost Hand", Category.WORLD, false, "Öffnet Kisten und andere Behälter durch Wände hindurch.");
@@ -742,13 +759,18 @@ public final class World {
             for (double t = 0.2; t <= this.range.get(); t += 0.1) {
                BlockPos p = BlockPos.containing(e.add(v.scale(t)));
                if (this.ok(p)) {
-                  BlockHitResult at = net.minecraft.world.phys.AABB.clip(java.util.List.of(new net.minecraft.world.phys.AABB(BlockPos.ZERO)), e, e.add(v.scale(this.range.get() + 1.0)), p);
-                  if (at != null) {
-                     Act.use(at, InteractionHand.MAIN_HAND);
-                  }
-
-                  return;
+                  this.box = p;
+                  this.until = Inv.now() + 8L;
+                  break;
                }
+            }
+         }
+
+         if (this.box != null) {
+            Vec3 e = mc.player.getEyePosition();
+            BlockHitResult at = net.minecraft.world.phys.AABB.clip(java.util.List.of(new net.minecraft.world.phys.AABB(BlockPos.ZERO)), e, e.add(Rot.look().scale(this.range.get() + 1.0)), this.box);
+            if (at == null || Inv.now() > this.until || mc.gui.screen() != null || Act.use(at, InteractionHand.MAIN_HAND) || !Act.turning()) {
+               this.box = null;
             }
          }
       }
@@ -1034,7 +1056,7 @@ public final class World {
                   return;
                }
 
-               Vec3 c = Act.core(this.now);
+               Vec3 c = Act.dig(this.now);
                if (this.rotate.value) {
                   Rot.look(() -> c, this.speed.get(), 0.0, 5);
                   if (Rot.angleTo(c) > 12.0) {
@@ -1221,9 +1243,22 @@ public final class World {
             }
          }
 
-         // Schon auf die nächste Kante schauen, so wie sie gleich von mir aus liegt
+         // Der Server muss den Blick vor dem Klick kennen: passend hinschauen, einen Tick so bleiben, dann klicken
+         Vec3 step = Act.step();
+         if (Act.aimed(need, false, eye.add(step)) != null) {
+            Act.still();
+            return;
+         }
+
+         BlockHitResult h = this.spot(need, eye.add(step).add(Act.after(step)));
+         if (h != null) {
+            Act.early(h.getLocation(), this.speed.get());
+            return;
+         }
+
+         // Sonst schon so schauen, wie sie gleich von mir aus liegt
          Vec3 at = eye.add(this.until(need, d));
-         BlockHitResult h = this.spot(need, at);
+         h = this.spot(need, at);
          if (h != null) {
             Vec3 v = h.getLocation().subtract(at);
             float yaw = (float)Math.toDegrees(Math.atan2(-v.x, v.z)), pitch = (float)-Math.toDegrees(Math.atan2(v.y, Math.hypot(v.x, v.z)));
@@ -1542,7 +1577,7 @@ public final class World {
                   this.queue.clear();
                }
             } else {
-               Vec3 c = Act.core(now);
+               Vec3 c = Act.dig(now);
                if (this.tool.value) {
                   int t = World.AutoTool.best(Act.state(now));
                   if (t >= 0) {

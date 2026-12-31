@@ -2,6 +2,7 @@ package allahclient.util;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
@@ -35,24 +36,24 @@ public final class Ballistics {
          }
 
          double v = (full ? 1.0F : BowItem.getPowerForTime(mc.player.getTicksUsingItem())) * 3.0F;
-         return v < 0.05 ? null : new Ballistics.Shot(v, 0.05, 0.0F);
+         return v < 0.05 ? null : new Ballistics.Shot(v, 0.05, 0.0F, false);
       } else {
          if (i instanceof CrossbowItem) {
-            return !full && !CrossbowItem.isCharged(s) ? null : new Ballistics.Shot(3.15, 0.05, 0.0F);
+            return !full && !CrossbowItem.isCharged(s) ? null : new Ballistics.Shot(3.15, 0.05, 0.0F, false);
          }
 
          if (!s.is(Items.TRIDENT)) {
             if (s.is(Items.ENDER_PEARL) || s.is(Items.SNOWBALL) || s.is(Items.EGG) || s.is(Items.BROWN_EGG) || s.is(Items.BLUE_EGG)) {
-               return new Ballistics.Shot(1.5, 0.03, 0.0F);
+               return PEARL;
             } else if (s.is(Items.WIND_CHARGE)) {
-               return new Ballistics.Shot(1.5, 0.0, 0.0F);
+               return new Ballistics.Shot(1.5, 0.0, 0.0F, true);
             } else if (i instanceof ThrowablePotionItem) {
-               return new Ballistics.Shot(0.5, 0.05, -20.0F);
+               return new Ballistics.Shot(0.5, 0.05, -20.0F, true);
             } else {
-               return s.is(Items.EXPERIENCE_BOTTLE) ? new Ballistics.Shot(0.7, 0.07, -20.0F) : null;
+               return s.is(Items.EXPERIENCE_BOTTLE) ? new Ballistics.Shot(0.7, 0.07, -20.0F, true) : null;
             }
          } else {
-            return !using && !full ? null : new Ballistics.Shot(2.5, 0.05, 0.0F);
+            return !using && !full ? null : new Ballistics.Shot(2.5, 0.05, 0.0F, false);
          }
       }
    }
@@ -65,20 +66,37 @@ public final class Ballistics {
          return v;
       }
 
-      Vec3 m = mc.player.getKnownMovement();
-      return v.add(m.x, mc.player.onGround() ? 0.0 : m.y, m.z);
+      return v.add(own());
    }
 
-   public static Ballistics.Flight fly(Vec3 p, Vec3 v, double gravity, double drag, Entity owner, int max) {
-      return fly(p, v, gravity, drag, owner, max, 0.0F);
+   /** Was der Server einem Wurf von mir an Schwung mitgibt: so weit, wie ich im letzten Tick wirklich gekommen bin. */
+   public static Vec3 own() {
+      Vec3 m = new Vec3(mc.player.getX() - mc.player.xo, mc.player.onGround() ? 0.0 : mc.player.getY() - mc.player.yo, mc.player.getZ() - mc.player.zo);
+      return m.lengthSqr() > 16.0 ? Vec3.ZERO : m;
+   }
+
+   /** Ein Tick weiter. Bei allem Geworfenen wirken Schwerkraft und Luft vor dem Schritt, bei Pfeilen danach. */
+   public static Vec3 next(Vec3 v, double gravity, double drag, boolean thrown) {
+      return thrown ? v.add(0.0, -gravity, 0.0).scale(drag) : v.scale(drag).add(0.0, -gravity, 0.0);
+   }
+
+   /** Eine Perle fliegt wie ein Schneeball oder ein Ei. */
+   public static final Ballistics.Shot PEARL = new Ballistics.Shot(1.5, 0.03, 0.0F, true);
+
+   public static Ballistics.Flight fly(Vec3 p, Vec3 v, double gravity, double drag, boolean thrown, Entity owner, int max) {
+      return fly(p, v, gravity, drag, thrown, owner, max, 0.0F);
    }
 
    /** slack: So viel dicker zählt jeder, weil kein Wurf ganz genau ist. */
-   private static Ballistics.Flight fly(Vec3 p, Vec3 v, double gravity, double drag, Entity owner, int max, float slack) {
+   private static Ballistics.Flight fly(Vec3 p, Vec3 v, double gravity, double drag, boolean thrown, Entity owner, int max, float slack) {
       List<Vec3> pts = new ArrayList<>();
       pts.add(p);
 
       for (int t = 1; t <= max; t++) {
+         if (thrown) {
+            v = next(v, gravity, drag, true);
+         }
+
          Vec3 n = p.add(v);
          HitResult h = mc.level.clip(new ClipContext(p, n, Block.COLLIDER, Fluid.NONE, mc.player));
          boolean land = h.getType() != Type.MISS;
@@ -86,16 +104,17 @@ public final class Ballistics {
             n = h.getLocation();
          }
 
-         EntityHitResult eh = ProjectileUtil.getEntityHitResult(
-            mc.level,
-            owner == null ? mc.player : owner,
-            p,
-            n,
-            new AABB(p, n).inflate(1.0),
-            e -> e.isAlive() && e.isPickable() && !e.isSpectator() && e != owner,
-            // Je länger etwas fliegt, desto leichter trifft es, genau wie im Spiel
-            Math.max(0.0F, Math.min(0.3F, (t - 2) / 20.0F)) + slack
-         );
+         // Je länger etwas fliegt, desto leichter trifft es, genau wie im Spiel
+         float wide = Math.max(0.0F, Math.min(0.3F, (t - 2) / 20.0F)) + slack;
+         Predicate<Entity> who = e -> e.isAlive() && e.isPickable() && !e.isSpectator() && e != owner;
+         EntityHitResult eh = ProjectileUtil.getEntityHitResult(mc.level, owner == null ? mc.player : owner, p, n, new AABB(p, n).inflate(1.0), who, wide);
+         if (eh == null && slack > 0.0F) {
+            // Mit der dickeren Hülle steckt der Anfang schon in ihm. Das Spiel sieht dann nichts, ein leicht anderer Wurf träfe ihn aber
+            Vec3 in = p;
+            List<Entity> near = mc.level.getEntities(owner == null ? mc.player : owner, new AABB(p, p).inflate(wide), who.and(e -> e.getBoundingBox().inflate(wide).contains(in)));
+            eh = near.isEmpty() ? null : new EntityHitResult(near.getFirst(), p);
+         }
+
          pts.add(eh != null ? eh.getLocation() : n);
          if (eh != null) {
             return new Ballistics.Flight(pts, eh.getEntity(), true, t);
@@ -106,7 +125,10 @@ public final class Ballistics {
          }
 
          p = n;
-         v = v.scale(drag).add(0.0, -gravity, 0.0);
+         if (!thrown) {
+            v = next(v, gravity, drag, false);
+         }
+
          if (p.y < mc.level.getMinY() - 64) {
             break;
          }
@@ -115,11 +137,11 @@ public final class Ballistics {
       return new Ballistics.Flight(pts, null, false, max);
    }
 
-   /** Blick für einen Wurf dorthin: der flachste, der wirklich hinkommt. Ein hoher Bogen braucht viel länger und zählt nur, wenn flach etwas im Weg ist. */
+   /** Blick für einen Wurf von Hand dorthin: der flachste, der wirklich hinkommt. Ein hoher Bogen braucht viel länger und zählt nur, wenn flach etwas im Weg ist. */
    public static float[] aim(Vec3 target, double speed, double gravity, double drag, double tolerance) {
       Vec3 eye = new Vec3(mc.player.getX(), mc.player.getEyeY() - 0.1, mc.player.getZ());
       float yaw = (float)Math.toDegrees(Math.atan2(-(target.x - eye.x), target.z - eye.z));
-      Ballistics.Shot sh = new Ballistics.Shot(speed, gravity, 0.0F);
+      Ballistics.Shot sh = new Ballistics.Shot(speed, gravity, 0.0F, true);
       float[] best = null;
       double bestErr = tolerance, before = 1.0E9, here = landError(eye, sh, yaw, 60.0F, target, drag);
 
@@ -163,7 +185,7 @@ public final class Ballistics {
    }
 
    private static double landError(Vec3 eye, Ballistics.Shot sh, float yaw, float pitch, Vec3 target, double drag) {
-      Ballistics.Flight f = fly(eye, velocity(sh, yaw, pitch, true), sh.gravity, drag, mc.player, 160, 0.25F);
+      Ballistics.Flight f = fly(eye, velocity(sh, yaw, pitch, true), sh.gravity, drag, sh.thrown, mc.player, 160, 0.25F);
       if (!f.landed()) {
          return 1.0E9;
       }
@@ -172,7 +194,7 @@ public final class Ballistics {
       return Math.hypot(e.x - target.x, e.z - target.z) + Math.abs(e.y - target.y) * 0.5;
    }
 
-   public static float pitchFor(Vec3 from, Vec3 to, double speed, double gravity) {
+   public static float pitchFor(Vec3 from, Vec3 to, double speed, double gravity, boolean thrown) {
       double dx = Math.hypot(to.x - from.x, to.z - from.z);
       double best = 1.0E9;
       float res = Float.NaN;
@@ -184,6 +206,11 @@ public final class Ballistics {
          double y = 0.0;
 
          for (int t = 0; t < 100 && x < dx; t++) {
+            if (thrown) {
+               vx *= 0.99;
+               vy = (vy - gravity) * 0.99;
+            }
+
             if (x + vx >= dx) {
                y += vy * (dx - x) / vx;
                x = dx;
@@ -192,8 +219,10 @@ public final class Ballistics {
 
             x += vx;
             y += vy;
-            vx *= 0.99;
-            vy = vy * 0.99 - gravity;
+            if (!thrown) {
+               vx *= 0.99;
+               vy = vy * 0.99 - gravity;
+            }
          }
 
          double err = Math.abs(y - (to.y - from.y));
@@ -212,6 +241,7 @@ public final class Ballistics {
       }
    }
 
-   public record Shot(double speed, double gravity, float up) {
+   /** thrown: von Hand geworfen, also kein Pfeil und kein Dreizack. */
+   public record Shot(double speed, double gravity, float up, boolean thrown) {
    }
 }

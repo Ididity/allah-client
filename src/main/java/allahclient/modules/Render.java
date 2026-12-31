@@ -805,7 +805,7 @@ public final class Render {
                if ((arrow ? this.arrows.value : (pearl ? this.pearls.value : this.potions.value && e instanceof ThrowableItemProjectile))
                   && (this.own.value || pr.getOwner() != mc.player)) {
                   double g = arrow ? 0.05 : (!pearl && e instanceof AbstractThrownPotion ? 0.05 : 0.03);
-                  Ballistics.Flight f = Ballistics.fly(e.getPosition(d.partial), e.getDeltaMovement(), g, 0.99, pr.getOwner() == null ? pr : pr.getOwner(), 160);
+                  Ballistics.Flight f = Ballistics.fly(e.getPosition(d.partial), e.getDeltaMovement(), g, 0.99, !arrow, pr.getOwner() == null ? pr : pr.getOwner(), 160);
                   int c = this.danger.value && f.hit() == mc.player ? this.bad.get() : this.color.get();
 
                   for (int k = 1; k < f.points().size(); k++) {
@@ -2026,7 +2026,7 @@ public final class Render {
             float pitch = mc.player.getViewXRot(d.partial);
             double ry = Math.toRadians(yaw);
             Vec3 eye = mc.player.getEyePosition(d.partial).add(0.0, -0.1, 0.0);
-            Ballistics.Flight f = Ballistics.fly(eye, Ballistics.velocity(shot, yaw, pitch, true), shot.gravity(), 0.99, mc.player, this.steps.i());
+            Ballistics.Flight f = Ballistics.fly(eye, Ballistics.velocity(shot, yaw, pitch, true), shot.gravity(), 0.99, shot.thrown(), mc.player, this.steps.i());
             int c = f.hit() != null ? this.hit.get() : this.color.get();
             List<Vec3> p = f.points();
             Vec3 side = new Vec3(-Math.cos(ry), 0.0, -Math.sin(ry)).scale(0.25);

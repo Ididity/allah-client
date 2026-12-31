@@ -5,10 +5,10 @@ Stand 31. Dezember. Online ist 1.9.21. Der Quellcode von 1.9.22 liegt auf `main`
 ## Was 1.9.22 noch fehlt
 
 1. Lauf auf dem echten Server mit der neuesten Fassung, danach die Grim-Historie lesen: `fern.geschichte`, alle Seiten (`fern.seiten`). Eine Seite zeigt nicht alles, die Zahl in der Übersicht zählt.
-2. `EntityPierce`: Kam in Runde 7 noch vor, obwohl die Sperre schon drin war. Mit dem öffentlichen Grim und einer nachgebauten Prüfung kam sie lokal in zwei Läufen kein einziges Mal, der Grim auf dem Server ist aber eine neuere, nicht öffentliche Fassung. Vermutung: Er sieht den Gegner ein bis drei Ticks später als der Client. Jeder Crystal-Schlag steht jetzt als `[SCHLAG]` im Protokoll, mit allen Positionen. Damit lässt sich jede Meldung zuordnen.
+2. `EntityPierce`: Kam in Runde 7 noch vor, obwohl die Sperre schon drin war. Mit dem öffentlichen Grim und einer nachgebauten Prüfung kam sie lokal in fünf Läufen kein einziges Mal, der Grim auf dem Server ist aber eine neuere, nicht öffentliche Fassung. Vermutung: Er sieht den Gegner ein bis drei Ticks später als der Client. Jeder Crystal-Schlag steht jetzt als `[SCHLAG]` im Protokoll, mit allen Positionen. Damit lässt sich jede Meldung zuordnen.
 3. Danach gegen einen echten Spieler, der sich bewegt und zurückschlägt.
 4. Offenes Inventar: vier Prüfungen „wartet, solange das Inventar offen ist“, dann alle Modul-Prüfungen einmal (`q.sh <name> 0 999 -Dbench.module=true`).
-5. **Vor der Veröffentlichung reparieren:** Alle Modul-Prüfungen am 31. Dezember, 1.9.21 gegen den jetzigen Stand. Diese gehen seit der neuen Klick-Regel nicht mehr: Air Place, Auto Farm, Chest Aura, KB Replace, Pearl Catch, Scaffold (sprinten und springen), Shield Drain. Schon vorher nicht: Crystal Aura bei offenem Inventar, Crystal Makro mit Crystal-Timing und eigenem Schwert.
+5. Repariert am 31. Dezember, vorher gingen sie seit der neuen Klick-Regel nicht mehr: Air Place, Auto Farm, Chest Aura, KB Replace, Pearl Catch, Scaffold, Shield Drain, Litematica Placer (Verstärker), Auto Fackel, Target Strafe. Alle 137 Modul-Prüfungen laufen jetzt mindestens so gut wie mit 1.9.21. Weiter offen, auch in 1.9.21 schon: Crystal Makro mit Crystal-Timing und eigenem Schwert (119), Gegner-Karte „Befehl heilt ihn ganz“ (121).
 6. Alles bauen und prüfen: `fertig22.sh`, `exe22.sh`, `gotest22.sh`, `schnell22.sh`. README: Überschrift auf „Neu in 1.9.22“. In `hoch22.sh` den Commit eintragen, aus dem gebaut wurde. `hoch22.sh`, dann commit und push, dann `online22.sh`.
 
 ## Auftrag für das nächste Mal
@@ -76,6 +76,16 @@ Zwei echte Clients, Schwierigkeit schwer, volle Netherite-Rüstung, Rückstoß-S
 - Seit die Klicks am Anfang vom Tick kommen, zielte die Kamera einen Schritt zu weit voraus. Behoben (`Rot.lead`, `Rot.stride`).
 - Reicht die Zeit, klickt T-Tap immer erst einen Tick nach dem Hinschauen (`Planner.brief`). Am Prüfstand kostet das nichts: 70 von 100 mit drei Pops, ohne 71, dazu mit engerer Sichtlinie 73, je zwei Läufe, ein Lauf schwankt um 4.
 
+### Erst schauen, dann klicken
+
+`Act.use` klickt nur, wenn das Fadenkreuz die Seite wirklich trifft. Sonst dreht es sich selbst hin (`Act.turning()` sagt dann: gleich noch einmal). Bei allem außer Crystals und Auto Clutch (`Act.swift`) muss außerdem der Server den Blick schon kennen. Wer sich dabei bewegt, schaut dafür zwei Schritte voraus (`Act.early`) und hält den Blick dann einen Tick still (`Act.still`). Ein neues Modul muss also auf das Ergebnis von `Act.use` achten: Falsch und `Act.turning()` heißt, dass noch nichts passiert ist.
+
+Test: `-Dallahclient.vorsicht=true` macht auch die Taps immer so vorsichtig.
+
+### Perlen und Windkugeln
+
+Alles Geworfene wird vom Server erst gebremst und dann bewegt, Pfeile andersherum (`Ballistics.next`). Eine Perle trifft eine Windkugel nur, wenn sie von außen in deren Hülle hineinfliegt: Die Windkugel muss schon ein Stück vor ihr sein (`PearlCatch.hit`).
+
 ### Litematica Placer
 
 Mit der neuen Klick-Regel (`Act.use` klickt nur noch, wenn das Fadenkreuz den Block trifft) setzte er keinen einzigen Block mehr. Neu geschrieben (`Placement.find`). Prüfung ohne Litematica: `-Dbench.module=true -Dbench.modul=Placer`, der Prüfstand bringt dafür eine Attrappe mit.
@@ -105,6 +115,7 @@ schlägt er manchmal fünf- oder sechsmal hintereinander (`Crystal.retry`, `outl
 
 - In echter Zeit nur auf ruhigem Rechner messen, mindestens zweimal 16 Kämpfe.
 - Prüfungen im Spiel nie gleichzeitig mit dem Prüfstand laufen lassen: Der Speicher reicht nicht, dann fallen sie um, obwohl alles stimmt.
+- Einzelne Modul-Prüfungen: `-Dbench.module=true -Dbench.modul=Scaffold,Air_Place` (Komma trennt, `_` ist ein Leerzeichen, `Scaffold:_schräg` nimmt nur diese eine). `-Dbench.mal=20` wiederholt jede und zeigt „x von 20“, `-Dbench.modlog=true` schreibt jeden Tick mit und dazu, was auf dem Server gerade fliegt. Mit `CLIENTJAR=<jar>` baut `test/bench/build.sh` gegen eine andere Fassung.
 - „Crystal Makro, mit Crystal-Timing, dazu mein Schwert“ fällt am Prüfstand durch, mit der Fassung davor genauso. Noch nicht untersucht.
 
 ## Servertest

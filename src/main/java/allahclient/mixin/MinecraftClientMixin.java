@@ -40,6 +40,11 @@ public class MinecraftClientMixin {
       }
 
       allahclient.util.Act.click();
+      if (Pvp.KbReplace.waits()) {
+         cir.setReturnValue(false);
+         return;
+      }
+
       Pvp.HitThrough.beforeAttack();
       Pvp.KbReplace.before();
    }
@@ -77,6 +82,8 @@ public class MinecraftClientMixin {
    private void allah$breaking(boolean breaking, CallbackInfo ci) {
       if (breaking && (Pvp.HitThrough.stopBreaking() || World.ToolSaver.stop())) {
          ((Minecraft)(Object)this).gameMode.stopDestroyBlock();
+         ci.cancel();
+      } else if (!breaking && allahclient.util.Act.digs()) {
          ci.cancel();
       }
    }

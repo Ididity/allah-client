@@ -83,7 +83,7 @@ public final class Build {
          boolean var1 = mc.gui.screen() == null && mc.options.keyUse.isDown();
          BlockPos var2 = var1 && (!this.was || this.wait == 0) ? this.spot() : null;
          if (var2 != null) {
-            Act.use(new BlockHitResult(Vec3.atCenterOf(var2), Direction.UP, var2, false), InteractionHand.MAIN_HAND);
+            Act.useAir(new BlockHitResult(Vec3.atCenterOf(var2), Direction.UP, var2, false), InteractionHand.MAIN_HAND);
             this.wait = 4;
          }
 
@@ -410,7 +410,7 @@ public final class Build {
                pick(Act.state(this.now));
             }
 
-            Vec3 c = Act.core(this.now);
+            Vec3 c = Act.dig(this.now);
             if (this.rotate.value) {
                Rot.look(() -> c, this.speed.get(), 0.0, 6);
                if (Rot.angleTo(c) > 12.0) {
@@ -591,7 +591,6 @@ public final class Build {
 
    public static class AutoFarm extends Module {
       private final Setting.Num range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.5, "Blöcke").<Setting.Num>van(4.5);
-      private final Setting.Num perTick;
       private final Setting.Num delay;
       private final Setting.Num speed;
       private final Setting.Bool wheat;
@@ -619,7 +618,6 @@ public final class Build {
          this.replant = this.bool("Neu pflanzen", true);
          this.meal = this.bool("Knochenmehl benutzen", false);
          this.inventory = this.bool("Samen aus dem Inventar nachlegen", true);
-         this.perTick = this.num("Aktionen pro Tick", 1.0, 1.0, 10.0, 1.0, "").lv(3.0, 10.0);
          this.delay = this.num("Pause", 2.0, 0.0, 20.0, 1.0, "Ticks").lv(1.0, 0.0);
          this.rotate = this.bool("Kamera drehen", false);
          this.speed = this.num("Dreh-Tempo", 700.0, 60.0, 1800.0, 10.0, "°/s").when(() -> this.rotate.value);
@@ -670,13 +668,50 @@ public final class Build {
          return var5;
       }
 
-      private boolean look(Vec3 var1) {
-         if (!this.rotate.value) {
-            return true;
+      private boolean soil(BlockState s) {
+         return this.replant.value && (s.getBlock() instanceof FarmlandBlock || s.is(Blocks.SOUL_SAND));
+      }
+
+      private boolean wants(BlockPos p) {
+         BlockState s = Act.state(p);
+         return !s.isAir()
+            && (
+               this.ripe(p, s)
+                  || this.berry.value && s.getBlock() instanceof SweetBerryBushBlock && s.getValue(SweetBerryBushBlock.AGE) >= 2
+                  || this.soil(s) && Act.state(p.above()).isAir()
+                  || this.meal.value && s.getBlock() instanceof CropBlock c && !c.isMaxAge(s) && Inv.hotbar(Items.BONE_MEAL) >= 0
+            );
+      }
+
+      /** Hinschauen und ernten, pflanzen oder düngen. Falsch: Hier geht es gerade nicht, dann ist die nächste dran. */
+      private boolean tend(BlockPos p) {
+         BlockState s = Act.state(p);
+         boolean soil = this.soil(s), ripe = this.ripe(p, s);
+         BlockHitResult h = Act.touch(p, soil ? Direction.UP : null);
+         if (h == null) {
+            return false;
          }
 
-         Rot.look(() -> var1, this.speed.get(), 0.0, 6);
-         return Rot.angleTo(var1) < 12.0;
+         int slot = -1;
+         if (soil) {
+            slot = this.seed(p);
+            if (slot < 0) {
+               return false;
+            }
+         } else if (!ripe && s.getBlock() instanceof CropBlock) {
+            slot = Inv.hotbar(Items.BONE_MEAL);
+         }
+
+         if (this.rotate.value) {
+            Rot.look(h::getLocation, this.speed.get(), 0.0, 6);
+         }
+
+         Inv.select(slot);
+         if (ripe ? Act.mine(p) : Act.use(h, InteractionHand.MAIN_HAND)) {
+            this.timer = Human.around(this.delay.i());
+         }
+
+         return true;
       }
 
       @Override
@@ -684,61 +719,23 @@ public final class Build {
          if (this.timer > 0) {
             this.timer--;
          } else if (mc.gui.screen() == null) {
-            int var1 = (int)Math.ceil(this.range.get());
-            int var2 = 0;
-            BlockPos var4 = BlockPos.containing(mc.player.getEyePosition());
+            int r = (int)Math.ceil(this.range.get());
+            Vec3 eye = mc.player.getEyePosition();
+            java.util.List<BlockPos> all = new java.util.ArrayList<>();
 
-            for (BlockPos var6 : BlockPos.withinManhattan(var4, var1, var1, var1)) {
-               BlockPos var7 = var6.immutable();
-               if (!(Vec3.atCenterOf(var7).distanceTo(mc.player.getEyePosition()) > this.range.get())) {
-                  BlockState var8 = Act.state(var7);
-                  if (!var8.isAir()) {
-                     boolean var9 = false;
-                     if (this.ripe(var7, var8)) {
-                        if (!this.look(Act.near(var7, 0.0))) {
-                           return;
-                        }
-
-                        var9 = Act.mine(var7);
-                     } else if (this.berry.value && var8.getBlock() instanceof SweetBerryBushBlock && var8.getValue(SweetBerryBushBlock.AGE) >= 2) {
-                        if (!this.look(Act.near(var7, 0.0))) {
-                           return;
-                        }
-
-                        var9 = Act.use(new BlockHitResult(Act.near(var7, 0.0), Direction.UP, var7, false), InteractionHand.MAIN_HAND);
-                     } else if (this.replant.value && (var8.getBlock() instanceof FarmlandBlock || var8.is(Blocks.SOUL_SAND))) {
-                        int var13 = this.seed(var7);
-                        if (var13 >= 0) {
-                           if (!this.look(Act.top(var7).getLocation())) {
-                              return;
-                           }
-
-                           Inv.select(var13);
-                           var9 = Act.use(Act.top(var7), InteractionHand.MAIN_HAND);
-                        }
-                     } else if (this.meal.value && var8.getBlock() instanceof CropBlock var10 && !var10.isMaxAge(var8)) {
-                        int var12 = Inv.hotbar(Items.BONE_MEAL);
-                        if (var12 >= 0) {
-                           if (!this.look(Act.near(var7, 0.0))) {
-                              return;
-                           }
-
-                           Inv.select(var12);
-                           var9 = Act.use(new BlockHitResult(Act.near(var7, 0.0), Direction.UP, var7, false), InteractionHand.MAIN_HAND);
-                        }
-                     }
-
-                     if (var9) {
-                        if (++var2 >= this.perTick.i()) {
-                           break;
-                        }
-                     }
-                  }
+            for (BlockPos q : BlockPos.withinManhattan(BlockPos.containing(eye), r, r, r)) {
+               if (Vec3.atCenterOf(q).distanceTo(eye) <= this.range.get() && this.wants(q)) {
+                  all.add(q.immutable());
                }
             }
 
-            if (var2 > 0) {
-               this.timer = Human.around(this.delay.i());
+            // Immer die zuerst, für die ich am wenigsten drehen muss. So bleibt der Blick auch bei einer, bis sie fertig ist
+            all.sort(java.util.Comparator.comparingDouble(q -> Rot.angleTo(Vec3.atCenterOf(q))));
+
+            for (BlockPos q : all) {
+               if (this.tend(q)) {
+                  return;
+               }
             }
          }
       }
@@ -799,9 +796,15 @@ public final class Build {
                && Act.state(var1.below()).isFaceSturdy(mc.level, var1.below(), Direction.UP)) {
                int var2 = Inv.hotbar(var1x -> !var1x.isEmpty() && this.items.has(var1x.getItem()));
                if (var2 >= 0) {
+                  BlockHitResult on = Act.top(var1.below());
+                  if (!Act.ready(on)) {
+                     return;
+                  }
+
                   Inv.select(var2);
-                  Act.use(Act.top(var1.below()), InteractionHand.MAIN_HAND);
-                  this.timer = Human.around(this.pause.i());
+                  if (Act.use(on, InteractionHand.MAIN_HAND) || !Act.turning()) {
+                     this.timer = Human.around(this.pause.i());
+                  }
                }
             }
          }
@@ -810,7 +813,6 @@ public final class Build {
 
    public static class LiquidFill extends Module {
       private final Setting.Num range;
-      private final Setting.Num perTick;
       private final Setting.Bool lava = this.bool("Lava", true);
       private final Setting.Bool water = this.bool("Wasser", false);
       private final Setting.Bool source = this.bool("Nur Quellen", true);
@@ -827,14 +829,14 @@ public final class Build {
       public LiquidFill() {
          super("Lava zumachen", Category.WORLD, false, "Füllt Lava und Wasser in der Nähe mit Blöcken auf.");
          this.range = this.num("Reichweite", 4.0, 1.0, 6.0, 0.5, "Blöcke").<Setting.Num>van(4.5);
-         this.perTick = this.num("Blöcke pro Tick", 1.0, 1.0, 8.0, 1.0, "");
       }
 
       @Override
       public void onTick() {
          int var1 = Inv.hotbar(var1x -> var1x.getItem() instanceof BlockItem var2x && this.blocks.has(var2x.getBlock()));
-         int var3 = 0;
          int var4 = (int)Math.ceil(this.range.get());
+         BlockHitResult best = null;
+         double near = Double.MAX_VALUE;
          if (var1 >= 0 && mc.gui.screen() == null) {
             for (BlockPos var6 : BlockPos.withinManhattan(BlockPos.containing(mc.player.getEyePosition()), var4, var4, var4)) {
                FluidState var7 = Act.state(var6).getFluidState();
@@ -843,18 +845,19 @@ public final class Build {
                   && Act.state(var6).canBeReplaced()
                   && !(Vec3.atCenterOf(var6).distanceTo(mc.player.getEyePosition()) > this.range.get())
                   && (var7.is(FluidTags.LAVA) ? this.lava.value : this.water.value)) {
-                  BlockHitResult var8 = Act.placeHit(var6.immutable());
-                  if (var8 != null && Act.free(var6)) {
-                     Inv.select(var1);
-                     if (Act.use(var8, InteractionHand.MAIN_HAND)) {
-                        if (++var3 >= this.perTick.i()) {
-                           break;
-                        }
-                     }
+                  BlockHitResult var8 = Act.handHit(var6.immutable(), true);
+                  // Immer das zuerst, wofür ich am wenigsten drehen muss. So bleibt der Blick auch bei einem, bis es zu ist
+                  if (var8 != null && Act.free(var6) && Rot.angleTo(var8.getLocation()) < near) {
+                     near = Rot.angleTo(var8.getLocation());
+                     best = var8;
                   }
                }
             }
 
+            if (best != null && Act.ready(best)) {
+               Inv.select(var1);
+               Act.use(best, InteractionHand.MAIN_HAND);
+            }
          }
       }
    }
@@ -1033,8 +1036,10 @@ public final class Build {
                            return;
                         }
 
-                        Act.use(on, InteractionHand.MAIN_HAND);
-                        this.timer = Math.max(1, this.delay.i());
+                        if (Act.use(on, InteractionHand.MAIN_HAND) || !Act.turning()) {
+                           this.timer = Math.max(1, this.delay.i());
+                        }
+
                         return;
                      }
 
@@ -1080,6 +1085,10 @@ public final class Build {
                               }
 
                               boolean var25 = Act.use(var16.hit(), InteractionHand.MAIN_HAND);
+                              if (!var25 && Act.turning()) {
+                                 return;
+                              }
+
                               this.tried.put(var11, Inv.now());
                               if (var25 && ++var22 >= this.perTick.i()) {
                                  break;

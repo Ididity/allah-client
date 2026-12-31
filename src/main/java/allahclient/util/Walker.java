@@ -767,8 +767,9 @@ public final class Walker {
             BlockPos q = h.getBlockPos();
             boolean on = q.equals(p) || b.getBlock() instanceof DoorBlock && q.getX() == p.getX() && q.getZ() == p.getZ() && Act.state(q).is(b.getBlock());
             if (h.getType() == HitResult.Type.BLOCK && on && Inv.now() - this.opened > 8L) {
-               this.opened = Inv.now();
-               Act.use(h, InteractionHand.MAIN_HAND);
+               if (Act.use(h, InteractionHand.MAIN_HAND) || !Act.turning()) {
+                  this.opened = Inv.now();
+               }
             }
 
             return true;
@@ -850,8 +851,7 @@ public final class Walker {
          return true;
       }
 
-      mc.gameMode.continueDestroyBlock(q, h.getDirection());
-      Compat.punch();
+      Act.dig(q, h.getDirection());
       return true;
    }
 }
