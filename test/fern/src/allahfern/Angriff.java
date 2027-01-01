@@ -234,7 +234,7 @@ final class Angriff {
             String back = String.format(Locale.ROOT, "%.2f %.2f %.2f", home.x, home.y, home.z);
             cmd("gamemode creative " + Fern.ME, "effect clear " + Fern.ME, "effect clear " + Fern.FOE, "clear " + Fern.ME, "clear " + Fern.FOE, "tp " + Fern.FOE + " " + (his == null ? back : his), "gamemode " + mode + " " + Fern.FOE);
             if (HUMAN) tell("Fertig, danke! Du kannst deine Sachen wieder nehmen.");
-            if (built) cmd("kill @e[type=end_crystal" + area() + "]", "fill " + box(y - 4, y - 1) + " air", "fill " + box(y, y + 14) + " air", "kill @e[type=item" + area() + "]", "kill @e[type=experience_orb" + area() + "]");
+            if (built) cmd("kill @e[type=end_crystal" + area() + "]", "fill " + box(y - 5, y - 1) + " air", "fill " + box(y, y + 14) + " air", "kill @e[type=item" + area() + "]", "kill @e[type=experience_orb" + area() + "]");
             cmd("tp " + Fern.ME + " " + back, "gamemode survival " + Fern.ME);
             Thread.sleep(3000);
             log("aufgeräumt");
@@ -320,6 +320,42 @@ final class Angriff {
       for (int i = 1; i <= Integer.getInteger("fern.sprung", 4) && Fern.here(); i++) fight(i, false, true);
       for (int i = 1; i <= d && Fern.here(); i++) fight(i, true, false);
       for (int i = 1; i <= f && Fern.here(); i++) box(i);
+      int k = Integer.getInteger("fern.kanten", 0);
+
+      for (int i = 1; i <= k && Fern.here(); i++) {
+         for (land = 0; land < LAND.length && Fern.here(); land++) {
+            // Über den Graben springt nur der Client selbst, und das macht er nur beim D-Tap
+            if (land < GAP) fight(i, false, false);
+            if (i % 2 == 1) fight(i, true, false);
+         }
+      }
+
+      land = -1;
+   }
+
+   /** Was um ihn herum anders ist als auf freier Fläche. Ich komme immer von Norden, er fliegt also nach Süden. */
+   private static final String[] LAND = {"Kante", "Kante daneben", "Loch", "Wand", "Ecke", "Stufe", "Insel", "Graben"};
+   private static final int GAP = 7;
+   private static int land = -1;
+
+   private static String fill(int x0, int y0, int z0, int x1, int y1, int z1, String what) {
+      return "fill " + x0 + " " + y0 + " " + z0 + " " + x1 + " " + y1 + " " + z1 + " " + what;
+   }
+
+   private static String[] shape() {
+      int a = z + 2;
+      // Drei tief, darunter Stein und eine Barriere, sonst fällt jemand durch, sobald ein Crystal den Stein sprengt
+      return switch (land) {
+         case 0 -> new String[]{fill(x - R, y - 3, a + 1, x + R, y - 1, z + R, "air")};
+         case 1 -> new String[]{fill(x + 1, y - 3, z - R, x + R, y - 1, z + R, "air")};
+         case 2 -> new String[]{fill(x, y - 3, a + 2, x + 1, y - 1, a + 3, "air")};
+         case 3 -> new String[]{fill(x - R, y, a + 1, x + R, y + 3, a + 1, "stone")};
+         case 4 -> new String[]{fill(x - R, y, a + 1, x + R, y + 3, a + 1, "stone"), fill(x + 1, y, z - R, x + 1, y + 3, a, "stone")};
+         case 5 -> new String[]{fill(x - R, y, a + 2, x + R, y, z + R, "stone")};
+         case 6 -> new String[]{fill(x - R, y - 3, a - 1, x + R, y - 1, z + R, "air"), fill(x - 1, y - 3, a - 1, x + 1, y - 1, a + 1, "stone")};
+         case 7 -> new String[]{fill(x - R, y - 3, a - 1, x + R, y - 1, a - 1, "air")};
+         default -> new String[0];
+      };
    }
 
    private static final double[][] SPOT = {{0.5, 0.5}, {0.3, 0.6}, {0.7, 0.4}, {0.5, 0.95}, {0.05, 0.5}, {0.98, 0.98}};
@@ -354,7 +390,8 @@ final class Angriff {
          cmd("item replace entity " + w + " weapon.offhand with totem_of_undying");
       }
 
-      cmd("kill @e[type=end_crystal" + area() + "]", "fill " + box(y - 4, y - 1) + " stone", "fill " + box(y, y + 14) + " air", "kill @e[type=item" + area() + "]");
+      cmd("kill @e[type=end_crystal" + area() + "]", "fill " + box(y - 5, y - 5) + " barrier", "fill " + box(y - 4, y - 1) + " stone", "fill " + box(y, y + 14) + " air", "kill @e[type=item" + area() + "]");
+      cmd(shape());
       // Der Reihe nach in die leere Leiste
       for (String i : new String[]{"netherite_sword[enchantments={sharpness:5}]", "obsidian 64", "end_crystal 64", "netherite_pickaxe[enchantments={efficiency:5}]", "golden_apple 64", "glowstone 64", "totem_of_undying", "respawn_anchor 16", "ender_pearl 13", "totem_of_undying 9"}) cmd("give " + Fern.ME + " " + i);
       cmd("give " + Fern.FOE + " totem_of_undying 9");
@@ -381,7 +418,7 @@ final class Angriff {
    }
 
    private static void fight(int nr, boolean dtap, boolean jump) throws Exception {
-      String name = dtap ? "D-Tap " : jump ? "Triple Sprung " : "Triple ";
+      String name = (dtap ? "D-Tap " : jump ? "Triple Sprung " : "Triple ") + (land < 0 ? "" : LAND[land] + " ");
       if (!ready(nr, dtap ? 2.6 : 6.0)) {
          log(name + nr + " fällt aus");
          return;

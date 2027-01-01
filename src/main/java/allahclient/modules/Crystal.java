@@ -480,7 +480,7 @@ public final class Crystal {
       private final Setting.Bool debug;
       private final Setting.Bool after;
       private final Setting.Bool shield;
-      private final Setting.Bool redo;
+      private final Setting.Mode redo;
       private final Setting.Bool pearl;
       private final Setting.Bool around;
       private final Setting.Bool learn;
@@ -556,9 +556,9 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          this.around = this.bool("Beste Seite zum Schlagen suchen", true)
             .<Setting>more()
             .tip("Rechnet vor dem Schlag aus, von welcher Seite der ganze Ablauf klappt, zum Beispiel weg von einem Loch, und läuft dafür kurz um ihn herum. Nur wenn der Client selbst schlägt");
-         this.redo = this.bool("Klappt es nicht, noch einmal zuschlagen", true)
+         this.redo = this.mode("Neuer Versuch, wenn es nicht klappt", 0, "Nur bei Dtap", "Immer", "Nie")
             .<Setting>more()
-            .tip("Reicht von der Stelle aus kein Crystal oder steht er zu früh wieder, läufst du ran und schlägst ihn neu hoch. Zu Fuß höchstens zweimal, mit Enderperlen bis zu viermal. Kommt er unter einer niedrigen Decke gar nicht hoch, sprengt vorher ein Crystal Platz frei");
+            .tip("Bei einem neuen Versuch läufst du wieder ran und schlägst ihn neu hoch. Zu Fuß höchstens zweimal, mit Enderperlen bis zu viermal. Kommt er unter einer niedrigen Decke gar nicht hoch, sprengt vorher ein Crystal Platz frei. Sonst ist nach dem ersten Versuch Schluss");
          this.pearl = this.bool("Enderperle hinterherwerfen", true)
             .tip("Fliegt er nach einem Crystal zu weit weg oder rennt er dir davon, wirfst du eine Enderperle aus der Hotbar hinterher und machst dort weiter: mit dem nächsten Crystal, sonst mit einem neuen Schlag. Nur wenn es sonst nicht für alle Totems reicht");
          this.shield = this.bool("Ersten und letzten Crystal mit Totem sprengen", true)
@@ -905,6 +905,12 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
       private long noSwing;
       /** Wie oft ich nach einem Fehlschlag schon noch einmal zugeschlagen habe. */
       private int tries;
+
+      /** Darf ich nach einem Fehlversuch noch einmal zu ihm hin und neu zuschlagen? */
+      private boolean twice() {
+         return this.redo.is(1) || this.redo.is(0) && this.dtap;
+      }
+
       /** Der beste Plan seit dem letzten Schlag, der ihn hochheben soll. */
       private double top;
       /** So viel verspricht es, noch einmal ranzulaufen und neu zu schlagen. */
@@ -1083,7 +1089,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
             this.weak = false;
             // Läuft er weg, kommt der zweite Schlag meistens nicht mehr hin: dann lieber mit dem arbeiten, was geht
             double have = ok ? b.worth() : 0.0;
-            if (have < (Math.hypot(him.ix, him.iz) > 0.05 ? 0.8 : goal - 0.3) && this.stays() && Math.max(this.anew(0), have > 1.5 ? this.anew(1) : 0.0) > have + 0.2) {
+            if (this.twice() && have < (Math.hypot(him.ix, him.iz) > 0.05 ? 0.8 : goal - 0.3) && this.stays() && Math.max(this.anew(0), have > 1.5 ? this.anew(1) : 0.0) > have + 0.2) {
                log("Dein Schlag hebt ihn zu wenig, ich schlage noch einmal mit Sprint");
                b.reset();
                this.step = HIT;
@@ -1110,8 +1116,8 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          Planner.Shot s = b.plan[0];
          boolean coming = this.tossAt >= 0L;
          this.blank = ok || coming ? 0 : this.blank + 1;
-         // Er ist nach dem ersten Knall gelandet: Schluss, außer der nächste Crystal mit Obsidian unter ihm poppt ihn auch so noch. Vor dem ersten setzt er neu an
-         if (!coming && this.land.value && this.flown && this.blown > 0 && this.standing > 1 && this.hopes.isEmpty() && (!ok || s.hit || (s.soft ? !b.heavy : s.sure < 0.55) || s.at > 12)) {
+         // Er ist nach dem ersten Knall gelandet: Schluss, außer der nächste Crystal mit Obsidian unter ihm poppt ihn auch so noch. Vor dem ersten setzt er neu an, wenn er darf
+         if (!coming && this.land.value && this.flown && (this.blown > 0 || !this.twice()) && this.standing > 1 && this.hopes.isEmpty() && (!ok || s.hit || (s.soft ? !b.heavy : s.sure < 0.55) || s.at > 12)) {
             this.abort("Er ist gelandet");
             return;
          }
@@ -1477,7 +1483,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
 
       /** Mit Crystals geht gerade gar nichts mehr und zu Fuß dauert es zu lange: nicht warten, sondern gleich mit einer Perle zu ihm. */
       private boolean again(long now) {
-         if (!this.redo.value || !this.leapable() || !this.cooled(now) || this.onFoot() < 12 || this.leap(this.brain, 1, false, 2) == null || !this.retry("Zu Fuß komme ich nicht mehr hin")) {
+         if (!this.twice() || !this.leapable() || !this.cooled(now) || this.onFoot() < 12 || this.leap(this.brain, 1, false, 2) == null || !this.retry("Zu Fuß komme ich nicht mehr hin")) {
             return false;
          }
 
@@ -1524,7 +1530,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
 
       /** Von hier geht es nicht: noch einmal ran und richtig schlagen, höchstens zweimal. */
       private boolean retry(String why) {
-         if (!this.redo.value || this.gems() < 1 || this.land.value && this.blown > 0) {
+         if (!this.twice() || this.gems() < 1 || this.land.value && this.blown > 0) {
             // Nach dem ersten Knall noch einmal hochschlagen hieße: Er war dazwischen am Boden. Alles soll aber in einem Flug gehen
             return false;
          }
@@ -1930,7 +1936,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
 
       /** Rechnet nebenher aus, was ein neuer Schlag bringt, wenn er wieder steht: jeden Tick von einer anderen Seite. */
       private void outlook(long since, int goal) {
-         if (since >= 1L && since <= 3L && goal > 1 && this.redo.value && this.tries < 2 && this.top < 0.9) {
+         if (since >= 1L && since <= 3L && goal > 1 && this.twice() && this.tries < 2 && this.top < 0.9) {
             this.next = Math.max(this.next, this.anew(since == 1L ? 0 : since == 2L ? 1 : -1));
          }
       }
@@ -1978,7 +1984,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
 
       /** Von keiner Seite geht etwas, auch nicht nach dem letzten Schlag. Macht ein Crystal genug Platz, dass es danach geht, kommt der zuerst. */
       private boolean vent(long now, int weapon) {
-         if (this.tries < 1 || this.vents > 2 || this.top > 0.5 || !this.redo.value || !mc.player.onGround() || this.gems() < 2) {
+         if (this.tries < 1 || this.vents > 2 || this.top > 0.5 || !this.twice() || !mc.player.onGround() || this.gems() < 2) {
             return false;
          }
 

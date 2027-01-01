@@ -37,6 +37,10 @@ Regeln: Triple höchstens 3 Crystals und normalerweise 2 Obsidian, D-Tap höchst
 - Außer bei den Taps soll die Kamera nicht immer von selbst drehen und manchmal abbrechen, dabei menschlich bleiben: geschrieben („Kamera dreht nicht immer von selbst“ unter „Menschliches Timing“)
 - Was Grim meldet, wird behoben, aber nur mit Sachen, die auch ein Mensch könnte
 
+### Neu gewünscht am 1. Januar
+
+- Klappt ein Triple nicht, soll er nicht noch einmal zum Gegner laufen und neu schlagen: geschrieben („Neuer Versuch, wenn es nicht klappt“, steht auf „Nur bei Dtap“)
+
 ### Wunschliste, erst wenn es gesagt wird
 Also ich will nicht Anticheat umgehen aber mach eine Umgehung dass ich nicht ausversehen gebannt werde
 - Tap-Anzeige zählt nur weiter, wenn beim Gegner wirklich ein Totem poppt
