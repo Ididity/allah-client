@@ -173,7 +173,8 @@ public final class Rot {
 
    /** Bei diesen Modulen muss jede Drehung sitzen: Taps, Laufen von selbst und alles, was mich rettet, auch der Streitkolben im Fallen. Und wer um seinen Gegner kreist, verlöre ihn sonst. */
    private static boolean must(Module m) {
-      return m == null || m instanceof allahclient.modules.Crystal.AutoTTap || m instanceof allahclient.modules.Pvp.AutoClutch || m instanceof allahclient.modules.Pvp.StunSlam
+      return m == null || m instanceof allahclient.modules.Crystal.AutoTTap || m instanceof allahclient.modules.Crystal.AutoDtap
+         || m instanceof allahclient.modules.Pvp.AutoClutch || m instanceof allahclient.modules.Pvp.StunSlam
          || m instanceof allahclient.modules.Fight.Extinguish || m instanceof allahclient.modules.World.Scaffold || m.getClass().getEnclosingClass() == allahclient.modules.Baritone.class
          || m instanceof allahclient.modules.Combat.KillAura && allahclient.core.Modules.get(allahclient.modules.Movement.TargetStrafe.class).active();
    }

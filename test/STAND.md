@@ -88,10 +88,26 @@ Nach dem Schlag ist der Gegner nur etwa vier Ticks lang höher als der Obsidian.
 - Stellen, Schwung und Bestätigungen verschickt der Server dagegen erst am Ende vom Tick. Wann sie ankommen, steht schon im Netz-Thread fest (`ConnectionMixin`), nicht erst beim nächsten Bild.
 - Wo der Gegner steht, hängt nur davon ab, wie viele Schritte von ihm der Server schon hat, wenn mein Treffer ankommt. `Trail` zählt darum seine Schritte und nicht mehr meine Ticks (`base`, `after`).
 - Wann seine Schritte ankommen, zeigt jede Explosion: Der Schwung danach passt nur zu einer einzigen Stelle (`Trail.place`). Jede Messung grenzt es auf 50 ms ein, mehrere zusammen auf ein paar (`Beat.Votes`). Genauso wird gemessen, ab welchem Schritt er auf einen Treffer reagiert.
+- Die Ticks vom Server und die Schritte vom Gegner zählen getrennt. Meistens kommt pro Tick ein Schritt an, manchmal keiner oder zwei. Vorher galt fest „ein Tick, ein Schritt“, und nach jedem unregelmäßigen Tick stand er in der Rechnung einen Schritt daneben. `Trail.come` sagt, wie viele Schritte in einer Meldung stecken, `Trail.had`, wie viele der Server schon hat, wenn mein Klick ankommt.
+- Kommt mein Klick fast im selben Moment an wie sein Schritt, entscheidet der Zufall, was zuerst da ist. Örtlich lagen fast alle Fehlschüsse genau dort (`vor` nahe 0 oder 50 in der `SPUR`-Zeile). Beide Clients ticken gleich schnell, also bleibt so ein schlechter Abstand ein ganzes Spiel lang. Das wäre auch eine Erklärung für Runde 7, bewiesen ist es nicht. In den Pausen zwischen den Taps verschiebt der Client darum seinen Takt um höchstens 50 ms (`Trail.align`, `Beat.hold`): Er läuft kurz 4 % langsamer, nie schneller. Örtlich lässt sich nicht zeigen, ob das hilft: Bei 50 Bildern pro Sekunde wackelt jeder Klick schon um bis zu 20 ms. Auf dem PC steht jede Verschiebung als `TAKT` im Protokoll.
 - Läuft etwas nicht gleichmäßig (`Beat.good`), gilt die alte Rechnung in ganzen Ticks. Am Prüfstand ist das immer so, denn da läuft die Zeit viel schneller. Die Uhr lässt sich also nur in echter Zeit prüfen, nicht mit `lauf.sh`.
 - Abschalten zum Vergleichen: `-Dallahclient.ohneuhr=true`. Nach jedem Crystal steht eine Zeile „Uhr:“ im Protokoll, mit `-Dallahclient.spur=true` zu jeder Meldung auch, wie gut sie gepasst hat.
 
 Nachmessen: `test/fern/messung/bauen.sh <Server-Ordner>` legt ein Plugin auf den eigenen Test-Server, das jeden Tick alle Stellen und jeden Schaden mitschreibt. `vergleich.py` stellt das neben die Rechnung vom Client. Der Test-Gegner braucht mindestens 60 Bilder pro Sekunde (`bilder2` im Plan): Mit 30 schickt er jeden zweiten Server-Tick zwei Schritte auf einmal, das macht ein echter Spieler nicht.
+
+Örtlich gegen Grim, beide Clients mit 60 Bildern pro Sekunde, kein Geisterblock in allen Läufen. Ein Lauf hat 14 Triples, dazu 3 mit Sprung und 4 D-Taps:
+
+| Ping | Uhr, erste Fassung | Schritte getrennt gezählt | Jetzt |
+| --- | --- | --- | --- |
+| 15 ms | 13, 3, 4 | | @15@ |
+| 40 ms | 14, 3, 4 | | 14, 3, 4 |
+| 40 ms, jedes Paket zusätzlich bis 20 ms später (`wackeln`) | | | @W@ |
+| 90 ms | 10, 3, 2 | 13, 2, 3 | |
+| 160 ms | 6, 3, 2 | 6, 3, 4 | 5, 2, 2 |
+
+- Die Fehlversuche in der ersten Runde zählen wenig: Da hat der Test-Rechner nur 20 bis 35 Bilder pro Sekunde.
+- D-Tap hing bis zum 1. Januar manchmal 8 bis 14 Ticks lang: „Kamera dreht nicht immer von selbst“ galt aus Versehen auch für ihn (`Rot.must` kannte nur T-Tap). Er schlug dann nicht zu und lief in den Gegner hinein, daher kamen auch zwei Meldungen `Simulation`. Seitdem kommt der erste Pop nach etwa 20 Ticks statt manchmal nach 42.
+- Übrig sind nur `Timer` und `TimerLimit`, die kommen von den Rucklern auf dem Test-Rechner, und einmal `DuplicateRotPlace` in vier Läufen: Zweimal hintereinander genau gleich weit gedreht, das passiert auch einem Menschen. Die Prüfung ist bei Grim normalerweise aus, auf dem Test-Server ist sie an.
 
 ### Erst schauen, dann klicken
 

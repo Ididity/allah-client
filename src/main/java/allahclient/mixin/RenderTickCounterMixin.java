@@ -16,5 +16,6 @@ public class RenderTickCounterMixin {
    @Inject(method = "advanceGameTime(J)I", at = @At(value = "FIELD", target = "Lnet/minecraft/client/DeltaTracker$Timer;lastMs:J", opcode = 181))
    private void allah$timer(long t, CallbackInfoReturnable<Integer> cir) {
       this.deltaTicks = this.deltaTicks * Movement.Timer.factor();
+      this.deltaTicks -= allahclient.util.Beat.hold(this.deltaTicks);
    }
 }

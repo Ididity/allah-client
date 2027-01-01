@@ -72,10 +72,15 @@ public final class Flight {
    private final int[] late = new int[MOST];
    /** So viele Ticks hat die letzte Wirkung gebraucht, die seit dem Anfang bei ihm ankam. Unter 0: keine. */
    int took = -1;
-   /** Dann ging zu ihm raus, was als Nächstes verschickt wird (Beat.leaves), und dasselbe für die letzte Wirkung, die bei ihm ankam. In when steht, bei welchem Schritt. */
-   double leaves = Double.NaN, left = Double.NaN;
-   long when;
+   /** Dann habe ich abgeschickt, was ihn als Nächstes trifft, und so viele Schritte von ihm hatte der Server da schon. */
+   double sent = Double.NaN;
+   long after;
+   /** Dasselbe für die letzte Wirkung, die bei ihm ankam, und wie viele Schritte es im anderen Fall waren (siehe two). In when steht, bei welchem Schritt. */
+   double left = Double.NaN;
+   long had, alt, when;
    private final double[] out = new double[MOST];
+   private final long[] hads = new long[MOST];
+   private final long[] alts = new long[MOST];
    /** Dasselbe noch einmal für den Fall, dass seine Pakete in der anderen Reihenfolge ankommen (nur bei Schlägen). */
    private final boolean[] two = new boolean[MOST];
    private final double[] ax = new double[MOST];
@@ -151,9 +156,11 @@ public final class Flight {
          this.ay[i] = o.ay[i];
          this.az[i] = o.az[i];
          this.out[i] = o.out[i];
+         this.hads[i] = o.hads[i];
+         this.alts[i] = o.alts[i];
       }
 
-      this.leaves = Double.NaN;
+      this.sent = Double.NaN;
       this.swap = this.told = false;
       return this;
    }
@@ -242,9 +249,19 @@ public final class Flight {
          this.ay[i - 1] = this.ay[i];
          this.az[i - 1] = this.az[i];
          this.out[i - 1] = this.out[i];
+         this.hads[i - 1] = this.hads[i];
+         this.alts[i - 1] = this.alts[i];
       }
 
       this.n--;
+   }
+
+   /** Alle Schritte waren um so viele falsch gezählt. */
+   void renumber(long by) {
+      for (int i = 0; i < this.n; i++) {
+         this.hads[i] += by;
+         this.alts[i] += by;
+      }
    }
 
    /** Ist ein Schlag unterwegs, der ihn je nach Reihenfolge hebt oder nicht? */
@@ -298,7 +315,9 @@ public final class Flight {
       this.ey[this.n] = y;
       this.ez[this.n] = z;
       this.two[this.n] = false;
-      this.out[this.n] = this.leaves;
+      this.out[this.n] = this.sent;
+      this.hads[this.n] = this.after;
+      this.alts[this.n] = this.after;
       this.n++;
    }
 
@@ -310,6 +329,7 @@ public final class Flight {
          this.ax[i] = o.ex[j];
          this.ay[i] = o.ey[j];
          this.az[i] = o.ez[j];
+         this.alts[i] = o.hads[j];
       }
    }
 
@@ -335,12 +355,16 @@ public final class Flight {
             this.ay[keep] = this.ay[i];
             this.az[keep] = this.az[i];
             this.out[keep] = this.out[i];
+            this.hads[keep] = this.hads[i];
+            this.alts[keep] = this.alts[i];
             keep++;
          } else if (!real) {
             continue;
          } else if (this.set[i]) {
             this.took = this.first ? this.age[i] + 1 : this.age[i];
             this.left = this.out[i];
+            this.had = this.hads[i];
+            this.alt = this.alts[i];
             boolean b = this.swap && this.two[i];
             this.told |= this.two[i];
             this.vx = b ? this.ax[i] : this.ex[i];
@@ -351,6 +375,8 @@ public final class Flight {
          } else {
             this.took = this.first ? this.age[i] + 1 : this.age[i];
             this.left = this.out[i];
+            this.had = this.hads[i];
+            this.alt = this.alts[i];
             this.vx += this.ex[i];
             this.vy += this.ey[i];
             this.vz += this.ez[i];
@@ -471,6 +497,12 @@ public final class Flight {
 
    /** Ein Tick. */
    public void step() {
+      this.walk();
+      this.tick();
+   }
+
+   /** Nur sein eigener Schritt. Beim Menschen kommt davon pro Tick vom Server meistens einer an, manchmal aber auch keiner oder zwei. */
+   void walk() {
       if (this.frozen) {
          return;
       }
@@ -553,7 +585,12 @@ public final class Flight {
             this.sx += this.jx;
             this.sz += this.jz;
          }
+      }
+   }
 
+   /** Und was der Server bei einem Menschen in einem Tick selbst rechnet. */
+   void tick() {
+      if (this.human && !this.frozen && !this.odd) {
          this.keep();
       }
    }

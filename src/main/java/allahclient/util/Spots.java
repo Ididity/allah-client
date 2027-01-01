@@ -140,6 +140,25 @@ public final class Spots {
       }
    }
 
+   /** Gerade ist Pause: Meinen Takt so legen, dass meine Klicks nicht im selben Moment ankommen wie die Schritte von dem, der mir am nächsten steht. */
+   public static void align() {
+      Trail best = null;
+      double far = 144.0;
+
+      for (Player p : mc.level.players()) {
+         double d = p.distanceToSqr(mc.player);
+         if (p != mc.player && d < far && trails.get(p.getId()) != null) {
+            far = d;
+            best = trails.get(p.getId());
+         }
+      }
+
+      if (best != null) {
+         Beat.rests();
+         best.align();
+      }
+   }
+
    /** Der Server hat seine Stelle gemeldet. ticks: so viele Server-Ticks seit der letzten Prüfung, 0 = unbekannt. */
    public static void moved(Entity e, int ticks, boolean ground) {
       Trail t = e == null ? null : trails.get(e.getId());

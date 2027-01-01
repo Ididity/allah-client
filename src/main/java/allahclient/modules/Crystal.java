@@ -2745,6 +2745,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          }
 
          if (this.step < 0) {
+            Spots.align();
             this.warm();
             return;
          }

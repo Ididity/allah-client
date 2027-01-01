@@ -116,6 +116,7 @@ public final class Beat {
 
    /** Dann geht normalerweise raus, was ich in diesem Tick mache. */
    private static double mine = Double.NaN;
+   private static long tick;
    private static double begun, work = 2.0;
    private static final double[] sends = new double[64];
    private static int steady;
@@ -131,7 +132,8 @@ public final class Beat {
       }
 
       begun = t;
-      sends[(int)(Inv.now() & 63L)] = t + work;
+      tick = Inv.now();
+      sends[(int)(tick & 63L)] = t + work;
    }
 
    /** Gleich geht alles aus diesem Tick raus. */
@@ -139,61 +141,107 @@ public final class Beat {
       double t = ms(System.nanoTime());
       work += (Math.min(20.0, t - begun) - work) * 0.1;
       mine += Math.max(-1.5, Math.min(1.5, (t - mine) * 0.1));
-      sends[(int)(Inv.now() & 63L)] = t;
+      sends[(int)(tick & 63L)] = t;
    }
 
-   static double mine() {
-      return mine;
-   }
-
-   /** Dann ging raus, was ich in diesem Tick gemacht habe. Läuft er noch: dann geht es wohl gleich raus. */
-   static double sent(long tick) {
-      return sends[(int)(tick & 63L)];
+   /** Dann ging raus, was ich in diesem Tick gemacht habe, oder dann wird es wohl rausgehen. */
+   static double sent(long in) {
+      return in <= tick ? sends[(int)(in & 63L)] : mine + TICK * (in - tick);
    }
 
    /** So, als hätte ich es dann abgeschickt: Hing die Antwort auf einen Treffer unterwegs, kam er wohl auch später an. */
-   static double sent(long tick, double answer) {
-      double x = sent(tick), y = answer - trip();
+   static double sent(long in, double answer) {
+      double x = sent(in), y = answer - trip();
       return queued() || Double.isNaN(y) || Math.abs(y - x) < 12.0 ? x : y;
    }
 
    /** Dasselbe für einen Treffer, auf den noch keine Antwort da ist. Müsste sie schon da sein, kommt er später an. */
-   static double due(long tick) {
-      double x = sent(tick);
-      return tick < Inv.now() && begun > (queued() ? his + TICK * lands(x) : x + trip()) + 8.0 ? begun - trip() : x;
+   static double due(long in) {
+      double x = sent(in);
+      return in < Inv.now() && begun > (queued() ? his + TICK * lands(x) : x + trip()) + 8.0 ? begun - trip() : x;
+   }
+
+   // ---- Meinen Takt verschieben
+
+   /** So viele Millisekunden kommt er noch später. */
+   private static double owed;
+   private static long moved = -1000L, idle;
+
+   /** Gerade ist Pause, da darf er sich verschieben. */
+   static void rests() {
+      idle = Inv.now();
+   }
+
+   /** Ab jetzt kommt jeder Tick um so viele Millisekunden später. Das geht langsam, damit man es nicht sieht. */
+   static void later(double ms) {
+      owed = ms;
+      moved = tick;
+   }
+
+   /** Ist er gerade dabei, oder ist das letzte Mal noch nicht lange her? */
+   static boolean shifting() {
+      return owed > 0.0 || Inv.now() - moved < 200L;
+   }
+
+   /** In diesem Bild vergeht so viel Spielzeit weniger. */
+   public static float hold(float ticks) {
+      if (owed <= 0.0 || ticks <= 0.0F || Inv.now() - idle > 2L) {
+         owed = 0.0;
+         return 0.0F;
+      }
+
+      double take = Math.min(ticks * 0.04, owed / TICK);
+      owed -= take * TICK;
+      mine += take * TICK;
+      return (float)take;
    }
 
    // ---- Hin und zurück
 
-   /** Messungen, von denen jede den wahren Wert auf 50 ms eingrenzt. Es gilt, was zu den meisten passt, denn unterwegs hängt immer mal etwas. Neue zählen mehr. */
+   /** So gut passt eine Messung, wenn der Wert so viele Millisekunden im erlaubten Bereich liegt (unter 0: außerhalb), als Logarithmus. Ein paar Millisekunden schwankt immer alles. */
+   private static final double[] FITS = new double[121];
+
+   static {
+      for (int i = 0; i < FITS.length; i++) {
+         FITS[i] = Math.log(0.02 + 0.98 / (1.0 + Math.exp((60 - i) / 3.0)));
+      }
+   }
+
+   /** Messungen, von denen jede den wahren Wert auf 50 ms eingrenzt. Es gilt, was zu allen zusammen am besten passt. Neue zählen mehr. */
    static final class Votes {
-      private final double[] from = new double[12];
-      private int n;
-      private int of = -1;
-      private double by, value = Double.NaN;
+      private final double[] from = new double[12], hints = new double[10];
+      private int n, m;
+      private int of = -1, ofHints = -1, wide;
+      private double by = Double.NaN, value = Double.NaN;
 
       /** Der wahre Wert liegt zwischen hier und 50 ms weiter. */
       void add(double at) {
          this.from[this.n++ % this.from.length] = at;
       }
 
+      /** Dasselbe, aber das kommt oft vor und ist nicht so genau. */
+      void hint(double at) {
+         this.hints[this.m++ % this.hints.length] = at;
+      }
+
       void clear() {
-         this.n = 0;
-         this.of = -1;
+         this.n = this.m = 0;
+         this.of = this.ofHints = -1;
       }
 
       boolean any() {
-         return this.n > 0;
+         return this.n + this.m > 0;
       }
 
-      /** Was am besten passt. want: So wäre es nach einer anderen Schätzung, NaN: keine Ahnung, dann gilt die Mitte. */
+      /** Was am besten passt. want: So wäre es nach einer anderen Schätzung, NaN: keine Ahnung. */
       double value(double want) {
-         if (this.n == 0) {
+         if (!this.any()) {
             return Double.NaN;
          }
 
-         if (this.of != this.n || Double.compare(this.by, want) != 0) {
+         if (this.of != this.n || this.ofHints != this.m || Double.compare(this.by, want) != 0) {
             this.of = this.n;
+            this.ofHints = this.m;
             this.by = want;
             this.value = this.vote(want);
          }
@@ -201,44 +249,62 @@ public final class Beat {
          return this.value;
       }
 
+      /** In so vielen Millisekunden nebeneinander passt es fast gleich gut: So genau ist der Wert. */
+      double wide() {
+         this.value(this.by);
+         return this.wide;
+      }
+
       private double vote(double want) {
-         int have = Math.min(this.n, this.from.length);
-         double now = this.from[(this.n - 1) % this.from.length], low = now, high = now;
+         double from = (this.n > 0 ? this.from[(this.n - 1) % this.from.length] : this.hints[(this.m - 1) % this.hints.length]) - 48.5, top = -Double.MAX_VALUE, best = top, sum = 0.0;
+         double[] fits = new double[147];
+         int count = 0;
 
-         for (int i = 1; i < have; i++) {
-            double f = this.from[(this.n - 1 - i) % this.from.length];
-            if (Math.abs(f - now) < 150.0) {
-               low = Math.min(low, f);
-               high = Math.max(high, f);
+         for (int i = 0; i < fits.length; i++) {
+            fits[i] = weigh(this.from, this.n, from + i, 1.0) + weigh(this.hints, this.m, from + i, 0.2);
+            top = Math.max(top, fits[i]);
+         }
+
+         this.wide = 0;
+
+         for (int i = 0; i < fits.length; i++) {
+            double h = from + i, f = Double.isNaN(want) ? fits[i] : fits[i] - Math.min(1.0, Math.abs(h - want) / 40.0) * 0.5;
+            if (fits[i] > top - 0.7) {
+               this.wide++;
+            }
+
+            if (f > best + 0.04) {
+               best = f;
+               sum = h;
+               count = 1;
+            } else if (f > best - 0.04) {
+               best = Math.max(best, f);
+               sum += h;
+               count++;
             }
          }
 
-         double best = 0.0, start = now, end = now + TICK;
+         return sum / count;
+      }
 
-         for (double h = low + 0.5; h < high + TICK; h++) {
-            double fits = 0.0, w = 1.0;
+      private static double weigh(double[] from, int n, double h, double w) {
+         double fits = 0.0;
 
-            for (int i = 0; i < have; i++) {
-               double f = this.from[(this.n - 1 - i) % this.from.length], room = Math.min(h - f, f + TICK - h);
-               fits += room >= 2.0 ? w : room >= 0.0 ? w * 0.6 : 0.0;
-               w *= 0.87;
-            }
-
-            if (fits > best + 0.01) {
-               best = fits;
-               start = end = h;
-            } else if (fits > best - 0.01 && h < end + 1.5) {
-               end = h;
-            }
+         for (int i = Math.min(n, from.length); i > 0; i--) {
+            // i - 1 Messungen sind neuer
+            double f = from[(n - i) % from.length], room = Math.min(h - f, f + TICK - h);
+            fits += FITS[(int)Math.max(0.0, Math.min(120.0, room + 60.0))] * w * AGE[i - 1];
          }
 
-         if (Double.isNaN(want)) {
-            return (start + end) / 2.0;
-         }
+         return fits;
+      }
 
-         // Ganz an den Rand nur, wenn er sowieso schon schmal ist
-         double off = Math.min(6.0, (end - start) / 4.0);
-         return Math.max(start + off, Math.min(end - off, want));
+      private static final double[] AGE = new double[12];
+
+      static {
+         for (int i = 0; i < AGE.length; i++) {
+            AGE[i] = Math.pow(0.87, i);
+         }
       }
    }
 
@@ -250,19 +316,19 @@ public final class Beat {
    private static double trip = Double.NaN;
 
    /** Die Antwort auf das, was ich in diesem Tick abgeschickt habe, kam aus seinem Tick at. time: dann kam sie an, NaN: Sie sagt nur, in welchem Tick er es bearbeitet hat. */
-   static void answered(long tick, long at, double time) {
-      long age = Inv.now() - tick;
+   static void answered(long in, long at, double time) {
+      long age = Inv.now() - in;
       if (at == Long.MIN_VALUE || age < 0L || age > 40L) {
          return;
       }
 
-      double x = time - sent(tick);
+      double x = time - sent(in);
       if (!queued() && !Double.isNaN(x)) {
          if (x > 0.0 && x < 1500.0) {
             straight[n++ % straight.length] = x;
          }
       } else {
-         double y = TICK * at - (sent(tick) - his);
+         double y = TICK * at - (sent(in) - his);
          if (y > -5.0 && y < 1500.0) {
             trips.add(y - TICK);
          }
@@ -293,9 +359,22 @@ public final class Beat {
       return !OFF && steady >= 10 && (n > 0 || trips.any()) && server == mc.getConnection() && server != null && begun - heardAt < 3000.0 && Math.abs(Pace.slow() - 1.0) < 0.05;
    }
 
-   /** Zwischen dem Ende von seinem Tick davor und dem Ende von diesem bearbeitet der Server, was ich zu dieser Zeit abschicke. */
+   /** So lange rechnet der Server an einem Tick, bevor er verschickt, was darin passiert ist. Was in der Zeit ankommt, bearbeitet er erst danach. */
+   private static final double BUSY = 3.0;
+
+   /** In welchem Tick bearbeitet der Server, was ich zu dieser Zeit abschicke? */
    static long lands(double sent) {
-      return (long)Math.ceil((sent - his + trip()) / TICK);
+      return (long)Math.ceil((sent - his + trip() + (queued() ? 0.0 : BUSY)) / TICK);
+   }
+
+   /** Der letzte Tick vom Server, aus dem jetzt schon eine Meldung da sein könnte. */
+   static long last() {
+      return (long)Math.floor((begun - his + 1.0) / TICK);
+   }
+
+   /** Was ich bis dahin abgeschickt habe, hat der Server in diesem Tick noch mitbekommen. */
+   static double until(long tick) {
+      return his + TICK * tick - trip() - (queued() ? 0.0 : BUSY);
    }
 
    /** So viele Ticks länger als nötig bin ich mit dem unterwegs, was ich jetzt abschicke. Wie Spots.ping(). */
@@ -305,12 +384,9 @@ public final class Beat {
 
    // ---- Und die Schritte von einem Gegner, gezählt wie die Ticks vom Server, in denen man sie sieht
 
-   /**
-    * So viele Schritte von ihm hat der Server schon, wenn ankommt, was ich zu dieser Zeit abschicke. lead: wann seine Schritte ankommen, verglichen mit dem,
-    * was ich schicke. NaN: weiß ich noch nicht, dann gilt first (kommt sein Schritt vor dem an, was ich im selben Tick schicke?).
-    */
-   static long steps(double sent, double lead, boolean first) {
-      return Double.isNaN(lead) ? lands(sent) - (first ? 0L : 1L) : (long)Math.floor((sent + lead) / TICK) + 1L;
+   /** So viele Schritte von ihm hat der Server schon, wenn ankommt, was ich zu dieser Zeit abschicke. lead: wann seine ankommen, verglichen mit dem, was ich schicke. */
+   static long steps(double sent, double lead) {
+      return (long)Math.floor((sent + lead) / TICK) + 1L;
    }
 
    /** So viele Schritte hatte der Server wirklich schon. Dann fängt hier der Bereich an, in dem lead liegt. */

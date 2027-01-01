@@ -11,6 +11,16 @@ final class Weg extends io.netty.channel.ChannelDuplexHandler {
       this.half = ms * 500000L;
    }
 
+   /** So viele Millisekunden länger brauchen manche Pakete, die meisten viel weniger. Überholen kann keins, was davor kam. */
+   private static final double SHAKE = Double.parseDouble(System.getProperty("fern.wackeln", "0"));
+   private long gone, back;
+   // Wer zuerst kam, geht auch zuerst weiter, egal welcher Wecker zuerst klingelt
+   private final java.util.ArrayDeque<Runnable> in = new java.util.ArrayDeque<>(), away = new java.util.ArrayDeque<>();
+
+   private long due(long before) {
+      return Math.max(before, System.nanoTime() + this.half + (long)(SHAKE * 1000000.0 * Math.pow(Math.random(), 3.0)));
+   }
+
    /** Nach so vielen Klicks von hundert kommt mein Blick 20 ms zu spät an, so wie bei einem kurzen Ruckler im Netz. Was zusammen rausgeht, kommt aber auch zusammen an. */
    private static final double LATE = Double.parseDouble(System.getProperty("fern.spaet", "0"));
 
@@ -85,7 +95,7 @@ final class Weg extends io.netty.channel.ChannelDuplexHandler {
          if (f.getType() == io.netty.channel.Channel.class) {
             f.setAccessible(true);
             io.netty.channel.ChannelPipeline p = ((io.netty.channel.Channel)f.get(c)).pipeline();
-            if (ms > 0) p.addFirst("fernweg", new Weg(ms));
+            if (ms > 0 || SHAKE > 0.0) p.addFirst("fernweg", new Weg(ms));
             if (LATE > 0.0) p.addLast("fernspaet", new Late());
             if (LIST) p.addLast("fernliste", new List());
          }
@@ -94,7 +104,9 @@ final class Weg extends io.netty.channel.ChannelDuplexHandler {
 
    @Override
    public void channelRead(io.netty.channel.ChannelHandlerContext x, Object o) {
-      x.executor().schedule(() -> { x.fireChannelRead(o); x.fireChannelReadComplete(); }, half, TimeUnit.NANOSECONDS);
+      this.back = this.due(this.back);
+      this.in.add(() -> { x.fireChannelRead(o); x.fireChannelReadComplete(); });
+      x.executor().schedule(() -> this.in.poll().run(), this.back - System.nanoTime(), TimeUnit.NANOSECONDS);
    }
 
    private java.util.List<Object[]> out = new java.util.ArrayList<>();
@@ -109,10 +121,12 @@ final class Weg extends io.netty.channel.ChannelDuplexHandler {
       java.util.List<Object[]> all = out;
       out = new java.util.ArrayList<>();
       if (!all.isEmpty()) {
-         x.executor().schedule(() -> {
+         this.gone = this.due(this.gone);
+         this.away.add(() -> {
             for (Object[] q : all) x.write(q[0], (io.netty.channel.ChannelPromise)q[1]);
             x.flush();
-         }, half, TimeUnit.NANOSECONDS);
+         });
+         x.executor().schedule(() -> this.away.poll().run(), this.gone - System.nanoTime(), TimeUnit.NANOSECONDS);
       }
    }
 }
