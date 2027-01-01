@@ -30,7 +30,7 @@ if inj:
 cp+=[x for x in glob.glob(f'{S}/mc/{v}/libs/**/*.jar',recursive=True) if not re.match(r'asm(-\w+)?-\d',os.path.basename(x))]+[f'{S}/mc/{v}/client.jar']
 java='/usr/lib/jvm/java-'+('21' if v[0]=='1' else '25')+'-openjdk-amd64/bin/java'
 e=dict(os.environ,LIBGL_ALWAYS_SOFTWARE='1',SDL_AUDIODRIVER='dummy',SDL_VIDEO_X11_FORCE_EGL='1',SDL_VIDEO_FORCE_EGL='1'); e.pop('JAVA_TOOL_OPTIONS',None)
-cmd=['xvfb-run','-a','-s','-screen 0 1280x720x24',java,'-Xmx2500M','-Dfabric.client.gametest=true','-Dfabric.client.gametest.disableNetworkSynchronizer=true',f'-Dorg.lwjgl.system.SharedLibraryExtractPath={d}/natives','-Dmixin.debug.verbose=false',*extra,'--enable-native-access=ALL-UNNAMED','-cp',':'.join(cp),'net.fabricmc.loader.impl.launch.knot.KnotClient','--username','Test','--version',v,'--gameDir',d,'--assetsDir',d+'/assets','--assetIndex',ai,'--uuid','00000000000000000000000000000000','--accessToken','0','--width','1280','--height','720']
+cmd=['xvfb-run','-a','-s','-screen 0 1280x720x24',java,'-Xmx2500M','-Dfabric.client.gametest=true','-Dfabric.client.gametest.disableNetworkSynchronizer=true',f'-Dorg.lwjgl.system.SharedLibraryExtractPath={d}/natives','-Dmixin.debug.verbose=false',*extra,'--enable-native-access=ALL-UNNAMED','-cp',':'.join(cp),'net.fabricmc.loader.impl.launch.knot.KnotClient','--username','Test','--version',v,'--gameDir',d,'--assetsDir',d+'/assets','--assetIndex',ai,'--uuid','00000000000000000000000000000000','--accessToken','0','--width','854','--height','480']
 t=time.time()
 with open(f'{d}/out.log','w') as o:
     p=subprocess.Popen(cmd,cwd=d,stdout=o,stderr=subprocess.STDOUT,env=e,start_new_session=True)

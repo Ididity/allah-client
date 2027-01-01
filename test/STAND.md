@@ -1,15 +1,24 @@
 # Stand für das nächste Mal
 
-Stand 1. Januar. Online ist 1.9.21. Der Quellcode von 1.9.22 liegt auf `main`, `dist/` noch nicht: erst hochladen, wenn der Test auf dem Server sauber war.
+Stand 1. Januar. Online ist 1.9.22. Quellcode und `dist/` sind derselbe Stand.
 
-## Was 1.9.22 noch fehlt
+## Was noch offen ist
 
-1. Lauf auf dem echten Server mit der neuesten Fassung, danach die Grim-Historie lesen: `fern.geschichte`, alle Seiten (`fern.seiten`). Eine Seite zeigt nicht alles, die Zahl in der Übersicht zählt.
-2. `EntityPierce`: Kam in Runde 7 noch vor, obwohl die Sperre schon drin war. Mit dem öffentlichen Grim und einer nachgebauten Prüfung kam sie lokal in fünf Läufen kein einziges Mal, der Grim auf dem Server ist aber eine neuere, nicht öffentliche Fassung. Vermutung: Er sieht den Gegner ein bis drei Ticks später als der Client. Jeder Crystal-Schlag steht jetzt als `[SCHLAG]` im Protokoll, mit allen Positionen. Damit lässt sich jede Meldung zuordnen.
-3. Danach gegen einen echten Spieler, der sich bewegt und zurückschlägt.
-4. Offenes Inventar: vier Prüfungen „wartet, solange das Inventar offen ist“, dann alle Modul-Prüfungen einmal (`q.sh <name> 0 999 -Dbench.module=true`).
-5. Repariert am 31. Dezember, vorher gingen sie seit der neuen Klick-Regel nicht mehr: Air Place, Auto Farm, Chest Aura, KB Replace, Pearl Catch, Scaffold, Shield Drain, Litematica Placer (Verstärker), Auto Fackel, Target Strafe. Alle 137 Modul-Prüfungen laufen jetzt, auch die beiden, die in 1.9.21 schon durchfielen: Beim Crystal Makro (119) war Crystal-Timing von der Prüfung davor aus, bei der Gegner-Karte (121) hielt der Client den Server wegen der Prüfung davor für einen Lügner. Dabei gefunden: Trifft jemand den Gegner, während ein Crystal schon wartet, fing Crystal-Timing nicht neu an zu zählen.
-6. Alles bauen und prüfen: `fertig22.sh`, `exe22.sh`, `gotest22.sh`, `schnell22.sh`. README: Überschrift auf „Neu in 1.9.22“. In `hoch22.sh` den Commit eintragen, aus dem gebaut wurde. `hoch22.sh`, dann commit und push, dann `online22.sh`.
+1. `EntityPierce`: Kam in Runde 7 noch siebenmal vor. Mit einer nachgebauten Prüfung kam sie lokal kein einziges Mal. In Runde 8 auch nicht, das beweist aber nichts: Am 1. Januar lief auf dem Server der öffentliche Grim (2.3.75-fa128eb), und der hat diese Prüfung gar nicht. In Runde 5 bis 7 war es b770622, der hat sie. Vermutung: Er sieht den Gegner ein bis drei Ticks später als der Client. Jeder Crystal-Schlag steht als `[SCHLAG]` im Protokoll, mit allen Positionen. Damit lässt sich jede Meldung zuordnen.
+2. Zufällige Stellen an der Oberfläche der normalen Welt (`welt`): geschrieben, lokal einmal gelaufen, auf dem echten Server noch nie. Beim Versuch am 1. Januar leitete Aternos auf eine andere Adresse weiter, und 123 blieb an der eigenen Warnung „Achtung!“ hängen. Die Warnung muss der Test beim nächsten Mal selbst bestätigen.
+3. Gegen einen echten Spieler, der sich bewegt und zurückschlägt (`mensch`): geschrieben, noch nie gelaufen.
+4. Fällt der Gegner über eine Kante, findet der Plan selten drei Pops in einem Flug (siehe „Kanten und Gelände“).
+5. Auf dem Server stehen in der Luft noch zwei Testplattformen, um x 205, z 247 und um x 512, z 251, beide auf Höhe 215 bis 220. `reste` räumt sie weg, sobald der Test wieder läuft.
+
+### So wird eine Fassung veröffentlicht
+
+Alles bauen und prüfen: erst `gradle cp` (sonst fehlen die Klassenpfade), dann `fertig22.sh`, `exe22.sh`, `gotest22.sh`, `schnell22.sh`. README: Überschrift auf „Neu in …“. `hoch22.sh`, dann commit und push, dann `online22.sh`. Die Skripte liegen in `test/bench/werkzeug`, in `hoch22.sh` gehört vorher der geprüfte Commit. Hat sich nur eine Prüfung geändert, reicht `probe22.sh`. Die Programme immer mit Go 1.24.7 bauen (steht in `exe22.sh`), mit 1.27.5 werden sie 1 MB größer.
+
+Nach jeder Änderung an einem Mixin `live/build.sh` laufen lassen: „Fehler 0“ bei allen sechs Dateien. Beim Fertigmachen von 1.9.22 fiel so auf, dass in der Fassung für 1.21.11 und im Injector kein einziges Modul gelaufen wäre. Der neue Einstieg in den Tick griff dort nicht: In 1.21.11 heißt die Stelle `GameRenderer.pick` statt `Minecraft.pick`, und der Injector kannte keine Haken mitten in einer Methode. Beides ist behoben.
+
+### Repariert am 31. Dezember
+
+Seit der neuen Klick-Regel gingen nicht mehr: Air Place, Auto Farm, Chest Aura, KB Replace, Pearl Catch, Scaffold, Shield Drain, Litematica Placer (Verstärker), Auto Fackel, Target Strafe. Alle 137 Modul-Prüfungen laufen jetzt, auch die beiden, die in 1.9.21 schon durchfielen: Beim Crystal Makro (119) war Crystal-Timing von der Prüfung davor aus, bei der Gegner-Karte (121) hielt der Client den Server wegen der Prüfung davor für einen Lügner. Dabei gefunden: Trifft jemand den Gegner, während ein Crystal schon wartet, fing Crystal-Timing nicht neu an zu zählen.
 
 ## Auftrag für das nächste Mal
 
@@ -17,19 +26,20 @@ Stand 1. Januar. Online ist 1.9.21. Der Quellcode von 1.9.22 liegt auf `main`, `
 
 Bewegungen besser und nicht so zackig, nicht pixelperfekt in die Mitte schlagen, und nur freie Flächen mit zufälliger Stelle nehmen. Gehört zu Punkt 5 unten und ist in 1.9.22 noch nicht drin.
 
-- Laufen und Kamera weicher: keine Ecken im Weg, kein ruckartiges Anhalten, Umdrehen oder Losschwenken. Zuerst einen Kampf aufnehmen und ansehen, wo es zackig ist, dann ändern. Die Kamera steckt in `Rot` (`frame`, `apply`, `stride`), die Lauftasten in `Press.go`, der Weg bei T-Tap und D-Tap in `Crystal.java`, bei Stun Slam in `Pvp.java`.
+- Laufen und Kamera weicher: keine Ecken im Weg, kein ruckartiges Anhalten, Umdrehen oder Losschwenken. Zuerst einen Kampf aufnehmen und ansehen, wo es zackig ist, dann ändern. `werkzeug/kam.py` und `kamzeig.py` zeigen schon, wie sich Kamera und Tasten pro Tick bewegen. Die Kamera steckt in `Rot` (`frame`, `apply`, `stride`), die Lauftasten in `Press.go`, der Weg bei T-Tap und D-Tap in `Crystal.java`, bei Stun Slam in `Pvp.java`.
 - Treffer leicht daneben wie bei einer echten Hand: Der Zielpunkt wandert schon (`Rot.body`), liegt aber am häufigsten genau in der Mitte vom Körper, und die Kamera klebt an ihm. Er soll breiter streuen und dem Gegner ein bisschen hinterherhinken.
 - Zum Schlagen, Setzen und Anklicken nur die Fläche nehmen, die er wirklich frei sieht, und sich darauf jedes Mal eine zufällige Stelle suchen. Nie durch eine Hitbox durch schlagen oder setzen, egal ob vom Gegner, von einem anderen Spieler oder von einem Crystal. Heute nimmt `Act.touch` feste Punkte auf der Blockseite, höchstens 0,14 Blöcke daneben und drei Sekunden lang dieselben (`Act.off`). `Rot.body` prüft nicht, ob die Stelle verdeckt ist.
+- Nichts unter die eigenen Füße setzen, kein Obsidian und kein Crystal, und nicht springen. Gemeint sind wohl die Taps, da springt er in `Crystal.java` (`keyJump`). Auto Fullbox springt für die Blöcke oben und hat dafür schon einen Schalter („Für die Decke kurz springen“).
 - Die Taps müssen danach noch genauso oft klappen. Vorher und nachher am Prüfstand messen.
 
 Ziel: Triple, D-Tap und Auto Fullbox klappen auf echten Servern, ohne dass der Server Crystals oder Blöcke wegbuggt oder ghostet.
 
 | Punkt | Stand |
 | --- | --- |
-| 1. Bei niedrigem Ping wieder so genau schätzen wie in 1.9.21, wann der Gegner nach dem Schlag abhebt | geschrieben und getestet, kommt mit 1.9.22 |
-| 2. Ein einziger verspäteter Crystal darf die Verzögerung nicht lange verfälschen. Auch an Blockklicks messen, Ausreißer ignorieren, alte Werte früher vergessen | geschrieben und getestet, kommt mit 1.9.22 |
-| 3. Lehnt der Server einen Block oder Crystal ab: merken, neu versuchen oder sauber abbrechen. Nichts darf nur bei einem selbst zu sehen sein | geschrieben und getestet, kommt mit 1.9.22 |
-| 4. Stun Slam: Auf dem Weg zum Gegner soll die Bewegung ruhiger und natürlicher aussehen | geschrieben und getestet, kommt mit 1.9.22 |
+| 1. Bei niedrigem Ping wieder so genau schätzen wie in 1.9.21, wann der Gegner nach dem Schlag abhebt | geschrieben und getestet, in 1.9.22 drin |
+| 2. Ein einziger verspäteter Crystal darf die Verzögerung nicht lange verfälschen. Auch an Blockklicks messen, Ausreißer ignorieren, alte Werte früher vergessen | geschrieben und getestet, in 1.9.22 drin |
+| 3. Lehnt der Server einen Block oder Crystal ab: merken, neu versuchen oder sauber abbrechen. Nichts darf nur bei einem selbst zu sehen sein | geschrieben und getestet, in 1.9.22 drin |
+| 4. Stun Slam: Auf dem Weg zum Gegner soll die Bewegung ruhiger und natürlicher aussehen | geschrieben und getestet, in 1.9.22 drin |
 | 5. Bewegungen allgemein ruhiger und natürlicher also kommplett menschlich
 
 Regeln: Triple höchstens 3 Crystals und normalerweise 2 Obsidian, D-Tap höchstens 2 Crystals, kein Airplace.
@@ -37,7 +47,7 @@ Regeln: Triple höchstens 3 Crystals und normalerweise 2 Obsidian, D-Tap höchst
 ### Neu gewünscht am 27. Dezember
 
 - Kein Itemwechsel, während man etwas anderes macht, zum Beispiel bei offenem Inventar: geschrieben, siehe oben. Beim Essen war es schon so.
-- Platzieren, Schlag und Itemwechsel in der Reihenfolge eines normalen Bewegungs-Ticks senden: Fürs Spiel ändert es nichts: In allen vier Runden auf dem Server gab es keinen Geisterblock.
+- Platzieren, Schlag und Itemwechsel in der Reihenfolge eines normalen Bewegungs-Ticks senden: Fürs Spiel ändert es nichts: In allen acht Runden auf dem Server gab es keinen Geisterblock.
 
 ### Neu gewünscht am 28. und 31. Dezember
 
@@ -49,6 +59,8 @@ Regeln: Triple höchstens 3 Crystals und normalerweise 2 Obsidian, D-Tap höchst
 ### Neu gewünscht am 1. Januar
 
 - Klappt ein Triple nicht, soll er nicht noch einmal zum Gegner laufen und neu schlagen: geschrieben („Neuer Versuch, wenn es nicht klappt“, steht auf „Nur bei Dtap“)
+- Auch an Kanten testen, auch an diagonalen, aber nicht mehr an der 1-Block-Stufe: gemessen, siehe „Kanten und Gelände“
+- Lieber an zufälligen Stellen an der Oberfläche testen und dafür nichts selbst bauen: geschrieben, siehe oben. Danach war Schluss mit Testen
 
 ### Wunschliste, erst wenn es gesagt wird
 Also ich will nicht Anticheat umgehen aber mach eine Umgehung dass ich nicht ausversehen gebannt werde
@@ -74,13 +86,36 @@ Zwei echte Clients, Schwierigkeit schwer, volle Netherite-Rüstung, Rückstoß-S
 | 5 | Takt, erste Fassung | 13 ms | 4 von 10 | 3 von 5 | 3 von 3 | 0 |
 | 6 | Wechsel und Klick im selben Tick | 12 ms | 15 von 15 | 6 von 6 | 3 von 3 | 0 |
 | 7 | dasselbe, dazu die Sperre für `EntityPierce` | 12 bis 16 ms | 10 von 15, mit Sprung 2 von 5 | 6 von 6 | 3 von 3 | 0 |
+| 8 | 1.9.22 | 12 bis 15 ms | 15 von 15, mit Sprung 6 von 8 | 6 von 6 | 3 von 3 | 0 |
 
 - Die geschätzte Verzögerung blieb in Runde 3 und 4 durchgehend richtig, vorher hing sie minutenlang zu hoch.
 - In Runde 3 hielt der Client den gerade geheilten Gegner manchmal für fast tot und nahm zu schwache Crystals. Daran lagen alle vier Fehlversuche. Behoben (`Life`), in Runde 4 stimmte das Leben in jedem Kampf.
-- Ab Runde 5 laufen beide Clients auf dem PC statt bei GitHub, darum der niedrige Ping. Grim meldete vor dem Takt 213 bis 634 Sachen pro Sitzung, in Runde 5 und 6 noch 6 und 4, in Runde 7 waren es 17. Davon sind nur zwei `EntityPierce` gelesen, der Rest ist offen.
-- Warum Runde 7 schlechter war als Runde 6, ist nicht bewiesen. Es gibt zwei Kandidaten. Der erste ist die Uhr (siehe unten): Der erste Crystal trifft nur, wenn der Zeitpunkt auf den Tick genau stimmt, und in ganzen Ticks gerechnet hing das vom Zufall ab. Der zweite: Der einzige Unterschied zwischen beiden Runden war die Sperre für `EntityPierce`, und der Plan wusste nichts von ihr. Der Crystal stand, durfte aber nicht hochgehen, solange der Gegner davor war („Sprengen: Er ist noch im Weg“), und dann war er gelandet. Örtlich lagen zwei von vier Fehlversuchen daran. Seit dem 31. Dezember plant er nur Stellen, an denen das nicht passiert (`Planner.shields`). Ob das auch die Fehlversuche in Runde 7 waren, steht im Protokoll auf dem PC (`lauf3.log`), das ist noch nicht nachgesehen. Bei den Sprung-Runden kam außerdem ein dritter Spieler direkt dazu.
+- Ab Runde 5 laufen beide Clients auf dem PC statt bei GitHub, darum der niedrige Ping. Grim meldete vor dem Takt 213 bis 634 Sachen pro Sitzung, in Runde 5 und 6 noch 6 und 4, in Runde 7 waren es 17, in Runde 8 keine. Die 17 aus Runde 7: siebenmal `EntityPierce`, immer stand der Gegner knapp neben der Sichtlinie zum Crystal, und zehnmal `Simulation` innerhalb einer halben Sekunde bei einem Triple mit Sprung. Der erste Wert davon ist genau der Unterschied zwischen Laufen und Sprinten. Danach wurde die Reihenfolge der Pakete geändert, und es kam nicht wieder. Ob es daran lag, ist nicht bewiesen.
+- Warum Runde 7 schlechter war als Runde 6, ist nicht bewiesen. Es gibt zwei Kandidaten. Der erste ist die Uhr (siehe unten): Der erste Crystal trifft nur, wenn der Zeitpunkt auf den Tick genau stimmt, und in ganzen Ticks gerechnet hing das vom Zufall ab. Der zweite: Der einzige Unterschied zwischen beiden Runden war die Sperre für `EntityPierce`, und der Plan wusste nichts von ihr. Der Crystal stand, durfte aber nicht hochgehen, solange der Gegner davor war („Sprengen: Er ist noch im Weg“), und dann war er gelandet. Örtlich lagen zwei von vier Fehlversuchen daran. Seit dem 31. Dezember plant er nur Stellen, an denen das nicht passiert (`Planner.shields`). In Runde 7 lag es nicht daran: Im Protokoll (`lauf3.log`) kommt „noch im Weg“ kein einziges Mal vor. Übrig bleibt die Uhr. Bei den Sprung-Runden kam außerdem ein dritter Spieler direkt dazu.
 - „0 Geisterblöcke“ zählte nur Blöcke. Crystals, die der Server noch hatte und der Client nicht mehr, wurden bis Runde 7 nicht gezählt. Seitdem stehen sie als „davon unsichtbar“ in jeder Zeile.
 - Der Ping ist jedes Mal anders, weil die Rechner von GitHub woanders stehen. Runden mit verschiedenem Ping darum nicht direkt vergleichen.
+
+### Kanten und Gelände
+
+Am 1. Januar mit 1.9.22 auf dem PC, Ping 12 bis 16. Die Kanten gehen drei Blöcke tief runter. Kein Geisterblock, kein unsichtbarer Crystal:
+
+| Gelände | Triple, 3 Pops | gar nicht erst angefangen | D-Tap, 2 Pops |
+| --- | --- | --- | --- |
+| Loch hinter ihm | 3 von 3 | | 2 von 2 |
+| Wand hinter ihm | 3 von 3 | | 2 von 2 |
+| Ecke aus zwei Wänden | 2 von 2 | | 2 von 2 |
+| Stufe nach oben | 3 von 3, einmal mit Landung | | 2 von 2 |
+| Kante hinter ihm | 1 von 3, mit Landung | 1 | 2 von 2 |
+| Kante daneben | 2 von 3, mit Landung | 1 | 2 von 2 |
+| Insel, 3 mal 3 Blöcke | 1 von 3, mit Landung | 2 | 2 von 2 |
+| Kante schräg hinter ihm | 0 von 2 | 2 | 1 von 1 |
+| Graben zwischen beiden | | | 2 von 2 |
+
+- Fällt er über die Kante, reicht der Plan meistens nicht für alle drei, solange er fliegt. Der erste Pop kam dort meistens erst nach 14 bis 18 Ticks statt nach 6 bis 9, also nach der Landung. Mit drei Pops in einem Flug ging an solchen Kanten kein einziger.
+- Fing er nicht an, stand danach auch kein Obsidian herum. Einmal blieb es bei zwei Pops (Kante hinter ihm), dann war der Gegner gelandet und Schluss.
+- Zwei D-Taps klappten erst beim zweiten Versuch (Kante hinter ihm, Insel).
+- Grim meldete 35-mal `Simulation`, alle an einer einzigen Stelle, der Ecke aus zwei Wänden in der dritten Runde. Schuld war der Test: Er stellte 123 genau auf x ,7 neben die Wand, und damit ein Hundertmillionstel in die Wand hinein. Lokal kam es dreimal von dreimal genauso, mit ganz normalen Schritten von Minecraft. Lehnt man sich selbst an die Wand, kam lokal keine Meldung. Die ungültige Triple-Runde zählt oben nicht mit.
+- Mehr als drei Blöcke geht der Client nie über eine Kante hinunter, und zwei oder drei nur, wenn der Gegner selbst da unten ist (`Planner.cliff`).
 
 ### Was Grim verwirft und was der Client daraus macht
 
@@ -178,6 +213,7 @@ schlägt er manchmal fünf- oder sechsmal hintereinander (`Crystal.retry`, `outl
 - Einzelne Runden ansehen: `-Dbench.only=8,60 -Dbench.trace=true -Dallahclient.slamtrace=true`. `TREFFER` zeigt, was der Server aus dem Schlag gemacht hat.
 - Der Prüfstand rechnete bis zum 31. Dezember am Anfang einer Runde noch mit dem Ping aus der Runde davor. Bei höherem eigenem Ping kam darum zu wenig heraus. Mit der Korrektur sind es 74 und 76 von 100 mit drei Pops (vorher 71 und 72). Zahlen von davor nicht damit vergleichen.
 - Am 1. Januar mit der Fassung, die auf den Server soll: zweimal 78 von 100 mit drei Pops, alle 137 Modul-Prüfungen gehen. Die Uhr läuft am Prüfstand nicht mit, das zeigt also nur, dass nichts kaputtgegangen ist.
+- Seit ein Triple keinen zweiten Versuch mehr macht, sind es 61 und 63 von 100. Die übrigen kamen vorher aus dem zweiten Versuch. Für Vergleiche mit älteren Zahlen „Neuer Versuch, wenn es nicht klappt“ auf „Immer“ stellen.
 - Mit der Regel „beim Sprengen darf er nicht davor stehen“ im Plan: 77 von 100 mit drei Pops statt 74, je vier Läufe. Örtlich gegen Grim 14 von 18, mit Sprung 3 von 3, D-Tap 7 von 7.
 - Ausprobiert und wieder verworfen: den Schutz nach einem Treffer nach der echten Zeit statt nach Ticks zu zählen. Örtlich nur noch 10 von 18, weil ein Crystal manchmal mit Absicht noch im Schutz hochgehen soll.
 - In echter Zeit nur auf ruhigem Rechner messen, mindestens zweimal 16 Kämpfe.
