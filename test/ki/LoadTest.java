@@ -1,4 +1,4 @@
-package allahclient.ai;
+package methclient.ai;
 
 public class LoadTest {
    public static void main(String[] a) throws Exception {

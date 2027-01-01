@@ -1,4 +1,4 @@
-package allahclient.ai;
+package methclient.ai;
 import java.nio.file.*;
 import java.util.*;
 
@@ -17,7 +17,7 @@ public class WinTest {
          Thread.sleep(20);
          if (System.currentTimeMillis() - t > 25_000L) {
             Thread.getAllStackTraces().forEach((x, st) -> {
-               if (x.getName().startsWith("Allah")) {
+               if (x.getName().startsWith("Methy")) {
                   System.out.println("HÄNGT " + x.getName() + " " + x.getState());
                   for (int i = 0; i < Math.min(14, st.length); i++) System.out.println("   " + st[i]);
                }

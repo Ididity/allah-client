@@ -1,4 +1,4 @@
-// Allah Client Injector: findet laufende Minecraft-Spiele, holt den Client live hinein und wieder heraus.
+// Meth Client Injector: findet laufende Minecraft-Spiele, holt den Client live hinein und wieder heraus.
 package main
 
 import (

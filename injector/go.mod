@@ -1,4 +1,4 @@
-module allahinjector
+module methinjector
 
 go 1.24.0
 

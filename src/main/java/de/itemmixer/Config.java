@@ -15,7 +15,7 @@ public final class Config {
    public Map<String, String> choices = new TreeMap<>();
 
    static Path file() {
-      return allahclient.util.Env.CONFIG.resolve("itemmixer.json");
+      return methclient.util.Env.CONFIG.resolve("itemmixer.json");
    }
 
    public static Config load() {

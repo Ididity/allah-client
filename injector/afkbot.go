@@ -130,7 +130,11 @@ type afkFile struct {
 func openAfk(change func()) *afk {
 	a := &afk{Gap: 5, change: change}
 	if d, err := os.UserConfigDir(); err == nil {
-		a.file = filepath.Join(d, "AllahClient", "afk.json")
+		a.file = filepath.Join(d, "MethClient", "afk.json")
+		// Konten aus der Zeit, als der Client noch anders hieß
+		if b, err := os.ReadFile(filepath.Join(d, "AllahClient", "afk.json")); err == nil && !exists(a.file) && os.MkdirAll(filepath.Dir(a.file), 0o700) == nil {
+			write(a.file, b)
+		}
 	}
 	a.load()
 	return a
@@ -444,7 +448,7 @@ func (b *bot) once(ctx context.Context) error {
 
 // info meldet kleine Sichtweite, das spart Daten.
 func (b *bot) info(c *mcConn, id int) error {
-	c.send(2, (&out{}).str("minecraft:brand").str("allahafk"))
+	c.send(2, (&out{}).str("minecraft:brand").str("methafk"))
 	return c.send(id, (&out{}).str("de_de").u8(2).vi(0).flag(true).u8(127).vi(1).flag(false).flag(true).vi(2))
 }
 

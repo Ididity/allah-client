@@ -60,7 +60,7 @@ func TestGame(t *testing.T) {
 func TestUnpack(t *testing.T) {
 	c := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", c)
-	alt := filepath.Join(c, "AllahInjector", "0123456789abcdef")
+	alt := filepath.Join(c, "MethInjector", "0123456789abcdef")
 	os.MkdirAll(alt, 0o755)
 	d, err := unpack()
 	if err != nil || !exists(filepath.Join(d, "agent.jar")) || !exists(filepath.Join(d, "26.4.1.jar")) || exists(alt) {

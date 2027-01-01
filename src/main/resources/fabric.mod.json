@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "allahclient",
+  "id": "methclient",
   "version": "${ver}",
-  "name": "Allah Client",
-  "description": "Utility client with combat, crystal, render and HUD modules in a desert style. Includes Item Mixer (MIT, by Raphael).",
+  "name": "Meth Client",
+  "description": "Utility client with combat, crystal, render and HUD modules in a crystal style. Includes Item Mixer (MIT, by Raphael).",
   "authors": [
     "Ididity"
   ],
@@ -11,13 +11,13 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "allahclient.FabricEntry",
+      "methclient.FabricEntry",
       "de.itemmixer.FabricEntry"
     ]
   },
   "mixins": [
     {
-      "config": "allahclient.mixins.json",
+      "config": "methclient.mixins.json",
       "environment": "client"
     }
   ],
@@ -26,6 +26,9 @@
     "fabric-api": "*",
     "minecraft": "${mc}",
     "java": ">=${java}"
+  },
+  "breaks": {
+    "allahclient": "*"
   },
   "provides": [
     "itemmixer"

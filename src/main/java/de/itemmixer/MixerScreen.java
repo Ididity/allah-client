@@ -1,8 +1,8 @@
 package de.itemmixer;
 
-import allahclient.core.Lang;
-import allahclient.util.Compat;
-import allahclient.render.Theme;
+import methclient.core.Lang;
+import methclient.util.Compat;
+import methclient.render.Theme;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.NativeImage.Format;
 import java.io.ByteArrayInputStream;

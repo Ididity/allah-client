@@ -25,7 +25,7 @@ log=open(d+'/out.log','w')
 g=subprocess.Popen([W,f'{S}/winrt/java/bin/javaw.exe' if 0 else f'{S}/winrt/java/bin/java.exe','-Xmx2200M','-Djava.security.properties='+z('/root/wtest/sec'),'-Dio.netty.machineId=00:11:22:33:44:55:66:77','-Dio.netty.processId=77','--enable-native-access=ALL-UNNAMED','-cp',';'.join(z(p) for p in cp),'net.minecraft.client.main.Main','--username','Test','--version',v,'--gameDir',z(d),'--assetsDir',z(d+'/assets'),'--assetIndex',ai,'--uuid','0'*32,'--accessToken','0','--quickPlaySingleplayer','welt'],env=e,stdout=log,stderr=subprocess.STDOUT,cwd=d)
 t=time.time(); say=lambda *a: print(f'{time.time()-t:5.1f}s',*a,flush=True)
 def exe(*a):
-    r=subprocess.run([W,'/home/user/allah-client/dist/AllahInjector.exe',*a],env=e,capture_output=True,text=True,timeout=90); say(a,'->',(r.stdout+r.stderr).strip()[-700:]); return r.stdout
+    r=subprocess.run([W,'/home/user/allah-client/dist/MethInjector.exe',*a],env=e,capture_output=True,text=True,timeout=90); say(a,'->',(r.stdout+r.stderr).strip()[-700:]); return r.stdout
 try:
     while time.time()-t<float(os.environ.get('W','90')) and g.poll() is None and 'joined the game' not in open(d+'/out.log',errors='replace').read(): time.sleep(1)
     say('Welt' if 'joined the game' in open(d+'/out.log',errors='replace').read() else 'keine Welt', g.poll()); time.sleep(6)

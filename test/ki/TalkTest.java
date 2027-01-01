@@ -1,4 +1,4 @@
-package allahclient.ai;
+package methclient.ai;
 
 import java.io.File;
 import java.util.List;

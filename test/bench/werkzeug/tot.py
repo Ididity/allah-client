@@ -1,6 +1,6 @@
 # tot.py : Einstellungen, die nirgends eine Wirkung haben (nur im Konstruktor oder in Bedingungen anderer Einstellungen benutzt)
 import re,glob
-for p in sorted(glob.glob('/home/user/allah-client/src/main/java/allahclient/modules/*.java')):
+for p in sorted(glob.glob('/home/user/allah-client/src/main/java/methclient/modules/*.java')):
     s=open(p).read()
     parts=re.split(r'(?=\n   (?:public |private |protected )?(?:abstract )?(?:static )?(?:abstract |final )*class )',s)
     for q in parts[1:]:
@@ -11,5 +11,5 @@ for p in sorted(glob.glob('/home/user/allah-client/src/main/java/allahclient/mod
             uses=re.findall(r'\b'+f+r'\b(?:\[[^\]]*\])?\.(?!when|tip|more|main|lv|van|zero)(\w+)',body)
             out=len(re.findall(r'\.'+f+r'\b',s))+0
             if not uses:
-                other=sum(len(re.findall(r'\.'+f+r'\.(?:value|get|is|i|f|down|has|ids)\b',open(x).read())) for x in glob.glob('/home/user/allah-client/src/main/java/allahclient/**/*.java',recursive=True))
+                other=sum(len(re.findall(r'\.'+f+r'\.(?:value|get|is|i|f|down|has|ids)\b',open(x).read())) for x in glob.glob('/home/user/allah-client/src/main/java/methclient/**/*.java',recursive=True))
                 print(p.split('/')[-1],cls,f,'in anderen Dateien:',other, 'im Modul:',len(re.findall(r'\b'+f+r'\b',q)))

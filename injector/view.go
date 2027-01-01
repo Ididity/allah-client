@@ -52,7 +52,10 @@ func cyber() bool {
 	if err != nil {
 		return false
 	}
-	b, _ := os.ReadFile(filepath.Join(d, ".allah-client", "stil.txt"))
+	b, err := os.ReadFile(filepath.Join(d, ".meth-client", "stil.txt"))
+	if err != nil {
+		b, _ = os.ReadFile(filepath.Join(d, ".allah-client", "stil.txt")) // so hieß der Ordner früher
+	}
 	return strings.TrimSpace(string(b)) == "cyber"
 }
 
@@ -177,7 +180,7 @@ func dunes(p *paint, w, base, amp, phase float64, c color.RGBA) {
 // brand: im Cyber-Stil heißt der Client auch so.
 func brand(s string) string {
 	if neon {
-		return strings.Replace(s, "Allah", "Cyber", 1)
+		return strings.Replace(s, "Meth", "Cyber", 1)
 	}
 	return s
 }
@@ -250,9 +253,9 @@ func (v *view) draw(img *image.RGBA, scale float64) {
 
 	m := math.Max(24, (w-720)/2)
 	in := w - 2*m
-	title, sub := brand("Allah Client"), "Starte Minecraft wie immer, dein Spiel erscheint hier."
+	title, sub := brand("Meth Client"), "Starte Minecraft wie immer, dein Spiel erscheint hier."
 	if v.tabNr == 1 {
-		title, sub = brand("AllahAFK"), "Hält deine Konten auf dem Server, ganz ohne Spiel und ohne Cheats."
+		title, sub = brand("MethAFK"), "Hält deine Konten auf dem Server, ganz ohne Spiel und ohne Cheats."
 	}
 	p.text(m, o+54, title, "messiri_bold", 36, cHead)
 	p.text(m, o+82, sub, "tajawal_medium", 16, mix(cHead, cGold, .2))
@@ -360,7 +363,7 @@ func (v *view) drawClient(p *paint, m, in, y float64) float64 {
 		row("clean", "Von einer früheren Fassung sind noch feste Launcher-Profile da. Dort startet der Client immer mit.", "Alte Profile entfernen", v.app.CleanOld)
 	}
 	if v.setup != "" {
-		text := "Allah Client als App installieren, mit Symbol auf dem Desktop und im Startmenü."
+		text := "Meth Client als App installieren, mit Symbol auf dem Desktop und im Startmenü."
 		if v.setup != "Installieren" {
 			text = "Installiert ist noch eine andere Fassung. Diese hier übernehmen?"
 		}
@@ -372,7 +375,7 @@ func (v *view) drawClient(p *paint, m, in, y float64) float64 {
 			v.mu.Lock()
 			v.setup = ""
 			v.mu.Unlock()
-			return "Fertig. Allah Client liegt jetzt auf dem Desktop und im Startmenü.", nil
+			return "Fertig. Meth Client liegt jetzt auf dem Desktop und im Startmenü.", nil
 		})
 	}
 	y += 14

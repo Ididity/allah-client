@@ -13,10 +13,10 @@ public class Shade {
       for (int i = 2; i < a.length; i++) try (JarFile j = new JarFile(a[i])) { for (JarEntry e : Collections.list(j.entries())) if (e.getName().endsWith(".class") && !e.getName().contains("module-info")) m.put(e.getName(), j.getInputStream(e).readAllBytes()); }
       Manifest f = new Manifest();
       f.getMainAttributes().putValue("Manifest-Version", "1.0");
-      f.getMainAttributes().putValue("Agent-Class", "allahlive.Agent");
+      f.getMainAttributes().putValue("Agent-Class", "methlive.Agent");
       f.getMainAttributes().putValue("Can-Retransform-Classes", "true");
       f.getMainAttributes().putValue("Can-Redefine-Classes", "true");
-      Remapper r = new Remapper(Opcodes.ASM9) { @Override public String map(String n) { return n.startsWith("org/objectweb/asm/") ? "allahlive/asm/" + n.substring(18) : n; } };
+      Remapper r = new Remapper(Opcodes.ASM9) { @Override public String map(String n) { return n.startsWith("org/objectweb/asm/") ? "methlive/asm/" + n.substring(18) : n; } };
       try (JarOutputStream o = new JarOutputStream(Files.newOutputStream(Path.of(a[0])))) {
          JarEntry x = new JarEntry("META-INF/MANIFEST.MF"); x.setTime(315532800000L); o.putNextEntry(x); f.write(o);
          for (byte[] b : m.values()) { ClassReader c = new ClassReader(b); ClassWriter w = new ClassWriter(0); c.accept(new ClassRemapper(w, r), 0); x = new JarEntry(r.map(c.getClassName()) + ".class"); x.setTime(315532800000L); o.putNextEntry(x); o.write(w.toByteArray()); }

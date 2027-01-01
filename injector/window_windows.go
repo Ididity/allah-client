@@ -25,7 +25,7 @@ var (
 	uncapture = user32.NewProc("ReleaseCapture")
 )
 
-const className = "AllahClientFenster"
+const className = "MethClientFenster"
 
 type wndClass struct {
 	size, style                        uint32
@@ -84,7 +84,7 @@ func ptr[T any](p *T) uintptr { return uintptr(unsafe.Pointer(p)) }
 func window(app *App) bool {
 	runtime.LockOSThread()
 	name := w16(className)
-	one, _, e := kernel32.NewProc("CreateMutexW").Call(0, 0, ptr(w16(`Local\AllahClientApp`)))
+	one, _, e := kernel32.NewProc("CreateMutexW").Call(0, 0, ptr(w16(`Local\MethClientApp`)))
 	if e == syscall.Errno(183) {
 		// Läuft schon: das vorhandene Fenster nach vorne holen
 		if h := call(user32, "FindWindowW", ptr(name), 0); h != 0 {
@@ -110,7 +110,7 @@ func window(app *App) bool {
 		call(user32, "FlashWindow", g.h, 1)
 	}
 	const def = 0x80000000
-	g.h = call(user32, "CreateWindowExW", 0, ptr(name), ptr(w16("Allah Client")), 0x00CF0000, def, def, 760, 660, 0, 0, inst, 0)
+	g.h = call(user32, "CreateWindowExW", 0, ptr(name), ptr(w16("Meth Client")), 0x00CF0000, def, def, 760, 660, 0, 0, inst, 0)
 	if g.h == 0 {
 		return false
 	}
@@ -128,7 +128,7 @@ func window(app *App) bool {
 		g.v.restart = func() error {
 			// Erst die Sperre lösen, sonst holt die neue App nur dieses Fenster nach vorne
 			call(kernel32, "CloseHandle", one)
-			call(user32, "SetWindowTextW", g.h, ptr(w16("Allah Client wird neu gestartet")))
+			call(user32, "SetWindowTextW", g.h, ptr(w16("Meth Client wird neu gestartet")))
 			c := exec.Command(self, os.Args[1:]...)
 			c.Dir = filepath.Dir(self)
 			if err := c.Start(); err != nil {
@@ -314,7 +314,7 @@ func (g *win) paint(h uintptr) {
 }
 
 func home() string {
-	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "Allah Client", "Allah Client.exe")
+	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "Meth Client", "Meth Client.exe")
 }
 
 // setupLabel: Knopf nur zeigen, wenn die App noch nicht abgelegt ist oder dort eine andere Fassung liegt.
@@ -370,7 +370,7 @@ func install() error {
 		}
 		dir := syscall.UTF16ToString((*[32768]uint16)(unsafe.Pointer(p))[:])
 		call(ole32, "CoTaskMemFree", ptr(p))
-		if err := shortcut(to, filepath.Join(dir, "Allah Client.lnk")); err != nil {
+		if err := shortcut(to, filepath.Join(dir, "Meth Client.lnk")); err != nil {
 			return err
 		}
 	}

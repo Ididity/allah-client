@@ -1,7 +1,7 @@
 import static org.objectweb.asm.Opcodes.*;
 
-import allahlive.Hook;
-import allahlive.Weaver;
+import methlive.Hook;
+import methlive.Weaver;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -12,7 +12,7 @@ import org.objectweb.asm.tree.*;
 
 /** Macht aus der Mod-Jar eine Jar für das laufende Spiel: Mixins werden statische Haken plus hooks.txt, private Zugriffe laufen über Boot. */
 public class Convert {
-   static final String LIVE = "allahclient/live/";
+   static final String LIVE = "methclient/live/";
    static final Map<String, ClassNode> mc = new HashMap<>(), mod = new TreeMap<>();
    static final Map<String, JarFile> where = new HashMap<>();
    static final Map<String, String> lib = Map.of(
@@ -67,8 +67,8 @@ public class Convert {
             if (n.endsWith(".class")) {
                ClassNode c = new ClassNode();
                new ClassReader(b).accept(c, 0);
-               if (!c.name.endsWith("/FabricEntry") && !c.name.equals("allahclient/mixin/Plugin")) mod.put(c.name, c);
-            } else if (n.startsWith("assets/") || n.equals("allahclient.version")) res.put(n, b);
+               if (!c.name.endsWith("/FabricEntry") && !c.name.equals("methclient/mixin/Plugin")) mod.put(c.name, c);
+            } else if (n.startsWith("assets/") || n.equals("methclient.version")) res.put(n, b);
          }
       }
       for (ClassNode c : mod.values()) {

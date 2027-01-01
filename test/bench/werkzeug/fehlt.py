@@ -1,9 +1,9 @@
 # fehlt.py : deutsche Texte im Quelltext ohne englische Übersetzung
 import re,glob,json
-en=json.load(open('/home/user/allah-client/src/main/resources/assets/allahclient/sprache/en.json'))
+en=json.load(open('/home/user/allah-client/src/main/resources/assets/methclient/sprache/en.json'))
 seen={}
 calls=r'(?:super|header|num|bool|mode|list|bind|color|str|pick|action|tip|abort|retry|zero|good|warn|bad|info|t|f)'
-for p in sorted(glob.glob('/home/user/allah-client/src/main/java/allahclient/**/*.java',recursive=True)):
+for p in sorted(glob.glob('/home/user/allah-client/src/main/java/methclient/**/*.java',recursive=True)):
     s=open(p).read()
     s=re.sub(r'/\*.*?\*/','',s,flags=re.S); s=re.sub(r'(?m)^\s*//.*$','',s)
     # Anweisungen einzeln
