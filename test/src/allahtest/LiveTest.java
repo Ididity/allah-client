@@ -271,9 +271,29 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
          System.out.println("[PROBE] Sprint: Server " + Act.sprints() + ", ich " + p.isSprinting() + ", vor " + p.input.hasForwardImpulse() + ", Tempo " + p.getDeltaMovement().horizontalDistance());
       }
 
-      fast = fast || Act.dash();
+      if (!fast) {
+         free();
+         fast = Act.dash();
+      }
+
       Press.go(!fast, false, false, false);
       return slow |= fast && !Act.sprints();
+   }
+
+   /** Mit allen Modulen an steht er manchmal in einer geschlossenen Fullbox und kann gar nicht loslaufen. Schafft Platz, im Spiel und auf dem Server. */
+   private static void free() {
+      Minecraft mc = Minecraft.getInstance();
+      var server = mc.getSingleplayerServer();
+      BlockPos me = mc.player.blockPosition();
+      var where = mc.level.dimension();
+      clear(mc.level, me);
+      server.execute(() -> clear(server.getLevel(where), me));
+   }
+
+   private static void clear(Level level, BlockPos me) {
+      for (BlockPos b : BlockPos.betweenClosed(me.offset(-3, 0, -3), me.offset(3, 2, 3))) {
+         if (!level.getBlockState(b).isAir()) level.setBlock(b.immutable(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+      }
    }
 
    static void heard() {
