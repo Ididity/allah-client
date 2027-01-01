@@ -15,10 +15,11 @@ Stand 1. Januar. Online ist 1.9.21. Der Quellcode von 1.9.22 liegt auf `main`, `
 
 ### Zuerst dran (gewünscht am 1. Januar, nach dem Testen)
 
-„Bewegungen besser, nicht so zackig, und auch nicht pixelperfekt in die Mitte hitten und sowas.“ Gehört zu Punkt 5 unten und ist in 1.9.22 noch nicht drin.
+Bewegungen besser und nicht so zackig, nicht pixelperfekt in die Mitte schlagen, und nur freie Flächen mit zufälliger Stelle nehmen. Gehört zu Punkt 5 unten und ist in 1.9.22 noch nicht drin.
 
 - Laufen und Kamera weicher: keine Ecken im Weg, kein ruckartiges Anhalten, Umdrehen oder Losschwenken. Zuerst einen Kampf aufnehmen und ansehen, wo es zackig ist, dann ändern. Die Kamera steckt in `Rot` (`frame`, `apply`, `stride`), die Lauftasten in `Press.go`, der Weg bei T-Tap und D-Tap in `Crystal.java`, bei Stun Slam in `Pvp.java`.
-- Treffer leicht daneben wie bei einer echten Hand: Der Zielpunkt wandert schon (`Rot.body`), liegt aber am häufigsten genau in der Mitte vom Körper, und die Kamera klebt an ihm. Er soll breiter streuen und dem Gegner ein bisschen hinterherhinken. Blöcke und Crystals: `Act.touch`.
+- Treffer leicht daneben wie bei einer echten Hand: Der Zielpunkt wandert schon (`Rot.body`), liegt aber am häufigsten genau in der Mitte vom Körper, und die Kamera klebt an ihm. Er soll breiter streuen und dem Gegner ein bisschen hinterherhinken.
+- Zum Schlagen, Setzen und Anklicken nur die Fläche nehmen, die er wirklich frei sieht, und sich darauf jedes Mal eine zufällige Stelle suchen. Nie durch eine Hitbox durch schlagen oder setzen, egal ob vom Gegner, von einem anderen Spieler oder von einem Crystal. Heute nimmt `Act.touch` feste Punkte auf der Blockseite, höchstens 0,14 Blöcke daneben und drei Sekunden lang dieselben (`Act.off`). `Rot.body` prüft nicht, ob die Stelle verdeckt ist.
 - Die Taps müssen danach noch genauso oft klappen. Vorher und nachher am Prüfstand messen.
 
 Ziel: Triple, D-Tap und Auto Fullbox klappen auf echten Servern, ohne dass der Server Crystals oder Blöcke wegbuggt oder ghostet.
