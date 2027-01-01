@@ -58,7 +58,7 @@ final class Weg extends io.netty.channel.ChannelDuplexHandler {
       }
    }
 
-   /** Schreibt mit, was ab einem Klick bis zum Schritt danach rausgeht. */
+   /** Schreibt mit, was rausgeht: jeden Schritt, und ab einem Klick alles bis zum Schritt danach. */
    private static final boolean LIST = Boolean.getBoolean("fern.pakete");
 
    private static final class List extends io.netty.channel.ChannelDuplexHandler {
@@ -68,6 +68,9 @@ final class Weg extends io.netty.channel.ChannelDuplexHandler {
       @Override
       public void write(io.netty.channel.ChannelHandlerContext x, Object o, io.netty.channel.ChannelPromise done) throws Exception {
          x.write(o, done);
+         if (o instanceof net.minecraft.network.protocol.game.ServerboundMovePlayerPacket m) Fern.log(String.format(java.util.Locale.ROOT, "Schritt %.8f %.8f %.8f Blick %.4f %.4f Boden %b Wand %b", m.getX(0), m.getY(0), m.getZ(0), m.getYRot(0), m.getXRot(0), m.isOnGround(), m.horizontalCollision()));
+         else if (o instanceof net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket m) Fern.log("Befehl " + m.getAction());
+         else if (o instanceof net.minecraft.network.protocol.game.ServerboundPlayerInputPacket m) Fern.log("Tasten " + m.input());
          if (now == null && o instanceof net.minecraft.network.protocol.game.ServerboundUseItemOnPacket) {
             now = new StringBuilder();
             from = System.nanoTime();

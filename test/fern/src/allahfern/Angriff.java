@@ -16,6 +16,7 @@ import java.util.Locale;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
@@ -219,7 +220,11 @@ final class Angriff {
       boolean live = toggle("verbose", "verbose enabled");
       log(live ? "Grim meldet alles sofort im Chat" : "Hier meldet Grim nichts im Chat");
       try {
-         if (arena(home)) fights();
+         tidy();
+         x = (int)home.x;
+         z = (int)home.z;
+         // Für die Stellen in der Welt braucht es keine Plattform
+         if (Integer.getInteger("fern.triple", 6) + Integer.getInteger("fern.sprung", 4) + Integer.getInteger("fern.dtap", 4) + Integer.getInteger("fern.fullbox", 4) + Integer.getInteger("fern.kanten", 0) == 0 || arena(home)) fights();
       } finally {
          if (Fern.here()) {
             if (live) {
@@ -240,6 +245,55 @@ final class Angriff {
             log("aufgeräumt");
          }
       }
+   }
+
+   /** Räumt Plattformen weg, die nach einem Abbruch stehen geblieben sind. Nur, wenn dort nichts anderes steht als das, was der Test hinstellt. */
+   private static void tidy() throws Exception {
+      y = 220;
+      for (String s : System.getProperty("fern.reste", "").split(";")) {
+         if (!s.contains(",")) continue;
+         x = Integer.parseInt(s.split(",")[0]);
+         z = Integer.parseInt(s.split(",")[1]);
+         cmd("gamemode spectator " + Fern.ME, "tp " + Fern.ME + " " + x + " " + y + " " + z);
+         boolean there = false;
+         for (int i = 0; i < 60 && !there; i++) {
+            Thread.sleep(500);
+            there = on(() -> mc.player.distanceToSqr(x, y, z) < 25 && loaded());
+         }
+
+         Thread.sleep(1500);
+         int[] b = there ? on(Angriff::mine) : null;
+         if (b == null || b[4] > 0 || b[5] == 0) {
+            log("Rest bei " + s + (b == null ? " lädt nicht" : b[4] > 0 ? " bleibt, da steht auch anderes: " + b[4] : ": nichts mehr da"));
+            continue;
+         }
+
+         for (int h = y - 5; h < y + 15; h += 5) cmd("fill " + b[0] + " " + h + " " + b[2] + " " + b[1] + " " + (h + 4) + " " + b[3] + " air");
+         cmd("kill @e[type=end_crystal" + area() + "]", "kill @e[type=item" + area() + "]");
+         Thread.sleep(2000);
+         log("Rest bei " + s + ": " + b[5] + " Blöcke weggeräumt, übrig " + on(() -> mine()[5]));
+      }
+   }
+
+   /** Was vom Test in der Luft steht: von x bis x, von z bis z, wie viel Fremdes, wie viel Eigenes. */
+   private static int[] mine() {
+      int[] b = {Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, 0, 0};
+      for (BlockPos p : BlockPos.betweenClosed(x - R - 7, y - 5, z - R - 7, x + R + 7, y + 14, z + R + 7)) {
+         var s = mc.level.getBlockState(p);
+         if (s.isAir()) continue;
+         if (!List.of("stone", "barrier", "obsidian", "cobblestone", "glowstone", "respawn_anchor", "fire").contains(name(p))) {
+            b[4]++;
+            continue;
+         }
+
+         b[0] = Math.min(b[0], p.getX());
+         b[1] = Math.max(b[1], p.getX());
+         b[2] = Math.min(b[2], p.getZ());
+         b[3] = Math.max(b[3], p.getZ());
+         b[5]++;
+      }
+
+      return b;
    }
 
    /** Ein Schalter von Grim, den man nur umlegen kann: so lange, bis die Antwort passt. Falsch: Grim antwortet nicht, oder das Recht fehlt. */
@@ -322,8 +376,9 @@ final class Angriff {
       for (int i = 1; i <= f && Fern.here(); i++) box(i);
       int k = Integer.getInteger("fern.kanten", 0);
 
-      for (int i = 1; i <= k && Fern.here(); i++) {
+      for (int i = Integer.getInteger("fern.von", 1); i <= k && Fern.here(); i++) {
          for (land = 0; land < LAND.length && Fern.here(); land++) {
+            if (!ONLY.isEmpty() && !List.of(ONLY.split(",")).contains(LAND[land]) && !List.of(ONLY.split(",")).contains("" + land)) continue;
             // Über den Graben springt nur der Client selbst, und das macht er nur beim D-Tap
             if (land < GAP) fight(i, false, false);
             if (i % 2 == 1) fight(i, true, false);
@@ -331,11 +386,114 @@ final class Angriff {
       }
 
       land = -1;
+      if (Integer.getInteger("fern.welt", 0) > 0) outside(Integer.getInteger("fern.welt"));
+   }
+
+   /** Zufällige Stellen an der Oberfläche der normalen Welt, mit allem, was da wächst. Je drei in einer Gegend. */
+   private static void outside(int n) throws Exception {
+      int[] old = {x, y, z};
+      cmd("time set day");
+      try {
+         for (int i = 1; i <= n && Fern.here(); i++) {
+            if (i % 3 == 1 && !travel(old[0], old[2])) break;
+            fight(i, false, false);
+            if (i % 2 == 1 && Fern.here()) fight(i, true, false);
+         }
+      } finally {
+         x = old[0];
+         y = old[1];
+         z = old[2];
+         wild = false;
+      }
+   }
+
+   private static final java.util.Random LUCK = new java.util.Random();
+   private static boolean wild;
+   private static int wx, wz;
+
+   /** Ein paar hundert Blöcke weiter. Falsch: Da ist überall nur Wasser, oder es lädt nicht. */
+   private static boolean travel(int fromX, int fromZ) throws Exception {
+      for (int k = 0; k < 8 && Fern.here(); k++) {
+         double a = LUCK.nextDouble() * 2 * Math.PI, d = 500 + LUCK.nextInt(900);
+         x = wx = fromX + (int)(d * Math.cos(a));
+         z = wz = fromZ + (int)(d * Math.sin(a));
+         cmd("gamemode spectator " + Fern.ME, "tp " + Fern.ME + " " + x + " 190 " + z);
+         boolean there = false;
+         for (int i = 0; i < 100 && !there; i++) {
+            Thread.sleep(500);
+            there = on(() -> mc.player.distanceToSqr(wx, 190, wz) < 25 && loaded());
+         }
+
+         Thread.sleep(2000);
+         wild = there && on(() -> pick(6.0)) != null;
+         log("Gegend " + wx + " " + wz + (wild ? " passt" : there ? " passt nicht" : " lädt nicht"));
+         if (wild) return true;
+      }
+
+      return false;
+   }
+
+   private record Place(Vec3 me, Vec3 him, String text) {
+   }
+
+   /** Irgendeine Stelle, an der beide auf festem Boden stehen und ich gerade auf ihn zulaufen kann. Am liebsten da, wo es nicht flach ist. */
+   private static Place pick(double back) {
+      for (int i = 0; i < 4000; i++) {
+         double hx = wx + LUCK.nextInt(57) - 28 + LUCK.nextDouble(), hz = wz + LUCK.nextInt(57) - 28 + LUCK.nextDouble(), hy = stand(hx, hz), my = hy;
+         for (double b = 0.25; b <= back && !Double.isNaN(my); b += 0.25) {
+            double g = stand(hx, hz - b);
+            my = g >= my && g <= my + 1.0 ? g : Double.NaN;
+         }
+
+         if (Double.isNaN(my) || BlockPos.betweenClosedStream(BlockPos.containing(hx - 7, hy - 5, hz - 7), BlockPos.containing(hx + 7, hy + 4, hz + 7)).anyMatch(p -> !mc.level.getFluidState(p).isEmpty())) continue;
+         int low = 0, high = 0;
+         for (int a = -4; a <= 4; a++) {
+            for (int b = -2; b <= 8; b++) {
+               int t = top(Mth.floor(hx) + a, Mth.floor(hz) + b).getY() + 1 - (int)hy;
+               low = Math.min(low, t);
+               high = Math.max(high, t);
+            }
+         }
+
+         if (low == 0 && high == 0 && i < 2000) continue;
+         BlockPos f = BlockPos.containing(hx, hy, hz);
+         return new Place(new Vec3(hx, my, hz - back), new Vec3(hx, hy, hz), String.format(Locale.ROOT, "%.2f %.0f %.2f auf %s, %s an den Füßen, rundherum bis %d runter und %d hoch", hx, hy, hz, name(f.below()), name(f), -low, high));
+      }
+
+      return null;
+   }
+
+   private static String name(BlockPos p) {
+      return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(p).getBlock()).getPath();
+   }
+
+   /** Der oberste Block mit Blättern weggedacht. */
+   private static BlockPos top(int bx, int bz) {
+      BlockPos p = new BlockPos(bx, mc.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz) - 1, bz);
+      for (; p.getY() > mc.level.getMinY(); p = p.below()) {
+         var s = mc.level.getBlockState(p);
+         if (!s.getFluidState().isEmpty() || !s.is(net.minecraft.tags.BlockTags.LEAVES) && !s.getCollisionShape(mc.level, p).isEmpty()) break;
+      }
+
+      return p;
+   }
+
+   /** Höhe, auf der ein Spieler dort steht. NaN: geht nicht. */
+   private static double stand(double px, double pz) {
+      int t = -1000;
+      for (int i = 0; i < 4; i++) {
+         BlockPos p = top(Mth.floor(px + (i % 2 == 0 ? -0.3 : 0.3)), Mth.floor(pz + (i < 2 ? -0.3 : 0.3)));
+         if (!mc.level.getFluidState(p).isEmpty() || !mc.level.getBlockState(p).isCollisionShapeFullBlock(mc.level, p)) return Double.NaN;
+         t = Math.max(t, p.getY() + 1);
+      }
+
+      return mc.level.noCollision(new net.minecraft.world.phys.AABB(px - 0.3, t, pz - 0.3, px + 0.3, t + 3.1, pz + 0.3)) ? t : Double.NaN;
    }
 
    /** Was um ihn herum anders ist als auf freier Fläche. Ich komme immer von Norden, er fliegt also nach Süden. */
-   private static final String[] LAND = {"Kante", "Kante daneben", "Loch", "Wand", "Ecke", "Stufe", "Insel", "Graben"};
-   private static final int GAP = 7;
+   private static final String[] LAND = {"Kante", "Kante daneben", "Kante schräg", "Kante schräg nah", "Ecke runter", "Loch", "Wand", "Ecke", "Insel", "Graben"};
+   private static final int GAP = LAND.length - 1;
+   private static final String ONLY = System.getProperty("fern.nur", "");
    private static int land = -1;
 
    private static String fill(int x0, int y0, int z0, int x1, int y1, int z1, String what) {
@@ -345,23 +503,45 @@ final class Angriff {
    private static String[] shape() {
       int a = z + 2;
       // Drei tief, darunter Stein und eine Barriere, sonst fällt jemand durch, sobald ein Crystal den Stein sprengt
-      return switch (land) {
-         case 0 -> new String[]{fill(x - R, y - 3, a + 1, x + R, y - 1, z + R, "air")};
-         case 1 -> new String[]{fill(x + 1, y - 3, z - R, x + R, y - 1, z + R, "air")};
-         case 2 -> new String[]{fill(x, y - 3, a + 2, x + 1, y - 1, a + 3, "air")};
-         case 3 -> new String[]{fill(x - R, y, a + 1, x + R, y + 3, a + 1, "stone")};
-         case 4 -> new String[]{fill(x - R, y, a + 1, x + R, y + 3, a + 1, "stone"), fill(x + 1, y, z - R, x + 1, y + 3, a, "stone")};
-         case 5 -> new String[]{fill(x - R, y, a + 2, x + R, y, z + R, "stone")};
-         case 6 -> new String[]{fill(x - R, y - 3, a - 1, x + R, y - 1, z + R, "air"), fill(x - 1, y - 3, a - 1, x + 1, y - 1, a + 1, "stone")};
-         case 7 -> new String[]{fill(x - R, y - 3, a - 1, x + R, y - 1, a - 1, "air")};
+      return switch (land < 0 ? "" : LAND[land]) {
+         case "Kante" -> new String[]{fill(x - R, y - 3, a + 1, x + R, y - 1, z + R, "air")};
+         case "Kante daneben" -> new String[]{fill(x + 1, y - 3, z - R, x + R, y - 1, z + R, "air")};
+         case "Kante schräg" -> slant(a, 2);
+         case "Kante schräg nah" -> slant(a, 1);
+         case "Ecke runter" -> new String[]{fill(x - R, y - 3, a + 1, x + R, y - 1, z + R, "air"), fill(x + 1, y - 3, z - R, x + R, y - 1, a, "air")};
+         case "Loch" -> new String[]{fill(x, y - 3, a + 2, x + 1, y - 1, a + 3, "air")};
+         case "Wand" -> new String[]{fill(x - R, y, a + 1, x + R, y + 3, a + 1, "stone")};
+         case "Ecke" -> new String[]{fill(x - R, y, a + 1, x + R, y + 3, a + 1, "stone"), fill(x + 1, y, z - R, x + 1, y + 3, a, "stone")};
+         case "Insel" -> new String[]{fill(x - R, y - 3, a - 1, x + R, y - 1, z + R, "air"), fill(x - 1, y - 3, a - 1, x + 1, y - 1, a + 1, "stone")};
+         case "Graben" -> new String[]{fill(x - R, y - 3, a - 1, x + R, y - 1, a - 1, "air")};
          default -> new String[0];
       };
    }
 
-   private static final double[][] SPOT = {{0.5, 0.5}, {0.3, 0.6}, {0.7, 0.4}, {0.5, 0.95}, {0.05, 0.5}, {0.98, 0.98}};
+   /** Die Kante läuft diagonal hinter ihm vorbei, so viele Blöcke entfernt. */
+   private static String[] slant(int a, int far) {
+      List<String> all = new java.util.ArrayList<>();
+      for (int i = far - R; i <= R - 2; i++) all.add(fill(Math.max(x - R, x + far - i), y - 3, a + i, x + R, y - 1, a + i, "air"));
+      return all.toArray(String[]::new);
+   }
+
+   // Nie genau auf 0.7: Da steckt man ein Hundertmillionstel in der Wand daneben, und Grim lässt einen nicht mehr los
+   private static final double[][] SPOT = {{0.5, 0.5}, {0.3, 0.6}, {0.69, 0.4}, {0.5, 0.95}, {0.05, 0.5}, {0.98, 0.98}};
 
    /** Frischer Boden, volle Taschen, beide an ihrem Platz. */
    private static boolean ready(int nr, double back) throws Exception {
+      double[] s = SPOT[(nr - 1) % SPOT.length];
+      Place at = new Place(new Vec3(x + s[0], y, z + 2 + s[1] - back), new Vec3(x + s[0], y, z + 2 + s[1]), "");
+      if (wild) {
+         at = on(() -> pick(back));
+         if (at == null) return false;
+         x = Mth.floor(at.him.x);
+         y = (int)at.him.y;
+         z = Mth.floor(at.him.z);
+         log("Stelle " + nr + ": " + at.text);
+      }
+
+      Place go = at;
       for (int i = 0; i < 60; i++) {
          String near = on(() -> mc.level.players().stream().filter(p -> p != mc.player && !p.isSpectator() && !p.getScoreboardName().equals(Fern.FOE) && p.distanceToSqr(x, y, z) < 1600).map(Player::getScoreboardName).findFirst().orElse(null));
          if (near == null) break;
@@ -374,9 +554,8 @@ final class Angriff {
          Thread.sleep(1000);
       }
 
-      double[] s = SPOT[(nr - 1) % SPOT.length];
       String a = "netherite_%s[enchantments={protection:4}]";
-      if (rounds++ % 4 == 0) {
+      if (rounds++ % 4 == 0 || wild) {
          for (String w : new String[]{Fern.ME, Fern.FOE}) {
             cmd("gamemode survival " + w, "item replace entity " + w + " armor.head with " + String.format(a, "helmet"), "item replace entity " + w + " armor.chest with " + String.format(a, "chestplate"),
                "item replace entity " + w + " armor.legs with " + String.format(a, "leggings"), "item replace entity " + w + " armor.feet with " + String.format(a, "boots"));
@@ -390,8 +569,16 @@ final class Angriff {
          cmd("item replace entity " + w + " weapon.offhand with totem_of_undying");
       }
 
-      cmd("kill @e[type=end_crystal" + area() + "]", "fill " + box(y - 5, y - 5) + " barrier", "fill " + box(y - 4, y - 1) + " stone", "fill " + box(y, y + 14) + " air", "kill @e[type=item" + area() + "]");
-      cmd(shape());
+      cmd("kill @e[type=end_crystal" + area() + "]");
+      if (wild) {
+         // Sonst schlägt ein Zombie mit
+         for (String m : new String[]{"#undead", "#arthropod", "creeper", "witch", "slime", "enderman"}) cmd("kill @e[type=" + m + area() + "]");
+      } else {
+         cmd("fill " + box(y - 5, y - 5) + " barrier", "fill " + box(y - 4, y - 1) + " stone", "fill " + box(y, y + 14) + " air");
+         cmd(shape());
+      }
+
+      cmd("kill @e[type=item" + area() + "]");
       // Der Reihe nach in die leere Leiste
       for (String i : new String[]{"netherite_sword[enchantments={sharpness:5}]", "obsidian 64", "end_crystal 64", "netherite_pickaxe[enchantments={efficiency:5}]", "golden_apple 64", "glowstone 64", "totem_of_undying", "respawn_anchor 16", "ender_pearl 13", "totem_of_undying 9"}) cmd("give " + Fern.ME + " " + i);
       cmd("give " + Fern.FOE + " totem_of_undying 9");
@@ -400,7 +587,7 @@ final class Angriff {
          tell("Runde " + rounds + " beginnt");
       }
 
-      cmd("tp " + Fern.ME + " " + String.format(Locale.ROOT, "%.2f %d %.2f 0 10", x + s[0], y, z + 2 + s[1] - back), "tp " + Fern.FOE + " " + String.format(Locale.ROOT, "%.2f %d %.2f 180 0", x + s[0], y, z + 2 + s[1]));
+      cmd("tp " + Fern.ME + " " + String.format(Locale.ROOT, "%.2f %.0f %.2f 0 10", go.me.x, go.me.y, go.me.z), "tp " + Fern.FOE + " " + String.format(Locale.ROOT, "%.2f %.0f %.2f 180 0", go.him.x, go.him.y, go.him.z));
       on(() -> {
          mc.gui.setScreen(null);
          mc.player.getInventory().setSelectedSlot(6);
@@ -408,7 +595,7 @@ final class Angriff {
       });
       for (int i = 0; i < 100; i++) {
          Thread.sleep(100);
-         if (i > 25 && on(() -> foe() != null && foe().distanceToSqr(x + s[0], y, z + 2 + s[1]) < (HUMAN ? 144.0 : 0.3) && mc.player.onGround() && mc.player.getInventory().getItem(8).is(Items.ENDER_PEARL) && (HUMAN || foe().getMainHandItem().is(Items.TOTEM_OF_UNDYING)))
+         if (i > 25 && on(() -> foe() != null && foe().distanceToSqr(go.him) < (HUMAN ? 144.0 : 0.3) && mc.player.onGround() && mc.player.getInventory().getItem(8).is(Items.ENDER_PEARL) && (HUMAN || foe().getMainHandItem().is(Items.TOTEM_OF_UNDYING)))
             // Erst wenn auch die Heilung angekommen ist. Manche Server verraten fremde Leben nicht, dann nur kurz warten
             && (i > 70 || on(() -> foe() != null && foe().getHealth() > 19.5F && mc.player.getHealth() > 19.5F))) return true;
       }
@@ -418,10 +605,18 @@ final class Angriff {
    }
 
    private static void fight(int nr, boolean dtap, boolean jump) throws Exception {
-      String name = (dtap ? "D-Tap " : jump ? "Triple Sprung " : "Triple ") + (land < 0 ? "" : LAND[land] + " ");
+      String name = (dtap ? "D-Tap " : jump ? "Triple Sprung " : "Triple ") + (wild ? "Welt " : land < 0 ? "" : LAND[land] + " ");
       if (!ready(nr, dtap ? 2.6 : 6.0)) {
          log(name + nr + " fällt aus");
          return;
+      }
+
+      if (land >= 0 && LAND[land].equals("Ecke") && nr % 3 == 0) {
+         // Ganz an die Wand gelehnt, wie man im Spiel oft steht
+         on(() -> { mc.options.keyLeft.setDown(true); return 0; });
+         Thread.sleep(300);
+         on(() -> { mc.options.keyLeft.setDown(false); return 0; });
+         Thread.sleep(200);
       }
 
       Crystal.AutoTTap tap = Modules.get(Crystal.AutoTTap.class);

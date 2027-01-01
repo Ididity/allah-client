@@ -165,8 +165,10 @@ public final class Fern implements ClientModInitializer {
             if (here()) break;
             String why = on(() -> m.gui.screen() == null ? "Zeit um" : m.gui.screen().getNarrationMessage().getString());
             log("NICHT DRAUF: " + why);
-            if (k >= 3 || !why.contains("throttled")) return;
-            Thread.sleep(20000);
+            String l = why.toLowerCase(Locale.ROOT);
+            // Ist der Server noch aus oder startet er gerade, lohnt sich Warten. Sonst nicht
+            if (k >= 40 || l.contains("banned") || l.contains("whitelist") || l.contains("gebannt")) return;
+            Thread.sleep(15000);
          }
 
          log("bin drauf als " + ME);
