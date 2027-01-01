@@ -108,6 +108,7 @@ public final class Weaver implements Opcodes {
                      n++;
                      switch (h.kind()) {
                         case "BEFORE" -> m.instructions.insertBefore(i, call(h, all(st, args)));
+                        case "PAST" -> m.instructions.insert(i, call(h, all(st, args)));
                         case "AFTER" -> m.instructions.insert(i, call(h, self(st)));
                         case "WRAP" -> {
                            m.instructions.insert(i, call(h, self(st)));

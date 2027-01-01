@@ -21,7 +21,11 @@ public class MinecraftClientMixin {
    }
 
    /** Vor den Tasten: Was hier rausgeht, liegt für den Server vor meinem Schritt, so wie bei jedem Klick von Hand. */
+//#if >=26.0
    @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;pick(F)V", shift = At.Shift.AFTER))
+//#else
+   @Inject(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;pick(F)V", shift = At.Shift.AFTER))
+//#endif
    private void allah$tick(CallbackInfo ci) {
       allahclient.AllahClient.tick();
    }

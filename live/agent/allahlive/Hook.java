@@ -8,7 +8,7 @@ import java.util.Map;
 /**
  * Ein Eingriff in eine Minecraft-Methode. Arten:
  * HEAD (V), CUT (kann abbrechen), RET / TAIL (vor dem Ende), VAL (ändert den Rückgabewert), VAR (ändert ein Argument),
- * AFTER (ändert das Ergebnis eines Befehls), BEFORE (vor einem Befehl), WRAP (ersetzt einen Aufruf).
+ * AFTER (ändert das Ergebnis eines Befehls), BEFORE (vor einem Befehl), PAST (danach), WRAP (ersetzt einen Aufruf).
  */
 public record Hook(String kind, String target, String name, String desc, String owner, String hook, String hookDesc, String extra, boolean optional) {
    public String line() {

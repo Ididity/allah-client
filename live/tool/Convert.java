@@ -224,7 +224,12 @@ public class Convert {
                      if (cut || asks) { if (tr.getSort() == Type.VOID || !k.equals("RET")) { bad("Abbruch oder Ergebnis am Ende: " + m.name); continue; } k = "VAL"; wa.add(0, tr); wr = tr; }
                   }
                   case "FIELD" -> { k = "BEFORE"; Integer op = val(at, "opcode", -1); String tg = val(at, "target", ""); extra = op + tg; }
-                  default -> { bad("Stelle " + where); continue; }
+                  // Mitten in der Methode, vor oder nach einem Aufruf. Abbrechen geht von dort nicht
+                  case "INVOKE" -> {
+                     if (cut) { bad("Abbruch mitten in der Methode: " + m.name); continue; }
+                     k = val(at, "shift", null) instanceof String[] e && e[1].equals("AFTER") ? "PAST" : "BEFORE"; extra = val(at, "target", "");
+                  }
+                  default -> { bad("Stelle " + where + " für " + m.name); continue; }
                }
             }
             case "ModifyReturnValue" -> { k = "VAL"; wa.add(tr); wa.addAll(ctx); wr = tr; }
