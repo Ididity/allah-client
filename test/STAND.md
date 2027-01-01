@@ -1,6 +1,10 @@
 # Stand für das nächste Mal
 
-Stand 1. Januar. Online ist 1.9.22. Quellcode und `dist/` sind derselbe Stand.
+Stand 1. Januar. Online ist 1.9.23 vom Allah Client: 1.9.22 und dazu das Minispiel Falkenflug. Der Quellcode dazu liegt auf dem Zweig `allah-1.9`, die fertigen Dateien in `dist/` auf `main`, denn da sucht die App nach Updates. Neue Fassungen vom Allah Client darum auf `allah-1.9` bauen und nur `dist/` nach `main` übernehmen.
+
+Auf `main` liegt der Umbau zum Meth Client (2.0.0, noch nicht online). **Pause, bis der Nutzer sagt, dass es weitergeht.** Fertig sind der neue Name und das neue Aussehen im Spiel. Offen: Methy soll Aufträge ausführen (halbfertig auf dem Zweig `methy-geparkt`: 197 von 226 Testsätzen versteht sie schon), das Aussehen der App, die weichere Kamera und Auto Fullbox an der Kante. Falkenflug fehlt hier noch: Commit 9db962c vom Zweig `allah-1.9` mit umbenannten Paketen übernehmen.
+
+Falkenflug: Die Regeln stehen in `gui/Flight.java` ohne Minecraft, gemalt wird in `gui/FalconScreen.java`. `test/spiel/FlightTest.java` beweist mit einer Suche, dass jede Strecke zu schaffen ist. Bilder von allen Tageszeiten in beiden Stilen: `-Dprobe.flug=true`.
 
 ## Was noch offen ist
 
@@ -9,6 +13,7 @@ Stand 1. Januar. Online ist 1.9.22. Quellcode und `dist/` sind derselbe Stand.
 3. Gegen einen echten Spieler, der sich bewegt und zurückschlägt (`mensch`): geschrieben, noch nie gelaufen.
 4. Fällt der Gegner über eine Kante, findet der Plan selten drei Pops in einem Flug (siehe „Kanten und Gelände“).
 5. Auf dem Server stehen in der Luft noch zwei Testplattformen, um x 205, z 247 und um x 512, z 251, beide auf Höhe 215 bis 220. `reste` räumt sie weg, sobald der Test wieder läuft.
+6. Update bei laufendem Spiel: Nach einem Update der App bleibt in einem offenen Minecraft die alte Fassung, auch nach neuem Injizieren. Grund: `load` in `live/agent/allahlive/Agent.java` läuft pro Spiel nur einmal, die Klassen lassen sich nicht austauschen. Nachgestellt am 1. Januar mit 1.9.22 und 1.9.23. Abhilfe: Minecraft neu starten. Die App sagt das noch nicht, sie meldet einfach „Drin“.
 
 ### So wird eine Fassung veröffentlicht
 
