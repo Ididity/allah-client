@@ -34,7 +34,8 @@ final class Games {
       //#endif
    }
 
-   private static void space(FalconScreen s) {
+   /** Über Screen aufgerufen, denn nur diesen Namen übersetzt der Bau für 1.21.11 in der Test-Datei richtig. */
+   private static void space(net.minecraft.client.gui.screens.Screen s) {
       s.keyPressed(key());
       s.keyReleased(key());
    }

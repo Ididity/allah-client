@@ -11,6 +11,7 @@ Falkenflug: Die Regeln stehen in `gui/Flight.java` ohne Minecraft, gemalt wird i
 3. Gegen einen echten Spieler, der sich bewegt und zurückschlägt (`mensch`): geschrieben, noch nie gelaufen.
 4. Fällt der Gegner über eine Kante, findet der Plan selten drei Pops in einem Flug (siehe „Kanten und Gelände“).
 5. Auf dem Server stehen in der Luft noch zwei Testplattformen, um x 205, z 247 und um x 512, z 251, beide auf Höhe 215 bis 220. `reste` räumt sie weg, sobald der Test wieder läuft.
+6. Update bei laufendem Spiel: Nach einem Update der App bleibt in einem offenen Minecraft die alte Fassung, auch nach neuem Injizieren. Grund: `load` in `live/agent/allahlive/Agent.java` läuft pro Spiel nur einmal, die Klassen lassen sich nicht austauschen. Nachgestellt am 1. Januar mit 1.9.22 und 1.9.23. Abhilfe: Minecraft neu starten. Die App sagt das noch nicht, sie meldet einfach „Drin“.
 
 ### So wird eine Fassung veröffentlicht
 
