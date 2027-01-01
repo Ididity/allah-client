@@ -81,11 +81,13 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
       check("von Hand gesetzt leuchtet nichts", !place(feet, false));
       check("steuert die Lauftasten", steers(mc));
       Press.stay();
+      // Beides erfährt der Server wie im normalen Spiel erst mit meinem nächsten Schritt, das prüft slower
+      boolean told = Act.sprints();
       Act.dashNow();
-      check("sagt dem Server den Sprint vor dem Schlag", Act.sprints());
-      // Dass ich aufhöre, erfährt er wie im normalen Spiel erst mit meinem nächsten Schritt
-      check("hört nicht mitten im Tick auf zu sprinten", !Act.jog() && !mc.player.isSprinting() && Act.calm());
-      slow = false;
+      check("sprintet sofort los, aber ohne Paket mitten im Tick", mc.player.isSprinting() && Act.sprints() == told);
+      Act.jog();
+      check("hört sofort auf zu sprinten, auch ohne Paket mitten im Tick", !mc.player.isSprinting() && Act.calm() && Act.sprints() == told);
+      fast = slow = false;
       asked = 0;
       int seen = allahclient.util.Life.splashes;
       mc.getConnection().handleLevelEvent(new net.minecraft.network.protocol.game.ClientboundLevelEventPacket(
@@ -254,23 +256,28 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
       check("zeichnet die Figur, wo das Totem geplatzt ist", ghosts("ghosts") > 0);
    }
 
-   /** Der Server weiß, dass ich nicht mehr sprinte. */
-   private static boolean slow;
+   /** Der Server weiß, dass ich sprinte, und danach, dass ich nicht mehr sprinte. */
+   private static boolean fast, slow;
 
    private static int asked;
 
-   /** In den nächsten Ticks nach hooks immer wieder aufrufen. Er bleibt dabei stehen, sonst sprintet er mit allen Modulen an gleich wieder los. */
+   /**
+    * In den nächsten Ticks nach hooks immer wieder aufrufen, bis es wahr ist: Erst sprintet er los, und sobald der Server das weiß, bleibt er
+    * stehen. Nur langsamer werden reicht nicht, mit allen Modulen an sprintet er sonst gleich wieder los.
+    */
    static boolean slower() {
       var p = Minecraft.getInstance().player;
       if (asked++ < 6) {
          System.out.println("[PROBE] Sprint: Server " + Act.sprints() + ", ich " + p.isSprinting() + ", vor " + p.input.hasForwardImpulse() + ", Tempo " + p.getDeltaMovement().horizontalDistance());
       }
 
-      Press.go(false, false, false, false);
-      return slow |= !Act.sprints();
+      fast = fast || Act.dash();
+      Press.go(!fast, false, false, false);
+      return slow |= fast && !Act.sprints();
    }
 
    static void heard() {
+      check("sagt dem Server, dass ich sprinte", fast);
       check("sagt dem Server, dass der Sprint vorbei ist", slow);
       Press.stay();
       check("hört Explosionen von anderen", Dmg.others > booms);
