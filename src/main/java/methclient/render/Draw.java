@@ -5,7 +5,6 @@ import com.mojang.blaze3d.platform.Window;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -21,7 +20,6 @@ import org.joml.Matrix3x2fStack;
 
 public final class Draw {
    private static final Minecraft mc = Minecraft.getInstance();
-   private static final Map<String, Identifier> IMAGES = new HashMap<>();
    public final GuiGraphicsExtractor ctx;
    private final Batch batch = new Batch();
    public final float w;
@@ -30,10 +28,9 @@ public final class Draw {
    private float px;
    public float alpha = 1.0F;
    public final float partial;
-   private static final float[][] EDGE_N = new float[][]{{-1.0F, 0.0F}, {0.0F, -1.0F}, {1.0F, 0.0F}, {0.0F, 1.0F}};
    private float held;
    private final long now = System.currentTimeMillis();
-   /** Im Cyber-Stil eine andere Schrift und eckigere Formen. */
+   /** Im Cyber-Stil eine andere Schrift und andere Formen. */
    private final boolean neon = Theme.cyber();
    private static final int[][] EDGES = new int[][]{{0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7}, {7, 6}, {6, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
    private static final int[][] FACES = new int[][]{{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
@@ -169,7 +166,7 @@ public final class Draw {
    }
 
    public void pill(float x, float y, float w, float h, int l, int r) {
-      this.form(x, y, w, h, h / 2.0F, (a, b) -> mix(l, r, (a - x) / w), this.neon ? 4 : 2);
+      this.form(x, y, w, h, h / 2.0F, (a, b) -> mix(l, r, (a - x) / w), this.neon ? 4 : 1);
    }
 
    public void form(float x, float y, float w, float h, float r, Draw.Paint p, int style) {
@@ -307,30 +304,16 @@ public final class Draw {
          boolean low = k >= 2;
          float X = right ? x + w : x;
          float Y = low ? y + h : y;
-         if (style != 0) {
-            // 4: nur links oben und rechts unten angeschnitten
-            float q = style != 4 ? r : ((k & 1) == 0 ? Math.min(r * 1.3F, Math.min(w, h) * 0.6F) : 0.0F);
-            float cx = right ? X - q : X + q;
-            float cy = low ? Y - q : Y + q;
+         // 4: nur links oben und rechts unten angeschnitten
+         float q = style != 4 ? r : ((k & 1) == 0 ? Math.min(r * 1.3F, Math.min(w, h) * 0.6F) : 0.0F);
+         float cx = right ? X - q : X + q;
+         float cy = low ? Y - q : Y + q;
 
-            for (int s = 0; s <= seg; s++) {
-               double t = Math.PI + k * Math.PI / 2.0 + s * Math.PI / 2.0 / seg;
-               float nx = (float)Math.cos(t);
-               float ny = (float)Math.sin(t);
-               o.add(new float[]{cx + nx * q, cy + ny * q, nx, ny});
-            }
-         } else {
-            o.add(new float[]{X + (k == 1 ? -r : (k == 3 ? r : 0.0F)), Y + (k == 0 ? r : (k == 2 ? -r : 0.0F)), EDGE_N[k][0], EDGE_N[k][1]});
-
-            for (int s = 0; s <= seg; s++) {
-               double t = (Math.PI / 2) * (k + 1) - (Math.PI / 2) * s / seg;
-               float c = (float)Math.cos(t);
-               float i = (float)Math.sin(t);
-               o.add(new float[]{X + c * r, Y + i * r, -c, -i});
-            }
-
-            int e = (k + 1) % 4;
-            o.add(new float[]{X + (k == 0 ? r : (k == 2 ? -r : 0.0F)), Y + (k == 1 ? r : (k == 3 ? -r : 0.0F)), EDGE_N[e][0], EDGE_N[e][1]});
+         for (int s = 0; s <= seg; s++) {
+            double t = Math.PI + k * Math.PI / 2.0 + s * Math.PI / 2.0 / seg;
+            float nx = (float)Math.cos(t);
+            float ny = (float)Math.sin(t);
+            o.add(new float[]{cx + nx * q, cy + ny * q, nx, ny});
          }
       }
 
@@ -452,18 +435,22 @@ public final class Draw {
          return;
       }
 
-      int light = mix(c, -1, 0.82F);
-      int dark = mix(c, -16777216, 0.34F);
-      float hx = cx - r * 0.3F;
-      float hy = cy - r * 0.36F;
-      this.fill(this.shape(r * 2.0F, r * 2.0F, r, 2, false), cx - r, cy - r, hx, hy, (x, y) -> {
-         if (x == hx && y == hy) {
-            return light;
-         }
+      this.gem(cx, cy, r * 1.14F, r * 1.26F, c);
+   }
 
-         float t = ((x - cx) * 0.55F + (y - cy) * 0.83F) / r;
-         return t < 0.0F ? mix(c, light, -t * 0.55F) : mix(c, dark, t);
-      });
+   /** Ein kleiner geschliffener Stein: vier Flächen, links oben am hellsten. */
+   public void gem(float cx, float cy, float rx, float ry, int c) {
+      float a = (c >>> 24) / 255.0F;
+      int one = fade(Theme.facet(c, 0.92F), a), two = fade(Theme.facet(c, 0.66F), a), three = fade(Theme.facet(c, 0.5F), a), four = fade(Theme.facet(c, 0.28F), a);
+      float mx = cx - rx * 0.1F, my = cy - ry * 0.14F;
+      this.poly(one, mx, my, cx - rx, cy, cx, cy - ry);
+      this.poly(two, mx, my, cx, cy - ry, cx + rx, cy);
+      this.poly(three, mx, my, cx, cy + ry, cx - rx, cy);
+      this.poly(four, mx, my, cx + rx, cy, cx, cy + ry);
+      this.line(cx - rx, cy, cx, cy - ry, 0.6F, one);
+      this.line(cx, cy - ry, cx + rx, cy, 0.6F, two);
+      this.line(cx + rx, cy, cx, cy + ry, 0.6F, four);
+      this.line(cx, cy + ry, cx - rx, cy, 0.6F, three);
    }
 
    public void ring(float cx, float cy, float r, float width, int c) {
@@ -488,24 +475,22 @@ public final class Draw {
          return;
       }
 
-      this.line(x, cy, x + w, cy, 1.3F, mix(Theme.line(), mix(onColor, Theme.bg(), 0.2F), t));
-      float r = 5.2F;
-      float kx = x + r + (w - r * 2.0F) * t;
+      // Eine schmale Schiene mit spitzen Enden, darauf ein Stein, der beim Umlegen aufblitzt und sich einmal dreht
+      float h = 4.2F, e = 4.0F;
+      int lit = onColor | 0xFF000000;
+      float flash = 4.0F * t * (1.0F - t);
+      float[][] o = normals(new float[][]{{x, cy}, {x + e, cy - h}, {x + w - e, cy - h}, {x + w, cy}, {x + w - e, cy + h}, {x + e, cy + h}});
+      int low = mix(Theme.deep(), mix(Theme.bg(), lit, 0.2F), t), high = mix(Theme.deep(), mix(Theme.bg(), lit, 0.62F), t);
+      this.fill(x + w / 2.0F, cy, o, (a, b) -> mix(low, high, (a - x) / w));
+      this.stroke(o, true, 0.8F, (a, b) -> mix(mix(Theme.line(), Theme.muted(), 0.2F), mix(mix(lit, Theme.bg(), 0.3F), lit, (a - x) / w), t));
+      float kx = x + 5.0F + (w - 10.0F) * t;
       if (t > 0.02F) {
-         this.orb(kx, cy, 13.0F, fade(onColor, 0.42F * t));
+         this.orb(kx, cy, 11.0F + 6.0F * flash, fade(lit, 0.42F * t + 0.3F * flash));
       }
 
-      if (t < 0.98F) {
-         this.circle(kx, cy, r - 0.5F, Theme.deep());
-         this.ring(kx, cy, r - 0.5F, 1.0F, mix(Theme.dim(), onColor, t));
-      }
-
-      if (t > 0.02F) {
-         float old = this.alpha;
-         this.alpha *= t;
-         this.pearl(kx, cy, r, onColor);
-         this.alpha = old;
-      }
+      float turn = (float)Math.cos(t * Math.PI * 2.0);
+      float wide = 6.0F * Math.max(0.22F, Math.abs(turn));
+      this.gem(kx, cy, wide, 7.2F, mix(mix(mix(Theme.dim(), Theme.muted(), 0.4F), lit, t), -1, 0.45F * flash));
    }
 
    public void line(float x1, float y1, float x2, float y2, float width, int c) {
@@ -618,18 +603,6 @@ public final class Draw {
       for (Draw.Line q : l) {
          this.stroke(q, x, y, width, c);
       }
-   }
-
-   public void image(String name, float x, float y, float size, int tint) {
-      this.batch.flush(this.ctx);
-      float need = size * this.ratio;
-      int res = need <= 72.0F ? 64 : (need <= 144.0F ? 128 : 192);
-      Identifier id = IMAGES.computeIfAbsent(name + "_" + res, n -> Identifier.fromNamespaceAndPath("methclient", "textures/gui/icons/" + n + ".png"));
-      Matrix3x2fStack m = this.ctx.pose();
-      m.pushMatrix();
-      m.translate(x, y).scale(size / res, size / res);
-      this.ctx.blit(RenderPipelines.GUI_TEXTURED, id, 0, 0, 0.0F, 0.0F, res, res, res, res, this.a(tint));
-      m.popMatrix();
    }
 
    /** Der Kopf eines Spielers von vorne, mit Haar- und Helmschicht vom Skin. */
@@ -863,7 +836,7 @@ public final class Draw {
       }
    }
 
-   /** Schrift mit Neon-Verlauf, jeder Buchstabe einzeln gesetzt, mittig um x. Gibt die Breite zurück. */
+   /** Überschrift mit Verlauf, jeder Buchstabe einzeln gesetzt, mittig um x. Ab und zu läuft ein Glanz darüber. Gibt die Breite zurück. */
    public float neon(String s, float x, float cy, Draw.Font f, float gap) {
       float w = -gap;
 
@@ -871,15 +844,17 @@ public final class Draw {
          w += this.width(s.substring(i, i + 1), f) + gap;
       }
 
-      int from = mix(Theme.on(), -1, 0.35F);
-      int to = mix(Theme.second(), -1, 0.18F);
+      int from = this.neon ? mix(Theme.on(), -1, 0.35F) : mix(Theme.second(), -1, 0.55F);
+      int to = this.neon ? mix(Theme.second(), -1, 0.18F) : mix(Theme.on(), -1, 0.12F);
       this.ellipse(x, cy, w * 0.62F, 24.0F, new float[]{0.0F, 0.5F, 1.0F}, new int[]{fade(Theme.on(), 0.16F), fade(Theme.second(), 0.07F), Theme.second() & 0xFFFFFF});
       float at = x - w / 2.0F;
+      float run = x - w / 2.0F - 40.0F + (this.now % 5200L) / 1500.0F * (w + 80.0F);
 
       for (int i = 0; i < s.length(); i++) {
          String k = s.substring(i, i + 1);
          float q = this.width(k, f);
-         this.text(k, at, cy, f, mix(from, to, (at + q / 2.0F - x + w / 2.0F) / w), 0.0F);
+         float near = (at + q / 2.0F - run) / 17.0F;
+         this.text(k, at, cy, f, mix(mix(from, to, (at + q / 2.0F - x + w / 2.0F) / w), -1, 0.9F * (float)Math.exp(-near * near)), 0.0F);
          at += q + gap;
       }
 

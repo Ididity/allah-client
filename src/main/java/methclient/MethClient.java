@@ -68,7 +68,7 @@ public class MethClient {
 
    public static void captured(net.minecraft.client.renderer.state.level.LevelRenderState s) {
 //#if >=26.3
-      Visual.DesertSky sky = Visual.DesertSky.on();
+      Visual.OwnSky sky = Visual.OwnSky.on();
       if (sky != null && sky.clouds.value) {
          s.cloudColor = 0;
       }
@@ -88,7 +88,7 @@ public class MethClient {
    /** Knopf für Startbildschirm und Pausenmenü, sonst null. */
    public static Button button(Screen s) {
       return s instanceof TitleScreen || s instanceof PauseScreen
-         ? Button.builder(Component.literal(Theme.brand()), b -> mc.gui.setScreen(new ClickGui(s))).bounds(6, s.height - 26, 100, 20).build()
+         ? Button.builder(Component.literal(Theme.brand()), b -> mc.gui.setScreen(new ClickGui(s))).bounds(6, s.height - (s instanceof TitleScreen ? 36 : 26), 100, 20).build()
          : null;
    }
 
@@ -147,6 +147,7 @@ public class MethClient {
          }
 
          if (mc.gui.screen() == null) {
+            methclient.gui.Shatter.paint(var0);
             notes(var0, var1);
          }
       }

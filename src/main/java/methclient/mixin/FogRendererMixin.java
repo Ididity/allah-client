@@ -22,7 +22,7 @@ public class FogRendererMixin {
    @Inject(method = "computeFogColor", at = @At("TAIL"))
    private void meth$color(Camera camera, float pt, ClientLevel world, int distance, float dark, Vector4f out, CallbackInfo ci) {
 //#endif
-      Visual.DesertSky s = Visual.DesertSky.on();
+      Visual.OwnSky s = Visual.OwnSky.on();
       if (s != null && !s.packed() && s.fog.value && camera.getFluidInCamera() == FogType.NONE) {
          int c = s.horizon();
          out.set((c >> 16 & 0xFF) / 255.0F, (c >> 8 & 0xFF) / 255.0F, (c & 0xFF) / 255.0F, 1.0F);

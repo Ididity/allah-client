@@ -19,7 +19,7 @@ public class WorldRendererMixin {
 //#else
    private void meth$clouds(FrameGraphBuilder b, CloudStatus mode, Vec3 cam, long time, float t, int color, float height, CallbackInfo ci) {
 //#endif
-      Visual.DesertSky s = Visual.DesertSky.on();
+      Visual.OwnSky s = Visual.OwnSky.on();
       if (s != null && s.clouds.value) {
          ci.cancel();
       }

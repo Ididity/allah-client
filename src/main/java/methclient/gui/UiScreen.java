@@ -239,7 +239,7 @@ public abstract class UiScreen extends Screen {
    public void extractBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
       Client.Menu m = menu();
       if (mc.level == null || m.back.is(1)) {
-         Desert.background(ctx, false);
+         Backdrop.background(ctx, false);
          dim(ctx, 0.25F);
       } else if (!m.back.is(2)) {
          if (m.blur.value) {
@@ -251,7 +251,7 @@ public abstract class UiScreen extends Screen {
    }
 
    private static void dim(GuiGraphicsExtractor ctx, float a) {
-      ctx.fill(0, 0, ctx.guiWidth(), ctx.guiHeight(), Draw.fade(Theme.cyber() ? 0xFF060818 : -15923195, a));
+      ctx.fill(0, 0, ctx.guiWidth(), ctx.guiHeight(), Draw.fade(Theme.cyber() ? 0xFF060818 : 0xFF04090F, a));
    }
 
    @Override

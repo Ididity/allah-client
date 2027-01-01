@@ -1,7 +1,5 @@
 package methclient.core;
 
-import java.util.Locale;
-
 public enum Category {
    COMBAT("Combat", "Kämpfen und überleben"),
    CRYSTAL("Crystal", "Crystals, Anker und Löcher"),
@@ -30,9 +28,5 @@ public enum Category {
 
    public String desc() {
       return Lang.t(this.desc);
-   }
-
-   public String image() {
-      return this.name().toLowerCase(Locale.ROOT);
    }
 }

@@ -429,7 +429,7 @@ public final class Hud {
       private final Setting.Bool digital;
 
       public Clock() {
-         super("Uhr", "Goldene Zeigeruhr.", 99.2, 22.0, false);
+         super("Uhr", "Zeigeruhr mit geschliffenem Rand.", 99.2, 22.0, false);
          this.diameter = this.num("Durchmesser", 64.0, 30.0, 200.0, 2.0, "");
          this.seconds = this.bool("Sekundenzeiger", true);
          this.digital = this.bool("Auch als Zahl", true);
@@ -930,9 +930,9 @@ public final class Hud {
          this.opacity = new Setting.Num("Deckkraft", 100.0, 10.0, 100.0, 5.0, "%");
          this.bg = new Setting.Bool("Hintergrund", true);
          this.dark = new Setting.Num("Deckkraft des Hintergrunds", 80.0, 0.0, 100.0, 5.0, "%").when(() -> this.bg.value);
-         this.gold = new Setting.Bool("Goldener Rand", true).when(() -> this.bg.value);
+         this.gold = new Setting.Bool("Farbiger Rand", true).when(() -> this.bg.value);
          this.soft = new Setting.Bool("Weicher Schatten", true).when(() -> this.bg.value);
-         this.shape = new Setting.Mode("Ecken", 0, "Wie das Menü", "Geschwungen", "Facetten", "Rund", "Eckig").when(() -> this.bg.value);
+         this.shape = new Setting.Mode("Ecken", 0, "Wie das Menü", "Passend zum Stil", "Facetten", "Rund", "Eckig").when(() -> this.bg.value);
          this.round = new Setting.Num("Ecken-Größe", 5.0, 0.0, 20.0, 0.5, "").when(() -> this.bg.value);
          this.ownBg = new Setting.Bool("Eigene Hintergrundfarbe", false).when(() -> this.bg.value);
          this.bgColor = new Setting.Color("Hintergrundfarbe", -15594231).when(() -> this.bg.value && this.ownBg.value);
@@ -1874,7 +1874,7 @@ public final class Hud {
       private long last;
       // Eine Farbe je Kategorie, in ihrer Reihenfolge
       private static final int[] CAT = new int[]{
-         -892868, -2512912, -998308, -10499656, -6501489, -1534582, -1458590, -528675, -8407351, -2569556, -4215152, -927325
+         0xFFF27E93, 0xFF7FDBFF, 0xFFF0B36A, 0xFF5FE0D0, 0xFF86E08C, 0xFFE59BE0, 0xFFC9B08A, 0xFFEAF6FC, 0xFF6FA8F5, 0xFFB7CCDA, 0xFF8FA9BB, 0xFFB8ECFF
       };
       private static final int[] NEON = new int[]{
          0xFFFF7AA8, 0xFFB47CFF, 0xFFFFB070, 0xFF5CD6FF, 0xFF7CF0C8, 0xFFFF8CF0, 0xFF6F9BFF, 0xFFEAF2FF, 0xFF8FB4FF, 0xFFB9C8F2, 0xFF9A8CFF, 0xFFE0C6FF
@@ -1884,7 +1884,7 @@ public final class Hud {
          super("Modul-Liste", "Liste aller eingeschalteten Module.", 99.2, 1.4, true);
          this.info = this.bool("Zusatz-Infos", true);
          this.keys = this.bool("Tasten anzeigen", false);
-         this.bar = this.bool("Goldstreifen am Rand", true);
+         this.bar = this.bool("Farbstreifen am Rand", true);
          this.hideHud = this.bool("HUD-Module weglassen", true);
          this.hideHarmless = this.bool("Nur Cheat-Module", false);
          this.color = this.mode("Farbe", 0, "Wandernder Verlauf", "Textfarbe", "Eigene Farbe", "Nach Kategorie");
@@ -2696,13 +2696,13 @@ public final class Hud {
 
       public Watermark() {
          super("Wasserzeichen", "Das Meth-Client-Logo oben im Bild.", 0.8, 1.4, true);
-         this.logo = this.bool("Sonnen-Logo", true);
+         this.logo = this.bool("Kristall-Logo", true);
          this.fps = this.bool("FPS", true);
          this.ping = this.bool("Ping", false);
          this.server = this.bool("Server", true);
          this.name = this.bool("Mein Name", false);
          this.time = this.bool("Uhrzeit", true);
-         this.moving = this.bool("Wandernder Goldverlauf", true);
+         this.moving = this.bool("Wandernder Farbverlauf", true);
       }
 
       /** Wer nichts eigenes eingetragen hat, sieht den Namen vom gewählten Stil. */
@@ -2745,7 +2745,7 @@ public final class Hud {
          float var11 = this.x + 9.0F;
          int var13 = this.moving.value ? Theme.wave(0.0F) : Theme.on();
          if (this.logo.value) {
-            var1.icon(Icons.logo(), var11 - 1.0F, this.y + 2.5F, 16.0F, 1.2F, var13);
+            Icons.mark(var1, var11 - 1.0F, this.y + 2.5F, 16.0F, var13);
             var11 += 18.0F;
          }
 

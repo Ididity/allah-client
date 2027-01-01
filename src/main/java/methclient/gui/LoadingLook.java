@@ -28,7 +28,7 @@ public final class LoadingLook {
          float cy = d.h / 2.0F;
          d.alpha = Math.max(0.0F, Math.min(1.0F, alpha));
          d.gradV(0.0F, 0.0F, d.w, d.h, Theme.bg() | 0xFF000000, Theme.deep() | 0xFF000000);
-         d.icon(Icons.logo(), cx - 40.0F, cy - 92.0F, 80.0F, 2.4F, Theme.on());
+         Icons.mark(d, cx - 40.0F, cy - 92.0F, 80.0F, Theme.on());
          float w = Math.min(300.0F, d.w - 60.0F);
          float x = cx - w / 2.0F;
          float y = cy + 52.0F;

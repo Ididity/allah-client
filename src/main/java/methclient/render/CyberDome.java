@@ -2,9 +2,9 @@ package methclient.render;
 
 import java.util.Random;
 
-/** Der Himmel im Cyber-Stil: Stadt am Horizont, Polarlicht, Gleiter und ein Neon-Gitter als Boden. Aufbau und Zwischenspeicher kommen vom Wüstenhimmel. */
+/** Der Himmel im Cyber-Stil: Stadt am Horizont, Polarlicht, Gleiter und ein Neon-Gitter als Boden. Aufbau und Zwischenspeicher kommen vom Kristall-Himmel. */
 final class CyberDome {
-   // Farben von unten nach oben, zu denselben Höhen wie beim Wüstenhimmel
+   // Farben von unten nach oben, zu denselben Höhen wie beim Kristall-Himmel
    private static final int[] DAY = new int[]{0x7F92DE, 0x9DB0F0, 0xBBC8FC, 0xCBD8FF, 0xB2C8FF, 0x8FB1FF, 0x6794FB, 0x4474EA, 0x2747B8};
    private static final int[] DAWN = new int[]{0x2A2468, 0x4C3FA0, 0x8D79E2, 0xB3A0FF, 0x957FF8, 0x7463E6, 0x5147C6, 0x332F97, 0x191A56};
    private static final int[] NIGHT = new int[]{0x0B0C2A, 0x141645, 0x21246A, 0x2C2F86, 0x20236A, 0x161850, 0x0E1038, 0x090A24, 0x050614};
@@ -55,8 +55,8 @@ final class CyberDome {
       float clear = 1.0F - l.rain;
       SkyDome.stars(l, o, clear);
       float a = (l.night + 0.45F * l.dawn) * clear * Math.min(1.6F, l.clouds);
-      if (a > 0.03F && l.detail() > 0) {
-         aurora(l, o, a);
+      if (a > 0.03F && l.lights && l.detail() > 0) {
+         SkyDome.aurora(l, o, a, 0x4FE0FF, 0x6E86FF, 0x9A5CFF);
       }
 
       if (l.sy > -0.25F) {
@@ -71,48 +71,6 @@ final class CyberDome {
       if (veil > 0.03F && clear > 0.05F) {
          SkyDome.clouds(l, o, clear);
       }
-   }
-
-   /** Leuchtende Vorhänge aus Hellblau und Lila. */
-   private static void aurora(SkyDome.Look l, SkyDome.Sink o, float k) {
-      int n = l.detail() == 1 ? 34 : 60;
-
-      for (int b = 0; b < 4; b++) {
-         float from = b * 1.63F + 0.4F + l.turn;
-         float wide = 1.5F + 0.35F * b;
-         float px = 0.0F;
-         float pe = 0.0F;
-         float ph = 0.0F;
-         float pa = 0.0F;
-
-         for (int i = 0; i <= n; i++) {
-            float u = (float)i / n;
-            double q = u * (5.0 + b) + l.time * 0.035 + b * 2.3;
-            float az = from + (u - 0.5F) * wide;
-            float el = 0.3F + 0.09F * b + (float)(0.075 * Math.sin(q) + 0.035 * Math.sin(q * 2.7 + 1.0));
-            float h = 0.3F + 0.1F * (float)Math.sin(q * 1.9 + b) + 0.05F * (float)Math.sin(q * 7.0);
-            float a = k * (float)Math.sin(Math.PI * u) * (0.3F + 0.22F * (float)Math.sin(q * 3.1 + b) + 0.1F * (float)Math.sin(q * 11.0));
-            if (i > 0) {
-               band(o, px, pe, ph, pa, az, el, h, a, -0.05F, 0.0F, 0.0F, 1.0F, 0x4FE0FF, 0x4FE0FF);
-               band(o, px, pe, ph, pa, az, el, h, a, 0.0F, 0.34F, 1.0F, 0.5F, 0x4FE0FF, 0x6E86FF);
-               band(o, px, pe, ph, pa, az, el, h, a, 0.34F, 1.0F, 0.5F, 0.0F, 0x6E86FF, 0x9A5CFF);
-            }
-
-            px = az;
-            pe = el;
-            ph = h;
-            pa = a;
-         }
-      }
-   }
-
-   private static void band(
-      SkyDome.Sink o, float x0, float e0, float h0, float a0, float x1, float e1, float h1, float a1, float t0, float t1, float k0, float k1, int c0, int c1
-   ) {
-      SkyDome.point(o, x0, e0 + h0 * t0, SkyDome.argb(a0 * k0, c0));
-      SkyDome.point(o, x1, e1 + h1 * t0, SkyDome.argb(a1 * k0, c0));
-      SkyDome.point(o, x1, e1 + h1 * t1, SkyDome.argb(a1 * k1, c1));
-      SkyDome.point(o, x0, e0 + h0 * t1, SkyDome.argb(a0 * k1, c1));
    }
 
    private static void sun(SkyDome.Look l, SkyDome.Sink o, float clear) {
@@ -201,7 +159,7 @@ final class CyberDome {
       for (float[] b : CITY[k]) {
          float az = (float)Math.toRadians(b[0]);
          float w = b[1];
-         float h = b[2] * l.dunes;
+         float h = b[2] * l.peaks;
          int seed = (int)(b[3] * 1000000.0F);
          int form = (int)b[4];
          if (h < 0.05F) {
@@ -362,7 +320,7 @@ final class CyberDome {
 
    /** Was sich schnell bewegt, in jedem Bild frisch: Gleiter und Lichtstrahlen. Nur wenige Flächen. */
    static void live(SkyDome.Look l, SkyDome.Sink o) {
-      if (!l.caravan || l.detail() == 0) {
+      if (!l.lights || l.detail() == 0) {
          return;
       }
 

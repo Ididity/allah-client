@@ -277,7 +277,7 @@ public final class Modules {
          new Render.NoRender(),
          new Render.HideMobs(),
          new Render.Crosshair(),
-         new Visual.DesertSky(),
+         new Visual.OwnSky(),
          new Visual.TimeChanger(),
          new Visual.Weather(),
          new Visual.BlockOutline(),

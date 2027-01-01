@@ -4,9 +4,9 @@ import methclient.render.Draw;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Dasselbe Bild wie die Wüste, nur im Cyber-Stil: Neon-Stadt, spiegelnder Boden und CYBER in 3D. Kamera und Ablauf kommen von der Wüste. */
+/** Dasselbe Bild im Cyber-Stil: Neon-Stadt, spiegelnder Boden und CYBER in 3D. Kamera und Ablauf kommen von Scene. */
 final class CyberScene {
-   private static final DesertScene.Glyph C = new DesertScene.Glyph(
+   private static final Scene.Glyph C = new Scene.Glyph(
       0.72F,
       new float[][][]{
          {
@@ -22,7 +22,7 @@ final class CyberScene {
          {{0.28F, 0.8F}, {0.72F, 0.8F}, {0.64F, 1.0F}, {0.12F, 1.0F}}
       }
    );
-   private static final DesertScene.Glyph Y = new DesertScene.Glyph(
+   private static final Scene.Glyph Y = new Scene.Glyph(
       0.8F,
       new float[][][]{{{0.3F, 0.0F}, {0.5F, 0.0F}, {0.5F, 0.4F}, {0.8F, 1.0F}, {0.565F, 1.0F}, {0.4F, 0.64F}, {0.235F, 1.0F}, {0.0F, 1.0F}, {0.3F, 0.4F}}},
       new float[][][]{
@@ -32,7 +32,7 @@ final class CyberScene {
          {{0.3F, 0.4F}, {0.5F, 0.4F}, {0.4F, 0.64F}}
       }
    );
-   private static final DesertScene.Glyph B = new DesertScene.Glyph(
+   private static final Scene.Glyph B = new Scene.Glyph(
       0.74F,
       new float[][][]{
          {{0.0F, 0.0F}, {0.62F, 0.0F}, {0.74F, 0.12F}, {0.74F, 0.4F}, {0.66F, 0.5F}, {0.72F, 0.58F}, {0.72F, 0.88F}, {0.6F, 1.0F}, {0.0F, 1.0F}},
@@ -52,7 +52,7 @@ final class CyberScene {
          {{0.2F, 0.8F}, {0.52F, 0.8F}, {0.6F, 1.0F}, {0.2F, 1.0F}}
       }
    );
-   private static final DesertScene.Glyph E = new DesertScene.Glyph(
+   private static final Scene.Glyph E = new Scene.Glyph(
       0.7F,
       new float[][][]{
          {
@@ -67,7 +67,7 @@ final class CyberScene {
          {{0.2F, 0.8F}, {0.7F, 0.8F}, {0.62F, 1.0F}, {0.2F, 1.0F}}
       }
    );
-   private static final DesertScene.Glyph R = new DesertScene.Glyph(
+   private static final Scene.Glyph R = new Scene.Glyph(
       0.76F,
       new float[][][]{
          {
@@ -85,7 +85,7 @@ final class CyberScene {
          {{0.31F, 0.36F}, {0.51F, 0.0F}, {0.76F, 0.0F}, {0.55F, 0.37F}}
       }
    );
-   private static final DesertScene.Glyph[] WORD = new DesertScene.Glyph[]{C, Y, B, E, R};
+   private static final Scene.Glyph[] WORD = new Scene.Glyph[]{C, Y, B, E, R};
    private static final float[] POS = new float[WORD.length];
    private static final float GAP = 0.17F;
    private static final float DEPTH = 0.3F;
@@ -120,18 +120,18 @@ final class CyberScene {
    }
 
    private static float cl(double x) {
-      return DesertScene.cl(x);
+      return Scene.cl(x);
    }
 
    private static float rnd(int i) {
-      return DesertScene.rnd(i);
+      return Scene.rnd(i);
    }
 
    private static float lerp(float a, float b, float t) {
       return a + (b - a) * t;
    }
 
-   static void paint(DesertScene s) {
+   static void paint(Scene s) {
       Draw d = s.d;
       boolean title = s.light >= 0.0F;
       float glow = title ? lerp(0.45F, 1.0F, s.light) : s.sun;
@@ -152,7 +152,7 @@ final class CyberScene {
          grid(s, glow);
       }
 
-      if (s.sand) {
+      if (s.dust) {
          motes(s, glow);
       }
 
@@ -167,14 +167,14 @@ final class CyberScene {
          );
       }
 
-      float dark = title ? 0.0F : 1.0F - DesertScene.ss(DesertScene.seg(s.p, 0.0F, 0.07F));
+      float dark = title ? 0.0F : 1.0F - Scene.ss(Scene.seg(s.p, 0.0F, 0.07F));
       if (dark > 0.0F) {
          d.rect(0.0F, 0.0F, d.w, d.h, al(DEEP, dark));
       }
    }
 
    /** Punkt der Welt auf dem Bildschirm: X und V, Tiefe in Z. false, wenn er hinter der Kamera liegt. */
-   private static boolean at(DesertScene s, float x, float y, float z) {
+   private static boolean at(Scene s, float x, float y, float z) {
       x -= s.camX;
       y -= s.camY;
       z -= s.camZ;
@@ -191,7 +191,7 @@ final class CyberScene {
    }
 
    /** Leuchtlinie: in der Mitte hell, nach außen weich weg. An beiden Enden eigene Farbe. */
-   private static void beam(DesertScene s, float ax, float ay, float az, float bx, float by, float bz, float width, int ca, int cb) {
+   private static void beam(Scene s, float ax, float ay, float az, float bx, float by, float bz, float width, int ca, int cb) {
       if (ca >>> 24 < 3 && cb >>> 24 < 3) {
          return;
       }
@@ -250,7 +250,7 @@ final class CyberScene {
       d.quad(x0, y0, ca, x0 - nx, y0 - ny, za, x1 - nx, y1 - ny, zb, x1, y1, cb);
    }
 
-   private static void sky(DesertScene s, Draw d, float hz, float glow) {
+   private static void sky(Scene s, Draw d, float hz, float glow) {
       int top = mix(0x03040F, 0x070820, glow);
       int high = mix(0x050719, 0x10104A, glow);
       int low = mix(0x0A0D33, 0x2A2399, glow);
@@ -314,7 +314,7 @@ final class CyberScene {
    }
 
    /** Der große Ring hinter dem Wort, mit Skala und laufenden Bögen. */
-   private static void halo(DesertScene s, float glow) {
+   private static void halo(Scene s, float glow) {
       float a = (0.12F * s.wake + 0.88F * glow) * s.wake;
       if (a < 0.02F) {
          return;
@@ -372,7 +372,7 @@ final class CyberScene {
       }
    }
 
-   private static void city(DesertScene s, float glow, float light) {
+   private static void city(Scene s, float glow, float light) {
       int haze = mix(0x10154A, 0x3F44D8, glow);
       boolean trails = false;
 
@@ -483,7 +483,7 @@ final class CyberScene {
    }
 
    /** Gleiter zwischen den Häusern: Lichtpunkt mit Schweif. */
-   private static void traffic(DesertScene s, float light) {
+   private static void traffic(Scene s, float light) {
       for (int i = 0; i < 14; i++) {
          float y = 0.7F + rnd(i + 910) * 1.9F;
          float r = 14.6F + rnd(i + 930);
@@ -500,7 +500,7 @@ final class CyberScene {
       }
    }
 
-   private static void floor(DesertScene s, Draw d, float hz, float glow) {
+   private static void floor(Scene s, Draw d, float hz, float glow) {
       int near = mix(0x04050F, 0x05061A, glow);
       int mid = mix(0x060818, 0x0C0D3A, glow);
       int far = mix(0x0E1240, 0x3535C4, glow);
@@ -545,7 +545,7 @@ final class CyberScene {
    }
 
    /** Das Gitter auf dem Boden läuft langsam auf einen zu. */
-   private static void grid(DesertScene s, float glow) {
+   private static void grid(Scene s, float glow) {
       float a = (0.16F * s.wake + 0.4F * glow) * s.wake;
       float step = 0.62F;
 
@@ -581,40 +581,40 @@ final class CyberScene {
       return FC[FC.length - 1] | 0xFF000000;
    }
 
-   private static float lit(DesertScene s, float x, float y) {
+   private static float lit(Scene s, float x, float y) {
       float v = (x + (y - 0.5F) * 0.35F - s.lightX) / 0.36F;
       return (float)Math.exp(-v * v);
    }
 
    /** Wie weit ein Buchstabe schon leuchtet. Beim Start gehen sie nacheinander an und flackern dabei kurz. */
-   private static float power(DesertScene s, int li, boolean title) {
+   private static float power(Scene s, int li, boolean title) {
       if (title) {
          return lerp(0.62F, 1.0F, s.light);
       }
 
       float from = 0.42F + 0.035F * li;
-      float t = DesertScene.seg(s.p, from, from + 0.1F);
-      float on = DesertScene.ss(t);
+      float t = Scene.seg(s.p, from, from + 0.1F);
+      float on = Scene.ss(t);
       return t > 0.0F && t < 0.75F && rnd(li * 9 + (int)(s.time * 22.0)) < 0.45F ? on * 0.25F : on;
    }
 
    /** Kurzer Bildfehler: beim Start einmal kräftig, im Menü alle paar Sekunden ganz kurz. */
-   private static float glitch(DesertScene s, boolean title) {
+   private static float glitch(Scene s, boolean title) {
       if (title) {
          double t = s.time % 8.5;
          return t < 0.16 ? 0.55F : (t > 0.24 && t < 0.3 ? 0.4F : 0.0F);
       }
 
-      float t = DesertScene.seg(s.p, 0.6F, 0.66F);
+      float t = Scene.seg(s.p, 0.6F, 0.66F);
       return t > 0.0F && t < 1.0F ? 1.0F - t : 0.0F;
    }
 
-   private static int front(DesertScene s, float x, float y, float power) {
+   private static int front(Scene s, float x, float y, float power) {
       int off = mix(0x070A20, 0x18225C, 0.15F + 0.6F * cl(y) * s.wake);
       return mix(mix(off, ramp(y), power), 0xFFFFFF, lit(s, x, y) * (0.28F + 0.42F * power) * s.wake);
    }
 
-   private static void cells(DesertScene s, int li, float dx, boolean mirror, float power, int tint, float alpha) {
+   private static void cells(Scene s, int li, float dx, boolean mirror, float power, int tint, float alpha) {
       for (float[] c : CELLS[li]) {
          int n = c.length / 2;
          float[] x = PX[n];
@@ -659,7 +659,7 @@ final class CyberScene {
    private static final float[][] PY = new float[12][];
    private static final int[][] PC = new int[12][];
 
-   private static void mirror(DesertScene s, boolean title) {
+   private static void mirror(Scene s, boolean title) {
       for (int li = 0; li < WORD.length; li++) {
          float p = power(s, li, title);
          cells(s, li, 0.0F, true, p, 0, (0.1F + 0.34F * p) * s.wake);
@@ -679,7 +679,7 @@ final class CyberScene {
       }
    }
 
-   private static void letters(DesertScene s, boolean title) {
+   private static void letters(Scene s, boolean title) {
       int[] order = new int[WORD.length];
 
       for (int i = 0; i < order.length; i++) {
@@ -695,6 +695,7 @@ final class CyberScene {
       }
 
       float bad = glitch(s, title);
+      s.end(POS[POS.length - 1] + WORD[WORD.length - 1].width(), 1.0F);
 
       for (int li : order) {
          float p = power(s, li, title);
@@ -749,7 +750,7 @@ final class CyberScene {
    private static final float[] FAR = new float[64];
    private static final int[] WHO = new int[64];
 
-   private static void side(DesertScene s, float[] a, float power) {
+   private static void side(Scene s, float[] a, float power) {
       // Flächen nach oben fangen mehr Licht als die nach unten
       int dark = mix(0x05071C, 0x141A52, 0.35F + 0.5F * a[5] + 0.25F * power);
       int neon0 = mix(VIOLET, CYAN, a[1]);
@@ -787,7 +788,7 @@ final class CyberScene {
    }
 
    /** Leuchtende Teilchen, die langsam aufsteigen. */
-   private static void motes(DesertScene s, float glow) {
+   private static void motes(Scene s, float glow) {
       for (int i = 0; i < 90; i++) {
          float z = -4.6F + rnd(i + 40) * 8.0F;
          float x = -5.0F + rnd(i + 80) * 10.0F + 0.12F * (float)Math.sin(s.time * 0.7 + i);
@@ -843,10 +844,10 @@ final class CyberScene {
             int ny = Math.max(1, Math.round((y1 - y0) / 0.1F));
 
             for (int j = 0; j < ny; j++) {
-               float[][] band = DesertScene.cutY(DesertScene.cutY(f, lerp(y0, y1, (float)j / ny), 1), lerp(y0, y1, (float)(j + 1) / ny), -1);
+               float[][] band = Scene.cutY(Scene.cutY(f, lerp(y0, y1, (float)j / ny), 1), lerp(y0, y1, (float)(j + 1) / ny), -1);
 
                for (int i = 0; band.length >= 3 && i < nx; i++) {
-                  float[][] c = DesertScene.cutX(DesertScene.cutX(band, lerp(x0, x1, (float)i / nx), 1), lerp(x0, x1, (float)(i + 1) / nx), -1);
+                  float[][] c = Scene.cutX(Scene.cutX(band, lerp(x0, x1, (float)i / nx), 1), lerp(x0, x1, (float)(i + 1) / nx), -1);
                   if (c.length >= 3 && c.length < PX.length) {
                      float[] o = new float[c.length * 2];
 

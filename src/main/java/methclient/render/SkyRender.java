@@ -297,7 +297,7 @@ public final class SkyRender {
    }
 
    public static void draw(com.mojang.blaze3d.vertex.PoseStack stack, net.minecraft.client.renderer.SubmitNodeCollector out) {
-      Visual.DesertSky s = Visual.DesertSky.on();
+      Visual.OwnSky s = Visual.OwnSky.on();
       if (s != null) {
          Minecraft mc = Minecraft.getInstance();
          if (mc.gameRenderer.mainCamera().getFluidInCamera() == FogType.NONE) {

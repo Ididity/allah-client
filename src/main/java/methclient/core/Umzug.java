@@ -14,7 +14,20 @@ import methclient.util.Env;
 public final class Umzug {
    private static final String OLD = "allah-client", NEW = "meth-client";
    /** Module und Einstellungen, die den alten Namen im Namen hatten. */
-   private static final String[][] WORDS = {{"Allah-Himmel", "Kristall-Himmel"}, {"Allah Client", "Meth Client"}, {"Allah-Client", "Meth-Client"}};
+   private static final String[][] WORDS = {
+      {"Allah Client", "Meth Client"}, {"Allah-Client", "Meth-Client"}, {"Allah-Himmel", "Kristall-Himmel"},
+      {"\"Sternmuster im Menü\"", "\"Muster im Menü\""},
+      {"\"Sand im Wind\"", "\"Glitzer in der Luft\""},
+      {"\"Goldene Knöpfe\"", "\"Geschliffene Knöpfe\""},
+      {"\"Goldener Rand\"", "\"Farbiger Rand\""},
+      {"\"Goldstreifen am Rand\"", "\"Farbstreifen am Rand\""},
+      {"\"Sonnen-Logo\"", "\"Kristall-Logo\""},
+      {"\"Wandernder Goldverlauf\"", "\"Wandernder Farbverlauf\""},
+      {"\"Wüstenhimmel\"", "\"Kristall-Himmel\""},
+      {"\"Höhe der Dünen\"", "\"Höhe der Kristalle\""},
+      {"\"Karawane, Palmen und Festung\"", "\"Polarlicht und Funkeln\""},
+      {"\"Bei Regen Sandsturm\"", "\"Bei Regen trüber Himmel\""}
+   };
 
    private Umzug() {
    }

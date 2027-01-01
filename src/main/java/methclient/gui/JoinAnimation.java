@@ -19,7 +19,7 @@ import net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen;
 /** Die Start-Animation beim Beitreten. Sie läuft so schnell, wie das Beitreten dauert, und blendet in die Welt über. */
 public final class JoinAnimation {
    private static final Minecraft mc = Minecraft.getInstance();
-   private static final DesertScene SCENE = new DesertScene();
+   private static final Scene SCENE = new Scene();
    /** Bis hierhin läuft sie, solange noch geladen wird. Der Rest kommt, wenn man drin ist. */
    private static final float HOLD = 0.92F;
    private static final float REST = 0.9F;
@@ -83,10 +83,10 @@ public final class JoinAnimation {
 
       for (GuiEventListener c : s.children()) {
          if (c instanceof AbstractButton w) {
-            Desert.button(g, w);
+            Backdrop.button(g, w);
             Draw d = new Draw(g, 0.0F, Draw.ratio());
-            float k = Desert.unit(g, d);
-            d.text(w.getMessage().getString(), (w.getX() + w.getWidth() / 2.0F) * k, (w.getY() + w.getHeight() / 2.0F) * k, Draw.Font.BOLD, Theme.cyber() ? 0xFFDFF5FF : -3111, 0.5F);
+            float k = Backdrop.unit(g, d);
+            d.text(w.getMessage().getString(), (w.getX() + w.getWidth() / 2.0F) * k, (w.getY() + w.getHeight() / 2.0F) * k, Draw.Font.BOLD, Theme.cyber() ? 0xFFDFF5FF : Theme.text(), 0.5F);
             d.end();
          }
       }
@@ -112,7 +112,7 @@ public final class JoinAnimation {
          return;
       }
 
-      paint(g, 1.0F - DesertScene.ss(DesertScene.seg(p, HOLD - 0.04F, 1.0F)), null);
+      paint(g, 1.0F - Scene.ss(Scene.seg(p, HOLD - 0.04F, 1.0F)), null);
    }
 
    private static float step(long now) {
@@ -127,10 +127,10 @@ public final class JoinAnimation {
       sounds = IntroScreen.play(sounds, p);
       Draw d = new Draw(g, 0.0F);
       d.alpha = alpha;
-      SCENE.sand = a.wind.value;
+      SCENE.dust = a.wind.value;
       IntroScreen.scene(d, SCENE, Math.min(0.999F, p), time);
       if (note != null) {
-         d.text(Lang.t(note), d.w / 2.0F, d.h - 22.0F, Draw.Font.BODY, Draw.fade(Theme.cyber() ? 0xFF8FDFFF : -1454176, 0.85F), 0.5F);
+         d.text(Lang.t(note), d.w / 2.0F, d.h - 22.0F, Draw.Font.BODY, Draw.fade(Theme.cyber() ? 0xFF8FDFFF : Theme.second(), 0.85F), 0.5F);
       }
 
       d.end();

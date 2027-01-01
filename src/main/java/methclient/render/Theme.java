@@ -6,14 +6,14 @@ import methclient.modules.Client;
 public final class Theme {
    /** Die beiden Gesichter des Clients. */
    public static final String[] STYLES = new String[]{"Meth (Kristall)", "Cyber (Neon)"};
-   public static final String[] NAMES = new String[]{"Wüste", "Oase", "Rubin", "Obsidian", "Eis", "Nacht", "Eigene"};
+   public static final String[] NAMES = new String[]{"Eiskristall", "Smaragd", "Rubin", "Amethyst", "Frost", "Nacht", "Eigene"};
    private static final int[][] SETS = new int[][]{
-      {-14805490, -14016748, -12965093, -11188945, -528675, -4215152, -1855413, -927325},
-      {-15852518, -15456476, -14862541, -13675957, -1050898, -6440786, -2509734, -8400706},
-      {-14544881, -13625578, -12312289, -10537165, -398108, -3561830, -2055606, -1539206},
-      {-15330021, -14737882, -14014158, -13093311, -987403, -5659211, -35789, -3159329},
-      {-15458261, -14996679, -14337717, -13547170, -1050369, -5915957, -10694401, -4597505},
-      {-15197924, -14605529, -13816011, -12894651, -855051, -5656904, -1446929, -4208940}
+      {0xFF0A1118, 0xFF111C27, 0xFF182735, 0xFF29435A, 0xFFEAF6FC, 0xFF8FA9BB, 0xFF4FC3F7, 0xFFB8ECFF},
+      {0xFF0A1513, 0xFF10201C, 0xFF172C27, 0xFF27493F, 0xFFE9FAF4, 0xFF8DB2A6, 0xFF3FDDA5, 0xFFB4F7DD},
+      {0xFF160C10, 0xFF211218, 0xFF2E1A22, 0xFF4C2B38, 0xFFFCEDF0, 0xFFBE97A2, 0xFFF25C7C, 0xFFFFC2CE},
+      {0xFF110D1A, 0xFF1A1427, 0xFF251D38, 0xFF3E315C, 0xFFF3EEFC, 0xFFA79AC1, 0xFFA97BF5, 0xFFDCC8FF},
+      {0xFF17232F, 0xFF1F2E3D, 0xFF2A3D50, 0xFF3E5A73, 0xFFF4FBFF, 0xFFA9C0D0, 0xFF9BE3FF, 0xFFE4F8FF},
+      {0xFF0C0E11, 0xFF15181C, 0xFF1E2227, 0xFF31373F, 0xFFEFF2F5, 0xFF9AA4AE, 0xFFD5E2EC, 0xFF8FA6B8}
    };
    public static final String[] NEON = new String[]{"Blau und Lila", "Violett", "Eisblau", "Eigene"};
    private static final int[][] GLOW = new int[][]{
@@ -44,7 +44,7 @@ public final class Theme {
       return menu;
    }
 
-   /** Cyber statt Wüste? */
+   /** Cyber statt Kristall? */
    public static boolean cyber() {
       Client.Menu m = menu();
       return m != null && m.style.value == 1;
@@ -55,12 +55,11 @@ public final class Theme {
       return cyber() ? "Cyber Client" : "Meth Client";
    }
 
-   /** Die Voreinstellungen der Module sind Gold und Sand. Im Cyber-Stil wird Hellblau und Lila daraus. Was etwas bedeutet, wie Rot für Gegner, bleibt. */
+   /**
+    * In den Voreinstellungen der Module stehen noch die Farben von früher, Gold und Sand. Sie sind nur Platzhalter für "Hauptfarbe", "zweite Farbe" und so
+    * weiter: Was nicht verstellt ist, richtet sich nach dem Stil. Was etwas bedeutet, wie Rot für Gegner, bleibt.
+    */
    public static int tone(int c) {
-      if (!cyber()) {
-         return c;
-      }
-
       int a = c & 0xFF000000;
 
       return switch (c & 0xFFFFFF) {
@@ -69,8 +68,8 @@ public final class Theme {
          case 0xFFF1C9, 0xFFE0A0, 0xFFE7A8 -> a | Draw.mix(on(), -1, 0.5F) & 0xFFFFFF;
          case 0xF7EEDD, 0xFFF3D6 -> a | text() & 0xFFFFFF;
          case 0xBFAE90 -> a | muted() & 0xFFFFFF;
-         case 0xD6A46A -> a | 0x5C86FF;
-         case 0xD8CAAC -> a | 0xB9C8F2;
+         case 0xD6A46A -> a | (cyber() ? 0x5C86FF : Draw.mix(on(), bg(), 0.34F) & 0xFFFFFF);
+         case 0xD8CAAC -> a | (cyber() ? 0xB9C8F2 : Draw.mix(muted(), text(), 0.5F) & 0xFFFFFF);
          case 0x1E160E, 0x120D09 -> a | bg() & 0xFFFFFF;
          default -> c;
       };
@@ -86,14 +85,14 @@ public final class Theme {
       }
 
       if (i == 6) {
-         return cyber && m.color1.same() ? GLOW[0][6] : m.color1.get() | 0xFF000000;
+         return m.color1.same() ? sets[0][6] : m.color1.get() | 0xFF000000;
       }
 
       if (i == 7) {
-         return cyber && m.color2.same() ? GLOW[0][7] : m.color2.get() | 0xFF000000;
+         return m.color2.same() ? sets[0][7] : m.color2.get() | 0xFF000000;
       }
 
-      int base = cyber && m.base.same() ? GLOW[0][0] : m.base.get() | 0xFF000000;
+      int base = m.base.same() ? sets[0][0] : m.base.get() | 0xFF000000;
 
       return switch (i) {
          case 0 -> base;
@@ -159,15 +158,33 @@ public final class Theme {
          return t < 0.55F ? Draw.mix(Draw.mix(on(), -1, 0.22F), second(), t / 0.55F) : Draw.mix(second(), on(), (t - 0.55F) / 0.45F);
       }
 
-      int light = Draw.mix(on(), -1, 0.58F);
-      int dark = Draw.mix(on(), -16777216, 0.24F);
-      return t < 0.45F ? Draw.mix(light, dark, t / 0.45F) : Draw.mix(dark, light, (t - 0.45F) / 0.55F * 0.8F);
+      // Kanten von geschliffenem Kristall: hell, satt, im Schatten und am Ende noch ein Widerschein
+      int light = Draw.mix(second(), -1, 0.4F);
+      int dark = Draw.mix(on(), bg(), 0.5F);
+      return t < 0.3F
+         ? Draw.mix(light, on(), t / 0.3F)
+         : (t < 0.72F ? Draw.mix(on(), dark, (t - 0.3F) / 0.42F) : Draw.mix(dark, Draw.mix(on(), second(), 0.3F), (t - 0.72F) / 0.28F));
    }
 
+   /** Eine Kristallfläche in der Hauptfarbe: 0 liegt im Schatten, 1 im vollen Licht. */
+   public static int facet(float v) {
+      return facet(on(), v);
+   }
+
+   public static int facet(int c, float v) {
+      c |= 0xFF000000;
+      if (v < 0.45F) {
+         return Draw.mix(Draw.mix(c, 0xFF020912, 0.8F), Draw.mix(c, 0xFF04121F, 0.3F), Math.max(0.0F, v) / 0.45F);
+      }
+
+      return v < 0.75F ? Draw.mix(Draw.mix(c, 0xFF04121F, 0.3F), Draw.mix(c, -1, 0.34F), (v - 0.45F) / 0.3F) : Draw.mix(Draw.mix(c, -1, 0.34F), Draw.mix(c, -1, 0.9F), (v - 0.75F) / 0.25F);
+   }
+
+   /** 1 alle Ecken angeschnitten, 2 rund, 3 eckig, 4 nur links oben und rechts unten angeschnitten. */
    public static int corners() {
       Client.Menu m = menu();
       int c = m == null ? 0 : m.corners.value;
-      return c == 0 && cyber() ? 4 : c;
+      return c == 0 ? (cyber() ? 4 : 1) : c;
    }
 
    public static int wave(float offset) {

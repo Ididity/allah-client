@@ -28,15 +28,15 @@ public class SkyScreen extends UiScreen {
       SkyPacks.scan();
    }
 
-   private static Visual.DesertSky sky() {
-      return Modules.get(Visual.DesertSky.class);
+   private static Visual.OwnSky sky() {
+      return Modules.get(Visual.OwnSky.class);
    }
 
    @Override
    protected void paint() {
       float e = ease(this.open);
       this.d.alpha = e;
-      Visual.DesertSky s = sky();
+      Visual.OwnSky s = sky();
       float w = Math.min(this.d.w - 40.0F, 760.0F);
       float h = Math.min(this.d.h - 30.0F, 480.0F);
       float x = (this.d.w - w) / 2.0F;

@@ -1,6 +1,6 @@
 package methclient.mixin;
 
-import methclient.gui.Desert;
+import methclient.gui.Backdrop;
 import methclient.modules.Client;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -22,7 +22,7 @@ public class SliderWidgetMixin {
    @Inject(method = "extractWidgetRenderState", at = @At("HEAD"))
    private void meth$gold(GuiGraphicsExtractor c, int x, int y, float delta, CallbackInfo ci) {
       if (Client.TitleLook.gold()) {
-         Desert.slider(c, (AbstractWidget)(Object)this, this.value);
+         Backdrop.slider(c, (AbstractWidget)(Object)this, this.value);
       }
    }
 

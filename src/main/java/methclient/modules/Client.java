@@ -494,7 +494,7 @@ public final class Client {
    }
 
    public static class Menu extends Module {
-      /** Wechselt zwischen Wüste und Cyber. */
+      /** Wechselt zwischen Kristall und Cyber. */
       public void swap() {
          this.style.value = 1 - this.style.value;
          Config.markDirty();
@@ -524,6 +524,7 @@ public final class Client {
       public final Setting.Bool remember;
       public final Setting.Bool live;
       public final Setting.Bool dodge;
+      public final Setting.Bool shatter;
 
       public Menu() {
          super("Menü und Design", Category.CLIENT, true, "Sprache, Farben, Form und Größe des ganzen Clients.");
@@ -544,21 +545,22 @@ public final class Client {
          this.header("Farben");
          this.theme = this.mode("Design", 0, Theme.NAMES).when(() -> this.style.is(0));
          this.neon = this.mode("Neon-Farben", 0, Theme.NEON).when(() -> this.style.is(1));
-         this.base = this.color("Grundfarbe", -14805490).when(this::own);
-         this.color1 = this.color("Hauptfarbe", -1855413).when(this::own);
-         this.color2 = this.color("Zweite Farbe", -927325).when(this::own);
-         this.corners = this.mode("Ecken", 0, "Geschwungen", "Facetten", "Rund", "Eckig");
-         this.ornament = this.bool("Sternmuster im Menü", true);
+         this.base = this.color("Grundfarbe", 0xFF0A1118).when(this::own);
+         this.color1 = this.color("Hauptfarbe", 0xFF4FC3F7).when(this::own);
+         this.color2 = this.color("Zweite Farbe", 0xFFB8ECFF).when(this::own);
+         this.corners = this.mode("Ecken", 0, "Passend zum Stil", "Facetten", "Rund", "Eckig");
+         this.ornament = this.bool("Muster im Menü", true).tip("Kristall: geschliffene Flächen, über die ein Licht wandert. Cyber: Waben");
          this.header("Größe");
          this.size = this.num("Menü-Größe", 100.0, 70.0, 140.0, 5.0, "%");
          this.hudSize = this.num("Größe aller Anzeigen im Spiel", 100.0, 60.0, 200.0, 5.0, "%");
          this.dodge = this.bool("Anzeigen weichen sich gegenseitig aus", true).tip("Auch dem Chat und der Hotbar");
          this.header("Menü");
-         this.back = this.mode("Hintergrund", 0, "Spiel abgedunkelt", "Wüste", "Nichts");
+         this.back = this.mode("Hintergrund", 0, "Spiel abgedunkelt", "Kristall-Landschaft", "Nichts");
          this.dark = this.num("Abdunkeln", 45.0, 0.0, 90.0, 5.0, "%").when(() -> !this.back.is(2));
          this.blur = this.bool("Hintergrund unscharf", true).when(() -> this.back.is(0));
          this.opacity = this.num("Deckkraft vom Menü", 97.0, 50.0, 100.0, 1.0, "%");
          this.speed = this.num("Animations-Tempo", 100.0, 30.0, 300.0, 10.0, "%");
+         this.shatter = this.bool("Zerspringt beim Schließen", true).when(() -> this.style.is(0));
          this.tips = this.bool("Erklärungen anzeigen", true);
          this.sounds = this.bool("Klick-Töne", true);
          this.numbers = this.bool("Tasten 1 bis 8 wechseln die Kategorie", true);
@@ -599,7 +601,7 @@ public final class Client {
 
       public NameProtect() {
          super("Name Protect", Category.CLIENT, true, "Versteckt deinen Namen auf deinem Bildschirm: in F5, in der Tab-Liste und im Chat. Gut für Videos.");
-         this.alias = this.str("Angezeigter Name", "Sultan", 24).when(() -> this.mode.is(0));
+         this.alias = this.str("Angezeigter Name", "Heisenberg", 24).when(() -> this.mode.is(0));
          this.friends = this.bool("Auch Namen von Freunden", false);
          this.friend = this.str("Name für Freunde", "Freund", 24).when(() -> this.friends.value);
          this.server = this.bool("Auch die Server-Adresse", false);
@@ -857,14 +859,14 @@ public final class Client {
       public final Setting.Bool join;
 
       public StartAnimation() {
-         super("Start-Animation", Category.CLIENT, true, "Goldene Buchstaben in der Wüste beim Start von Minecraft.");
+         super("Start-Animation", Category.CLIENT, true, "Beim Start von Minecraft setzt sich METH mitten im Eis aus Splittern zusammen.");
          this.defaultOn();
          this.time = this.num("Länge", 6.5, 2.0, 15.0, 0.5, "Sekunden");
          this.join = this.bool("Auch beim Beitreten", true)
             .tip("Läuft, solange du einem Server oder einer Welt beitrittst, und wird genau dann fertig");
          this.sound = this.bool("Ton", true);
          this.volume = this.num("Lautstärke", 70.0, 5.0, 100.0, 5.0, "%").when(() -> this.sound.value);
-         this.wind = this.bool("Sand im Wind", true);
+         this.wind = this.bool("Glitzer in der Luft", true);
          this.skip = this.bool("Mit Klick überspringen", true);
          this.action("Vorschau", "Abspielen", () -> mc.gui.setScreen(new IntroScreen(mc.gui.screen())));
       }
@@ -884,7 +886,7 @@ public final class Client {
       public final Setting.Num letters;
 
       public TitleLook() {
-         super("Minecraft-Menüs", Category.CLIENT, true, "Wüste mit goldenen Buchstaben als Hintergrund im Startbildschirm und in den anderen Menüs.");
+         super("Minecraft-Menüs", Category.CLIENT, true, "Eine Eislandschaft mit METH aus Kristall als Hintergrund im Startbildschirm und in den anderen Menüs.");
          this.defaultOn();
          this.title = this.bool("Im Startbildschirm", true);
          this.others = this.bool("In allen anderen Menüs", true);
@@ -895,9 +897,9 @@ public final class Client {
             .tip("Macht aus \"Minecraft Java Edition\" unten links \"Meth Client\" und aus dem gelben Spruch einen Cheat-Spruch");
          this.splash = this.bool("Gelben Spruch ausblenden", false).when(() -> !this.brand.value);
          this.texts = this.bool("Texte unten ausblenden", false).<Setting>when(() -> !this.brand.value).tip("Version und Copyright im Startbildschirm");
-         this.buttons = this.bool("Goldene Knöpfe", true);
+         this.buttons = this.bool("Geschliffene Knöpfe", true);
          this.move = this.bool("Kamera bewegt sich leicht mit der Maus", true);
-         this.wind = this.bool("Sand im Wind", true);
+         this.wind = this.bool("Glitzer in der Luft", true);
       }
 
       private static Client.TitleLook me() {
@@ -955,9 +957,9 @@ public final class Client {
 
       private static String spruch;
       private static boolean virus;
-      /** Verläufe für die übrigen Sprüche: Gold, Bernstein, Koralle, Himmelblau, Flieder. */
+      /** Verläufe für die übrigen Sprüche: lauter Eis, mal heller, mal satter, mal leicht grünlich. */
       private static final int[][] FARBEN = {
-         {0xFFFFE9A8, 0xFFF0B63C}, {0xFFFFD08A, 0xFFFF8A3D}, {0xFFFFC2B0, 0xFFFF6B6B}, {0xFFC8F1FF, 0xFF4FC3F7}, {0xFFEBD3FF, 0xFFB388FF}
+         {0xFFF2FBFF, 0xFF4FC3F7}, {0xFFC8F1FF, 0xFF2FA8E6}, {0xFFE6FFF8, 0xFF5FD9D0}, {0xFF9FDCFF, 0xFFE9F8FF}
       };
       private static final int[][] NEON = {
          {0xFFC8F6FF, 0xFF45C8FF}, {0xFF7DE4FF, 0xFFA678FF}, {0xFFE2D2FF, 0xFF9A6BFF}, {0xFFB9C8FF, 0xFF5C86FF}

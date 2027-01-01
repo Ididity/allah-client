@@ -197,7 +197,7 @@ class Combo {
          byte[] big = png(8, 8, (x, y) -> -1).clone(); big[16] = 0; big[17] = 0; big[18] = (byte)0xEA; big[19] = 0x60; big[20] = 0; big[21] = 0; big[22] = (byte)0xEA; big[23] = 0x60;
          zip(dir.resolve("Zu gross.zip"), "pack.mcmeta", meta, "assets/minecraft/optifine/sky/world0/sky1.properties", "", "assets/minecraft/optifine/sky/world0/sky1.png", big);
          zip(dir.resolve("Raus.zip"), "pack.mcmeta", meta, "assets/minecraft/optifine/sky/world0/sky1.properties", "source=./../../../../../../options.txt", "assets/fabricskyboxes/sky/x.json", "[[[[");
-         var s = Modules.get(methclient.modules.Visual.DesertSky.class);
+         var s = Modules.get(methclient.modules.Visual.OwnSky.class);
          int packs = c.computeOnClient(mc -> mc.options.resourcePacks.size());
          cmd("time set 6000", "gamerule doDaylightCycle false", "weather clear", "tp @a 0.5 140 0.5 0 -20");
          c.runOnClient(mc -> { s.set(false, false); mc.gui.setScreen(new methclient.gui.SkyScreen(null)); });

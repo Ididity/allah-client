@@ -1,6 +1,6 @@
 package methclient.mixin;
 
-import methclient.gui.Desert;
+import methclient.gui.Backdrop;
 import methclient.modules.Client;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -26,7 +26,7 @@ public class TextFieldWidgetMixin {
          return true;
       }
 
-      Desert.field(c, (AbstractWidget)(Object)this);
+      Backdrop.field(c, (AbstractWidget)(Object)this);
       return false;
    }
 }

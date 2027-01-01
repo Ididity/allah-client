@@ -27,6 +27,15 @@ public class Probe implements FabricClientGameTest {
    @Override
    public void runTest(ClientGameTestContext c) {
       c.waitTicks(20);
+      if (Look.wanted()) {
+         Look.before(c);
+         try (var w = c.worldBuilder().create()) {
+            c.waitTicks(40);
+            Look.world(c, w);
+         }
+         System.out.println("[PROBE] ENDE Fehler=0");
+         return;
+      }
       if (!Boolean.getBoolean("probe.combo")) this.menus(c);
       this.world(c);
    }

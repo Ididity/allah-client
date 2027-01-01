@@ -200,7 +200,7 @@ public final class Config {
 
    /** Die Windows-App zeigt denselben Stil wie der Client. Sie liest ihn aus einer Datei neben den Favoriten. */
    private static void style() {
-      String s = methclient.render.Theme.cyber() ? "cyber" : "wueste";
+      String s = methclient.render.Theme.cyber() ? "cyber" : "kristall";
       if (!s.equals(told)) {
          told = s;
          write(() -> {

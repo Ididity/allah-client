@@ -70,7 +70,7 @@ public final class Visual {
       public final Setting.Bool hide;
 
       public BlockOutline() {
-         super("Block-Auswahl", Category.RENDER, true, "Goldener Rahmen um den Block, den du anschaust.");
+         super("Block-Auswahl", Category.RENDER, true, "Leuchtender Rahmen um den Block, den du anschaust.");
          this.width = this.num("Linienbreite", 1.6, 0.5, 6.0, 0.1, "");
          this.fill = this.num("Füllung", 10.0, 0.0, 100.0, 1.0, "%");
          this.grow = this.num("Größer als der Block", 0.002, 0.0, 0.1, 0.002, "Blöcke");
@@ -125,13 +125,13 @@ public final class Visual {
       }
    }
 
-   public static class DesertSky extends Module {
+   public static class OwnSky extends Module {
       private Setting.Mode quality;
       public final Setting.Mode scene;
       public final Setting.Num bright;
       public final Setting.Num turn;
       public final Setting.Num spin;
-      public final Setting.Num dunes;
+      public final Setting.Num peaks;
       public final Setting.Num stars;
       public final Setting.Num sun;
       public final Setting.Num moon;
@@ -140,25 +140,25 @@ public final class Visual {
       public final Setting.Bool clouds;
       public final Setting.Bool nether;
       public final Setting.Bool end;
-      public final Setting.Bool caravan;
+      public final Setting.Bool lights;
       public final Setting.Bool meteors;
       public final Setting.Bool storm;
-      /** Dateiname im Texturenpaket-Ordner, leer = Wüstenhimmel. */
+      /** Dateiname im Texturenpaket-Ordner, leer = der vom Client. */
       public final Setting.Str pack;
 
-      public DesertSky() {
-         super("Wüstenhimmel", Category.RENDER, true, "Eigener Himmel im Wüstenstil: Dünen am Horizont, Abendsonne oder Sternennacht.");
+      public OwnSky() {
+         super("Kristall-Himmel", Category.RENDER, true, "Eigener Himmel im Kristall-Stil: Kristallkämme am Horizont, Polarlicht und eine Sonne mit Eisring.");
          this.words = "Sky Skybox Himmel Selector Texturenpaket";
          this.action("Himmel aussuchen", "Sky Selector", () -> mc.gui.setScreen(new methclient.gui.SkyScreen(mc.gui.screen())));
          this.pack = this.str("Himmel aus Paket", "", 200).when(() -> false);
          this.defaultOn();
-         this.scene = this.mode("Motiv", 0, "Passend zur Tageszeit", "Sonnenaufgang", "Goldener Tag", "Wüstennacht");
+         this.scene = this.mode("Motiv", 0, "Passend zur Tageszeit", "Sonnenaufgang", "Heller Tag", "Polarnacht");
          this.bright = this.num("Helligkeit", 100.0, 20.0, 150.0, 5.0, "%");
          this.header("Landschaft");
-         this.dunes = this.num("Höhe der Dünen", 100.0, 0.0, 300.0, 10.0, "%");
+         this.peaks = this.num("Höhe der Kristalle", 100.0, 0.0, 300.0, 10.0, "%");
          this.quality = this.mode("Qualität", 1, "Leicht", "Normal", "Schön")
-            .tip("Leicht: ohne Karawane, Wellen und Milchstraße, gröbere Dünen. Normal: ohne Karawane und Wellen. Schön: alles, kostet am meisten FPS");
-         this.caravan = this.bool("Karawane, Palmen und Festung", true);
+            .tip("Leicht: ohne Polarlicht, Funkeln und Milchstraße. Normal: ohne Glitzer in der Luft. Schön: alles, kostet am meisten FPS");
+         this.lights = this.bool("Polarlicht und Funkeln", true);
          this.turn = this.num("Landschaft drehen um", 0.0, 0.0, 360.0, 5.0, "°");
          this.spin = this.num("Langsam weiterdrehen", 0.0, 0.0, 10.0, 0.5, "°/min").zero("Aus");
          this.header("Himmel");
@@ -167,7 +167,7 @@ public final class Visual {
          this.stars = this.num("Sterne", 100.0, 0.0, 200.0, 10.0, "%");
          this.meteors = this.bool("Sternschnuppen", true);
          this.cirrus = this.num("Schleierwolken", 100.0, 0.0, 250.0, 10.0, "%");
-         this.storm = this.bool("Bei Regen Sandsturm", true);
+         this.storm = this.bool("Bei Regen trüber Himmel", true);
          this.header("Wo und wie");
          this.fog = this.bool("Nebel in Himmelsfarbe", true);
          this.clouds = this.bool("Minecraft-Wolken ausblenden", true);
@@ -203,12 +203,12 @@ public final class Visual {
          l.sz = 0.243F;
          l.bright = this.bright.f() / 100.0F;
          l.rain = this.storm.value ? mc.level.getRainLevel(1.0F) : 0.0F;
-         l.dunes = this.dunes.f() / 100.0F;
+         l.peaks = this.peaks.f() / 100.0F;
          l.sun = this.sun.f() / 100.0F;
          l.moon = this.moon.f() / 100.0F;
          l.stars = this.stars.f() / 100.0F;
          l.clouds = this.cirrus.f() / 100.0F;
-         l.caravan = this.caravan.value;
+         l.lights = this.lights.value;
          l.meteors = this.meteors.value;
          l.cyber = Theme.cyber();
          SkyDome.detail = this.quality.value;
@@ -230,8 +230,8 @@ public final class Visual {
          return SkyDome.horizon(this.look());
       }
 
-      public static Visual.DesertSky on() {
-         Visual.DesertSky s = Modules.get(Visual.DesertSky.class);
+      public static Visual.OwnSky on() {
+         Visual.OwnSky s = Modules.get(Visual.OwnSky.class);
          return s != null && s.active() && s.here() ? s : null;
       }
    }
@@ -287,7 +287,7 @@ public final class Visual {
    }
 
    public static class HitEffects extends Module {
-      private final Setting.Mode hit = this.mode("Bei jedem Treffer", 1, "Nichts", "Goldfunken", "Seelenfeuer", "Krit-Sterne", "Glut");
+      private final Setting.Mode hit = this.mode("Bei jedem Treffer", 1, "Nichts", "Eissplitter", "Seelenfeuer", "Krit-Sterne", "Glut");
       private final Setting.Mode kill;
       private final Setting.Mode tone;
       private final Setting.Num amount = this.num("Menge", 10.0, 1.0, 60.0, 1.0, "").when(() -> !this.hit.is(0));
@@ -296,11 +296,11 @@ public final class Visual {
       private final Setting.Bool players;
 
       public HitEffects() {
-         super("Treffer-Effekte", Category.RENDER, true, "Funken und Töne bei deinen Treffern, Blitz oder Goldregen bei einem Sieg.");
+         super("Treffer-Effekte", Category.RENDER, true, "Funken und Töne bei deinen Treffern, Blitz oder Splitterregen bei einem Sieg.");
          this.tone = this.mode("Ton bei jedem Treffer", 0, "Keiner", "Glocke", "Kristall", "Erfahrung", "Amboss");
          this.volume = this.num("Lautstärke", 60.0, 5.0, 100.0, 5.0, "%").when(() -> !this.tone.is(0));
          this.pitch = this.num("Tonhöhe", 120.0, 50.0, 200.0, 5.0, "%").when(() -> !this.tone.is(0));
-         this.kill = this.mode("Bei einem Sieg", 1, "Nichts", "Blitz", "Goldregen", "Beides");
+         this.kill = this.mode("Bei einem Sieg", 1, "Nichts", "Blitz", "Splitterregen", "Beides");
          this.players = this.bool("Sieg nur bei Spielern", true);
       }
 
@@ -380,7 +380,7 @@ public final class Visual {
       private final Setting.Color color;
 
       public Jewels() {
-         super("Schmuck", Category.RENDER, true, "Kreisende Goldperlen oder ein Ring um deine Figur (sieht nur du).");
+         super("Schmuck", Category.RENDER, true, "Kreisende Kristalle oder ein Ring um deine Figur (siehst nur du).");
          this.speed = this.num("Tempo", 1.0, 0.0, 5.0, 0.1, "x");
          this.friends = this.bool("Auch bei Freunden", false);
          this.first = this.bool("Auch in der Ich-Ansicht", false);
@@ -441,7 +441,7 @@ public final class Visual {
       private final Setting.Color color;
 
       public JumpRings() {
-         super("Sprung-Ringe", Category.RENDER, true, "Ein goldener Ring breitet sich aus, wenn du springst.");
+         super("Sprung-Ringe", Category.RENDER, true, "Ein leuchtender Ring breitet sich aus, wenn du springst.");
          this.others = this.bool("Auch bei anderen", false);
          this.color = this.color("Farbe", -1458590);
       }
@@ -635,7 +635,7 @@ public final class Visual {
       private final Setting.Color b;
 
       public Trail() {
-         super("Spur", Category.RENDER, true, "Zieht ein goldenes Band hinter dir her.");
+         super("Spur", Category.RENDER, true, "Zieht ein leuchtendes Band hinter dir her.");
          this.life = this.num("Länge", 0.8, 0.1, 5.0, 0.1, "Sekunden");
          this.height = this.num("Höhe", 100.0, 5.0, 120.0, 5.0, "% vom Körper").when(() -> this.look.is(0));
          this.friends = this.bool("Auch bei Freunden", true);

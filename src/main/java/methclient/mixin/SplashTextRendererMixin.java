@@ -1,5 +1,6 @@
 package methclient.mixin;
 
+import methclient.gui.Backdrop;
 import methclient.modules.Client;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,6 +16,13 @@ public class SplashTextRendererMixin {
    private void meth$splash(GuiGraphicsExtractor c, int w, Font t, float a, CallbackInfo ci) {
       if (Client.TitleLook.noSplash()) {
          ci.cancel();
+      } else {
+         Backdrop.splash(c, w);
       }
+   }
+
+   @Inject(method = "extractRenderState", at = @At("RETURN"))
+   private void meth$back(GuiGraphicsExtractor c, int w, Font t, float a, CallbackInfo ci) {
+      Backdrop.splashEnd(c);
    }
 }

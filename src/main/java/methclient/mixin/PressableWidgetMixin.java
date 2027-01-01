@@ -1,6 +1,6 @@
 package methclient.mixin;
 
-import methclient.gui.Desert;
+import methclient.gui.Backdrop;
 import methclient.modules.Client;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
@@ -15,7 +15,7 @@ public class PressableWidgetMixin {
    @Inject(method = "extractDefaultSprite", at = @At("HEAD"), cancellable = true)
    private void meth$gold(GuiGraphicsExtractor c, CallbackInfo ci) {
       if (Client.TitleLook.gold()) {
-         Desert.button(c, (AbstractWidget)(Object)this);
+         Backdrop.button(c, (AbstractWidget)(Object)this);
          ci.cancel();
       }
    }

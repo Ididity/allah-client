@@ -1,6 +1,6 @@
 package methclient.mixin;
 
-import methclient.gui.Desert;
+import methclient.gui.Backdrop;
 import methclient.modules.Client;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -16,7 +16,7 @@ public class ScreenMixin {
    private void meth$desert(GuiGraphicsExtractor c, float delta, CallbackInfo ci) {
       boolean title = (Object)this instanceof TitleScreen;
       if (Client.TitleLook.background(title)) {
-         Desert.background(c, title);
+         Backdrop.background(c, title);
          ci.cancel();
       }
    }

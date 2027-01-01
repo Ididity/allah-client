@@ -69,7 +69,7 @@ public class QuickMenu extends UiScreen {
       {"protokoll", "writable_book"}, {"freunde", "player_head"}, {"spieler", "player_head"}, {"gegner", "armor_stand"}, {"figur", "armor_stand"},
       {"vanish", "ender_eye"}, {"esp", "ender_eye"}, {"freecam", "ender_eye"}, {"free look", "ender_eye"}, {"kamera", "spyglass"}, {"zoom", "spyglass"},
       {"kompass", "compass"}, {"weg", "compass"}, {"gehen", "compass"}, {"radar", "recovery_compass"}, {"uhr", "clock"}, {"zeit", "clock"}, {"timer", "clock"},
-      {"timing", "clock"}, {"abkling", "clock"}, {"himmel", "sand"}, {"wetter", "snowball"}, {"spur", "blaze_powder"}, {"ring", "slime_ball"},
+      {"timing", "clock"}, {"abkling", "clock"}, {"himmel", "amethyst_cluster"}, {"wetter", "snowball"}, {"spur", "blaze_powder"}, {"ring", "slime_ball"},
       {"schmuck", "diamond"}, {"sprint", "sugar"}, {"speed", "sugar"}, {"tempo", "sugar"}, {"tacho", "sugar"}, {"strafe", "sugar"}, {"walk", "leather_boots"},
       {"sneak", "leather_boots"}, {"step", "leather_boots"}, {"eagle", "leather_boots"}, {"spider", "string"}, {"climb", "ladder"}, {"jump", "rabbit_foot"},
       {"hop", "rabbit_foot"}, {"fall", "feather"}, {"fly", "feather"}, {"gleiten", "feather"}, {"slow", "soul_sand"}, {"knockback", "slime_block"},
@@ -94,7 +94,7 @@ public class QuickMenu extends UiScreen {
          new Tool("jukebox", "Minigames", Lang.t("Spiele und Duelle"), () -> this.big(Category.MINIGAMES)),
          new Tool("item_frame", Lang.t("HUD verschieben"), Lang.t("Anzeigen anordnen"), () -> mc.gui.setScreen(new HudEditor(this))),
          new Tool("filled_map", "Stats Calculator", Lang.t("Zahlen vom Scoreboard verfolgen"), () -> this.settings(Modules.get(methclient.modules.Hud.StatsCalc.class))),
-         new Tool(Theme.cyber() ? "sandstone" : "amethyst_shard", Lang.t(Theme.cyber() ? "Wüsten-Stil" : "Cyber-Stil"), Lang.t("Aussehen wechseln"), () -> {
+         new Tool(Theme.cyber() ? "packed_ice" : "amethyst_shard", Lang.t(Theme.cyber() ? "Kristall-Stil" : "Cyber-Stil"), Lang.t("Aussehen wechseln"), () -> {
             menu().swap();
             this.icons.keySet().removeIf(k -> k.startsWith("#"));
             this.open = 0.0F;
@@ -201,7 +201,7 @@ public class QuickMenu extends UiScreen {
 
    private void header(float x, float y, float w) {
       float cy = y + 13.0F;
-      this.d.icon(Icons.logo(), x, cy - 11.0F, 22.0F, 1.2F, Theme.on());
+      Icons.mark(this.d, x, cy - 11.0F, 22.0F, Theme.on());
       this.d.text(Theme.brand(), x + 28.0F, cy, N, Theme.head());
       float at = x + 38.0F + this.d.width(Theme.brand(), N);
       float vw = this.d.width(MethClient.VERSION, S) + 14.0F;

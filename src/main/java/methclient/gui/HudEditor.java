@@ -408,7 +408,7 @@ public class HudEditor extends UiScreen {
    @Override
    public void extractBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
       if (mc.level == null) {
-         Desert.background(ctx, false);
+         Backdrop.background(ctx, false);
       }
 
       ctx.fill(0, 0, ctx.guiWidth(), ctx.guiHeight(), 1426457603);
