@@ -1168,7 +1168,7 @@ public final class Minigame {
       private final TextBox who = new TextBox(32);
       private final TextBox stake = new TextBox(32);
       private int focus = -1;
-      private final String[] games = {"Coinflip", "Blackjack", "Snake", "Glücksrad"};
+      private final String[] games = {"Coinflip", "Blackjack", "Snake", "Falkenflug", "Glücksrad"};
       private int game;
       private String status = "";
 

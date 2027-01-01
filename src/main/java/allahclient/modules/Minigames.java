@@ -2,6 +2,7 @@ package allahclient.modules;
 
 import allahclient.core.Category;
 import allahclient.core.Module;
+import allahclient.gui.FalconScreen;
 import allahclient.gui.Minigame;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -84,6 +85,18 @@ public final class Minigames {
       @Override
       protected Screen screen() {
          return new Minigame.Snake(this);
+      }
+   }
+
+   public static class Falcon extends Launcher {
+      public Falcon() {
+         super("Falkenflug", "Flattere mit dem Falken durch die Lücken zwischen den Säulen. Jede Säule gibt einen Punkt.");
+         this.words = "Flappy Bird Flappybird Vogel Falke Falcon Flight fliegen";
+      }
+
+      @Override
+      protected Screen screen() {
+         return new FalconScreen(this);
       }
    }
 

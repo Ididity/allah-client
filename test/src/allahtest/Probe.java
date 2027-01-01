@@ -27,6 +27,11 @@ public class Probe implements FabricClientGameTest {
    @Override
    public void runTest(ClientGameTestContext c) {
       c.waitTicks(20);
+      if (Boolean.getBoolean("probe.flug")) {
+         Games.pictures(c);
+         return;
+      }
+
       if (!Boolean.getBoolean("probe.combo")) this.menus(c);
       this.world(c);
    }

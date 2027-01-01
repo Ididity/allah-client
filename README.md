@@ -36,6 +36,10 @@ Die Anmeldung läuft über einen Code auf der Seite von Microsoft, das Passwort 
 
 Getestet gegen Server aller fünf Versionen mit eigener Kontoprüfung, noch nicht mit einem echten Microsoft-Konto.
 
+## Neu in 1.9.23
+
+- Neues Minispiel „Falkenflug“ im Tab „Minigames“, nach dem Prinzip von Flappy Bird: Mit Leertaste oder Mausklick flattert ein Falke mit Schal durch die Lücken zwischen alten Säulen, jede Säule gibt einen Punkt. Es wird langsam schneller und enger, und alle zehn Punkte wechselt die Tageszeit. Der Rekord bleibt gespeichert und gilt in jeder Minecraft-Version. In der Suche findet man das Spiel auch unter „Flappy“
+
 ## Neu in 1.9.22
 
 - T-Tap nimmt nie mehr als drei Crystals, D-Tap nie mehr als zwei. Als abgelehnt gilt ein Crystal erst, wenn der Server den Klick bestätigt hat und trotzdem keiner da ist. Vorher wurde bei hohem Ping manchmal ein vierter gesetzt

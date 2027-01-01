@@ -217,6 +217,7 @@ public final class Modules {
          new Minigames.Giveaway(),
          new Minigames.Blackjack(),
          new Minigames.Snake(),
+         new Minigames.Falcon(),
          new Minigames.Duel()
       );
       add(

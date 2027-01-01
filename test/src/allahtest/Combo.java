@@ -619,7 +619,7 @@ class Combo {
       arena(6, "NoAI:1b");
       String[][] g = {
          {"Coinflip","coinflip"},{"Glücksrad","wheel"},{"Giveaway","giveaway"},
-         {"Blackjack","blackjack"},{"Snake","snake"},{"Duell","duell"}
+         {"Blackjack","blackjack"},{"Snake","snake"},{"Falkenflug","falkenflug"},{"Duell","duell"}
       };
       for (String[] row : g) {
          Module mod = null;
@@ -637,6 +637,10 @@ class Combo {
          boolean offAgain = c.computeOnClient(mc -> !fm.active());
          check(row[0] + " geht beim Schließen aus", offAgain);
       }
+      String why = Games.check(c);
+      c.runOnClient(mc -> mc.gui.setScreen(null));
+      c.waitTicks(3);
+      check("Falkenflug: fliegt durch zwei Lücken, stürzt ab, merkt sich den Rekord und fängt neu an" + (why.isEmpty() ? "" : ": " + why), why.isEmpty());
    }
 
    /** Baritone-Tab: Suchen zählt, Auto Mine baut ab, Gehen zu kommt an. */
