@@ -99,13 +99,15 @@ Nachmessen: `test/fern/messung/bauen.sh <Server-Ordner>` legt ein Plugin auf den
 
 | Ping | Uhr, erste Fassung | Schritte getrennt gezählt | Jetzt |
 | --- | --- | --- | --- |
-| 15 ms | 13, 3, 4 | | @15@ |
+| 15 ms | 13, 3, 4 | | 10, 3, 4 |
 | 40 ms | 14, 3, 4 | | 14, 3, 4 |
-| 40 ms, jedes Paket zusätzlich bis 20 ms später (`wackeln`) | | | @W@ |
+| 40 ms, jedes Paket zusätzlich bis 20 ms später (`wackeln`) | | | 13, 1, 4 |
 | 90 ms | 10, 3, 2 | 13, 2, 3 | |
 | 160 ms | 6, 3, 2 | 6, 3, 4 | 5, 2, 2 |
 
 - Die Fehlversuche in der ersten Runde zählen wenig: Da hat der Test-Rechner nur 20 bis 35 Bilder pro Sekunde.
+- Bei 15 ms waren die drei restlichen Fehlversuche kein Fehler der Uhr (jede Meldung passte genau). Zweimal flog der Gegner nach dem ersten oder zweiten Crystal zu flach und landete.
+- Mit wackeligem Netz kam einmal `AntiKB`, sonst in keinem Lauf. Woran es lag, ist offen.
 - D-Tap hing bis zum 1. Januar manchmal 8 bis 14 Ticks lang: „Kamera dreht nicht immer von selbst“ galt aus Versehen auch für ihn (`Rot.must` kannte nur T-Tap). Er schlug dann nicht zu und lief in den Gegner hinein, daher kamen auch zwei Meldungen `Simulation`. Seitdem kommt der erste Pop nach etwa 20 Ticks statt manchmal nach 42.
 - Übrig sind nur `Timer` und `TimerLimit`, die kommen von den Rucklern auf dem Test-Rechner, und einmal `DuplicateRotPlace` in vier Läufen: Zweimal hintereinander genau gleich weit gedreht, das passiert auch einem Menschen. Die Prüfung ist bei Grim normalerweise aus, auf dem Test-Server ist sie an.
 
@@ -155,13 +157,14 @@ schlägt er manchmal fünf- oder sechsmal hintereinander (`Crystal.retry`, `outl
 | dasselbe bei hohem Ping | 52 von 59 | 41 von 59 |
 | D-Tap, Server lehnt 12 % ab | 59 von 59 | |
 
-| Stun Slam (`-Dbench.slam=true`) | 174 von 180 | 1.9.21: 180 von 180 |
+| Stun Slam (`-Dbench.slam=true`) | 173 und 174 von 180 | 1.9.21: 180 von 180 |
 | Speer und Streitkolben, beide Totems (`-Dbench.stich=true`) | 37 von 42 | 1.9.21: 36 von 42 |
 | nur der Streitkolben möglich | 37 von 37 | 1.9.21: 36 von 37 |
 
 - Bei Stun Slam fehlen sechs Runden: Schild oben und mehr als 25 Blöcke gefallen, da ist er nur einen einzigen Tick lang in Reichweite. 1.9.21 schlug dann mit Axt und Streitkolben im selben Tick zu. Das macht der Client mit Absicht nicht mehr.
 - Einzelne Runden ansehen: `-Dbench.only=8,60 -Dbench.trace=true -Dallahclient.slamtrace=true`. `TREFFER` zeigt, was der Server aus dem Schlag gemacht hat.
 - Der Prüfstand rechnete bis zum 31. Dezember am Anfang einer Runde noch mit dem Ping aus der Runde davor. Bei höherem eigenem Ping kam darum zu wenig heraus. Mit der Korrektur sind es 74 und 76 von 100 mit drei Pops (vorher 71 und 72). Zahlen von davor nicht damit vergleichen.
+- Am 1. Januar mit der Fassung, die auf den Server soll: zweimal 78 von 100 mit drei Pops, alle 137 Modul-Prüfungen gehen. Die Uhr läuft am Prüfstand nicht mit, das zeigt also nur, dass nichts kaputtgegangen ist.
 - Mit der Regel „beim Sprengen darf er nicht davor stehen“ im Plan: 77 von 100 mit drei Pops statt 74, je vier Läufe. Örtlich gegen Grim 14 von 18, mit Sprung 3 von 3, D-Tap 7 von 7.
 - Ausprobiert und wieder verworfen: den Schutz nach einem Treffer nach der echten Zeit statt nach Ticks zu zählen. Örtlich nur noch 10 von 18, weil ein Crystal manchmal mit Absicht noch im Schutz hochgehen soll.
 - In echter Zeit nur auf ruhigem Rechner messen, mindestens zweimal 16 Kämpfe.
