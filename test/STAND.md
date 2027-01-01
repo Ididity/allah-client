@@ -1,6 +1,8 @@
 # Stand für das nächste Mal
 
-Stand 1. Januar. Online ist 1.9.22. Quellcode und `dist/` sind derselbe Stand.
+Stand 1. Januar. Online ist 1.9.23 vom Allah Client: 1.9.22 und dazu das Minispiel Falkenflug. Der Quellcode dazu liegt auf dem Zweig `allah-1.9`, die fertigen Dateien in `dist/` auf `main`, denn da sucht die App nach Updates.
+
+Falkenflug: Die Regeln stehen in `gui/Flight.java` ohne Minecraft, gemalt wird in `gui/FalconScreen.java`. `test/spiel/FlightTest.java` beweist mit einer Suche, dass jede Strecke zu schaffen ist. Bilder von allen Tageszeiten in beiden Stilen: `-Dprobe.flug=true`.
 
 ## Was noch offen ist
 
