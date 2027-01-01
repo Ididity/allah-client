@@ -138,10 +138,11 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
       on(() -> { Minecraft.getInstance().gui.setScreen(null); return 0; });
       Thread.sleep(300);
       on(() -> { hooks(); return 0; });
-      for (int i = 0; i < 300 && !on(LiveTest::slower); i++) Thread.sleep(10);
       frames(4);
       Thread.sleep(200);
       on(() -> { ghost(); return 0; });
+      // Erst danach: Mit allen Modulen an dauert das Loslaufen manchmal ein paar Sekunden, und die Figur steht nur anderthalb
+      for (int i = 0; i < 300 && !on(LiveTest::slower); i++) Thread.sleep(10);
       for (int i = 0; i < 200 && on(() -> Dmg.others <= booms); i++) Thread.sleep(50);
       on(() -> { heard(); return 0; });
    }

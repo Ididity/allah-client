@@ -122,12 +122,9 @@ public class Probe implements FabricClientGameTest {
          c.waitTicks(100);
          c.takeScreenshot("5-alle-module");
          c.runOnClient(mc -> LiveTest.hooks());
-         for (int k = 0; k < 10; k++) {
-            c.waitTicks(1);
-            if (c.computeOnClient(mc -> LiveTest.slower())) break;
-         }
-         c.waitTicks(6);
+         c.waitTicks(10);
          c.runOnClient(mc -> LiveTest.ghost());
+         for (int k = 0; k < 40 && !c.computeOnClient(mc -> LiveTest.slower()); k++) c.waitTicks(1);
          c.waitTicks(20);
          c.runOnClient(mc -> LiveTest.heard());
          bad += LiveTest.bad;
