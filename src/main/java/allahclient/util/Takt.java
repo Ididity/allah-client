@@ -22,6 +22,7 @@ public final class Takt {
          Inv.step();
       }
 
+      Beat.begin();
       open = true;
       acted = false;
       keys = false;
@@ -34,6 +35,7 @@ public final class Takt {
          open = false;
          Act.check();
          Rot.went();
+         Beat.sent();
          Inv.step();
       }
    }

@@ -1,0 +1,4 @@
+name: Messung
+version: 1
+main: messung.Messung
+api-version: "1.21"

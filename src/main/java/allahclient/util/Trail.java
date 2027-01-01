@@ -27,9 +27,12 @@ public final class Trail {
    //#endif
    private static final int FAR = 48;
    private static final boolean SPUR = Boolean.getBoolean("allahclient.spur");
+   /** So viele Millisekunden mehr als sein Ping vergehen, bis sein Spiel auf etwas reagiert hat. */
+   private static final double OWN = 5.0;
    private static final Flight A = new Flight();
    private static final Flight B = new Flight();
    private static final Flight C = new Flight();
+   private static final Flight D = new Flight();
    private static final Map<UUID, Habit> habits = new HashMap<>();
 
    /** Was über einen Spieler schon bekannt ist, auch wenn er kurz weg war. */
@@ -48,6 +51,33 @@ public final class Trail {
       /** So lange hat er bei den letzten Treffern gebraucht, bis man es gesehen hat. */
       final int[] past = new int[5];
       int count;
+      /** Wann seine Schritte beim Server ankommen (Beat.lead): Jede Explosion zeigt, welchen davon der Server schon hatte. */
+      final Beat.Votes leads = new Beat.Votes();
+      /** Und ab wann ihn bewegt, was ihn getroffen hat (Beat.sum). */
+      final Beat.Votes sums = new Beat.Votes();
+      private int epoch;
+
+      /** Auf einem anderen Server liegt alles anders. */
+      private void fresh() {
+         if (this.epoch != Beat.epoch()) {
+            this.epoch = Beat.epoch();
+            this.leads.clear();
+            this.sums.clear();
+         }
+      }
+
+      /** ping: seiner, damit lässt sich das eine aus dem anderen schätzen, solange noch nichts gemessen ist. */
+      double lead(int ping) {
+         this.fresh();
+         double d = ping > 0 ? this.sums.value(Double.NaN) - ping - OWN : Double.NaN;
+         return this.leads.any() ? this.leads.value(d) : d;
+      }
+
+      double sum(int ping) {
+         this.fresh();
+         double d = ping > 0 ? this.leads.value(Double.NaN) + ping + OWN : Double.NaN;
+         return this.sums.any() ? this.sums.value(d) : d;
+      }
 
       /** Ein einzelner Ausreißer im Netz soll nicht alles verschieben: Es zählt der mittlere Wert. */
       void note(int ticks) {
@@ -73,6 +103,11 @@ public final class Trail {
       long came = -1L;
       /** Und ab dieser Meldung sieht man es ihm an. Unter 0: noch nicht. */
       long shown = -1L;
+      /** Gemeldet, und nach der Uhr ist klar, wann es ankam: in diesem Tick vom Server, und da hatte der schon so viele Schritte von ihm. */
+      boolean exact;
+      long beat, after;
+      /** Der Schwung danach hat das bestätigt. */
+      boolean placed;
 
       Deed(boolean blast, double x, double y, double z, double extra, float yaw, double resist, double seen, boolean full) {
          this.tick = Inv.now();
@@ -94,14 +129,21 @@ public final class Trail {
    }
 
    /** Das hat der Server über einen Treffer von mir gemeldet. */
-   private record Sign(boolean blast, Vec3 at) {
+   private record Sign(boolean blast, Vec3 at, long beat, double time) {
    }
 
-   private record Seen(double x, double y, double z, int ticks, boolean ground, Vec3 vel, boolean moved) {
+   private record Seen(double x, double y, double z, int ticks, boolean ground, Vec3 vel, boolean moved, long beat) {
    }
 
    private final Flight f = new Flight();
+   /** Der Stand in f gilt für diesen Tick: Was ich in Tick t abschicke, kommt bei t + 1 + Spots.ping() an. */
    private long at;
+   /** Verarbeitet habe ich die Meldung um so viele Ticks früher. */
+   private int off;
+   /** Sein Schritt k ist in meinen Ticks gerechnet base + k. Ohne Uhr Long.MIN_VALUE. Ändert es sich, muss at mit, sonst springt er. */
+   private long base = Long.MIN_VALUE;
+   private double lead = Double.NaN, sum = Double.NaN;
+   private int hisPing;
    private boolean ready;
    private Habit habit = new Habit();
    private UUID id = new UUID(0L, 0L);
@@ -128,18 +170,18 @@ public final class Trail {
    void moved(Vec3 p, int ticks, boolean ground) {
       Seen last = this.news.isEmpty() ? null : this.news.get(this.news.size() - 1);
       if (last != null && !last.moved()) {
-         this.news.set(this.news.size() - 1, new Seen(p.x, p.y, p.z, ticks, ground, last.vel(), true));
+         this.news.set(this.news.size() - 1, new Seen(p.x, p.y, p.z, ticks, ground, last.vel(), true, Beat.beat()));
       } else {
-         this.news.add(new Seen(p.x, p.y, p.z, ticks, ground, null, true));
+         this.news.add(new Seen(p.x, p.y, p.z, ticks, ground, null, true, Beat.beat()));
       }
    }
 
    void pushed(Vec3 p, boolean ground, Vec3 vel) {
       Seen last = this.news.isEmpty() ? null : this.news.get(this.news.size() - 1);
       if (last != null) {
-         this.news.set(this.news.size() - 1, new Seen(last.x(), last.y(), last.z(), last.ticks(), last.ground(), vel, last.moved()));
+         this.news.set(this.news.size() - 1, new Seen(last.x(), last.y(), last.z(), last.ticks(), last.ground(), vel, last.moved(), last.beat()));
       } else {
-         this.news.add(new Seen(p.x, p.y, p.z, 0, ground, vel, false));
+         this.news.add(new Seen(p.x, p.y, p.z, 0, ground, vel, false, Beat.beat()));
       }
    }
 
@@ -170,12 +212,12 @@ public final class Trail {
 
    /** Der Server meldet einen vollen Treffer von mir an ihm. blast: mit einer Explosion. */
    void felt(boolean blast) {
-      this.signs.add(new Sign(blast, null));
+      this.signs.add(new Sign(blast, null, Beat.beat(), Beat.time()));
    }
 
    /** Der Server meldet, dass mein Crystal an dieser Stelle hochgegangen ist. */
    void burst(Vec3 at) {
-      this.signs.add(new Sign(true, at));
+      this.signs.add(new Sign(true, at, Beat.beat(), Beat.time()));
    }
 
    /** Wie unklar ist gerade, wo er hinfliegt? 0: alles passt, 1: die letzte Meldung passte gar nicht. */
@@ -209,6 +251,52 @@ public final class Trail {
       return this.f.human ? !this.f.first : AFTER;
    }
 
+   // ---- Nach der Uhr: Es zählt, wie viele Schritte von ihm der Server schon hat, wenn etwas von mir ankommt
+
+   private boolean clock() {
+      return this.base != Long.MIN_VALUE;
+   }
+
+   /** Mein Tick, sein Ping und was über seine Schritte bekannt ist, haben sich vielleicht geändert. */
+   private void sync() {
+      boolean human = this.f.human;
+      this.lead = human ? this.habit.lead(this.hisPing) : Double.NaN;
+      this.sum = human ? this.habit.sum(this.hisPing) : Double.NaN;
+      long b = Long.MIN_VALUE;
+      if (Beat.good()) {
+         boolean first = human ? Double.isNaN(this.lead) ? this.habit.first : Beat.steps(Beat.mine(), this.lead, true) >= Beat.lands(Beat.mine()) : !AFTER;
+         this.order(this.f, first);
+         b = Inv.now() + Spots.way() + (first ? 1L : 0L) - Beat.steps(Beat.mine(), this.lead, first);
+         if (this.clock() && b != this.base) {
+            this.at += b - this.base;
+            this.off += (int)(b - this.base);
+         }
+      }
+
+      this.base = b;
+   }
+
+   /** Dann ging dieser Treffer raus. Müsste er schon gemeldet sein, hängt er unterwegs, dann zählt er so, als wäre es später gewesen. */
+   private static double went(Deed d) {
+      return d.came < 0L && d.tells() ? Beat.due(d.tick) : Beat.sent(d.tick);
+   }
+
+   /** Nach so vielen Schritten von ihm kommt dieser Treffer an. */
+   private long after(Deed d) {
+      return d.exact ? d.after : Beat.steps(went(d), this.lead, !this.early());
+   }
+
+   /** Und noch vor seinem Schritt aus demselben Tick? */
+   private boolean before(Deed d) {
+      return this.after(d) < (d.exact ? d.beat : Beat.lands(went(d)));
+   }
+
+   /** In welchem von meinen Ticks war es beim Server so weit wie in dieser Meldung? */
+   private long frame(long beat) {
+      long now = Inv.now(), k = this.base + beat;
+      return this.clock() && beat != Long.MIN_VALUE && Math.abs(k - now) <= 4L ? k : now;
+   }
+
    /** Einmal pro Tick, bevor die Module laufen. */
    void tick(LivingEntity e) {
       long now = Inv.now();
@@ -224,16 +312,22 @@ public final class Trail {
          this.f.forget();
          this.f.mark();
          this.at = now;
+         this.off = 0;
          this.ready = true;
+         this.base = Long.MIN_VALUE;
       }
+
+      this.sync();
 
       this.hear(now);
 
       for (int i = 0; i < this.news.size(); i++) {
-         this.take(this.news.get(i), now);
+         this.sync();
+         this.take(this.news.get(i), this.frame(this.news.get(i).beat()));
       }
 
       this.news.clear();
+      this.sync();
       this.deeds.removeIf(d -> now - d.tick > 12L + Spots.ping() || d.came < 0L && d.tells() && now > d.tick + 3L + Spots.ping() + (long)Math.ceil(Pace.slow()));
       long still = now - this.at;
       if (still > 6L && !this.f.frozen && (Math.abs(this.f.vx) + Math.abs(this.f.vz) > 0.01 || !this.f.ground)) {
@@ -242,6 +336,7 @@ public final class Trail {
             this.f.vx = this.f.vz = this.f.ix = this.f.iz = 0.0;
             if (this.f.ground || still > 20L) {
                this.at = now;
+               this.off = 0;
             }
          }
       } else {
@@ -283,6 +378,7 @@ public final class Trail {
             Deed d = this.deeds.get(best);
             d.came = now;
             d.idle = false;
+            Beat.answered(d.tick, s.beat, s.time);
             Spots.landed((int)Math.max(0L, now - d.tick - 1L));
             d.full = !d.blast || now - this.burnt <= 1L;
             Spots.told();
@@ -294,6 +390,14 @@ public final class Trail {
                }
             }
 
+            this.sync();
+            if (this.clock()) {
+               double x = Beat.sent(d.tick, s.time);
+               d.exact = true;
+               d.beat = Double.isNaN(s.time) ? s.beat : Beat.lands(x);
+               d.after = Double.isNaN(this.lead) ? d.beat - (this.early() ? 1L : 0L) : Beat.steps(x, this.lead, true);
+            }
+
             this.wayTick = -1L;
          }
       }
@@ -302,7 +406,11 @@ public final class Trail {
    }
 
    /** Ab welcher Meldung man es ihm ansieht. Gibt der Server Bescheid und hat es noch nicht getan, ist es noch unterwegs. */
-   private static long lands(Deed d, long now) {
+   private long lands(Deed d, long now) {
+      if (this.clock()) {
+         return this.base + this.after(d) + (this.before(d) ? 1L : 0L);
+      }
+
       long t = d.tick + 1L + Spots.way();
       if (Spots.near()) {
          // Hier verschiebt sich höchstens, wann ich etwas sehe. Zwischen dem Schlag und meinem nächsten Klick liegt beim Server gleich viel Zeit wie bei mir
@@ -314,6 +422,16 @@ public final class Trail {
       }
 
       return d.tells() ? Math.max(t, now + 1L + Spots.lead()) : t;
+   }
+
+   /** Ist dieser Treffer dran? before: Gleich kommt sein Schritt k, sonst kam er gerade. start: Davor gibt es keinen mehr. */
+   private boolean ripe(Deed d, long k, boolean before, boolean start, boolean early, int shift, long now) {
+      if (!this.clock()) {
+         return before == early && this.lands(d, now) + shift <= k;
+      }
+
+      long a = this.base + this.after(d) + shift;
+      return before ? a < k && (start || this.before(d)) : a <= k && !this.before(d);
    }
 
    /** Was sich an ihm selbst ändert: Größe, Tempo, Zustand. */
@@ -373,7 +491,8 @@ public final class Trail {
          this.habit.delay = w != null && Math.abs(w[1] - d) <= 2 ? w[1] : d;
       }
 
-      this.order(g, this.habit.first);
+      this.hisPing = player ? Spots.latency(e) : 0;
+      this.order(g, g.first && this.clock() || !this.clock() && this.habit.first);
       if (habits.size() > 200) {
          habits.clear();
       }
@@ -381,7 +500,17 @@ public final class Trail {
 
    private void order(Flight g, boolean first) {
       g.first = g.human && first;
-      g.delay = g.first ? Math.max(0, this.habit.delay - 1) : Math.max(1, this.habit.delay);
+      g.delay = this.wait(Beat.mine(), g.first, null);
+   }
+
+   /** So viele Schritte macht er noch, ohne etwas von dem zu merken, was ich zu dieser Zeit abschicke. */
+   private int wait(double sent, boolean first, Deed d) {
+      if (!Beat.good() || Double.isNaN(this.sum)) {
+         return first ? Math.max(0, this.habit.delay - 1) : Math.max(1, this.habit.delay);
+      }
+
+      long after = d != null ? this.after(d) : Beat.steps(sent, this.lead, first);
+      return (int)Math.max(0L, Math.min(12L, Beat.shown(Beat.leaves(sent), this.sum) - 1L - after));
    }
 
    // ---- Meldungen auswerten
@@ -397,6 +526,7 @@ public final class Trail {
          o.forget();
          o.mark();
          this.at = now;
+         this.off = (int)(now - Inv.now());
          this.vague = 0.0;
          return;
       }
@@ -404,7 +534,7 @@ public final class Trail {
       if (s.vel != null) {
          // Nach einem vollen Treffer schickt der Server auch seinen Schwung: Das ist die erste Meldung, der man ihn ansieht
          for (Deed d : this.deeds) {
-            if (d.came >= 0L && d.shown < 0L && d.full && now - d.came <= 1L) {
+            if (!this.clock() && d.came >= 0L && d.shown < 0L && d.full && now - d.came <= 1L) {
                d.shown = now;
                Spots.led((int)(now - d.came));
             }
@@ -423,6 +553,10 @@ public final class Trail {
 
       n = Math.min(n, 20);
       boolean busy = o.pending() || this.soon(now - n - 1L, now + 1L);
+      if (this.clock() && o.human && s.vel != null && !o.odd) {
+         this.place(n, now, s);
+      }
+
       Flight best = A, test = B;
       double cost = this.run(best, n, 0, o.human, -1, now, s);
       int shift = 0, long0 = n, hit = this.used;
@@ -477,21 +611,23 @@ public final class Trail {
       }
 
       if (human && s.vel != null && hit > 0 && this.deeds.get(hit - 1).blast) {
-         // Der Schwung nach einer Explosion verrät, wo er dabei war: vor oder nach seiner Bewegung in diesem Tick
-         double a = best.stray(s.vel);
-         if (a > 0.02) {
-            this.other = true;
-            double c = this.run(test, long0, shift, true, jump, now, s);
-            this.other = false;
-            if (test.stray(s.vel) < a * 0.5) {
-               this.habit.first = test.first;
+         if (!this.clock()) {
+            // Der Schwung nach einer Explosion verrät, wo er dabei war: vor oder nach seiner Bewegung in diesem Tick
+            double a = best.stray(s.vel);
+            if (a > 0.02) {
+               this.force = !best.first;
+               double c = this.run(test, long0, shift, true, jump, now, s);
+               this.force = null;
+               if (test.stray(s.vel) < a * 0.5) {
+                  this.habit.first = test.first;
+                  this.habit.shown = true;
+                  best = test;
+                  cost = c;
+                  hit = this.used;
+               }
+            } else {
                this.habit.shown = true;
-               best = test;
-               cost = c;
-               hit = this.used;
             }
-         } else {
-            this.habit.shown = true;
          }
       } else if (human && best.told && !turned && !o.odd) {
          // Auch die Richtung nach einem Schlag verrät es, wenn er sich dabei bewegt hat. Zählt nur, wenn es ganz genau passt
@@ -512,7 +648,11 @@ public final class Trail {
       }
 
       if (SPUR && (busy || cost > 0.03)) {
-         System.out.println(String.format(java.util.Locale.ROOT, "[BENCH] SPUR jetzt %d stand %d Meldung %d Ticks, Schwung %b: n %d genommen %d schub %d Kosten %.3f delay %d zuerst %b ruht %b offen %b Schwung daneben %.3f Stelle %.3f %.3f %.3f", now, this.at, s.ticks, s.vel != null, n, long0, shift, cost, this.habit.delay, this.habit.first, rest, best.pending(), s.vel == null ? -1.0 : best.stray(s.vel), s.x, s.y, s.z));
+         Deed d = hit > 0 ? this.deeds.get(hit - 1) : null;
+         System.out.println(String.format(java.util.Locale.ROOT, "[BENCH] SPUR jetzt %d stand %d Meldung %d Ticks, Schwung %b: n %d genommen %d schub %d Kosten %.3f delay %d zuerst %b ruht %b offen %b Schwung daneben %.3f Stelle %.3f %.3f %.3f",
+            now, this.at, s.ticks, s.vel != null, n, long0, shift, cost, this.habit.delay, best.first, rest, best.pending(), s.vel == null ? -1.0 : best.stray(s.vel), s.x, s.y, s.z)
+            + (!this.clock() ? "" : String.format(java.util.Locale.ROOT, ", Schritt %d vor %.0f nach %.0f wartet %d%s", now - this.base, Beat.rest(Beat.mine() + this.lead), this.sum - this.lead, best.delay,
+               d == null ? "" : " Treffer aus " + d.tick + " in " + d.beat + " nach " + d.after + (d.placed ? " sicher" : "")) + (best.took < 0 ? "" : " wirkt ab " + (best.when - this.base))));
       }
 
       this.learn(best, s, shift, human, cost, hit, busy);
@@ -551,18 +691,19 @@ public final class Trail {
          this.at = now;
       }
 
+      this.off = (int)(now - Inv.now());
       this.wayTick = -1L;
    }
 
    /** Wann kam mein ältester noch offener Treffer beim Server an? -1: keiner offen. */
    private long owed(long now) {
-      long t = this.deeds.isEmpty() ? now + 1L : lands(this.deeds.get(0), now);
+      long t = this.deeds.isEmpty() ? now + 1L : this.lands(this.deeds.get(0), now);
       return t <= now ? t : -1L;
    }
 
    private boolean soon(long from, long to) {
       for (Deed d : this.deeds) {
-         long t = lands(d, Inv.now());
+         long t = this.lands(d, Inv.now());
          if (t >= from - 3L && t <= to) {
             return true;
          }
@@ -575,14 +716,21 @@ public final class Trail {
    private double run(Flight g, int n, int shift, boolean human, int jump, long now, Seen s) {
       g.from(this.f);
       g.human = human;
-      if (human != this.f.human || this.other) {
-         this.order(g, this.habit.first != this.other);
+      if (this.force != null) {
+         this.order(g, this.force);
+      } else if (human != this.f.human) {
+         this.order(g, this.habit.first);
       }
 
       g.mark();
       g.swap = this.swap;
+      this.by = 0;
       if (human && shift != 0) {
-         g.shift(shift);
+         if (this.clock() && !g.pending()) {
+            this.by = shift;
+         } else {
+            g.shift(shift);
+         }
       }
 
       this.used = 0;
@@ -597,7 +745,7 @@ public final class Trail {
       for (int j = 1; j <= n; j++) {
          long k = now - n + j;
          Deed d = human && this.used < this.deeds.size() ? this.deeds.get(this.used) : null;
-         if (d != null && (d.blast || d.idle || lands(d, now) > k)) {
+         if (d != null && (d.blast || d.idle || !this.ripe(d, k, true, j == 1, early, off, now) && !this.ripe(d, k, false, false, early, off, now))) {
             d = null;
          }
 
@@ -605,48 +753,130 @@ public final class Trail {
             C.from(g);
          }
 
-         if (early) {
-            this.apply(g, k, off, now);
-         }
-
+         this.apply(g, k, true, j == 1, early, off, now);
          if (j == jump) {
             g.leap();
          }
 
+         int took = g.took;
+         g.took = -1;
          g.step();
-         if (!early) {
-            this.apply(g, k, off, now);
+         if (g.took < 0) {
+            g.took = took;
+         } else {
+            g.when = k;
          }
 
+         this.apply(g, k, false, false, early, off, now);
          if (d != null) {
             // Derselbe Schlag, wenn seine und meine Pakete andersherum ankommen
-            this.order(C, !g.first);
+            this.order(C, this.clock() ? this.before(d) : !g.first);
             if (C.first) {
                C.step();
             }
 
-            act(C, d);
+            this.act(C, d, C.first);
             g.also(C);
          }
       }
 
+      this.by = 0;
       g.hops = hops;
       return this.cost(g, s, n);
+   }
+
+   /**
+    * Der Schwung nach einer Explosion verrät, wo genau er dabei war, und damit, wie viele Schritte von ihm der Server da schon hatte. Die Uhr allein kann einen
+    * daneben liegen, wenn beides fast gleichzeitig ankommt.
+    */
+   private void place(int n, long now, Seen s) {
+      Deed d = null;
+
+      for (Deed e : this.deeds) {
+         if (e.blast && e.exact && !e.placed && this.base + e.beat <= now + 1L) {
+            d = e;
+         }
+      }
+
+      if (d == null) {
+         return;
+      }
+
+      long a0 = d.after, b0 = d.beat, a1 = a0, b1 = b0;
+      int took = n;
+      double best = Double.MAX_VALUE, other = Double.MAX_VALUE;
+
+      // Meistens sind es so viele Schritte wie Ticks, aber auch seine kommen mal früher oder später an
+      for (int m : new int[]{n, n - 1, n + 1}) {
+         long from = now - m - this.base;
+         if (m < 1 || best < 0.02) {
+            continue;
+         }
+
+         for (int i = 0; i < 6; i++) {
+            long a = a0 - 1L + i / 2, b = a + i % 2;
+            if (a < from || b <= from || this.base + b > now) {
+               continue;
+            }
+
+            d.after = a;
+            d.beat = b;
+            this.run(D, m, 0, true, -1, now, s);
+            if (this.used <= this.deeds.indexOf(d)) {
+               continue;
+            }
+
+            double c = D.stray(s.vel) + (a == a0 ? 0.0 : 0.002) + (b == b0 ? 0.0 : 0.001);
+            if (c < best) {
+               if (a != a1) {
+                  other = best;
+               }
+
+               best = c;
+               a1 = a;
+               b1 = b;
+               took = m;
+            } else if (a != a1) {
+               other = Math.min(other, c);
+            }
+         }
+      }
+
+      boolean sure = best < 0.02;
+      d.after = sure ? a1 : a0;
+      d.beat = sure ? b1 : b0;
+      d.placed = sure;
+      if (sure && took == n && other > best + 0.01) {
+         // Mit einem Schritt mehr oder weniger passt es nicht
+         this.habit.leads.add(Beat.lead(a1, Beat.sent(d.tick)));
+         this.habit.first = a1 >= b1;
+         this.habit.shown = true;
+      }
    }
 
    private static double gap(Flight g, Seen s) {
       return Math.abs(s.x - g.x) + Math.abs(s.y - g.y) + Math.abs(s.z - g.z);
    }
 
-   private void apply(Flight g, long k, int off, long now) {
-      while (this.used < this.deeds.size() && lands(this.deeds.get(this.used), now) + off <= k) {
-         act(g, this.deeds.get(this.used++));
+   private void apply(Flight g, long k, boolean before, boolean start, boolean early, int off, long now) {
+      while (this.used < this.deeds.size() && this.ripe(this.deeds.get(this.used), k, before, start, early, off, now)) {
+         this.act(g, this.deeds.get(this.used++), null);
       }
    }
 
-   private static void act(Flight g, Deed d) {
+   /** first: Sein Schritt aus demselben Tick kam davor an. Null: so wie es die Uhr sagt. */
+   private void act(Flight g, Deed d, Boolean first) {
       if (d.idle) {
          return;
+      }
+
+      boolean was = g.first;
+      int delay = g.delay;
+      if (this.clock() && g.human) {
+         double x = Beat.sent(d.tick);
+         g.first = first != null ? first : !this.before(d);
+         g.delay = Math.max(0, this.wait(x, g.first, d) + this.by);
+         g.leaves = Beat.leaves(x);
       }
 
       if (d.blast) {
@@ -654,6 +884,10 @@ public final class Trail {
       } else {
          g.hit(d.x - g.x, d.z - g.z, d.extra, d.yaw, d.resist, d.full);
       }
+
+      g.first = was;
+      g.delay = delay;
+      g.leaves = Double.NaN;
    }
 
    /** Ist er in der Zeit nur so weit gekommen, wie man am Boden rennen kann? */
@@ -708,6 +942,10 @@ public final class Trail {
       if (human) {
          // Erst wenn man es ihm wirklich ansieht, steht fest, wie lange es gedauert hat
          if (g.took >= 0) {
+            if (this.clock() && !Double.isNaN(g.left)) {
+               this.habit.sums.add(Beat.sum(g.when - this.base, g.left));
+            }
+
             this.habit.note(g.took);
             if (this.habit.human != null) {
                Learn.who(this.id, true, this.habit.delay);
@@ -836,15 +1074,9 @@ public final class Trail {
 
          g.from(this.way[this.done]);
          long k = this.at + this.done + 1;
-         if (this.early()) {
-            this.due(g, k, now);
-         }
-
+         this.due(g, k, true, this.done == 0, now);
          g.step();
-         if (!this.early()) {
-            this.due(g, k, now);
-         }
-
+         this.due(g, k, false, false, now);
          this.done++;
       }
 
@@ -852,23 +1084,31 @@ public final class Trail {
    }
 
    private int usedWay;
-   private boolean other;
+   /** Zur Probe: Mein Treffer kam nach (wahr) oder vor seinem Schritt an, egal was ich erwarte. */
+   private Boolean force;
    private boolean swap;
+   /** Zur Probe: So viele Schritte später als gedacht merkt er, was ihn jetzt trifft. */
+   private int by;
 
-   private void due(Flight g, long k, long now) {
-      while (this.usedWay < this.deeds.size() && lands(this.deeds.get(this.usedWay), now) <= k) {
-         act(g, this.deeds.get(this.usedWay++));
+   private void due(Flight g, long k, boolean before, boolean start, long now) {
+      while (this.usedWay < this.deeds.size() && this.ripe(this.deeds.get(this.usedWay), k, before, start, this.early(), 0, now)) {
+         this.act(g, this.deeds.get(this.usedWay++), null);
       }
    }
 
    /** Wie er ist, wenn der Server etwas bekommt, das ich in k Ticks abschicke. */
    Flight ahead(int k) {
+      if (this.clock()) {
+         // Fängt mein Tick heute später oder früher an als sonst, hat der Server vielleicht schon einen Schritt mehr oder weniger von ihm
+         return this.step((int)(Beat.steps(k == 0 ? Beat.sent(Inv.now()) : Beat.mine(), this.lead, !this.early()) + k - (this.at - this.base)));
+      }
+
       return this.step((int)(Inv.now() - this.at) + Spots.way() + k + (this.early() ? 0 : 1));
    }
 
-   /** Der letzte bekannte Stand, plus so viele Ticks. */
+   /** Der letzte bekannte Stand, plus so viele Ticks: das, was ich in k Ticks gemeldet bekomme. */
    Flight known(int k) {
-      return this.step(Math.max(0, (int)(Inv.now() - this.at) + k));
+      return this.step(Math.max(0, (int)(Inv.now() - this.at) + this.off + k));
    }
 
    long age() {
@@ -886,12 +1126,12 @@ public final class Trail {
 
    /** In so vielen Ticks zeigt mein Bildschirm ihn so, wie ahead(0) ihn rechnet. */
    int behind() {
-      return Spots.way() + GLIDE + (this.early() ? 0 : 1);
+      return Math.max(1, Spots.way() + GLIDE + (this.early() ? 0 : 1) - this.off);
    }
 
    /** Wo er in m Ticks auf meinem Bildschirm steht, solange dafür noch reicht, was schon gemeldet ist. from: wo er jetzt gerade steht. */
    Vec3 shown(int m, Vec3 from) {
-      int gone = (int)Math.min(FAR, Inv.now() - this.at);
+      int gone = (int)Math.min(FAR, Inv.now() - this.at + this.off);
       if (OLD) {
          // Jede Meldung ist ein neues Ziel, und zu dem geht es in drei Schritten
          int every = this.f.mob ? 3 : 2, steps = Math.max(0, 2 - gone);

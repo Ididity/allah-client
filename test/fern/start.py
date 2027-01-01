@@ -59,7 +59,7 @@ OPT='skipMultiplayerWarning:true\njoinedFirstServer:true\nonboardAccessibility:f
 def start(cp,haupt,ai,wer,gegner,angriff,mod,nr):
     d=f'{D}/{nr}'; shutil.rmtree(d,ignore_errors=True)
     for x in ('mods','assets/indexes','natives'): os.makedirs(f'{d}/{x}')
-    open(f'{d}/assets/indexes/{ai}.json','w').write('{"objects":{}}'); open(d+'/options.txt','w').write(OPT%(260 if angriff else 30))
+    open(f'{d}/assets/indexes/{ai}.json','w').write('{"objects":{}}'); open(d+'/options.txt','w').write(OPT%(A.get('bilder',260) if angriff else A.get('bilder2',60)))
     for m in [D+'/fabric-api.jar',D+'/fern.jar']+([mod] if angriff else []): shutil.copy(m,d+'/mods/')
     disp=f':{70+nr}'; X=subprocess.Popen(['Xvfb',disp,'-screen','0','1280x720x24'],stderr=subprocess.DEVNULL); time.sleep(1)
     e=dict(os.environ,DISPLAY=disp,LIBGL_ALWAYS_SOFTWARE='1',SDL_AUDIODRIVER='dummy',SDL_VIDEO_X11_FORCE_EGL='1',SDL_VIDEO_FORCE_EGL='1'); [e.pop(k,None) for k in ('JAVA_TOOL_OPTIONS','_JAVA_OPTIONS')]

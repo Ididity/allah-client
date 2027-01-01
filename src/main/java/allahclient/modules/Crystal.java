@@ -2479,6 +2479,7 @@ this.whole = this.bool("Nur anfangen, wenn es für alle reicht", true)
          }
 
          log(String.format(Locale.ROOT, "Crystal gesprengt bei %s, Gegner %.2f %.2f %.2f, ich %.2f %.2f %.2f: %.1f von %.1f, roh %.1f", p.toShortString(), f.x, f.y, f.z, mc.player.getX(), mc.player.getY(), mc.player.getZ(), s.dmg, s.need, s.raw));
+         log("Uhr: " + allahclient.util.Beat.text());
          this.brokenId = c.getId();
          this.lastAttack = Inv.now();
          this.hitAt = -1L;

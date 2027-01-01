@@ -410,7 +410,7 @@ public final class Spots {
    }
 
    static int lead() {
-      return near() || leads.fresh() == 0 ? 0 : leads.middle();
+      return Beat.good() || near() || leads.fresh() == 0 ? 0 : leads.middle();
    }
 
    /** So nah am Server liegt es nur daran, wie sein Takt zu meinem liegt, ob eine Meldung einen Tick früher oder später hier ist. */
@@ -448,6 +448,7 @@ public final class Spots {
    public static void answered(int number) {
       if (number > answeredUpTo && number >= 0 && numbers[number & 63] == number && clicksOf == mc.getConnection()) {
          acks.add((int)Math.max(0L, Math.min(20L, Inv.now() - clickedAt[number & 63] - 1L)));
+         Beat.answered(clickedAt[number & 63], Beat.beat(), Double.NaN);
          pingTick = -1L;
       }
 
@@ -521,7 +522,7 @@ public final class Spots {
    /** Der Server hat gemeldet, dass mein Schlag oder mein Crystal angekommen ist. Was ich danach schicke, braucht genauso lange. */
    static void landed(int ticks) {
       trips.add(ticks);
-      if (ticks != usual && Math.abs(ticks - usual) < 2) {
+      if (!Beat.good() && ticks != usual && Math.abs(ticks - usual) < 2) {
          usual = ticks;
          drift = 0;
       }
@@ -559,6 +560,12 @@ public final class Spots {
          int n = trips.fresh(), c = n == 0 ? p : trips.likely();
          if (n > 1 || c < p + 2 || real <= 0) {
             p = c;
+         }
+
+         if (Beat.good()) {
+            // In Millisekunden gemessen, das springt nicht
+            p = Beat.way();
+            drift = 0;
          }
 
          // Solange er durch mich fliegt, bleibt es dabei: Mein nächster Klick braucht so lange wie der Treffer. Ein Tick mehr oder weniger liegt nur daran, wie die Takte liegen

@@ -31,6 +31,7 @@ public class ClientPlayNetworkHandlerMixin {
    // Genau mitbekommen, wo ein Gegner auf dem Server ist: jede Meldung einzeln, nicht erst das geglättete Bild
    @Inject(method = "handleMoveEntity", at = @At("TAIL"))
    private void allah$moved(net.minecraft.network.protocol.game.ClientboundMoveEntityPacket p, CallbackInfo ci) {
+      allahclient.util.Beat.on(p);
       Minecraft mc = Minecraft.getInstance();
       if (p.hasPosition() && mc.level != null) {
          int n = 0;
@@ -48,6 +49,7 @@ public class ClientPlayNetworkHandlerMixin {
 
    @Inject(method = "handleEntityPositionSync", at = @At("TAIL"))
    private void allah$synced(net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket p, CallbackInfo ci) {
+      allahclient.util.Beat.on(p);
       Minecraft mc = Minecraft.getInstance();
       if (mc.level != null) {
          int n = 0;
@@ -65,6 +67,7 @@ public class ClientPlayNetworkHandlerMixin {
 
    @Inject(method = "handleSetEntityMotion", at = @At("TAIL"))
    private void allah$pushed(net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket p, CallbackInfo ci) {
+      allahclient.util.Beat.on(p);
       Minecraft mc = Minecraft.getInstance();
       if (mc.level != null) {
 //#if >=26.0
@@ -78,21 +81,25 @@ public class ClientPlayNetworkHandlerMixin {
    // Welcher Treffer wirklich gezählt hat und wann, sagt nur der Server
    @Inject(method = "handleDamageEvent", at = @At("TAIL"))
    private void allah$felt(net.minecraft.network.protocol.game.ClientboundDamageEventPacket p, CallbackInfo ci) {
+      allahclient.util.Beat.on(p);
       allahclient.util.Spots.felt(p.entityId(), p.sourceCauseId(), p.sourceDirectId());
    }
 
    @Inject(method = "handleBlockChangedAck", at = @At("TAIL"))
    private void allah$answered(net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket p, CallbackInfo ci) {
+      allahclient.util.Beat.on(p);
       allahclient.util.Spots.answered(p.sequence());
    }
 
    @Inject(method = "handleHurtAnimation", at = @At("TAIL"))
    private void allah$red(net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket p, CallbackInfo ci) {
+      allahclient.util.Beat.on(p);
       allahclient.util.Spots.felt(p.id(), -1, -1);
    }
 
    @Inject(method = "handleExplosion", at = @At("TAIL"))
    private void allah$boom(net.minecraft.network.protocol.game.ClientboundExplodePacket p, CallbackInfo ci) {
+      allahclient.util.Beat.on(p);
 //#if >=26.4
       net.minecraft.sounds.SoundEvent s = p.explosionSound().map(h -> h.value()).orElse(null);
 //#else

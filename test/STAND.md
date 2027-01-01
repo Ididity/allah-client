@@ -1,6 +1,6 @@
 # Stand für das nächste Mal
 
-Stand 31. Dezember. Online ist 1.9.21. Der Quellcode von 1.9.22 liegt auf `main`, `dist/` noch nicht: erst hochladen, wenn der Test auf dem Server sauber war.
+Stand 1. Januar. Online ist 1.9.21. Der Quellcode von 1.9.22 liegt auf `main`, `dist/` noch nicht: erst hochladen, wenn der Test auf dem Server sauber war.
 
 ## Was 1.9.22 noch fehlt
 
@@ -65,7 +65,7 @@ Zwei echte Clients, Schwierigkeit schwer, volle Netherite-Rüstung, Rückstoß-S
 - Die geschätzte Verzögerung blieb in Runde 3 und 4 durchgehend richtig, vorher hing sie minutenlang zu hoch.
 - In Runde 3 hielt der Client den gerade geheilten Gegner manchmal für fast tot und nahm zu schwache Crystals. Daran lagen alle vier Fehlversuche. Behoben (`Life`), in Runde 4 stimmte das Leben in jedem Kampf.
 - Ab Runde 5 laufen beide Clients auf dem PC statt bei GitHub, darum der niedrige Ping. Grim meldete vor dem Takt 213 bis 634 Sachen pro Sitzung, in Runde 5 und 6 noch 6 und 4, in Runde 7 waren es 17. Davon sind nur zwei `EntityPierce` gelesen, der Rest ist offen.
-- Warum Runde 7 schlechter war als Runde 6: Der einzige Unterschied war die Sperre für `EntityPierce`, und der Plan wusste nichts von ihr. Der Crystal stand, durfte aber nicht hochgehen, solange der Gegner davor war („Sprengen: Er ist noch im Weg“), und dann war er gelandet. Örtlich lagen zwei von vier Fehlversuchen daran. Seit dem 31. Dezember plant er nur Stellen, an denen das nicht passiert (`Planner.shields`). Ob das auch die Fehlversuche in Runde 7 waren, steht im Protokoll auf dem PC (`lauf3.log`), das ist noch nicht nachgesehen. Bei den Sprung-Runden kam außerdem ein dritter Spieler direkt dazu.
+- Warum Runde 7 schlechter war als Runde 6, ist nicht bewiesen. Es gibt zwei Kandidaten. Der erste ist die Uhr (siehe unten): Der erste Crystal trifft nur, wenn der Zeitpunkt auf den Tick genau stimmt, und in ganzen Ticks gerechnet hing das vom Zufall ab. Der zweite: Der einzige Unterschied zwischen beiden Runden war die Sperre für `EntityPierce`, und der Plan wusste nichts von ihr. Der Crystal stand, durfte aber nicht hochgehen, solange der Gegner davor war („Sprengen: Er ist noch im Weg“), und dann war er gelandet. Örtlich lagen zwei von vier Fehlversuchen daran. Seit dem 31. Dezember plant er nur Stellen, an denen das nicht passiert (`Planner.shields`). Ob das auch die Fehlversuche in Runde 7 waren, steht im Protokoll auf dem PC (`lauf3.log`), das ist noch nicht nachgesehen. Bei den Sprung-Runden kam außerdem ein dritter Spieler direkt dazu.
 - „0 Geisterblöcke“ zählte nur Blöcke. Crystals, die der Server noch hatte und der Client nicht mehr, wurden bis Runde 7 nicht gezählt. Seitdem stehen sie als „davon unsichtbar“ in jeder Zeile.
 - Der Ping ist jedes Mal anders, weil die Rechner von GitHub woanders stehen. Runden mit verschiedenem Ping darum nicht direkt vergleichen.
 
@@ -79,6 +79,19 @@ Zwei echte Clients, Schwierigkeit schwer, volle Netherite-Rüstung, Rückstoß-S
 - Eine Maus dreht nur in ganzen Schritten, je nach Empfindlichkeit. Seit dem 31. Dezember hält sich auch der Client daran (`Rot.notched`), der Blick ist dadurch bis zu einem halben Schritt neben dem Ziel.
 - Seit die Klicks am Anfang vom Tick kommen, zielte die Kamera einen Schritt zu weit voraus. Behoben (`Rot.lead`, `Rot.stride`).
 - Reicht die Zeit, klickt T-Tap immer erst einen Tick nach dem Hinschauen (`Planner.brief`). Am Prüfstand kostet das nichts: 70 von 100 mit drei Pops, ohne 71, dazu mit engerer Sichtlinie 73, je zwei Läufe, ein Lauf schwankt um 4.
+
+### Die Uhr (`Beat`)
+
+Nach dem Schlag ist der Gegner nur etwa vier Ticks lang höher als der Obsidian. Ist der Server beim ersten Crystal einen Tick weiter als gerechnet, steht er halb dahinter: 16 statt 26 Schaden, kein Pop. In ganzen Ticks gerechnet sprang die Laufzeit bei kurzem Ping zwischen null und eins, und in der Hälfte der Schüsse war es der falsche Tick. Darum misst `Beat` in Millisekunden:
+
+- Paper und alles, was darauf aufbaut, bearbeitet einen Klick sofort, wenn er ankommt, nicht erst am Anfang vom nächsten Tick (`MinecraftServer.pollTask`, am Server nachgemessen). Auf einen Treffer antwortet er auch sofort. Hin und zurück lässt sich darum direkt messen, auf etwa 3 ms genau. Nur Minecraft selbst (`vanilla`, `fabric`, `forge`) wartet seit 1.21.9 auf den nächsten Tick, das erkennt `Beat.queued` am Namen vom Server.
+- Stellen, Schwung und Bestätigungen verschickt der Server dagegen erst am Ende vom Tick. Wann sie ankommen, steht schon im Netz-Thread fest (`ConnectionMixin`), nicht erst beim nächsten Bild.
+- Wo der Gegner steht, hängt nur davon ab, wie viele Schritte von ihm der Server schon hat, wenn mein Treffer ankommt. `Trail` zählt darum seine Schritte und nicht mehr meine Ticks (`base`, `after`).
+- Wann seine Schritte ankommen, zeigt jede Explosion: Der Schwung danach passt nur zu einer einzigen Stelle (`Trail.place`). Jede Messung grenzt es auf 50 ms ein, mehrere zusammen auf ein paar (`Beat.Votes`). Genauso wird gemessen, ab welchem Schritt er auf einen Treffer reagiert.
+- Läuft etwas nicht gleichmäßig (`Beat.good`), gilt die alte Rechnung in ganzen Ticks. Am Prüfstand ist das immer so, denn da läuft die Zeit viel schneller. Die Uhr lässt sich also nur in echter Zeit prüfen, nicht mit `lauf.sh`.
+- Abschalten zum Vergleichen: `-Dallahclient.ohneuhr=true`. Nach jedem Crystal steht eine Zeile „Uhr:“ im Protokoll, mit `-Dallahclient.spur=true` zu jeder Meldung auch, wie gut sie gepasst hat.
+
+Nachmessen: `test/fern/messung/bauen.sh <Server-Ordner>` legt ein Plugin auf den eigenen Test-Server, das jeden Tick alle Stellen und jeden Schaden mitschreibt. `vergleich.py` stellt das neben die Rechnung vom Client. Der Test-Gegner braucht mindestens 60 Bilder pro Sekunde (`bilder2` im Plan): Mit 30 schickt er jeden zweiten Server-Tick zwei Schritte auf einmal, das macht ein echter Spieler nicht.
 
 ### Erst schauen, dann klicken
 

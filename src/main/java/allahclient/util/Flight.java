@@ -72,6 +72,10 @@ public final class Flight {
    private final int[] late = new int[MOST];
    /** So viele Ticks hat die letzte Wirkung gebraucht, die seit dem Anfang bei ihm ankam. Unter 0: keine. */
    int took = -1;
+   /** Dann ging zu ihm raus, was als Nächstes verschickt wird (Beat.leaves), und dasselbe für die letzte Wirkung, die bei ihm ankam. In when steht, bei welchem Schritt. */
+   double leaves = Double.NaN, left = Double.NaN;
+   long when;
+   private final double[] out = new double[MOST];
    /** Dasselbe noch einmal für den Fall, dass seine Pakete in der anderen Reihenfolge ankommen (nur bei Schlägen). */
    private final boolean[] two = new boolean[MOST];
    private final double[] ax = new double[MOST];
@@ -146,8 +150,10 @@ public final class Flight {
          this.ax[i] = o.ax[i];
          this.ay[i] = o.ay[i];
          this.az[i] = o.az[i];
+         this.out[i] = o.out[i];
       }
 
+      this.leaves = Double.NaN;
       this.swap = this.told = false;
       return this;
    }
@@ -235,6 +241,7 @@ public final class Flight {
          this.ax[i - 1] = this.ax[i];
          this.ay[i - 1] = this.ay[i];
          this.az[i - 1] = this.az[i];
+         this.out[i - 1] = this.out[i];
       }
 
       this.n--;
@@ -291,6 +298,7 @@ public final class Flight {
       this.ey[this.n] = y;
       this.ez[this.n] = z;
       this.two[this.n] = false;
+      this.out[this.n] = this.leaves;
       this.n++;
    }
 
@@ -326,11 +334,13 @@ public final class Flight {
             this.ax[keep] = this.ax[i];
             this.ay[keep] = this.ay[i];
             this.az[keep] = this.az[i];
+            this.out[keep] = this.out[i];
             keep++;
          } else if (!real) {
             continue;
          } else if (this.set[i]) {
             this.took = this.first ? this.age[i] + 1 : this.age[i];
+            this.left = this.out[i];
             boolean b = this.swap && this.two[i];
             this.told |= this.two[i];
             this.vx = b ? this.ax[i] : this.ex[i];
@@ -340,6 +350,7 @@ public final class Flight {
             this.restart();
          } else {
             this.took = this.first ? this.age[i] + 1 : this.age[i];
+            this.left = this.out[i];
             this.vx += this.ex[i];
             this.vy += this.ey[i];
             this.vz += this.ez[i];
