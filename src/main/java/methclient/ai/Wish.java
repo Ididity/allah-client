@@ -65,6 +65,12 @@ public final class Wish {
       return ASKS.contains(w.get(first)) || w.stream().anyMatch(NOT::contains);
    }
 
+   /** Der Name aus den n Wörtern ab a. Kleine Wörter am Rand gehören nicht dazu, die zählen nur, wenn er genau so heißt. */
+   static String span(List<String> w, int a, int n, Map<String, String> keys) {
+      String k = String.join("", w.subList(a, a + n));
+      return n == 1 && (ON.contains(k) || OFF.contains(k)) ? null : small(w.get(a)) || small(w.get(a + n - 1)) ? keys.get(k) : near(k, keys);
+   }
+
    /** Der Reihe nach: Namen (String), an und aus (Boolean) und unbekannte Wörter (Word). */
    private static List<Object> events(List<String> w, Collection<String> names) {
       Map<String, String> keys = new HashMap<>();
@@ -72,15 +78,17 @@ public final class Wish {
          keys.put(key(n), n);
       }
 
+      return events(w, keys);
+   }
+
+   private static List<Object> events(List<String> w, Map<String, String> keys) {
       boolean two = w.stream().anyMatch(t -> t.startsWith("schalt") || t.startsWith("stell") || t.startsWith("dreh"));
       List<Object> events = new ArrayList<>();
       for (int a = 0; a < w.size(); ) {
          int n = Math.min(5, w.size() - a);
          String hit = null;
          for (; n > 0 && hit == null; n--) {
-            String k = String.join("", w.subList(a, a + n));
-            // Kleine Wörter am Rand gehören nicht zum Namen, die zählen nur, wenn er genau so heißt
-            hit = n == 1 && (ON.contains(k) || OFF.contains(k)) ? null : small(w.get(a)) || small(w.get(a + n - 1)) ? keys.get(k) : near(k, keys);
+            hit = span(w, a, n, keys);
          }
 
          String t = w.get(a);
@@ -150,6 +158,16 @@ public final class Wish {
 
    /** Welche Module an oder aus sollen, in der gesagten Reihenfolge. Leer: Es war keine Bitte zum Schalten. */
    public static Map<String, Boolean> read(String text, Collection<String> names) {
+      Map<String, String> keys = new HashMap<>();
+      for (String n : names) {
+         keys.put(key(n), n);
+      }
+
+      return read(text, keys);
+   }
+
+   /** Mit mehreren Schreibweisen je Modul. */
+   static Map<String, Boolean> read(String text, Map<String, String> names) {
       Map<String, Boolean> out = new LinkedHashMap<>();
       List<String> w = words(text);
       if (w.isEmpty() || w.size() > 40 || other(w)) {

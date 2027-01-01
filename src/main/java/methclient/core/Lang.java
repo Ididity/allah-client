@@ -85,6 +85,11 @@ public final class Lang {
       }
    }
 
+   /** So heißt das auf Englisch, egal welche Sprache eingestellt ist. */
+   public static String english(String de) {
+      return EN.getOrDefault(de, de);
+   }
+
    public static String t(String de) {
       if (de != null && methclient.render.Theme.cyber()) {
          de = CYBER.getOrDefault(de, de);

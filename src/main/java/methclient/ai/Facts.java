@@ -38,11 +38,14 @@ public final class Facts {
       final Map<String, List<JsonObject>> recipes = new HashMap<>();
       final Map<String, String> de = new HashMap<>(), en = new HashMap<>();
       final Map<String, List<Integer>> keys = new HashMap<>();
+      /** Tiere und Monster nach Namen. */
+      final Map<String, String> mobs = new HashMap<>();
+      /** Was ein Block fallen lässt, und umgekehrt, woraus man etwas bekommt. */
+      final Map<String, Set<String>> drops = new HashMap<>(), from = new HashMap<>();
       final List<String> notes = new ArrayList<>();
    }
 
    private static final int WORDS = 5;
-   private static final String[] ENDS = {"ern", "en", "er", "em", "es", "e", "n", "s"};
    /** Wie Spieler die Sachen nennen, wenn sie nicht den Namen aus dem Spiel sagen. */
    private static final String[] ALIAS = {
       "goldapfel=golden_apple", "gapple=golden_apple", "golden apple=golden_apple", "notch apfel=enchanted_golden_apple", "op apfel=enchanted_golden_apple", "zauberapfel=enchanted_golden_apple", "end crystal=end_crystal", "crystal=end_crystal",
@@ -67,15 +70,8 @@ public final class Facts {
       return s.toLowerCase(Locale.ROOT).replace('ä', 'a').replace('ö', 'o').replace('ü', 'u').replace("ß", "ss").replace('é', 'e');
    }
 
-   /** Ohne Endung, damit Fackeln und Fackel gleich sind. */
    static String stem(String w) {
-      for (String e : ENDS) {
-         if (w.length() - e.length() >= 4 && w.endsWith(e)) {
-            return w.substring(0, w.length() - e.length());
-         }
-      }
-
-      return w;
+      return Book.stem(w);
    }
 
    static List<String> stems(String s) {
@@ -89,7 +85,7 @@ public final class Facts {
       return l;
    }
 
-   private static String key(String s) {
+   static String key(String s) {
       return String.join("", stems(s));
    }
 
@@ -117,6 +113,21 @@ public final class Facts {
             // dann eben ohne Rezepte
          }
 
+         for (Identifier id : BuiltInRegistries.ENTITY_TYPE.keySet()) {
+            for (Map<String, String> l : List.of(i.de, i.en)) {
+               String n = l.get("entity.minecraft." + id.getPath());
+               if (n != null && id.getNamespace().equals("minecraft")) {
+                  i.mobs.putIfAbsent(key(n), id.getPath());
+               }
+            }
+         }
+
+         try {
+            drops(i);
+         } catch (RuntimeException e) {
+            // dann kennt er nur die Blöcke selbst
+         }
+
          notes(i);
          index = i;
       }
@@ -138,7 +149,7 @@ public final class Facts {
             try (InputStreamReader in = new InputStreamReader(r.open(), StandardCharsets.UTF_8)) {
                JsonObject o = JsonParser.parseReader(in).getAsJsonObject();
                for (String k : o.keySet()) {
-                  if ((k.startsWith("item.minecraft.") || k.startsWith("block.minecraft.")) && k.indexOf('.', 16) < 0) {
+                  if ((k.startsWith("item.minecraft.") || k.startsWith("block.minecraft.") || k.startsWith("entity.minecraft.")) && k.indexOf('.', 17) < 0) {
                      to.put(k, o.get(k).getAsString());
                   }
                }
@@ -180,6 +191,87 @@ public final class Facts {
       for (List<JsonObject> l : i.recipes.values()) {
          l.sort(java.util.Comparator.comparingInt(o -> order(o) + (packed(o) ? 10 : 0)));
       }
+   }
+
+   private static void drops(Index i) {
+      files().listResources(PackType.SERVER_DATA, "minecraft", "loot_table/blocks", (id, s) -> {
+         JsonObject o = read(s);
+         if (o != null) {
+            String b = id.getPath().substring(id.getPath().lastIndexOf('/') + 1).replace(".json", "");
+            Set<String> l = new LinkedHashSet<>();
+            names(o, l);
+            i.drops.put(b, l);
+            for (String x : l) {
+               i.from.computeIfAbsent(x, k -> new LinkedHashSet<>()).add(b);
+            }
+         }
+      });
+   }
+
+   /** Alle Items, die irgendwo in dieser Beutetabelle stehen. */
+   private static void names(JsonElement e, Set<String> to) {
+      if (e.isJsonArray()) {
+         e.getAsJsonArray().forEach(x -> names(x, to));
+      } else if (e.isJsonObject()) {
+         JsonObject o = e.getAsJsonObject();
+         if (o.has("type") && o.has("name") && o.get("type").getAsString().endsWith("item") && o.get("name").isJsonPrimitive()) {
+            to.add(path(o.get("name").getAsString()));
+         }
+
+         o.entrySet().forEach(x -> names(x.getValue(), to));
+      }
+   }
+
+   /** Der Name aus dem Spiel oder wie ihn Spieler nennen, als id. null: gibt es nicht. */
+   static String id(String name) {
+      Hit h = index().names.get(key(name));
+      return h == null ? null : h.id;
+   }
+
+   static String mob(String name) {
+      return index().mobs.get(key(name));
+   }
+
+   static Set<String> drops(String block) {
+      return index().drops.getOrDefault(block, Set.of());
+   }
+
+   /** Aus welchen Blöcken man das bekommt. Nichts mit Inhalt, sonst wären bei Obsidian auch Enderkisten dabei. */
+   static Set<String> sources(String item) {
+      Set<String> l = new LinkedHashSet<>(index().from.getOrDefault(item, Set.of()));
+      l.removeIf(b -> {
+         Identifier id = Identifier.withDefaultNamespace(b);
+         return !BuiltInRegistries.BLOCK.containsKey(id) || BuiltInRegistries.BLOCK.getValue(id).defaultBlockState().hasBlockEntity();
+      });
+      return l;
+   }
+
+   /** Trägt ins Wörterbuch ein, was es an Items, Blöcken und Mobs gibt. */
+   static void fill(Book b) {
+      Index i = index();
+      i.names.forEach((k, h) -> b.items.put(k, h.id));
+      b.mobs.putAll(i.mobs);
+      i.recipes.forEach((id, l) -> {
+         if (l.stream().anyMatch(o -> (order(o) == 0 || order(o) == 2) && !packed(o))) {
+            b.craftable.add(id);
+         }
+      });
+      b.minable.addAll(i.from.keySet());
+      b.minable.addAll(i.drops.keySet());
+   }
+
+   /** Alle Rezepte für die Werkbank oder das Inventar, das einfachste zuerst. */
+   static List<JsonObject> crafts(String id) {
+      return index().recipes.getOrDefault(id, List.of()).stream().filter(o -> (order(o) == 0 || order(o) == 2) && !packed(o)).toList();
+   }
+
+   static String name(String id, boolean german) {
+      return name(index(), id, german);
+   }
+
+   /** Sind Namen und Rezepte schon eingelesen? */
+   public static boolean ready() {
+      return index != null;
    }
 
    private static String type(JsonObject o) {

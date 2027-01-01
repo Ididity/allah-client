@@ -179,6 +179,11 @@ public final class Ki extends Module {
       }));
    }
 
+   /** Ein Auftrag aus einem Makro oder einer Regel. */
+   public void order(String s) {
+      this.write(s);
+   }
+
    public void write(String s) {
       Voice.quiet();
       this.wake();

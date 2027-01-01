@@ -13,7 +13,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.gui.screens.Screen;
 
-/** Nur Bilder vom Aussehen, ohne Prüfungen: -Dprobe.look=titel,intro,menue,himmel,hud,schirme,cyber */
+/** Nur Bilder vom Aussehen, ohne Prüfungen: -Dprobe.look=titel,intro,menue,himmel,hud,schirme,spiele,cyber. namen schreibt das Wörterbuch für test/ki/OrdersTest */
 final class Look {
    private static final List<String> PARTS = Arrays.asList(System.getProperty("probe.look", "").split(","));
    private static int n;
@@ -68,6 +68,10 @@ final class Look {
    }
 
    static void before(ClientGameTestContext c) {
+      if (PARTS.contains("namen")) {
+         c.runOnClient(mc -> methclient.ai.KnownDump.write(java.nio.file.Path.of("namen.json")));
+      }
+
       if (PARTS.contains("cyber")) {
          c.runOnClient(mc -> setting("Menü und Design", "Stil", 1));
       }

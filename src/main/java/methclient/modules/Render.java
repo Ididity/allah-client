@@ -2091,7 +2091,24 @@ public final class Render {
          this.label.value = "";
       }
 
-      private void set(String n, BlockPos p) {
+      /** Die Namen aller gemerkten Orte. */
+      public static List<String> names() {
+         Render.Waypoints w = Modules.get(Render.Waypoints.class);
+         return w == null ? List.of() : w.points().stream().map(Render.Waypoints.Point::name).toList();
+      }
+
+      /** Ein gemerkter Ort, egal in welcher Welt. null: gibt es nicht. */
+      public static Render.Waypoints.Point find(String name) {
+         return Modules.get(Render.Waypoints.class).points().stream().filter(p -> p.name.equalsIgnoreCase(name)).reduce((a, b) -> b).orElse(null);
+      }
+
+      public static void forget(String name) {
+         Render.Waypoints w = Modules.get(Render.Waypoints.class);
+         w.list.ids.removeIf(s -> s.startsWith(name + ";"));
+         methclient.core.Config.markDirty();
+      }
+
+      public void set(String n, BlockPos p) {
          n = n.replace(';', ',');
          String name = n;
          this.list.ids.removeIf(s -> s.startsWith(name + ";"));

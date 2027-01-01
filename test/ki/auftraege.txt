@@ -1,0 +1,227 @@
+# Satz | das soll herauskommen. Leer: kein Auftrag, darüber redet sie nur. Mehrere Aufträge mit ; dazwischen
+Geh zu 100 64 -200|goto x=100 y=64 z=-200
+geh zu 100, 64, -200|goto x=100 y=64 z=-200
+lauf mal bitte nach 500 -300|goto x=500 z=-300
+Kannst du zu den Koordinaten x 12 y 70 z 30 gehen|
+Kannst du zu Koordinaten x 12 y 70 z 30 laufen?|
+go to 10 20|goto x=10 z=20
+walk to 10 64 20 please|goto x=10 y=64 z=20
+Geh 20 Blöcke nach Norden|step d=n n=20
+lauf 5 blöcke vor|step d=f n=5
+geh zehn Schritte zurück|step d=b n=10
+go forward 12 blocks|step d=f n=12
+geh ein Stück nach links|step d=l
+Geh nach Hause|togo p=home
+bring mich heim|togo p=home
+go home|togo p=home
+geh zurück zu meinem Todesort|togo p=death
+Geh zur Farm|togo p=Farm
+lauf zum Wegpunkt Farm|togo p=Farm
+geh zu Steve_99|toplayer p=Steve_99
+lauf zu steve|toplayer p=Steve_99
+geh zum nächsten Diamanterz|toblock b=#diamond
+Folge Steve_99|follow p=Steve_99
+folg mir mal dem steve|follow p=Steve_99
+lauf 1234 hinterher|follow p=1234
+follow the nearest player|follow
+Stopp|stop
+halt an|
+bleib stehen|stop
+hör auf damit|stop x=damit
+stop it|stop
+warte|stop
+Bau 20 Diamanten ab|mine b=#diamond n=20
+bau mir 20 Diamantenerz ab|mine b=diamond_ore n=20
+hol mir 10 Holz|mine b=#logs n=10
+hol mir bitte zwei Stacks Holz|mine b=#logs n=128
+Kannst du mir ein paar Steine besorgen|mine b=#stone n=3
+mine 5 iron|mine b=#iron n=5
+get me some wood|mine b=#logs
+farm mal Eisen|mine b=#iron
+sammel Kohle|mine b=#coal
+bau Obsidian ab|mine b=obsidian
+grab Sand ab|mine b=#sand
+such Diamanten|find b=#diamond
+Wo ist der nächste Spawner?|find b=spawner
+find me a diamond|find b=#diamond
+Crafte 4 Fackeln|craft i=torch n=4
+mach mir ein Bett|craft i=white_bed
+craft me a crafting table|craft i=crafting_table n=1
+stell mir 3 Werkbänke her|
+bau mir eine Werkbank|craft i=crafting_table n=1
+bau 10 Fackeln|craft i=torch n=10
+Nimm das Schwert|equip i=#sword
+nimm Obsidian in die Hand|equip i=obsidian
+halt mal ein Totem in die Nebenhand|offhand i=totem_of_undying
+pack ein totem in die linke hand|offhand i=totem_of_undying
+put a totem in my offhand|offhand i=totem_of_undying
+Platz 3|
+wechsel auf Slot 3|slot n=3
+wirf die Erde weg|drop i=#dirt
+schmeiß alle Steine raus|drop i=#stone
+wirf 10 Obsidian weg|drop i=obsidian n=10
+drop all dirt|drop i=#dirt
+wirf eine Perle|throw i=ender_pearl
+throw a pearl|throw i=ender_pearl
+Zieh deine Rüstung an|wear
+zieh die beste rüstung an|wear
+zieh die Elytra an|wear i=elytra
+Iss was|eat
+iss einen Goldapfel|eat i=#gapple
+eat something|eat
+heil dich|eat
+setz eine Werkbank hin|put i=crafting_table
+place obsidian|put i=obsidian
+Spring|jump
+spring mal|jump
+schleich|sneak on=1
+hör auf zu schleichen|sneak on=0
+dreh dich um|turn
+schau nach Norden|look d=n
+schau nach unten|look d=d
+dreh dich 90 Grad nach rechts|look d=r n=90
+schau Steve_99 an|look p=Steve_99
+schlag zu|hit
+rechtsklick|use
+Schreib hallo in den Chat|chat t=hallo
+schreib in den chat: Hallo, wie geht's euch?|chat t=Hallo, wie geht's euch?
+say hello everyone in chat|chat t=hello everyone
+Sag im Chat gg|chat t=gg
+schreib gg|chat t=gg
+schreib an Steve_99 komm mal her|msg p=Steve_99 t=komm mal her
+sag Steve_99 dass ich gleich komme|msg p=Steve_99 t=ich gleich komme
+/home|cmd t=home
+gib den Befehl spawn ein|cmd t=spawn
+führ den befehl /tpa Steve aus|cmd t=tpa Steve
+Schreib mir ein Gedicht|
+Stell einen Timer auf 5 Minuten|timer t=300
+timer 30 sekunden|timer t=30
+Erinner mich in 10 Minuten ans Essen|remind t=600 x=ans Essen
+erinner mich daran die Tiere zu füttern in einer halben Stunde|remind t=1800 x=die Tiere zu füttern
+weck mich in 90 sekunden|timer t=90
+remind me in 5 minutes to eat|remind t=300 x=to eat
+Mach Kill Aura an|switch Kill Aura=true
+Kill Aura aus|switch Kill Aura=false
+mach Fullbright an und Kill Aura aus|switch Fullbright=true Kill Aura=false
+turn on fullbright|switch Fullbright=true
+Totem an|switch Auto Totem=true
+Stell die Reichweite von Kill Aura auf 3,2|set m=Kill Aura s=Reichweite beim Schlagen v=3,2
+Kill Aura Reichweite 3.2|set m=Kill Aura s=Reichweite beim Schlagen v=3.2
+set kill aura range to 3.5|set m=Kill Aura s=Reichweite beim Schlagen v=3.5
+mach die Reichweite von Kill Aura größer|more m=Kill Aura s=Reichweite beim Schlagen w=+
+erhöh die Reichweite von Kill Aura um 0,5|more m=Kill Aura n=0.5 s=Reichweite beim Schlagen
+Stell Kill Aura auf schnell|level m=Kill Aura v=1
+Kill Aura auf Maximum|level m=Kill Aura v=2
+Leg Kill Aura auf R|bind k=82 m=Kill Aura
+leg Kill Aura auf die Taste 5|bind k=53 m=Kill Aura
+bind kill aura to f6|bind k=295 m=Kill Aura
+Taste G für Fullbright|bind k=71 m=Fullbright
+entfern die Taste von Kill Aura|unbind m=Kill Aura
+setz Kill Aura zurück|reset m=Kill Aura
+Was macht Kill Aura?|about m=Kill Aura
+was ist Surround|about m=Surround
+erklär mir Auto T-Tap|about m=Auto T-Tap
+öffne Kill Aura|open m=Kill Aura
+zeig mir die Einstellungen von ESP|open m=ESP
+Öffne das Menü|screen s=menu
+öffne das HUD|screen s=hud
+spiel Snake|screen s=Snake
+Welche Module sind an?|active
+what modules are on|active
+Lade Profil PvP|profile do=load v=PvP
+speicher das als Profil Test 1|profile do=save v=Test 1
+welche Profile gibt es|profile do=list
+Steve_99 ist mein Freund|friend do=add p=Steve_99
+füg Steve_99 als Freund hinzu|friend do=add p=Steve_99
+entfern Steve_99 von meinen Freunden|friend do=del p=Steve_99
+Wer sind meine Freunde|friend do=list
+wechsel auf den Cyber-Stil|style v=1
+nimm den Kristall Stil|style v=0
+mach das Menü rot|theme c=2
+stell den Client auf Englisch|lang v=2
+rede Englisch|lang v=2
+Mach es Nacht|time v=night
+Wo bin ich?|pos
+kannst du mir sagen wo ich bin|pos
+where am I|pos
+welches Biom ist das|biome
+Wie spät ist es|clock
+wie viel uhr ist es im spiel|clock
+Wie ist mein Ping|ping
+ping|ping
+wie viele tps hat der server|tps
+wie viele FPS habe ich|fps
+Wer ist online|online
+wer ist in der Nähe|near
+ist jemand in der Nähe|near
+wie viel Leben habe ich noch|health
+wie viel Leben hat Steve_99|health p=Steve_99
+was habe ich in der Hand|hand
+Wie gut ist meine Rüstung noch|armor
+Wie viele Totems habe ich noch?|count i=totem_of_undying
+habe ich noch Obsidian|count i=obsidian
+how many pearls do i have|count i=ender_pearl
+was ist das|target
+Was ist 64*9+12|calc v=588
+was ist 64 mal 9|calc v=576
+wie viel ist 100 geteilt durch 8|calc v=12.5
+rechne 3 + 4 * 2|calc v=11
+10% von 250|calc v=25
+Wie viele Stacks sind 1000|stacks n=1000
+nether koordinaten von 800 -1600|nether x=800 z=-1600
+Wirf eine Münze|coin
+Kopf oder Zahl|coin
+würfel|dice
+Zufallszahl zwischen 1 und 100|dice n=100
+Merk dir diesen Ort als Basis|save v=Basis
+das hier ist mein Zuhause|save v=home
+setz einen Wegpunkt namens Farm 2|save v=Farm 2
+Vergiss Farm|forget p=Farm
+welche Orte kennst du|places
+wie weit ist es zur Farm|far p=Farm
+wo ist Steve_99|whereis p=Steve_99
+Was kannst du alles?|help
+hilfe|help
+Hallo|hello
+hey methy|hello
+danke dir|thanks
+wie geht's dir|fine
+wer bist du|who
+erzähl mir einen witz|joke
+mach das rückgängig|undo
+nochmal|again
+was machst du gerade|doing
+Mach Kill Aura aus und geh nach Hause|switch Kill Aura=false; togo p=home
+Geh zu 100 200 und bau dann 10 Stein ab|goto x=100 z=200; mine b=#stone n=10
+Nimm Obsidian, geh zu 5 5 und spring|equip i=obsidian; goto x=5 z=5; jump
+Crafte 4 Fackeln und danach geh heim|craft i=torch n=4; togo p=home
+schreib brb in den chat und dann geh nach hause|chat t=brb; togo p=home
+go home and then eat something|togo p=home; eat
+Wenn ich unter 5 Herzen bin, iss einen Goldapfel|when cond=ich unter 5 Herzen bin do=iss einen Goldapfel if=health n=5
+Sag Bescheid, wenn jemand in die Nähe kommt|when cond=jemand in die Nähe kommt do= if=player
+wenn mein Inventar voll ist, geh nach Hause|when cond=mein Inventar voll ist do=geh nach Hause if=full
+if i have less than 3 totems tell me|when cond=i have less than 3 totems do= i=totem_of_undying if=less n=3
+iss was wenn ich hunger habe|when cond=ich hunger habe do=iss was if=food
+sobald es nacht wird, schreib /home|when cond=es nacht wird do=schreib /home if=night
+wenn Steve_99 kommt, mach Kill Aura an und schreib hi|when cond=Steve_99 kommt do=mach Kill Aura an und schreib hi if=player p=Steve_99
+Schreib alle 5 Minuten hallo in den Chat|every do=Schreib hallo in den Chat t=300
+Mach ein Makro auf R: nimm Obsidian, Rechtsklick, nimm Kristall, Rechtsklick, Linksklick|macro k=82 s=nimm Obsidian, Rechtsklick, nimm Kristall, Rechtsklick, Linksklick
+Wenn ich G drücke, dann spring und schlag zu|macro k=71 s=spring und schlag zu
+lösch Makro 2|macrodel n=2
+Wie baue ich eine Fackel?|
+Was ist die beste Rüstung?|
+Erzähl mir etwas über Minecraft|
+Wer hat Minecraft erfunden?|
+Wie viele Herzen hat ein Warden?|
+Warum ist der Himmel blau?|
+Was ist der beste Weg, um Diamanten zu finden?|
+Ich habe gestern 20 Diamanten gefunden|
+Mein Freund hat mich gekillt|
+Soll ich zu 100 200 gehen?|
+Mach Kill Aura nicht an|
+Ich gehe jetzt schlafen|
+Kannst du Deutsch?|
+Ist Fly erlaubt?|
+How do I make a bed?|
+Steve ist blöd|
+Das war knapp|
