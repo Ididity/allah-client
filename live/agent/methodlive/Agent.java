@@ -85,6 +85,11 @@ public final class Agent {
          return;
       }
 
+      // So hieß der Client bis 1.9.23. Beide zusammen im selben Spiel würden sich gegenseitig stören
+      if ("on".equals(System.getProperty("allah.live"))) {
+         throw new Stop("In diesem Spiel ist noch der Allah Client drin. Entferne ihn in seiner App, dann geht es hier");
+      }
+
       if (live == null) {
          load(dir, inst);
       }
@@ -189,7 +194,7 @@ public final class Agent {
             found = c.getClassLoader();
          } else if (n.startsWith("net.neoforged.") || n.startsWith("net.minecraftforge.") || n.startsWith("cpw.mods.") || n.startsWith("org.quiltmc.loader.")) {
             throw new Stop("Dieses Spiel läuft mit Forge, NeoForge oder Quilt. Das geht nicht, nur normales Minecraft und Fabric");
-         } else if (n.equals("methodclient.MethodClient")) {
+         } else if (n.equals("methodclient.MethodClient") || n.equals("allahclient.AllahClient") && System.getProperty("allah.live") == null) {
             throw new Stop("Der Client ist hier schon fest als Mod installiert. Entferne ihn und starte das Spiel einmal neu");
          } else if (n.equals("net.minecraft.class_310")) {
             names.add(n);

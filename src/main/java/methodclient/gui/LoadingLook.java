@@ -7,12 +7,13 @@ import methodclient.render.Hue;
 import methodclient.render.Icons;
 import methodclient.render.Pen;
 import methodclient.render.Theme;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** Malt den Ladebildschirm über das Mojang-Logo. */
 public final class LoadingLook {
    private static boolean broken;
+   private static float last;
+   private static boolean again;
 
    private LoadingLook() {
    }
@@ -23,14 +24,15 @@ public final class LoadingLook {
       }
 
       try {
-         Minecraft mc = Minecraft.getInstance();
          Draw d = new Draw(g, 1.0F, Draw.menuRatio());
          float p = Math.max(0.0F, Math.min(1.0F, progress));
          float cx = d.w / 2.0F;
          float cy = d.h / 2.0F;
          d.alpha = Math.max(0.0F, Math.min(1.0F, alpha));
-         // Beim Spielstart sind die Schriften noch nicht da
-         boolean fonts = mc.level != null || mc.gui.screen() != null;
+         // Beim ersten Laden, also beim Spielstart und gleich nach dem Injizieren, sind die eigenen Schriften noch nicht da. Erst ab dem zweiten gibt es Text
+         again |= p < last - 0.2F;
+         last = p;
+         boolean fonts = again;
          if (Theme.method()) {
             logo(d, p, fonts);
             d.end();

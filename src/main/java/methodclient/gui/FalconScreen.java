@@ -741,9 +741,9 @@ public final class FalconScreen extends Minigame.Game {
    private void falcon(float x, float y) {
       // Im Stil Method dunkel mit Schal in der gewählten Farbe, im Stil Allah braun mit rotem Schal
       int ink = Theme.pick(Hue.dark(this.pal[SAND_DARK], 0.5F), Theme.on(), 0xFF33201A);
-      int back = Theme.pick(Draw.mix(Theme.muted(), Theme.bg(), 0.42F), Draw.mix(Theme.bg(), Theme.on(), 0.34F), 0xFF8F5E36);
+      int back = Theme.pick(Draw.mix(Theme.muted(), Theme.bg(), 0.3F), Draw.mix(Theme.bg(), Theme.on(), 0.34F), 0xFF8F5E36);
       int pale = Theme.pick(Draw.mix(Theme.text(), Theme.second(), 0.16F), Draw.mix(Theme.bg(), Theme.on(), 0.72F), 0xFFF6E6C8);
-      int crown = Theme.pick(Draw.mix(Theme.muted(), Theme.bg(), 0.68F), Draw.mix(Theme.bg(), Theme.second(), 0.7F), 0xFF6E4528);
+      int crown = Theme.pick(Draw.mix(Theme.muted(), Theme.bg(), 0.62F), Draw.mix(Theme.bg(), Theme.second(), 0.7F), 0xFF6E4528);
       int cloth = Theme.pick(Theme.on(), Theme.second(), 0xFFD13F35);
       int horn = Theme.pick(Theme.second(), 0xFFEFF6FF, 0xFFF0B432);
       if (!Theme.sand()) {

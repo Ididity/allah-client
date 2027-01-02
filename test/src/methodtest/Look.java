@@ -120,6 +120,18 @@ final class Look {
       c.runOnClient(mc -> setting("Menü und Design", "Stil", i));
    }
 
+   private static void speed(ClientGameTestContext c, String what) {
+      c.waitTicks(30);
+      int sum = 0;
+
+      for (int i = 0; i < 3; i++) {
+         c.waitTicks(21);
+         sum += c.computeOnClient(mc -> mc.getFps());
+      }
+
+      System.out.println("[PROBE] TEMPO " + what + ": " + Math.round(sum / 3.0F) + " Bilder pro Sekunde");
+   }
+
    /** Der Ladebildschirm, angehalten bei einem bestimmten Stand. */
    private static final class Loading extends Screen {
       private final float p;
@@ -242,6 +254,39 @@ final class Look {
          for (int i = 0; i < 4; i++) {
             c.waitTicks(1);
             shot(c, "meldung" + i);
+         }
+      }
+
+      // Wie viel Bilder pro Sekunde kostet welcher Stil? Nur vergleichen, allein laufen lassen: Hier rechnet der Prozessor statt einer Grafikkarte
+      if (PARTS.contains("tempo")) {
+         c.runOnClient(mc -> {
+            mc.gui.setScreen(null);
+            mc.options.framerateLimit().set(260);
+            mc.options.enableVsync().set(false);
+         });
+         Module sky = Modules.ALL.stream().filter(m -> m.name.equals("Method-Himmel")).findFirst().orElseThrow();
+
+         for (int round = 0; round < 2; round++) {
+            for (int i = -1; i < 3; i++) {
+               int st = i;
+               c.runOnClient(mc -> {
+                  sky.set(st >= 0, false);
+                  if (st >= 0) {
+                     setting("Menü und Design", "Stil", st);
+                  }
+               });
+               speed(c, "Welt, " + (st < 0 ? "ohne Himmel" : methodclient.render.Theme.STYLES[st]));
+            }
+
+            for (int i = 0; i < 3; i++) {
+               int st = i;
+               c.runOnClient(mc -> {
+                  setting("Menü und Design", "Stil", st);
+                  mc.gui.setScreen(new ClickGui(null));
+               });
+               speed(c, "Menü, " + methodclient.render.Theme.STYLES[st]);
+               c.runOnClient(mc -> mc.gui.setScreen(null));
+            }
          }
       }
 
