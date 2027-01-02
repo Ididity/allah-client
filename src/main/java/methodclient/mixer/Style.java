@@ -1,4 +1,4 @@
-package de.itemmixer;
+package methodclient.mixer;
 
 import methodclient.render.Theme;
 import net.minecraft.client.Minecraft;

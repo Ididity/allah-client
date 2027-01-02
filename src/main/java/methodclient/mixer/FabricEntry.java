@@ -1,4 +1,4 @@
-package de.itemmixer;
+package methodclient.mixer;
 
 import com.mojang.blaze3d.platform.InputConstants.Type;
 import net.fabricmc.api.ClientModInitializer;

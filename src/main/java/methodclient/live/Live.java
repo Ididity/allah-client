@@ -8,8 +8,8 @@ import methodclient.core.Modules;
 import methodclient.core.ServerGate;
 import methodclient.gui.ConfirmScreen;
 import methodclient.util.Compat;
-import de.itemmixer.ItemMixer;
-import de.itemmixer.MixerScreen;
+import methodclient.mixer.ItemMixer;
+import methodclient.mixer.MixerScreen;
 import java.lang.invoke.MethodHandles;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
@@ -128,7 +128,7 @@ public final class Live {
          on = false;
          methodclient.util.LogClean.scrub();
          Screen s = mc.gui.screen();
-         if (s != null && (s.getClass().getName().startsWith("methodclient.") || s.getClass().getName().startsWith("de.itemmixer."))) {
+         if (s != null && s.getClass().getName().startsWith("methodclient.")) {
             mc.gui.setScreen(mc.level == null ? new TitleScreen() : null);
          }
 

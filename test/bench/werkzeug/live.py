@@ -5,6 +5,7 @@ d=f'{S}/live/{v}-{kind}'; shutil.rmtree(d,ignore_errors=True)
 for x in('mods','assets/indexes','natives','saves','shots'): os.makedirs(f'{d}/{x}')
 j=json.load(open(f'{S}/mc/{v}/version.json')); ai=j['assetIndex']['id']; open(f'{d}/assets/indexes/{ai}.json','w').write('{"objects":{}}')
 shutil.copytree(f'{S}/run/{v}/saves/New World',d+'/saves/welt'); o=f'{S}/run/{v}/options.txt'
+sys.path.insert(0,S+'/tools'); from friedlich import friedlich; friedlich(d+'/saves/welt')  # kampf stellt selbst auf schwer
 if os.path.exists(o): shutil.copy(o,d)
 if os.environ.get('KAMPF') and not os.environ.get('LANGSAM'):
     q=d+'/options.txt'; t=open(q).read() if os.path.exists(q) else ''; neu={'graphicsPreset':'"custom"','renderDistance':'2','simulationDistance':'5','maxFps':'260','enableVsync':'false','particles':'2','mipmapLevels':'0','pauseOnLostFocus':'false','renderClouds':'"false"','ao':'false','entityShadows':'false','inactivityFpsLimit':'"minimized"'}
@@ -37,6 +38,7 @@ def test(ph): subprocess.run([J25,'-cp',f'{S}/livetest/ta.jar','TA',str(g.pid),f
 try:
     while time.time()-T0<100 and 'joined the game' not in open(log).read() and g.poll() is None: time.sleep(.5)
     say('in der Welt' if 'joined the game' in open(log).read() else 'KEINE WELT'); time.sleep(8); shot('vorher')
+    'was slain by' in open(log).read() and say('FIGUR TOT vor der ersten Prüfung, der Lauf zählt nicht')
     att('status'); 
     if os.environ.get('KAMPF'):
         att('inject'); time.sleep(4); test('kampf'); shot('kampf'); att('eject'); time.sleep(3); test('off'); raise Genug

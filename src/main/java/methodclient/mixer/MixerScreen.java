@@ -1,4 +1,4 @@
-package de.itemmixer;
+package methodclient.mixer;
 
 import methodclient.core.Lang;
 import methodclient.util.Compat;

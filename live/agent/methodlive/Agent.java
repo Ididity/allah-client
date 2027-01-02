@@ -184,7 +184,15 @@ public final class Agent {
       live.getMethod(name, t).invoke(null, a);
    }
 
+   /** Nur ein Teil der Klassen kam ins Spiel. Java lädt jeden Namen nur einmal, darum hilft dann nur ein Neustart. */
+   private static boolean half;
+   private static final String RESTART = "Hier war schon ein anderer Client drin. Starte Minecraft einmal neu, dann geht es";
+
    private static void load(Path dir, Instrumentation inst) throws Throwable {
+      if (half) {
+         throw new Stop(RESTART);
+      }
+
       ClassLoader found = null;
       Set<String> names = new HashSet<>();
       for (Class<?> c : inst.getAllLoadedClasses()) {
@@ -247,9 +255,12 @@ public final class Agent {
 
       MethodHandle define = all.findVirtual(ClassLoader.class, "defineClass", MethodType.methodType(Class.class, String.class, byte[].class, int.class, int.class, ProtectionDomain.class));
       Set<String> done = new HashSet<>();
+      half = true;
       for (String n : cls.keySet()) {
          define(n, cls, done, define, found);
       }
+
+      half = false;
 
       game = found;
       jar = p;
@@ -267,7 +278,15 @@ public final class Agent {
             define(i, cls, done, h, l);
          }
 
-         Class<?> c = (Class<?>)h.invoke(l, n.replace('/', '.'), b, 0, b.length, (ProtectionDomain)null);
+         try {
+            Class<?> c = (Class<?>)h.invoke(l, n.replace('/', '.'), b, 0, b.length, (ProtectionDomain)null);
+         } catch (LinkageError e) {
+            if (String.valueOf(e.getMessage()).contains("duplicate")) {
+               throw new Stop(RESTART);
+            }
+
+            throw e;
+         }
       }
    }
 

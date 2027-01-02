@@ -1,4 +1,4 @@
-package de.itemmixer;
+package methodclient.mixer;
 
 import methodclient.util.Compat;
 import com.google.gson.JsonElement;

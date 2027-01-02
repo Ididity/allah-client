@@ -1,4 +1,4 @@
-package de.itemmixer;
+package methodclient.mixer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;

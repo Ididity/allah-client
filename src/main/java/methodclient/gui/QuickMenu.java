@@ -11,7 +11,7 @@ import methodclient.render.Icons;
 import methodclient.render.Path;
 import methodclient.render.Theme;
 import methodclient.util.Favorites;
-import de.itemmixer.MixerScreen;
+import methodclient.mixer.MixerScreen;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;

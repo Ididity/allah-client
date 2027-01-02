@@ -1,4 +1,4 @@
-package de.itemmixer;
+package methodclient.mixer;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;

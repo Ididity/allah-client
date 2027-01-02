@@ -79,6 +79,36 @@ final class Look {
 
       c.waitTicks(3);
 
+      // Jeder Text in jedem Stil: Fehlt irgendwo das Englische?
+      if (PARTS.contains("worte")) {
+         c.runOnClient(mc -> {
+            methodclient.core.Lang.MISSING.clear();
+            setting("Menü und Design", "Sprache", 2);
+
+            for (int i = 0; i < 3; i++) {
+               setting("Menü und Design", "Stil", i);
+
+               for (Module m : Modules.ALL) {
+                  m.title();
+                  m.text();
+
+                  for (Setting q : java.util.stream.Stream.concat(m.settings.stream(), m.general.stream()).toList()) {
+                     q.title();
+                     methodclient.core.Lang.t(q.desc);
+                     if (q instanceof Setting.Mode o) {
+                        for (String t : o.options) {
+                           methodclient.core.Lang.t(t);
+                        }
+                     }
+                  }
+               }
+            }
+
+            System.out.println("[PROBE] OHNE ENGLISCH " + methodclient.core.Lang.MISSING.size() + ": " + String.join(" | ", methodclient.core.Lang.MISSING));
+            setting("Menü und Design", "Stil", 0);
+         });
+      }
+
       if (PARTS.contains("tempo")) {
          for (int i = 0; i < 6; i++) {
             style(c, i % 3);

@@ -12,7 +12,7 @@ import methodclient.gui.LoadingLook;
 import methodclient.gui.QuickMenu;
 import methodclient.gui.SkyScreen;
 import methodclient.modules.Client;
-import de.itemmixer.MixerScreen;
+import methodclient.mixer.MixerScreen;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;

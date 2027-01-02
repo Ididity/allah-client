@@ -12,7 +12,7 @@
   "entrypoints": {
     "client": [
       "methodclient.FabricEntry",
-      "de.itemmixer.FabricEntry"
+      "methodclient.mixer.FabricEntry"
     ]
   },
   "mixins": [
