@@ -206,8 +206,8 @@ public class QuickMenu extends UiScreen {
       this.d.text(Theme.brand(), x + 28.0F, cy, N, Theme.head());
       float at = x + 38.0F + this.d.width(Theme.brand(), N);
       float vw = this.d.width(MethodClient.VERSION, S) + 14.0F;
-      this.d.round(at, cy - 8.0F, vw, 16.0F, 5.0F, Theme.on());
-      this.d.text(MethodClient.VERSION, at + vw / 2.0F, cy, S, Theme.ink(), 0.5F);
+      this.d.round(at, cy - 8.0F, vw, 16.0F, 5.0F, Theme.method() ? Theme.plate() : Theme.on());
+      this.d.text(MethodClient.VERSION, at + vw / 2.0F, cy, S, Theme.method() ? Theme.onPlate() : Theme.ink(), 0.5F);
       at += vw + 8.0F;
       String where = mc.level == null ? Lang.t("Hauptmenü") : mc.getCurrentServer() == null ? Lang.t("Einzelspieler") : mc.getCurrentServer().name;
       where = this.d.clip(where, 110.0F, S);
@@ -220,8 +220,14 @@ public class QuickMenu extends UiScreen {
       float bw = this.d.width(all, B) + 22.0F;
       float bx = x + w - bw;
       boolean over = this.hover(bx, y, bw, 26.0F);
-      this.d.roundV(bx, y, bw, 26.0F, 6.0F, over ? Theme.head() : Theme.on(), Draw.mix(Theme.on(), -16777216, 0.18F));
-      this.d.text(all, bx + bw / 2.0F, cy, B, Theme.ink(), 0.5F);
+      int ink = Theme.ink();
+      if (Theme.method()) {
+         ink = this.lead(bx, y, bw, 26.0F, 6.0F, over);
+      } else {
+         this.d.roundV(bx, y, bw, 26.0F, 6.0F, over ? Theme.head() : Theme.on(), Draw.mix(Theme.on(), -16777216, 0.18F));
+      }
+
+      this.d.text(all, bx + bw / 2.0F, cy, B, ink, 0.5F);
       this.click(bx, y, bw, 26.0F, (b, p, q) -> {
          sound(1.0F);
          mc.gui.setScreen(new ClickGui(this));

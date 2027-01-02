@@ -75,7 +75,9 @@ public final class Minigame {
             this.d.alpha = a * 0.4F;
          }
 
-         if (gold) {
+         if (gold && Theme.method()) {
+            this.d.text(t, x + w / 2.0F, y + 12.5F, Draw.Font.BOLD, this.lead(x, y, w, 24.0F, 6.0F, h), 0.5F);
+         } else if (gold) {
             this.d.round(x, y, w, 24.0F, 6.0F, Draw.mix(Theme.on(), -1, h ? 0.6F : 0.5F));
             this.d.text(t, x + w / 2.0F, y + 12.5F, Draw.Font.BOLD, Theme.ink(), 0.5F);
          } else {

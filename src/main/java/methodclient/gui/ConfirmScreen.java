@@ -67,14 +67,20 @@ public class ConfirmScreen extends UiScreen {
 
    private void button(float x, float y, float w, String t, boolean gold, Runnable r) {
       boolean h = this.hover(x, y, w, 23.0F);
+      int ink = gold ? Theme.ink() : Theme.text();
       if (gold) {
          this.d.glow(x + 2.0F, y + 2.0F, w - 4.0F, 19.0F, 5.0F, 9.0F, Draw.fade(Theme.on(), h ? 0.5F : 0.28F));
+      }
+
+      if (gold && Theme.method()) {
+         ink = this.lead(x, y, w, 23.0F, 5.0F, h);
+      } else if (gold) {
          this.d.roundV(x, y, w, 23.0F, 5.0F, Draw.mix(Theme.on(), -1, h ? 0.62F : 0.5F), Draw.mix(Theme.on(), -16777216, 0.12F));
       } else {
          this.d.round(x, y, w, 23.0F, 5.0F, h ? Draw.mix(Theme.field(), Theme.on(), 0.16F) : Theme.field());
       }
 
-      this.d.text(t, x + w / 2.0F, y + 11.9F, Draw.Font.BOLD, gold ? Theme.ink() : Theme.text(), 0.5F);
+      this.d.text(t, x + w / 2.0F, y + 11.9F, Draw.Font.BOLD, ink, 0.5F);
       this.click(x, y, w, 23.0F, (b, p, q) -> {
          sound(1.0F);
          r.run();

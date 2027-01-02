@@ -298,13 +298,16 @@ public class HudEditor extends UiScreen {
 
    private void knob(float x, float y, float w, String t, int kind, Runnable r) {
       boolean hv = this.hover(x, y, w, 19.0F);
-      if (kind == 2) {
+      int ink = kind == 0 ? Theme.text() : Theme.ink();
+      if (kind == 2 && Theme.method()) {
+         ink = this.lead(x, y, w, 19.0F, 4.4F, hv);
+      } else if (kind == 2) {
          this.d.roundV(x, y, w, 19.0F, 4.4F, Draw.mix(Theme.on(), -1, hv ? 0.62F : 0.5F), Draw.mix(Theme.on(), -16777216, 0.12F));
       } else {
          this.d.round(x, y, w, 19.0F, 4.4F, kind == 1 ? Theme.second() : (hv ? Draw.mix(Theme.field(), Theme.on(), 0.16F) : Theme.field()));
       }
 
-      this.d.text(t, x + w / 2.0F, y + 9.9F, Draw.Font.BOLD, kind == 0 ? Theme.text() : Theme.ink(), 0.5F);
+      this.d.text(t, x + w / 2.0F, y + 9.9F, Draw.Font.BOLD, ink, 0.5F);
       this.click(x, y, w, 19.0F, (b, p, q) -> {
          sound(1.0F);
          r.run();

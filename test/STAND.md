@@ -1,10 +1,35 @@
 # Stand für das nächste Mal
 
-Stand 1. Januar. Online ist 1.9.23 vom Allah Client: 1.9.22 und dazu das Minispiel Falkenflug. Der Quellcode dazu liegt auf dem Zweig `allah-1.9`, die fertigen Dateien in `dist/` auf `main`, denn da sucht die App nach Updates. Neue Fassungen vom Allah Client darum auf `allah-1.9` bauen und nur `dist/` nach `main` übernehmen.
+Stand 2. Januar. Online ist 1.9.23 vom Allah Client: 1.9.22 und dazu das Minispiel Falkenflug. Der Quellcode dazu liegt auf dem Zweig `allah-1.9`, die fertigen Dateien in `dist/` auf `main`, denn da sucht die App nach Updates. Neue Fassungen vom Allah Client darum auf `allah-1.9` bauen und nur `dist/` nach `main` übernehmen.
 
-Auf `main` liegt der Umbau zum Meth Client (2.0.0, noch nicht online). **Pause, bis der Nutzer sagt, dass es weitergeht.** Fertig sind der neue Name und das neue Aussehen im Spiel. Offen: Methy soll Aufträge ausführen (halbfertig auf dem Zweig `methy-geparkt`: 197 von 226 Testsätzen versteht sie schon), das Aussehen der App, die weichere Kamera und Auto Fullbox an der Kante. Falkenflug fehlt hier noch: Commit 9db962c vom Zweig `allah-1.9` mit umbenannten Paketen übernehmen.
+Auf `main` liegt der Umbau zum **Method Client** (2.0.0, noch nicht online). Online geht er erst, wenn der Nutzer das sagt. Bis dahin beschreibt auch die README noch den Allah Client.
 
-Falkenflug: Die Regeln stehen in `gui/Flight.java` ohne Minecraft, gemalt wird in `gui/FalconScreen.java`. `test/spiel/FlightTest.java` beweist mit einer Suche, dass jede Strecke zu schaffen ist. Bilder von allen Tageszeiten in beiden Stilen: `-Dprobe.flug=true`.
+### Method Client 2.0.0
+
+Gewünscht am 2. Januar: Name „Method Client“, neues Aussehen im Orange vom Logo (genau `#6D3301`), ein Farbwechsler, der alles mitfärbt, und das alte Aussehen zum Zurückschalten. Dazu Falkenflug reparieren und umbenennen. Die KI heißt Methy. **Alles andere ruht, bis der Nutzer es sagt:** Methy soll Aufträge ausführen (halbfertig auf dem Zweig `methy-geparkt`: 197 von 226 Testsätzen versteht sie schon), weichere Kamera, Auto Fullbox an der Kante, Paket-Werkzeuge.
+
+- Drei Stile, umschalten unter Menü und Design, unten rechts im großen Menü oder in der `#`-Übersicht: „Method“ (neu, Voreinstellung), „Cyber (Neon)“ und „Allah (Wüste)“ wie in 1.9.23. Wer vorher die Wüste hatte, startet mit dem neuen Aussehen.
+- Farben: `render/Hue` rechnet alles aus der einen gewählten Farbe aus (Helligkeit, Sattheit, Farbton getrennt, OKLCH). `Theme.plate()` ist die Farbe selbst, `Theme.on()` die helle Hauptfarbe dazu. Was für Eis gemischt ist, dreht `Theme.ice` in den Ton. Acht Farben zum Anklicken, dazu eine eigene, auch als Regenbogen.
+- Texte, die nur in einem Stil stimmen, übersetzt `core/Lang` (Listen `CYBER` und `SAND`). Im Quellcode stehen die Namen vom Stil Method.
+- Die Landschaften: `gui/CrystalScene`, `CyberScene`, `DesertScene` für Start, Beitreten und Hintergrund, `render/CrystalDome`, `CyberDome`, `DesertDome` für den Himmel, `gui/CrystalFlight` für Flappy Falke.
+- Der Client schreibt Stil und Farbe nach `~/.method-client/stil.txt` (`method #6D3301`, `method regenbogen`, `cyber` oder `wueste`), und die App zeichnet sich danach (`injector/hue.go`, `head.go`). Das Logo ist eine eigene Handschrift aus Strichen, im Client `render/Pen`, in der App `injector/pen`.
+- Alte Einstellungen vom Allah Client übernimmt `core/Umzug` beim ersten Start, der alte Ordner bleibt liegen.
+- Die neue App fragt `dist/method.json`, die alte `dist/version.json`. Beim Veröffentlichen müssen beide auf dieselbe EXE zeigen, damit auch der alte Allah Client das Update findet.
+
+Flappy Falke (früher Falkenflug): Die Regeln stehen in `gui/Flight.java` ohne Minecraft, gemalt wird in `gui/FalconScreen.java`. `test/spiel/FlightTest.java` beweist mit einer Suche, dass jede Strecke zu schaffen ist (dauert einige Minuten). `-Dprobe.flug=true` startet das Spiel im Startbildschirm aus dem Menü heraus, spielt alle Tageszeiten und macht Bilder in jedem Stil. Der Fehler in 1.9.23: Minispiele gingen nur auf, wenn man schon in einer Welt war. Im Startbildschirm sprang nur der Schalter um. Jetzt öffnen sie sofort (`Module.opens`), und in der Liste steht ein Startknopf statt eines Schalters.
+
+#### Text für die README beim Veröffentlichen
+
+Überschrift „Method Client“, `dist/MethodInjector.exe`, Reiter „MethodAFK“, Ordner `%LOCALAPPDATA%\Programs\Method Client`, in „Startbildschirm“ und „Weitere Module“ die Namen aus dem neuen Stil. Dazu:
+
+> ## Neu in 2.0.0
+>
+> - Aus dem Allah Client wird der Method Client, mit neuem Logo und neuem Aussehen: geschliffene Kristalle statt Wüste, im Menü, in allen Anzeigen, im Startbildschirm, am Himmel und in der App
+> - Farbwechsler: Unten links im großen Menü auf „Farbe“ klicken. Es gibt acht Farben zum Anklicken, dazu eine eigene und einen Regenbogen. Der ganze Client richtet sich sofort danach, auch der Himmel, die Landschaft und die App
+> - Das alte Aussehen ist noch da: unten rechts im großen Menü durchschalten zwischen „Method“, „Cyber“ und „Allah“
+> - Neue Animationen: Beim Laden schreibt sich das Logo von selbst, beim Start und beim Beitreten setzt sich METHOD aus Splittern zusammen, Meldungen kommen mit einem Stein, der sich dreht
+> - „Falkenflug“ heißt jetzt „Flappy Falke“, hat ein größeres Feld und in jedem Stil eine eigene Welt. Behoben: Im Startbildschirm ging das Spiel gar nicht auf, nur der Schalter sprang um. Das betraf alle Minispiele. Jetzt haben sie einen Startknopf und gehen überall sofort auf, mit Esc geht es zurück ins Menü. Der Rekord bleibt
+> - Einstellungen, Favoriten, Freunde und Konten vom Allah Client werden beim ersten Start übernommen
 
 ## Was noch offen ist
 

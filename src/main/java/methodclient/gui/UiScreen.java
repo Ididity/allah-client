@@ -99,6 +99,14 @@ public abstract class UiScreen extends Screen {
       return 1.0F - t * t * t;
    }
 
+   /** Der wichtigste Knopf im Stil Method: ein Feld in der gewählten Farbe mit hellem Rand. Gibt die Farbe für die Schrift zurück. */
+   protected int lead(float x, float y, float w, float h, float r, boolean over) {
+      int a = Theme.plate(), low = Draw.mix(a, Theme.on(), over ? 0.34F : 0.12F);
+      this.d.roundV(x, y, w, h, r, Draw.mix(a, Theme.on(), over ? 0.52F : 0.3F), low);
+      this.d.border(x + 0.4F, y + 0.4F, w - 0.8F, h - 0.8F, r, 0.8F, Draw.fade(Theme.on(), over ? 1.0F : 0.65F));
+      return Theme.on(low);
+   }
+
    protected boolean hover(float x, float y, float w, float h) {
       return !this.covered && !(this.mx < x) && !(this.my < y) && !(this.mx >= x + w) && !(this.my >= y + h)
          ? this.clip == null || this.mx >= this.clip[0] && this.my >= this.clip[1] && this.mx < this.clip[2] && this.my < this.clip[3]

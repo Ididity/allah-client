@@ -80,8 +80,14 @@ public class AiScreen extends UiScreen {
 
    private boolean button(float x, float y, float w, String t, boolean gold, Runnable r) {
       boolean h = this.hover(x, y, w, 26.0F);
-      this.d.round(x, y, w, 26.0F, 6.0F, gold ? Draw.mix(Theme.on(), -1, h ? 0.35F : 0.15F) : (h ? Draw.mix(Theme.field(), Theme.on(), 0.16F) : Theme.field()));
-      this.d.text(t, x + w / 2.0F, y + 13.5F, Draw.Font.BOLD, gold ? Theme.ink() : Theme.text(), 0.5F);
+      int ink = gold ? Theme.ink() : Theme.text();
+      if (gold && Theme.method()) {
+         ink = this.lead(x, y, w, 26.0F, 6.0F, h);
+      } else {
+         this.d.round(x, y, w, 26.0F, 6.0F, gold ? Draw.mix(Theme.on(), -1, h ? 0.35F : 0.15F) : (h ? Draw.mix(Theme.field(), Theme.on(), 0.16F) : Theme.field()));
+      }
+
+      this.d.text(t, x + w / 2.0F, y + 13.5F, Draw.Font.BOLD, ink, 0.5F);
       this.click(x, y, w, 26.0F, (b, p, q) -> {
          sound(1.0F);
          r.run();
