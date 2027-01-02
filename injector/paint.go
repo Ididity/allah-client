@@ -173,6 +173,20 @@ func fade(c color.RGBA, a float64) color.RGBA {
 	return color.RGBA{f(c.R), f(c.G), f(c.B), uint8(a*255 + .5)}
 }
 
+// orb ist ein weiches Licht, in der Mitte mit der Stärke a und zum Rand hin immer schwächer.
+func (p *paint) orb(x, y, r float64, c color.RGBA, a float64) {
+	b := image.Rect(int((x-r)*p.s), int((y-r)*p.s), int((x+r)*p.s)+1, int((y+r)*p.s)+1).Intersect(p.img.Bounds())
+	for py := b.Min.Y; py < b.Max.Y; py++ {
+		for px := b.Min.X; px < b.Max.X; px++ {
+			d := 1 - math.Hypot((float64(px)+.5)/p.s-x, (float64(py)+.5)/p.s-y)/r
+			if d <= 0 {
+				continue
+			}
+			p.img.SetRGBA(px, py, mix(p.img.RGBAAt(px, py), c, a*d*d*(3-2*d)))
+		}
+	}
+}
+
 func (p *paint) poly(c color.RGBA, pts ...[2]float64) { p.polyOf(image.NewUniform(c), pts...) }
 
 // polyV: oben die eine Farbe, unten die andere.

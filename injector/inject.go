@@ -52,8 +52,7 @@ func unpack() (string, error) {
 			return "", err
 		}
 	}
-	// So hieß der Ordner, als der Client noch anders hieß. Geht erst weg, wenn kein Spiel die alten Dateien mehr benutzt
-	os.RemoveAll(filepath.Join(filepath.Dir(base), "AllahInjector"))
+	// Den Ordner AllahInjector daneben fasst die App nicht an: Die alte App soll neben dieser weiterlaufen können
 	old, _ := os.ReadDir(base)
 	for _, e := range old {
 		if i, err := e.Info(); err == nil && strings.HasPrefix(e.Name(), "app-") && time.Since(i.ModTime()) > 7*24*time.Hour {

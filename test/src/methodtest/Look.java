@@ -79,6 +79,15 @@ final class Look {
 
       c.waitTicks(3);
 
+      if (PARTS.contains("tempo")) {
+         for (int i = 0; i < 6; i++) {
+            style(c, i % 3);
+            speed(c, "Startbildschirm, " + methodclient.render.Theme.STYLES[i % 3]);
+         }
+
+         style(c, 0);
+      }
+
       if (PARTS.contains("bunt")) {
          // Der Startbildschirm in allen Farben
          for (int i = 0; i < 8; i++) {

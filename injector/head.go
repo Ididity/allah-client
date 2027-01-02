@@ -85,10 +85,7 @@ func crystals(p *paint, w float64, s skin, grow float64) {
 	p.gradient(0, 150, high, low)
 	sky := func(y float64) color.RGBA { return mix(high, low, y/150) }
 	glow := s.shade(.6, .15)
-	for i := 0; i < 30; i++ {
-		r := 168 - float64(i)*5.4
-		p.round(w-170-r, 126-r, 2*r, 2*r, r, fade(glow, .024*ease(grow*1.4)))
-	}
+	p.orb(w-170, 126, 190, glow, .62*ease(grow*1.4))
 	// Die Sonne mit ihrem Ring, wie im Himmel vom Client
 	sx, sy := w-76, 44.0
 	p.round(sx-25, sy-25, 50, 50, 25, mix(sky(sy), s.shade(.8, .1), .4))
