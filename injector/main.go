@@ -127,8 +127,18 @@ func serve(app *App, noOpen bool) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(b)
 	}))
+	// Die Schriften sind öffentlich, dafür braucht es kein Zeichen
+	mux.HandleFunc("/font/{name}", func(w http.ResponseWriter, r *http.Request) {
+		b, err := fonts.ReadFile("font/" + r.PathValue("name"))
+		if err != nil || r.Host != host {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "font/ttf")
+		w.Write(b)
+	})
 	mux.HandleFunc("/scan", guard(func(w http.ResponseWriter, r *http.Request) {
-		reply(w, map[string]any{"games": app.Scan(), "supported": supported(), "old": app.Old()}, nil)
+		reply(w, map[string]any{"games": app.Scan(), "supported": supported(), "old": app.Old(), "look": readSkin().web()}, nil)
 	}))
 	mux.HandleFunc("/inject", action(func(pid int) (string, error) { return app.Do("inject", pid) }))
 	mux.HandleFunc("/eject", action(func(pid int) (string, error) { return app.Do("eject", pid) }))

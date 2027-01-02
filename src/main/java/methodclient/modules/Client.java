@@ -692,19 +692,28 @@ public final class Client {
                float out = Math.min(1.0F, ((float)life - t) / 260.0F);
                float a = Math.max(0.0F, Math.min(in, out));
                a = 1.0F - (1.0F - a) * (1.0F - a) * (1.0F - a);
-               float w = Math.max(this.width.f(), Math.max(d.width(e.title, Draw.Font.NAME), d.width(e.text, Draw.Font.BODY)) + 34.0F);
+               float w = Math.max(this.width.f(), Math.max(d.width(e.title, Draw.Font.NAME), d.width(e.text, Draw.Font.BODY)) + (Theme.method() ? 42.0F : 34.0F));
                float x = this.place.is(2) ? (dw - w) / 2.0F : (this.place.is(3) ? -w + (w + 9.0F) * a : dw - (w + 9.0F) * a);
                float old = d.alpha;
                d.alpha = a;
                d.glow(x + 2.0F, y + 2.0F, w - 4.0F, 29.0F, 5.0F, 9.0F, 1879048192);
                d.roundV(x, y, w, 33.0F, 5.0F, Draw.fade(Theme.bg(), 0.96F), Draw.fade(Theme.deep(), 0.96F));
+               if (Theme.method()) {
+                  blade(d, x, y, w, t, e.color);
+               }
+
                d.frame(x + 0.6F, y + 0.6F, w - 1.2F, 31.8F, 5.0F, 1.0F, 0.85F);
-               d.orb(x + 13.0F, y + 16.5F, 12.0F, Draw.fade(e.color, 0.35F));
-               d.pearl(x + 13.0F, y + 16.5F, 3.6F, e.color);
-               d.text(e.title, x + 25.0F, y + 11.0F, Draw.Font.NAME, Theme.head());
-               d.text(e.text, x + 25.0F, y + 22.5F, Draw.Font.BODY, Theme.muted());
+               float left = Theme.method() ? 32.0F : 25.0F;
+               if (!Theme.method()) {
+                  d.orb(x + 13.0F, y + 16.5F, 12.0F, Draw.fade(e.color, 0.35F));
+                  d.pearl(x + 13.0F, y + 16.5F, 3.6F, e.color);
+               }
+
+               d.text(e.title, x + left, y + 11.0F, Draw.Font.NAME, Theme.head());
+               d.text(e.text, x + left, y + 22.5F, Draw.Font.BODY, Theme.muted());
                if (this.line.value) {
-                  d.rect(x + 8.0F, y + 30.2F, (w - 16.0F) * Math.max(0.0F, 1.0F - t / (float)life), 0.9F, Draw.fade(e.color, 0.8F));
+                  float from = Theme.method() ? 22.0F : 8.0F;
+                  d.rect(x + from, y + 30.2F, (w - from - 8.0F) * Math.max(0.0F, 1.0F - t / (float)life), 0.9F, Draw.fade(e.color, 0.8F));
                }
 
                d.alpha = old;
@@ -714,6 +723,28 @@ public final class Client {
             if (s != 1.0F) {
                d.unzoom(s);
             }
+         }
+      }
+   }
+
+   /** Meldung im Stil Method: links ein Feld in der gewählten Farbe, darauf ein Stein, der sich beim Erscheinen einmal dreht. Danach läuft ein Glanz darüber. */
+   private static void blade(Draw d, float x, float y, float w, float t, int c) {
+      int a = Draw.mix(Theme.plate(), Theme.on(), 0.18F), b = Theme.plate();
+      d.quad(x + 5.0F, y, a, x + 26.0F, y, a, x + 19.0F, y + 33.0F, b, x + 5.0F, y + 33.0F, b);
+      d.quad(x, y + 5.0F, a, x + 5.0F, y, a, x + 5.0F, y + 33.0F, b, x, y + 28.0F, b);
+      d.line(x + 26.0F, y, x + 19.0F, y + 33.0F, 0.9F, Draw.fade(Theme.on(), 0.8F), Draw.fade(Theme.on(), 0.3F));
+      float turn = Math.min(1.0F, t / 620.0F);
+      float flat = Math.max(0.16F, Math.abs((float)Math.cos((1.0F - turn) * (1.0F - turn) * Math.PI * 1.5)));
+      d.orb(x + 11.4F, y + 16.5F, 13.0F, Draw.fade(c, 0.34F));
+      d.gem(x + 11.4F, y + 16.5F, 5.2F * flat, 7.0F, c);
+      float run = (t - 180.0F) / 560.0F;
+      if (run > 0.0F && run < 1.0F) {
+         float at = x + 24.0F + (w + 30.0F) * run;
+         int shine = Draw.fade(Theme.facet(0.95F), 0.2F * (float)Math.sin(run * Math.PI)), none = shine & 0xFFFFFF;
+         float l = Math.max(x + 26.0F, at - 42.0F), m = Math.max(x + 26.0F, Math.min(x + w - 1.0F, at)), r = Math.min(x + w - 1.0F, at + 9.0F);
+         d.quad(l, y + 1.0F, none, Math.max(x + 20.0F, l - 7.0F), y + 32.0F, none, Math.max(x + 20.0F, m - 7.0F), y + 32.0F, shine, m, y + 1.0F, shine);
+         if (r > m) {
+            d.quad(m, y + 1.0F, shine, m - 7.0F, y + 32.0F, shine, r - 7.0F, y + 32.0F, none, r, y + 1.0F, none);
          }
       }
    }

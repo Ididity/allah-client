@@ -1,14 +1,15 @@
 <!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Method Client Injector</title>
 <style>
-:root{--bg:#120d09;--card:#1d150e;--line:#5a4125;--gold:#eebf73;--text:#f3e6d2;--dim:#b39a7b;--bad:#ff8f7a;--good:#a5d58a}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--text);font:16px/1.5 "Segoe UI",system-ui,sans-serif;background:linear-gradient(#a85f26 0,#5c3216 130px,var(--bg) 330px) no-repeat var(--bg)}
-main{max-width:660px;margin:auto;padding:32px 20px 40px}h1{font:600 32px/1.2 Georgia,serif;margin:0 0 4px;color:#fff1d8}.sub{margin:0 0 24px;color:#f0d8b8}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:12px}.game{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.game>div{flex:1 1 260px;min-width:0}.game.on{border-color:var(--good)}
-h2{font:600 26px/1.2 Georgia,serif;color:var(--gold);margin:0}.dir{color:var(--dim);font-size:14px;overflow-wrap:anywhere}.state{margin-top:6px;font-size:15px}
-button{font:inherit;border-radius:8px;padding:10px 16px;border:1px solid var(--line);background:#2a1e13;color:var(--text);cursor:pointer}button:hover{border-color:var(--gold)}button:disabled{opacity:.6;cursor:default}
-button.go{background:var(--gold);color:#241607;font-weight:600;border-color:var(--gold);padding:12px 26px;min-width:150px}button.out{padding:12px 26px;min-width:150px}:focus-visible{outline:2px solid #fff;outline-offset:2px}
+:root{--bg:#120f0d;--card:#1d1916;--line:#542f12;--gold:#dc7a35;--text:#f4efec;--dim:#aca29c;--bad:#ff8f7a;--good:#9ccb8f;--field:#2b2420;--ink:#f5f0ec;--head:#fbf4ef;--main:#8a440d;--over:#9f4f16;--top:#1b0a01;--low:#5f2c00;--cut:polygon(8px 0,calc(100% - 8px) 0,100% 8px,100% calc(100% - 8px),calc(100% - 8px) 100%,8px 100%,0 calc(100% - 8px),0 8px)}
+@font-face{font-family:Kopf;src:url(font/chakra_bold.ttf)}@font-face{font-family:Text;src:url(font/barlow_medium.ttf)}@font-face{font-family:Text;font-weight:600;src:url(font/barlow_semibold.ttf)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--text);font:16px/1.5 Text,"Segoe UI",system-ui,sans-serif;background:linear-gradient(var(--top) 0,var(--low) 150px,var(--bg) 330px) no-repeat var(--bg)}
+main{max-width:660px;margin:auto;padding:32px 20px 40px}h1{font:600 34px/1.2 Kopf,sans-serif;margin:0 0 4px;color:var(--head);text-transform:uppercase}h1 b{color:var(--gold)}.sub{margin:0 0 24px;color:var(--head)}
+.card{background:var(--card);border:1px solid var(--line);padding:20px;margin-bottom:12px;border-radius:3px}.game{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.game>div{flex:1 1 260px;min-width:0}.game.on{border-color:var(--good)}
+h2{font:600 25px/1.2 Kopf,sans-serif;color:var(--gold);margin:0}.dir{color:var(--dim);font-size:14px;overflow-wrap:anywhere}.state{margin-top:6px;font-size:15px}
+button{font:inherit;font-weight:600;clip-path:var(--cut);padding:10px 16px;border:1px solid var(--line);background:var(--field);color:var(--text);cursor:pointer}button:hover{border-color:var(--gold)}button:disabled{opacity:.6;cursor:default}
+button.go{background:var(--main);color:var(--ink);border-color:var(--gold);padding:12px 26px;min-width:150px}button.out{padding:12px 26px;min-width:150px}button.go:hover{background:var(--over)}:focus-visible{outline:2px solid #fff;outline-offset:-4px}
 .bad{color:var(--bad)}.good{color:var(--good)}.empty{text-align:center;padding:40px 20px}.empty p{margin:8px 0 0;color:var(--dim)}.note{color:var(--dim);font-size:14px;margin-top:20px}[hidden]{display:none!important}
-</style><main><h1>Method Client</h1><p class="sub">Starte Minecraft wie immer. Laufende Spiele erscheinen hier von selbst.</p>
+</style><main><h1><span id="name">Method</span> <b>Client</b></h1><p class="sub">Starte Minecraft wie immer. Laufende Spiele erscheinen hier von selbst.</p>
 <div id="games" aria-live="polite"><section class="card empty"><h2>Suche …</h2></section></div>
 <section class="card game" id="old" hidden><div>Von einer früheren Fassung sind noch feste Launcher-Profile da. Dort startet der Client immer mit.</div><button id="clean">Alte Profile entfernen</button></section>
 <p class="note">Der Client ist nur in Spielen aktiv, in die du ihn injizierst. Nach einem Neustart des Spiels ist er weg. Schließt du diese App, wird er automatisch aus dem Spiel entfernt.</p>
@@ -18,7 +19,9 @@ const $=i=>document.getElementById(i),T=new URLSearchParams(location.search).get
 async function api(p,b){let r;try{r=await fetch(p,{method:b?'POST':'GET',headers:{'X-Token':T},body:b&&JSON.stringify(b)})}catch{throw Error('Verbindung zur App verloren. Bitte starte sie neu.')}if(!r.ok)throw Error('Verbindung zur App verloren. Bitte starte sie neu.');const j=await r.json();if(j.error)throw Error(j.error);return j.ok}
 function el(t,c,x){const e=document.createElement(t);e.className=c||'';if(x!=null)e.textContent=x;return e}
 let shown='';
-function draw(s){const key=JSON.stringify([s,say,work]);if(key===shown)return;shown=key;const f=document.activeElement&&document.activeElement.dataset.pid;
+// So sieht der Client gerade aus: Name und Farben kommen von der App
+function dress(l){for(const k in l.colors)document.documentElement.style.setProperty('--'+k,l.colors[k]);$('name').textContent=l.name}
+function draw(s){const key=JSON.stringify([s,say,work]);if(key===shown)return;shown=key;dress(s.look);const f=document.activeElement&&document.activeElement.dataset.pid;
  $('old').hidden=!s.old.length;
  const l=s.games.map(g=>{const c=el('section','card game'+(g.on?' on':'')),d=el('div'),w=work[g.pid],m=say[g.pid];
   d.append(el('h2','','Minecraft '+(g.version||'')),el('div','dir',[g.fabric?'mit Fabric':'',g.dir].filter(Boolean).join(' · ')));

@@ -1,55 +1,97 @@
-// Zeichnet das Symbol der App: go run ./icon <ziel.png>
+// Zeichnet das Symbol der App in allen Größen: go run ./icon <ordner>
 package main
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"math"
 	"os"
+	"path/filepath"
+
+	"methodinjector/pen"
+
+	"golang.org/x/image/vector"
 )
 
+// Sizes sind die Größen, die Windows für Taskleiste, Desktop und große Ansichten braucht.
+var sizes = []int{16, 20, 24, 32, 40, 48, 64, 128, 256}
+
+type rgb [3]float64
+
+var (
+	plate = rgb{0x6d, 0x33, 0x01} // das Orange vom Logo
+	light = rgb{0xff, 0xb7, 0x7a}
+	white = rgb{0xff, 0xff, 0xff}
+	black = rgb{0, 0, 0}
+)
+
+func mix(a, b rgb, t float64) rgb {
+	t = math.Max(0, math.Min(1, t))
+	return rgb{a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t, a[2] + (b[2]-a[2])*t}
+}
+
 func main() {
-	const n, k = 256, 4
-	img := image.NewRGBA(image.Rect(0, 0, n, n))
+	for _, n := range sizes {
+		f, err := os.Create(filepath.Join(os.Args[1], fmt.Sprintf("icon%d.png", n)))
+		if err != nil {
+			panic(err)
+		}
+		if err := png.Encode(f, draw(n)); err != nil {
+			panic(err)
+		}
+		f.Close()
+	}
+}
+
+// draw: ein schräg geschliffenes Feld im Orange vom Logo. Groß steht der ganze Name darauf, klein nur ein m, das man noch lesen kann.
+func draw(n int) image.Image {
+	s := float64(n)
+	corner, rim := .15, math.Max(.011, 1/s)
+	img := image.NewNRGBA(image.Rect(0, 0, n, n))
+	// Abstand zum Rand des Achtecks, innen größer als 0
+	edge := func(x, y float64) float64 {
+		dx, dy := .5-math.Abs(x-.5), .5-math.Abs(y-.5)
+		return math.Min(math.Min(dx, dy), (dx+dy-corner)/math.Sqrt2)
+	}
+	const k = 6
 	for y := 0; y < n; y++ {
 		for x := 0; x < n; x++ {
-			var r, g, b, a float64
+			var c rgb
+			a := 0.0
 			for i := 0; i < k*k; i++ {
-				c, ok := at((float64(x)+(float64(i%k)+.5)/k)/n, (float64(y)+(float64(i/k)+.5)/k)/n)
-				if ok {
-					r, g, b, a = r+c[0], g+c[1], b+c[2], a+1
+				u, v := (float64(x)+(float64(i%k)+.5)/k)/s, (float64(y)+(float64(i/k)+.5)/k)/s
+				e := edge(u, v)
+				if e <= 0 {
+					continue
 				}
+				q := mix(mix(plate, white, .09), mix(plate, black, .1), v)
+				if n >= 48 && u+v*.35 > .86 {
+					q = mix(q, light, .07) // eine Fläche, auf die mehr Licht fällt
+				}
+				if e < rim {
+					q = mix(mix(plate, light, .85), mix(plate, light, .3), (u+v)/2)
+				}
+				c, a = rgb{c[0] + q[0], c[1] + q[1], c[2] + q[2]}, a+1
 			}
 			if a > 0 {
-				img.Set(x, y, color.NRGBA{uint8(r / a), uint8(g / a), uint8(b / a), uint8(a / k / k * 255)})
+				img.SetNRGBA(x, y, color.NRGBA{uint8(c[0]/a + .5), uint8(c[1]/a + .5), uint8(c[2]/a + .5), uint8(a/k/k*255 + .5)})
 			}
 		}
 	}
-	f, err := os.Create(os.Args[1])
-	if err != nil {
-		panic(err)
+	z := vector.NewRasterizer(n, n)
+	if n >= 64 {
+		pen.Method.Center(path{z}, s/2, s*.48, s*.78, 1)
+	} else {
+		pen.M.Center(path{z}, s/2, s/2, s*.66, 1)
 	}
-	defer f.Close()
-	png.Encode(f, img)
+	z.Draw(img, img.Rect, image.NewUniform(color.NRGBA{9, 4, 0, 255}), image.Point{})
+	return img
 }
 
-func at(x, y float64) ([3]float64, bool) {
-	const r = .21
-	dx, dy := math.Max(0, math.Abs(x-.5)-.5+r), math.Max(0, math.Abs(y-.5)-.5+r)
-	if dx*dx+dy*dy > r*r {
-		return [3]float64{}, false
-	}
-	mix := func(a, b [3]float64, t float64) [3]float64 {
-		return [3]float64{a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t, a[2] + (b[2]-a[2])*t}
-	}
-	switch {
-	case y > .84-.05*math.Sin(x*5.2+.4):
-		return [3]float64{0x3a, 0x20, 0x10}, true
-	case y > .70-.07*math.Sin(x*5.8+3.2):
-		return [3]float64{0x8a, 0x4c, 0x22}, true
-	case math.Hypot(x-.5, y-.42) < .235:
-		return [3]float64{0xff, 0xe0, 0xa0}, true
-	}
-	return mix([3]float64{0x6e, 0x30, 0x18}, [3]float64{0xe8, 0x96, 0x48}, y/.75), true
-}
+type path struct{ z *vector.Rasterizer }
+
+func (p path) Move(x, y float64) { p.z.MoveTo(float32(x), float32(y)) }
+func (p path) Line(x, y float64) { p.z.LineTo(float32(x), float32(y)) }
+func (p path) Close()            { p.z.ClosePath() }

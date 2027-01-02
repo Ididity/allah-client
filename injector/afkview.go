@@ -170,7 +170,7 @@ func (v *view) toggle(p *paint, id string, x, y float64, on bool, run func()) {
 	fill, knob, dx := cField, cDim, 3.0
 	line := cLine
 	if on {
-		fill, knob, dx = cGold, cInk, 25
+		fill, knob, dx = cMain, cInk, 25
 		line = cGold
 	}
 	if v.hover == id || v.focus == id {
@@ -188,7 +188,7 @@ func (v *view) tabs(p *paint, m, in, y float64) {
 		id := "tab" + itoa(i)
 		c := cDim
 		if v.tabNr == i {
-			p.round(x, y+4, w, 40, 9, cGold)
+			p.round(x, y+4, w, 40, 9, cMain)
 			c = cInk
 		} else if v.hover == id || v.focus == id {
 			c = cGold

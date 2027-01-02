@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	"image/color"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -65,6 +67,7 @@ type win struct {
 	bgr         []byte
 	down        string
 	track       bool
+	bar         color.RGBA
 }
 
 func w16(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
@@ -117,10 +120,21 @@ func window(app *App) bool {
 	if d := call(user32, "GetDpiForWindow", g.h); d >= 96 {
 		g.scale = float64(d) / 96
 	}
-	on, bar := uint32(1), uint32(0x1a3a72)
-	call(dwmapi, "DwmSetWindowAttribute", g.h, 20, ptr(&on), 4)  // dunkle Titelleiste
-	call(dwmapi, "DwmSetWindowAttribute", g.h, 35, ptr(&bar), 4) // in Himmelsfarbe, ab Windows 11
+	on := uint32(1)
+	call(dwmapi, "DwmSetWindowAttribute", g.h, 20, ptr(&on), 4) // dunkle Titelleiste
 	g.place()
+	// Beim Öffnen wachsen die Kristalle, außer Windows soll nichts bewegen
+	move := uint32(1)
+	call(user32, "SystemParametersInfoW", 0x1042, 0, ptr(&move), 0)
+	if move != 0 {
+		g.v.born = time.Now()
+		go func() {
+			for time.Since(g.v.born) < 1300*time.Millisecond {
+				inval.Call(g.h, 0, 0)
+				time.Sleep(33 * time.Millisecond)
+			}
+		}()
+	}
 	call(user32, "ShowWindow", g.h, 1)
 	call(user32, "SetForegroundWindow", g.h)
 	go g.v.watch()
@@ -299,6 +313,12 @@ func (g *win) paint(h uintptr) {
 		g.img, g.bgr = image.NewRGBA(image.Rect(0, 0, w, ht)), make([]byte, w*ht*4)
 	}
 	g.v.draw(g.img, g.scale)
+	// Die Titelleiste hat die Farbe vom Himmel darunter, ab Windows 11
+	if c := g.img.RGBAAt(0, 0); g.v.scroll == 0 && c != g.bar {
+		g.bar = c
+		bar := uint32(c.B)<<16 | uint32(c.G)<<8 | uint32(c.R)
+		call(dwmapi, "DwmSetWindowAttribute", g.h, 35, ptr(&bar), 4)
+	}
 	for i := 0; i < len(g.bgr); i += 4 {
 		g.bgr[i], g.bgr[i+1], g.bgr[i+2], g.bgr[i+3] = g.img.Pix[i+2], g.img.Pix[i+1], g.img.Pix[i], 255
 	}

@@ -1,12 +1,16 @@
 package main
 
 import (
+	"fmt"
 	"image"
+	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Zeichnet das Fenster ohne Windows. Mit BILD=ordner landen die Bilder dort.
@@ -116,25 +120,69 @@ func TestView(t *testing.T) {
 		t.Fatal("Reiter falsch")
 	}
 
-	// Der Client schreibt seinen Stil in eine Datei, die App übernimmt ihn
-	if cyber() {
-		t.Fatal("Stil ohne Datei")
+	// Der Client schreibt sein Aussehen in eine Datei, die App übernimmt es
+	dir := filepath.Join(home, ".method-client")
+	old := filepath.Join(home, ".allah-client")
+	os.MkdirAll(old, 0o755)
+	set := func(d, s string, want skin, name string) {
+		t.Helper()
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "stil.txt"), []byte(s), 0o644)
+		if v.skin = readSkin(); v.skin != want {
+			t.Fatalf("%q gelesen als %+v", s, v.skin)
+		}
+		v.draw(image.NewRGBA(image.Rect(0, 0, 760, 660)), 1)
+		if b := brand("Method Client"); b != name {
+			t.Fatalf("%q: Name im Kopf ist %q", s, b)
+		}
 	}
-	os.MkdirAll(filepath.Join(home, ".method-client"), 0o755)
-	os.WriteFile(filepath.Join(home, ".method-client", "stil.txt"), []byte("cyber\n"), 0o644)
-	if v.neon = cyber(); !v.neon {
-		t.Fatal("Stil nicht gelesen")
+	start := skin{kind: method, tint: orange}
+	if readSkin() != start {
+		t.Fatal("ohne Datei nicht im Orange vom Logo")
 	}
+	// Aus der Zeit vom Allah Client: Wer Cyber hatte, behält es. Die Wüste war einfach die Voreinstellung
+	set(old, "cyber", skin{kind: cyber, tint: orange}, "Cyber Client")
+	set(old, "wueste", start, "Method Client")
+	set(dir, "wueste\n", skin{kind: sand, tint: orange}, "Allah Client")
+	if cBg != rgb(0x120d09) || cGold != rgb(0xeebf73) {
+		t.Fatal("Die Wüste sieht nicht mehr aus wie früher")
+	}
+	shot("allah-spiele", 760, 660, 1)
+	set(dir, "cyber\n", skin{kind: cyber, tint: orange}, "Cyber Client")
 	shot("cyber-spiele", 760, 660, 1)
 	push("tab1")
 	shot("cyber-afk", 760, 900, 1)
-	if brand("Method Client") != "Cyber Client" {
-		t.Fatal("Name im Cyber-Stil falsch")
-	}
-	v.neon = false
 	push("tab0")
-	shot("spiele-danach", 760, 660, 1)
-	if cBg != rgb(0x120d09) || brand("Method Client") != "Method Client" {
-		t.Fatal("Zurück zum Wüsten-Stil falsch")
+	set(dir, "method regenbogen", skin{kind: method, tint: orange, rainbow: true}, "Method Client")
+	shot("regenbogen", 760, 660, 1)
+	for name, c := range map[string]uint32{"rot": 0x782327, "pink": 0x732349, "lila": 0x50337a, "blau": 0x164383, "tuerkis": 0x005054, "gruen": 0x20522a, "grau": 0x3c3c42, "gelb": 0xffe14a, "weiss": 0xffffff, "schwarz": 0} {
+		set(dir, fmt.Sprintf("method #%06X", c), skin{kind: method, tint: rgb(c)}, "Method Client")
+		shot("farbe-"+name, 760, 660, 1)
+		// Alles muss lesbar bleiben, egal welche Farbe jemand aussucht
+		for what, q := range map[string][2]color.RGBA{"Text": {cText, cCard}, "Hinweis": {cDim, cBg}, "Überschrift": {cGold, cCard}, "Knopf": {cInk, cMain}, "Knopf mit Maus": {cInk, cOver}, "Feld": {cText, cEdge}} {
+			a, b := shine(q[0]), shine(q[1])
+			if r := (math.Max(a, b) + .05) / (math.Min(a, b) + .05); r < 4 {
+				t.Errorf("%s: %s kaum lesbar, Kontrast %.1f", name, what, r)
+			}
+		}
+	}
+	set(dir, "method #6D3301", start, "Method Client")
+	shot("schmal", 520, 660, 1)
+	shot("breit", 1500, 700, 1.25)
+
+	// Beim Öffnen wachsen die Kristalle, danach steht das Bild still
+	v.born = time.Now().Add(-300 * time.Millisecond)
+	if g := v.grown(); g < .2 || g > .6 {
+		t.Fatal("Wachsen falsch", g)
+	}
+	shot("waechst", 760, 660, 1)
+	v.born = time.Now().Add(-time.Minute)
+	v.draw(image.NewRGBA(image.Rect(0, 0, 760, 660)), 1)
+	if a := v.head; v.grown() != 1 || a == nil {
+		t.Fatal("Landschaft fehlt")
+	} else if v.draw(image.NewRGBA(image.Rect(0, 0, 760, 660)), 1); v.head != a {
+		t.Fatal("Landschaft wird jedes Mal neu gemalt")
 	}
 }
+
+func shine(c color.RGBA) float64 { return .2126*lin(c.R) + .7152*lin(c.G) + .0722*lin(c.B) }

@@ -230,6 +230,21 @@ final class Look {
          c.runOnClient(mc -> mc.gui.setScreen(null));
       }
 
+      if (PARTS.contains("meldung")) {
+         c.runOnClient(mc -> {
+            mc.gui.setScreen(null);
+            methodclient.core.Notify.LIST.clear();
+            methodclient.core.Notify.warn("Auto Totem", "Läuft auf diesem Server nicht");
+            methodclient.core.Notify.bad("Kill Aura", "Ausgeschaltet");
+            methodclient.core.Notify.good("Crystal Aura", "Eingeschaltet");
+         });
+
+         for (int i = 0; i < 4; i++) {
+            c.waitTicks(1);
+            shot(c, "meldung" + i);
+         }
+      }
+
       if (PARTS.contains("hud")) {
          for (String s : new String[]{"give @a netherite_sword", "give @a obsidian 64", "give @a end_crystal 64", "give @a totem_of_undying", "execute at @p run summon zombie ~3 ~ ~3"}) {
             w.getServer().runCommand(s);

@@ -4,8 +4,6 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -43,20 +41,12 @@ type view struct {
 	edit  []rune // Text im Feld, das gerade bearbeitet wird
 	cur   int
 	mark  bool // alles markiert
-	neon  bool // Cyber-Stil
-}
+	skin  skin // so sieht der Client gerade aus
 
-// cyber liest den Stil, den der Client zuletzt hatte.
-func cyber() bool {
-	d, err := os.UserHomeDir()
-	if err != nil {
-		return false
-	}
-	b, err := os.ReadFile(filepath.Join(d, ".method-client", "stil.txt"))
-	if err != nil {
-		b, _ = os.ReadFile(filepath.Join(d, ".allah-client", "stil.txt")) // so hieß der Ordner früher
-	}
-	return strings.TrimSpace(string(b)) == "cyber"
+	head    *image.RGBA // die fertige Landschaft im Kopf
+	headKey headKey
+	growing bool
+	born    time.Time // ab hier wachsen die Kristalle, leer: nicht
 }
 
 type hit struct {
@@ -67,7 +57,7 @@ type hit struct {
 }
 
 func newView(app *App, changed func()) *view {
-	return &view{app: app, changed: changed, say: map[int]note{}, work: map[int]string{}, afk: afkView{all: openAfk(changed)}, neon: cyber()}
+	return &view{app: app, changed: changed, say: map[int]note{}, work: map[int]string{}, afk: afkView{all: openAfk(changed)}, skin: readSkin()}
 }
 
 // watch sucht alle zwei Sekunden nach laufenden Spielen.
@@ -79,13 +69,13 @@ func (v *view) watch() {
 }
 
 func (v *view) scan() {
-	g, old, n := v.app.Scan(), len(v.app.Old()) > 0, cyber()
+	g, old, n := v.app.Scan(), len(v.app.Old()) > 0, readSkin()
 	v.mu.Lock()
-	same := v.ready && v.old == old && v.neon == n && len(g) == len(v.games)
+	same := v.ready && v.old == old && v.skin == n && len(g) == len(v.games)
 	for i := 0; same && i < len(g); i++ {
 		same = g[i] == v.games[i]
 	}
-	v.games, v.old, v.ready, v.neon = g, old, true, n
+	v.games, v.old, v.ready, v.skin = g, old, true, n
 	v.mu.Unlock()
 	if !same {
 		v.changed()
@@ -147,7 +137,7 @@ func (v *view) once(f func() (string, error)) {
 func (v *view) button(p *paint, id, label string, x, y, w, h float64, gold, off bool, run func()) {
 	fill, line, text := cField, cLine, cText
 	if gold {
-		fill, line, text = cGold, cGold, cInk
+		fill, line, text = cMain, cGold, cInk
 	}
 	if off {
 		fill, line, text = mix(fill, cCard, .5), mix(line, cCard, .5), mix(text, cCard, .4)
@@ -155,8 +145,10 @@ func (v *view) button(p *paint, id, label string, x, y, w, h float64, gold, off 
 		if v.hover == id {
 			line = cGold
 			if fill = mix(fill, cGold, .12); gold {
-				fill = mix(cGold, rgb(0xffffff), .25)
-				line = fill
+				fill = cOver
+				if now.kind != method {
+					line = fill
+				}
 			}
 		}
 		v.hits = append(v.hits, hit{id: id, x: x, y: y, w: w, h: h, run: run})
@@ -175,14 +167,6 @@ func dunes(p *paint, w, base, amp, phase float64, c color.RGBA) {
 		pts = append(pts, [2]float64{x, base - amp*(math.Sin(x/130+phase)+.45*math.Sin(x/61+phase*2.3))})
 	}
 	p.poly(c, append(pts, [2]float64{w + 8, base + 90})...)
-}
-
-// brand: im Cyber-Stil heißt der Client auch so.
-func brand(s string) string {
-	if neon {
-		return strings.Replace(s, "Meth", "Cyber", 1)
-	}
-	return s
 }
 
 // city ist der Kopf im Cyber-Stil: Nachthimmel, Ringe und zwei Reihen Hochhäuser mit hellen Fenstern.
@@ -235,30 +219,13 @@ func (v *view) draw(img *image.RGBA, scale float64) {
 	v.hits = v.hits[:0]
 	o := -v.scroll
 
-	look(v.neon)
+	look(v.skin)
 	p.gradient(0, h+1, cBg, cBg)
-	if neon {
-		city(p, w, o)
-	} else {
-		p.gradient(o, o+150, rgb(0x7a3d1c), rgb(0xc9793a))
-		for i, c := range []uint32{0xd08a48, 0xe0a45c, 0xf4cf8a} {
-			r := 44 - float64(i)*9
-			p.round(w-130-r, o+72-r, 2*r, 2*r, r, rgb(c))
-		}
-		dunes(p, w, o+118, 9, .6, rgb(0x8a4c22))
-		dunes(p, w, o+136, 8, 2.4, rgb(0x55301a))
-		dunes(p, w, o+150, 6, 4.4, cBg)
-	}
-	p.gradient(o+160, o+260, cBg, cBg)
+	v.land(p, w, o)
 
 	m := math.Max(24, (w-720)/2)
 	in := w - 2*m
-	title, sub := brand("Method Client"), "Starte Minecraft wie immer, dein Spiel erscheint hier."
-	if v.tabNr == 1 {
-		title, sub = brand("MethodAFK"), "Hält deine Konten auf dem Server, ganz ohne Spiel und ohne Cheats."
-	}
-	p.text(m, o+54, title, "messiri_bold", 36, cHead)
-	p.text(m, o+82, sub, "tajawal_medium", 16, mix(cHead, cGold, .2))
+	v.title(p, m, in, o)
 	v.tabs(p, m, in, o+164)
 	y := o + 224
 	if v.tabNr == 1 {
