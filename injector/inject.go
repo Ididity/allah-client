@@ -22,7 +22,7 @@ func unpack() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	base = filepath.Join(base, "MethInjector")
+	base = filepath.Join(base, "MethodInjector")
 	es, err := files.ReadDir("data/live")
 	if err != nil {
 		return "", err
@@ -92,7 +92,7 @@ func (a *App) attach(op string, g *Game) (state, msg string, err error) {
 	for _, j := range a.javas(g) {
 		ctx, stop := context.WithTimeout(context.Background(), 150*time.Second)
 		agent := filepath.Join(a.tools, "agent.jar")
-		c := exec.CommandContext(ctx, j, "-Xmx64m", "-cp", agent, "methlive.Attach", op, strconv.Itoa(g.Pid), agent, a.tools)
+		c := exec.CommandContext(ctx, j, "-Xmx64m", "-cp", agent, "methodlive.Attach", op, strconv.Itoa(g.Pid), agent, a.tools)
 		for _, e := range os.Environ() {
 			if !strings.HasPrefix(e, "JAVA_TOOL_OPTIONS=") && !strings.HasPrefix(e, "_JAVA_OPTIONS=") && !strings.HasPrefix(e, "JDK_JAVA_OPTIONS=") {
 				c.Env = append(c.Env, e)

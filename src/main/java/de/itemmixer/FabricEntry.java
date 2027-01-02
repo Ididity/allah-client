@@ -16,7 +16,7 @@ public class FabricEntry implements ClientModInitializer {
    @Override
    public void onInitializeClient() {
       Category cat = Category.register(Identifier.fromNamespaceAndPath("itemmixer", "main"));
-      open = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.itemmixer.open", Type.KEYSYM, methclient.util.Compat.keyOut(74), cat));
+      open = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.itemmixer.open", Type.KEYSYM, methodclient.util.Compat.keyOut(74), cat));
       ClientTickEvents.END_CLIENT_TICK.register(mc -> {
          while (open.consumeClick()) {
             if (mc.gui.screen() == null) {

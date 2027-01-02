@@ -1,0 +1,21 @@
+{
+  "required": true,
+  "package": "methodbench.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "MinecraftMixin",
+    "TimerMixin",
+    "ConnectionMixin",
+    "ServerMixin",
+    "UseMixin",
+    "AttackMixin",
+    "SwingMixin",
+    "TotemMixin",
+    "LevelMixin",
+    "GlideMixin",
+    "KeyMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

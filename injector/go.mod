@@ -1,4 +1,4 @@
-module methinjector
+module methodinjector
 
 go 1.24.0
 

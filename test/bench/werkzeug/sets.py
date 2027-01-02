@@ -1,6 +1,6 @@
 import re,glob,sys
 # sets.py <datei> [klasse...] : Einstellungen eines Moduls mit Vorgabe und Merkmalen
-p='/home/user/allah-client/src/main/java/methclient/modules/%s.java'%sys.argv[1]
+p='/home/user/allah-client/src/main/java/methodclient/modules/%s.java'%sys.argv[1]
 s=open(p).read()
 parts=re.split(r'\n   public (?:abstract )?static (?:final )?class ',s)
 want=sys.argv[2:]

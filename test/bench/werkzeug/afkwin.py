@@ -1,6 +1,6 @@
-# Bedient den MethAFK-Reiter unter Wine mit Maus und Tastatur gegen einen echten Server
+# Bedient den MethodAFK-Reiter unter Wine mit Maus und Tastatur gegen einen echten Server
 import os,subprocess,time,random,sys,threading
-S='@ABLAGE@'; W=S+'/wine.sh'; exe='/home/user/allah-client/dist/MethInjector.exe'; d=S+'/srv/26.4.1/wx'
+S='@ABLAGE@'; W=S+'/wine.sh'; exe='/home/user/allah-client/dist/MethodInjector.exe'; d=S+'/srv/26.4.1/wx'
 os.makedirs(S+'/ui',exist_ok=True); os.makedirs(d,exist_ok=True); open(d+'/eula.txt','w').write('eula=true')
 open(d+'/server.properties','w').write('online-mode=false\nserver-port=25751\nlevel-type=minecraft\\:flat\nview-distance=3\nsimulation-distance=3\nenforce-secure-profile=false\nwhite-list=false\n')
 env=dict(os.environ); env.pop('JAVA_TOOL_OPTIONS',None)

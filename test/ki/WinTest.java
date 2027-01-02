@@ -1,4 +1,4 @@
-package methclient.ai;
+package methodclient.ai;
 import java.nio.file.*;
 import java.util.*;
 

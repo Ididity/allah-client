@@ -1,4 +1,4 @@
-// Meth Client Injector: findet laufende Minecraft-Spiele, holt den Client live hinein und wieder heraus.
+// Method Client Injector: findet laufende Minecraft-Spiele, holt den Client live hinein und wieder heraus.
 package main
 
 import (

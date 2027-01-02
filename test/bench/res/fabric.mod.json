@@ -1,1 +1,1 @@
-{"schemaVersion":1,"id":"methbench","version":"1","environment":"client","entrypoints":{"fabric-client-gametest":["methbench.Bench"]},"mixins":["methbench.mixins.json"],"depends":{"methclient":"*"}}
+{"schemaVersion":1,"id":"methodbench","version":"1","environment":"client","entrypoints":{"fabric-client-gametest":["methodbench.Bench"]},"mixins":["methodbench.mixins.json"],"depends":{"methodclient":"*"}}

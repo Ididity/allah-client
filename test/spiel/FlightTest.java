@@ -1,4 +1,4 @@
-package methclient.gui;
+package methodclient.gui;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -11,7 +11,7 @@ import java.util.stream.IntStream;
 
 /**
  * Prüft die Regeln vom Falkenflug ohne Minecraft: Ist jede Strecke zu schaffen, zählen die Punkte richtig, und spielt es sich bei jeder Bildrate gleich?
- * javac -d out src/main/java/methclient/gui/Flight.java test/spiel/FlightTest.java && java -cp out methclient.gui.FlightTest
+ * javac -d out src/main/java/methodclient/gui/Flight.java test/spiel/FlightTest.java && java -cp out methodclient.gui.FlightTest
  */
 public final class FlightTest {
    private static final int TICKS = 60;

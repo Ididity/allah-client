@@ -1,1 +1,0 @@
-{"required":true,"package":"methfern.mixin","compatibilityLevel":"JAVA_25","client":["ClickMixin","LevelMixin","NetMixin"],"injectors":{"defaultRequire":1}}

@@ -120,21 +120,21 @@ func TestView(t *testing.T) {
 	if cyber() {
 		t.Fatal("Stil ohne Datei")
 	}
-	os.MkdirAll(filepath.Join(home, ".meth-client"), 0o755)
-	os.WriteFile(filepath.Join(home, ".meth-client", "stil.txt"), []byte("cyber\n"), 0o644)
+	os.MkdirAll(filepath.Join(home, ".method-client"), 0o755)
+	os.WriteFile(filepath.Join(home, ".method-client", "stil.txt"), []byte("cyber\n"), 0o644)
 	if v.neon = cyber(); !v.neon {
 		t.Fatal("Stil nicht gelesen")
 	}
 	shot("cyber-spiele", 760, 660, 1)
 	push("tab1")
 	shot("cyber-afk", 760, 900, 1)
-	if brand("Meth Client") != "Cyber Client" {
+	if brand("Method Client") != "Cyber Client" {
 		t.Fatal("Name im Cyber-Stil falsch")
 	}
 	v.neon = false
 	push("tab0")
 	shot("spiele-danach", 760, 660, 1)
-	if cBg != rgb(0x120d09) || brand("Meth Client") != "Meth Client" {
+	if cBg != rgb(0x120d09) || brand("Method Client") != "Method Client" {
 		t.Fatal("Zurück zum Wüsten-Stil falsch")
 	}
 }

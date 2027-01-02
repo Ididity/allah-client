@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "methclient",
+  "id": "methodclient",
   "version": "${ver}",
-  "name": "Meth Client",
+  "name": "Method Client",
   "description": "Utility client with combat, crystal, render and HUD modules in a crystal style. Includes Item Mixer (MIT, by Raphael).",
   "authors": [
     "Ididity"
@@ -11,13 +11,13 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "methclient.FabricEntry",
+      "methodclient.FabricEntry",
       "de.itemmixer.FabricEntry"
     ]
   },
   "mixins": [
     {
-      "config": "methclient.mixins.json",
+      "config": "methodclient.mixins.json",
       "environment": "client"
     }
   ],

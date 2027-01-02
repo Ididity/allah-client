@@ -11,7 +11,7 @@ import (
 	uni "unicode"
 )
 
-// Der rechte Reiter: MethAFK. Hier wird nur angezeigt und eingestellt, die Arbeit macht afkbot.go.
+// Der rechte Reiter: MethodAFK. Hier wird nur angezeigt und eingestellt, die Arbeit macht afkbot.go.
 
 type field struct {
 	get  func() string
@@ -183,7 +183,7 @@ func (v *view) toggle(p *paint, id string, x, y float64, on bool, run func()) {
 
 func (v *view) tabs(p *paint, m, in, y float64) {
 	p.box(m, y, in, 48, 12, cCard, cLine, 1)
-	for i, s := range []string{"Client", brand("MethAFK")} {
+	for i, s := range []string{"Client", brand("MethodAFK")} {
 		x, w := m+4+float64(i)*(in-8)/2, (in-8)/2
 		id := "tab" + itoa(i)
 		c := cDim
@@ -420,7 +420,7 @@ func (v *view) drawAfk(p *paint, m, in, y float64) float64 {
 	}
 	y += 14
 	v.note(p, m, in, &y)
-	v.para(p, m, in, &y, brand("MethAFK")+" hält Konten ohne Minecraft-Fenster auf einem Server. Darin sind keine Cheats. Manche Server verbieten auch AFK-Programme, schau vorher in die Regeln.", cDim)
+	v.para(p, m, in, &y, brand("MethodAFK")+" hält Konten ohne Minecraft-Fenster auf einem Server. Darin sind keine Cheats. Manche Server verbieten auch AFK-Programme, schau vorher in die Regeln.", cDim)
 	v.para(p, m, in, &y, "Schließt du dieses Fenster, gehen alle Konten offline.", cDim)
 	return y
 }

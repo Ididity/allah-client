@@ -1,4 +1,4 @@
-package methclient.ai;
+package methodclient.ai;
 import java.nio.file.*; import java.util.*;
 public final class WishTest {
    public static void main(String[] a) throws Exception {

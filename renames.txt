@@ -5,8 +5,8 @@
 >=26.3 | com\.mojang\.blaze3d\.PrimitiveTopology\b | com.mojang.renderpearl.api.pipeline.PrimitiveTopology
 >=26.3 | \bType\.KEYSYM\b | Type.KEYBOARD
 >=26.3 | NativeImage\.read\(Format\.RGBA, | NativeImage.read(
->=26.3 | \b(var1|k|input)\.key\(\) | methclient.util.Compat.keyIn($1.key())
->=26.3 | \b(\w+)\.button\(\) | methclient.util.Compat.buttonIn($1.button())
+>=26.3 | \b(var1|k|input)\.key\(\) | methodclient.util.Compat.keyIn($1.key())
+>=26.3 | \b(\w+)\.button\(\) | methodclient.util.Compat.buttonIn($1.button())
 >=26.3 | \bwithinManhattan\( | withinBoxByManhattanDistance(
 >=26.4 | (public|protected) void (extract\w+)\(GuiGraphicsExtractor (\w+), int (\w+), int (\w+), float (\w+)\) \{ | $1 void $2(GuiGraphicsExtractor $3) { int $4 = $3.mouseX(); int $5 = $3.mouseY(); float $6 = $3.partialTicks();
 >=26.4 | super\.(extract\w+)\((\w+), \w+, \w+, \w+\) | super.$1($2)

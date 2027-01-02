@@ -1,0 +1,1 @@
+{"required":true,"package":"methodfern.mixin","compatibilityLevel":"JAVA_25","client":["ClickMixin","LevelMixin","NetMixin"],"injectors":{"defaultRequire":1}}

@@ -1,6 +1,6 @@
 package de.itemmixer;
 
-import methclient.util.Compat;
+import methodclient.util.Compat;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;

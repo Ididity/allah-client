@@ -1,4 +1,4 @@
-package methclient.ai;
+package methodclient.ai;
 
 import java.io.File;
 import java.util.List;

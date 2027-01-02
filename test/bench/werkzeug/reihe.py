@@ -1,4 +1,4 @@
-# reihe.py <lauf> : Hat der Client die Reihenfolge der Pakete schon vor dem ersten Crystal erkannt? Braucht -Dmethclient.spur=true
+# reihe.py <lauf> : Hat der Client die Reihenfolge der Pakete schon vor dem ersten Crystal erkannt? Braucht -Dmethodclient.spur=true
 import re,sys,collections
 D='@ABLAGE@/bench/'
 cur=[]; st=collections.Counter()

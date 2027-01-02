@@ -13,7 +13,7 @@ tasks.register('cp') { def f = file("$rootDir/build/cp-${mc}.txt"); def c = sour
   doLast { f.parentFile.mkdirs(); f.text = c.files.join(':') } }
 
 version = "2.0.0+$mc"
-base { archivesName = 'meth-client' }
+base { archivesName = 'method-client' }
 java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
 def src = file("$rootDir/src/main"), gen = layout.buildDirectory.dir('pp').get().asFile
 def pp = tasks.register('pp') {
@@ -25,7 +25,7 @@ sourceSets.main { java.srcDirs = [pp]; resources.srcDirs = ["$src/resources"] }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = old ? 21 : 25; options.compilerArgs += ['-nowarn'] }
 processResources {
   def vals = [ver: project.version.toString(), mc: mc, java: old ? '21' : '25']; inputs.properties(vals)
-  filesMatching(['fabric.mod.json', 'methclient.version', 'methclient.mixins.json']) { expand(vals) }
+  filesMatching(['fabric.mod.json', 'methodclient.version', 'methodclient.mixins.json']) { expand(vals) }
 }
 jar { destinationDirectory = file("$rootDir/dist/mods") }
 if (old) { remapJar { destinationDirectory = file("$rootDir/dist/mods") }; jar { destinationDirectory = layout.buildDirectory.dir('dev') } }

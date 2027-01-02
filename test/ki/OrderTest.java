@@ -1,4 +1,4 @@
-package methclient.ai;
+package methodclient.ai;
 public final class OrderTest {
    static int bad;
    static void ok(boolean is, boolean want, String t) { if (is != want) { bad++; System.out.println("FALSCH (soll " + want + "): " + t); } }

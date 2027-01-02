@@ -30,9 +30,9 @@ def say(*a): print(f'{v}-{kind} {time.time()-T0:5.1f}s',*a,flush=True)
 LO=os.environ.get('LO',P+'/live/out')
 AG=f'{LO}/agent.jar'
 def att(op): 
-    t=time.time(); r=subprocess.run([java,'-cp',AG,'methlive.Attach',op,str(g.pid),AG,f'{LO}'],env=e,capture_output=True,text=True,timeout=60); say(op,'->',r.stdout.strip(),r.stderr.strip()[-400:],f'({time.time()-t:.1f}s)'); return r.stdout
+    t=time.time(); r=subprocess.run([java,'-cp',AG,'methodlive.Attach',op,str(g.pid),AG,f'{LO}'],env=e,capture_output=True,text=True,timeout=60); say(op,'->',r.stdout.strip(),r.stderr.strip()[-400:],f'({time.time()-t:.1f}s)'); return r.stdout
 class Genug(Exception): pass
-cls=f'{S}/livetest/{v}-{kind}/methtest/LiveTest.class'
+cls=f'{S}/livetest/{v}-{kind}/methodtest/LiveTest.class'
 def test(ph): subprocess.run([J25,'-cp',f'{S}/livetest/ta.jar','TA',str(g.pid),f'{S}/livetest/ta.jar',f'{ph}|{cls}'],env=e,timeout=int(os.environ.get('KAMPFZEIT','90')))
 try:
     while time.time()-T0<100 and 'joined the game' not in open(log).read() and g.poll() is None: time.sleep(.5)

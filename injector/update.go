@@ -69,7 +69,7 @@ func fetch(name string, limit int64, wait time.Duration) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	q.Header.Set("User-Agent", "MethClient")
+	q.Header.Set("User-Agent", "MethodClient")
 	r, err := http.DefaultClient.Do(q)
 	if err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func fetch(name string, limit int64, wait time.Duration) ([]byte, error) {
 // latest liefert die neuere Version, oder leer, wenn diese hier aktuell ist.
 func latest() (fassung, error) {
 	var n fassung
-	b, err := fetch("meth.json", 4096, 20*time.Second)
+	b, err := fetch("method.json", 4096, 20*time.Second)
 	if err == nil {
 		err = json.Unmarshal(b, &n)
 	}
@@ -100,7 +100,7 @@ func latest() (fassung, error) {
 
 // load holt das neue Programm und nimmt es nur, wenn die Prüfsumme genau stimmt.
 func download(n fassung) ([]byte, error) {
-	b, err := fetch("MethInjector.exe", 200<<20, 10*time.Minute)
+	b, err := fetch("MethodInjector.exe", 200<<20, 10*time.Minute)
 	if err != nil {
 		return nil, err
 	}

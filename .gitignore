@@ -4,8 +4,8 @@ versions/*/build/
 versions/*/run/
 dist/*
 !dist/mods/
-!dist/MethInjector.exe
-!dist/meth.json
+!dist/MethodInjector.exe
+!dist/method.json
 !dist/AllahInjector.exe
 !dist/version.json
 injector/data/

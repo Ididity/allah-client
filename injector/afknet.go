@@ -29,7 +29,7 @@ import (
 	"time"
 )
 
-// Netzwerk von MethAFK: verbindet sich wie ein normales Minecraft, nur ohne Bild. Verändert kein Spiel.
+// Netzwerk von MethodAFK: verbindet sich wie ein normales Minecraft, nur ohne Bild. Verändert kein Spiel.
 
 type mcVer struct {
 	proto int

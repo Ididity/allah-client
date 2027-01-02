@@ -21,7 +21,7 @@ for b in t.split('\n}\n'):
     fr=[x.strip() for x in re.findall(r'^\s{4,}(\S.*?line:\s*\d+)',b,re.M)]
     fr=[re.sub(r'\(.*?\)','()',x) for x in fr]
     tot+=w; n+=1
-    a=[x for x in fr if x.startswith('methclient.') ]
+    a=[x for x in fr if x.startswith('methodclient.') ]
     if a:
         own[a[0]]+=w
         if art!='zeit' and k: kls[k[1]]+=w

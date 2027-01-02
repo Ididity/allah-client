@@ -27,7 +27,7 @@ func TestUpdate(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	body, sum := []byte("neues Programm"), ""
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/meth.json" {
+		if r.URL.Path == "/method.json" {
 			fmt.Fprintf(w, `{"version":"1.9.9","sha256":"%s"}`, sum)
 			return
 		}
