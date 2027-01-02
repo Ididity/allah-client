@@ -4,6 +4,7 @@ import methodclient.MethodClient;
 import methodclient.core.Lang;
 import methodclient.core.Module;
 import methodclient.render.Draw;
+import methodclient.render.Hue;
 import methodclient.render.Theme;
 import methodclient.util.Favorites;
 import java.nio.file.Files;
@@ -15,25 +16,25 @@ import java.util.Random;
 import java.util.Set;
 import net.minecraft.client.input.KeyEvent;
 
-/** Falkenflug: Ein Falke mit Schal fliegt durch die Lücken zwischen alten Säulen. Alle zehn Punkte wechselt die Tageszeit. */
+/** Flappy Falke: Ein Falke mit Schal fliegt durch die Lücken zwischen den Säulen. Alle zehn Punkte wechselt die Tageszeit. */
 public final class FalconScreen extends Minigame.Game {
    private static final float W = Flight.W;
    private static final float H = Flight.H;
    private static final float FLOOR = Flight.FLOOR;
-   private static final int TOP = 0;
-   private static final int MID = 1;
-   private static final int LOW = 2;
-   private static final int FAR = 3;
-   private static final int HILL = 4;
-   private static final int HILL_DARK = 5;
-   private static final int DUNE = 6;
-   private static final int DUNE_DARK = 7;
-   private static final int SAND = 8;
-   private static final int SAND_DARK = 9;
-   private static final int LIT = 10;
-   private static final int ROCK = 11;
-   private static final int DARK = 12;
-   private static final int SUN = 13;
+   static final int TOP = 0;
+   static final int MID = 1;
+   static final int LOW = 2;
+   static final int FAR = 3;
+   static final int HILL = 4;
+   static final int HILL_DARK = 5;
+   static final int DUNE = 6;
+   static final int DUNE_DARK = 7;
+   static final int SAND = 8;
+   static final int SAND_DARK = 9;
+   static final int LIT = 10;
+   static final int ROCK = 11;
+   static final int DARK = 12;
+   static final int SUN = 13;
    /** Tag, Abend, Nacht, Morgen. */
    private static final int[][] DAY = new int[][]{
       {
@@ -66,6 +67,7 @@ public final class FalconScreen extends Minigame.Game {
    private static final float[][] COLLAR = soft(-0.9F, -5.2F, 1.9F, -6.5F, 5.4F, -2.0F, 8.5F, 3.2F, 5.7F, 5.8F, 2.3F, -0.2F);
    private static final float[][] WING = soft(-20.5F, -0.6F, -13.0F, -4.0F, -5.0F, -4.7F, 1.6F, -2.7F, 3.1F, 0.6F, 0.6F, 3.2F, -5.0F, 3.5F, -11.5F, 2.3F, -17.0F, 0.7F);
    private static final Path FILE = Favorites.FILE.resolveSibling("rekorde.txt");
+   /** So hieß das Spiel zuerst. Die Datei bleibt dabei, damit niemand seinen Rekord verliert. */
    private static final String ENTRY = "Falkenflug=";
    /** -1: noch nicht nachgesehen. */
    private static int best = -1;
@@ -76,6 +78,7 @@ public final class FalconScreen extends Minigame.Game {
    private final List<Bit> bits = new ArrayList<>();
    private final int[] pal = new int[14];
    private boolean neon;
+   private boolean gem;
    /** Läuft in echten Sekunden, egal wie schnell die Animationen eingestellt sind. */
    private double clock;
    /** 0 Tag, 1 Abend, 2 Nacht, 3 Morgen, 4 wieder Tag. Dazwischen geht es fließend. */
@@ -92,12 +95,18 @@ public final class FalconScreen extends Minigame.Game {
    private boolean cheered;
 
    public FalconScreen(Module mod) {
-      super("Falkenflug", mod);
+      super("Flappy Falke", mod);
    }
 
    @Override
    String titleText() {
-      return "Falkenflug";
+      return "Flappy Falke";
+   }
+
+   /** So groß, wie es ins Fenster passt. Beim Spielen zählt jeder Pixel. */
+   @Override
+   protected float ratio() {
+      return Math.max(0.5F, (float)Math.floor(Math.min(mc.getWindow().getHeight() / 398.0F, mc.getWindow().getWidth() / (W + 50.0F)) * 8.0F) / 8.0F);
    }
 
    // ---------------------------------------------------------------- Spielen
@@ -258,7 +267,7 @@ public final class FalconScreen extends Minigame.Game {
 
    // ---------------------------------------------------------------- Rekord
 
-   private static int best() {
+   public static int best() {
       if (best < 0) {
          best = 0;
 
@@ -294,7 +303,10 @@ public final class FalconScreen extends Minigame.Game {
    protected void paint() {
       float[] o = this.frame(W + 32.0F, 384.0F);
       this.update();
+      // Ein Klick zählt überall, nicht nur auf dem Spielfeld
+      this.click(0.0F, 0.0F, this.d.w, this.d.h, (b, p, q) -> this.press());
       this.neon = Theme.cyber();
+      this.gem = Theme.method();
       this.colors();
       float x = this.d.w / 2.0F - W / 2.0F;
       float y = o[1] + 44.0F;
@@ -304,11 +316,19 @@ public final class FalconScreen extends Minigame.Game {
       float shake = (1.0F - part(this.hitAt, 0.4, this.clock)) * 4.5F;
       this.at(x + shake * (float)Math.sin(this.clock * 83.0), y + shake * 0.6F * (float)Math.sin(this.clock * 67.0), 0.0F, 1.0F, 1.0F);
       double way = this.flight.way();
-      this.heaven();
-      this.mesas(way * 0.1);
-      this.hills(way * 0.26, 118.0F, 20.0F, 42.0F, HILL, HILL_DARK, 11);
-      this.hills(way * 0.52, 176.0F, 12.0F, 34.0F, DUNE, DUNE_DARK, 500);
-      this.ground(way);
+      if (this.gem) {
+         CrystalFlight.heaven(this.d, this.pal, this.sky, this.clock);
+         CrystalFlight.far(this.d, this.pal, way * 0.1);
+         CrystalFlight.ridge(this.d, this.pal, way * 0.26, 74.0F, 18.0F, 50.0F, HILL, HILL_DARK, 11);
+         CrystalFlight.ridge(this.d, this.pal, way * 0.52, 96.0F, 10.0F, 32.0F, DUNE, DUNE_DARK, 500);
+         CrystalFlight.ground(this.d, this.pal, way);
+      } else {
+         this.heaven();
+         this.mesas(way * 0.1);
+         this.hills(way * 0.26, 118.0F, 20.0F, 42.0F, HILL, HILL_DARK, 11);
+         this.hills(way * 0.52, 176.0F, 12.0F, 34.0F, DUNE, DUNE_DARK, 500);
+         this.ground(way);
+      }
 
       for (Flight.Column c : this.flight.columns) {
          this.column(c);
@@ -321,7 +341,6 @@ public final class FalconScreen extends Minigame.Game {
       this.bits();
       this.d.rect(-10.0F, -10.0F, W + 20.0F, H + 20.0F, Draw.fade(0xFFFFFFFF, 0.55F * (1.0F - part(this.hitAt, 0.18, this.clock))));
       this.d.back();
-      this.click(x, y, W, H, (b, p, q) -> this.press());
       if (this.flight.phase == Flight.Phase.WAITS) {
          this.hint(cx, y);
       } else {
@@ -369,7 +388,7 @@ public final class FalconScreen extends Minigame.Game {
          System.arraycopy(c, 0, this.pal, 0, c.length);
       } else {
          for (int i = 0; i < this.pal.length; i++) {
-            this.pal[i] = Draw.mix(DAY[a % 4][i], DAY[(a + 1) % 4][i], t);
+            this.pal[i] = this.gem ? Draw.mix(CrystalFlight.day(a)[i], CrystalFlight.day(a + 1)[i], t) : Draw.mix(DAY[a % 4][i], DAY[(a + 1) % 4][i], t);
          }
       }
    }
@@ -579,7 +598,14 @@ public final class FalconScreen extends Minigame.Game {
       this.shaft(c, x, c.low() + Flight.CAP, 1);
       this.plate(x, c.top() - Flight.CAP);
       this.plate(x, c.low());
-      if (!this.neon) {
+      if (this.gem) {
+         // Unten brechen kleine Steine heraus
+         for (int i = 0; i < 5; i++) {
+            float q = x - 5.0F + i * 13.0F, h = 5.0F + 7.0F * lot(c.n * 11 + i);
+            this.d.poly(Draw.mix(this.pal[DUNE_DARK], this.pal[ROCK], 0.25F), q - 7.0F, FLOOR + 6.0F, q, FLOOR + 6.0F - h, q + 1.0F, FLOOR + 6.0F);
+            this.d.poly(Draw.mix(this.pal[DUNE], this.pal[ROCK], 0.5F), q + 1.0F, FLOOR + 6.0F, q, FLOOR + 6.0F - h, q + 7.5F, FLOOR + 6.0F);
+         }
+      } else if (!this.neon) {
          // Unten liegt Sand davor
          int s = Draw.mix(this.pal[SAND], this.pal[SAND_DARK], 0.2F);
          this.d.ellipse(x + Flight.WIDE / 2.0F, FLOOR + 6.0F, 31.0F, 3.6F, new float[]{0.0F, 1.0F}, new int[]{s, s});
@@ -593,6 +619,11 @@ public final class FalconScreen extends Minigame.Game {
       int lit = this.pal[LIT];
       int rock = this.pal[ROCK];
       int dark = this.pal[DARK];
+      if (this.gem) {
+         CrystalFlight.shaft(this.d, this.pal, c.n, x, from, way, end);
+         return;
+      }
+
       if (this.neon) {
          float a = Math.min(from, end);
          float h = Math.abs(end - from);
@@ -662,6 +693,11 @@ public final class FalconScreen extends Minigame.Game {
       float w = Flight.WIDE + Flight.LIP * 2.0F;
       float h = Flight.CAP;
       int lit = this.pal[LIT];
+      if (this.gem) {
+         CrystalFlight.plate(this.d, this.pal, l, y, w, h);
+         return;
+      }
+
       if (this.neon) {
          this.d.glow(l + 1.0F, y + 1.0F, w - 2.0F, h - 2.0F, 3.0F, 9.0F, Draw.fade(lit, 0.5F));
          this.d.form(l, y, w, h, 3.0F, Draw.mix(this.pal[DARK], lit, 0.24F), 4);
@@ -703,14 +739,15 @@ public final class FalconScreen extends Minigame.Game {
    }
 
    private void falcon(float x, float y) {
-      int ink = this.neon ? Theme.on() : 0xFF33201A;
-      int back = this.neon ? Draw.mix(Theme.bg(), Theme.on(), 0.34F) : 0xFF8F5E36;
-      int pale = this.neon ? Draw.mix(Theme.bg(), Theme.on(), 0.72F) : 0xFFF6E6C8;
-      int crown = this.neon ? Draw.mix(Theme.bg(), Theme.second(), 0.7F) : 0xFF6E4528;
-      int cloth = this.neon ? Theme.second() : 0xFFD13F35;
-      int horn = this.neon ? 0xFFEFF6FF : 0xFFF0B432;
-      if (this.neon) {
-         this.d.orb(x, y, 34.0F, Draw.fade(Theme.on(), 0.3F));
+      // Im Stil Method dunkel mit Schal in der gewählten Farbe, im Stil Allah braun mit rotem Schal
+      int ink = Theme.pick(Hue.dark(this.pal[SAND_DARK], 0.5F), Theme.on(), 0xFF33201A);
+      int back = Theme.pick(Draw.mix(Theme.muted(), Theme.bg(), 0.42F), Draw.mix(Theme.bg(), Theme.on(), 0.34F), 0xFF8F5E36);
+      int pale = Theme.pick(Draw.mix(Theme.text(), Theme.second(), 0.16F), Draw.mix(Theme.bg(), Theme.on(), 0.72F), 0xFFF6E6C8);
+      int crown = Theme.pick(Draw.mix(Theme.muted(), Theme.bg(), 0.68F), Draw.mix(Theme.bg(), Theme.second(), 0.7F), 0xFF6E4528);
+      int cloth = Theme.pick(Theme.on(), Theme.second(), 0xFFD13F35);
+      int horn = Theme.pick(Theme.second(), 0xFFEFF6FF, 0xFFF0B432);
+      if (!Theme.sand()) {
+         this.d.orb(x, y, 34.0F, Draw.fade(Theme.on(), this.neon ? 0.3F : 0.22F));
       }
 
       boolean out = this.flight.phase == Flight.Phase.FALLS || this.flight.phase == Flight.Phase.OVER;
@@ -805,7 +842,7 @@ public final class FalconScreen extends Minigame.Game {
       for (Bit b : this.bits) {
          float left = 1.0F - b.age / b.life;
          if (b.feather) {
-            int c = this.neon ? Theme.on() : 0xFFF0DDB8;
+            int c = Theme.pick(Draw.mix(Theme.text(), Theme.second(), 0.3F), Theme.on(), 0xFFF0DDB8);
             this.at(b.x, b.y, b.phase + (float)Math.sin(b.age * 6.0F + b.phase) * 0.9F, 1.0F, 1.0F);
             this.d.ellipse(0.0F, 0.0F, b.size * 1.5F, b.size * 0.5F, new float[]{0.0F, 1.0F}, new int[]{Draw.fade(c, left), Draw.fade(Draw.mix(c, 0xFF7A4E2B, 0.3F), left)});
             this.d.line(-b.size * 2.0F, 0.0F, b.size * 1.2F, 0.0F, 0.6F, Draw.fade(0xFF7A4E2B, left * 0.8F));

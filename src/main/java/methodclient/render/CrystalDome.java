@@ -201,13 +201,19 @@ final class CrystalDome {
       return v < 0.5F ? SkyDome.mix(ice(l, 0x4C93BD), ice(l, 0xA5DBF5), v * 2.0F) : SkyDome.mix(ice(l, 0xA5DBF5), ice(l, 0xFAFEFF), v * 2.0F - 1.0F);
    }
 
+   /** Der Stein der Kristalle in der gewählten Farbe. */
+   private static int stone(SkyDome.Look l, double light, double rich) {
+      double[] q = Hue.of(l.tint);
+      return Hue.rgb(light, rich * Math.min(1.0, Math.max(0.0, q[1] - 0.008) / 0.05), q[2]) & WHITE;
+   }
+
    /** Ein Kamm aus Kristallen rundherum. */
    private static void row(SkyDome.Look l, SkyDome.Sink o, int k) {
       int haze = SkyDome.finish(l, horizon(l));
-      int dark = 0xFF000000 | SkyDome.mix(SkyDome.finish(l, SkyDome.three(l, ice(l, 0x5C93B6), ice(l, 0x41637F), ice(l, 0x0A1C29))), haze, FOG[k]);
-      int mid = 0xFF000000 | SkyDome.mix(SkyDome.finish(l, SkyDome.three(l, ice(l, 0x8FC4E0), ice(l, 0x8296AE), ice(l, 0x123246))), haze, FOG[k]);
-      int lit = 0xFF000000 | SkyDome.mix(SkyDome.finish(l, SkyDome.three(l, ice(l, 0xD2ECF8), ice(l, 0xEBCFCB), ice(l, 0x235773))), haze, FOG[k]);
-      int top = 0xFF000000 | SkyDome.mix(SkyDome.finish(l, SkyDome.three(l, ice(l, 0xFBFEFF), ice(l, 0xFFEFE6), ice(l, 0x5FB2D8))), haze, FOG[k] * 0.8F);
+      int dark = 0xFF000000 | SkyDome.mix(SkyDome.finish(l, SkyDome.three(l, stone(l, 0.47, 0.105), stone(l, 0.38, 0.085), ice(l, 0x0A1C29))), haze, FOG[k]);
+      int mid = 0xFF000000 | SkyDome.mix(SkyDome.finish(l, SkyDome.three(l, stone(l, 0.64, 0.13), stone(l, 0.53, 0.115), ice(l, 0x123246))), haze, FOG[k]);
+      int lit = 0xFF000000 | SkyDome.mix(SkyDome.finish(l, SkyDome.three(l, stone(l, 0.82, 0.1), stone(l, 0.79, 0.11), ice(l, 0x235773))), haze, FOG[k]);
+      int top = 0xFF000000 | SkyDome.mix(SkyDome.finish(l, SkyDome.three(l, stone(l, 0.95, 0.04), stone(l, 0.94, 0.05), ice(l, 0x5FB2D8))), haze, FOG[k] * 0.8F);
       float sun = (float)Math.atan2(l.sz, l.sx) - l.turn;
       if (l.night > 0.5F) {
          // Nachts kommt das Licht vom Mond

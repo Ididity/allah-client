@@ -160,6 +160,14 @@ public abstract class Module {
       return this.harmless || ServerGate.allowed();
    }
 
+   /** Öffnet einen Bildschirm, statt an und aus zu gehen. So etwas ist nie eingeschaltet und geht dafür auch ohne Welt. */
+   public boolean opens() {
+      return false;
+   }
+
+   protected void launch() {
+   }
+
    public void toggle() {
       if (this.switchable) {
          this.set(!this.enabled, true);
@@ -167,6 +175,14 @@ public abstract class Module {
    }
 
    public void set(boolean var1, boolean var2) {
+      if (this.opens()) {
+         if (var1) {
+            this.launch();
+         }
+
+         return;
+      }
+
       if (this.enabled != var1) {
          this.enabled = var1;
          this.update();
@@ -196,7 +212,7 @@ public abstract class Module {
    }
 
    void loadEnabled(boolean var1) {
-      this.enabled = var1;
+      this.enabled = var1 && !this.opens();
    }
 
    final void update() {

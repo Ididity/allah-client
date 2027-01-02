@@ -677,7 +677,12 @@ public class ClickGui extends UiScreen {
             this.d.rect(var3 + 8.0F, var11 + var7 - 0.5F, var4 - 16.0F, 0.5F, Draw.fade(Theme.line(), 0.6F));
             float var18 = var3 + var4 - 12.0F;
             if (var15.switchable) {
-               this.d.toggle(var18 - 28.0F, var11 + var7 / 2.0F, 28.0F, var15.switchAnim, Theme.on());
+               if (var15.opens()) {
+                  this.play(var18 - 14.0F, var11 + var7 / 2.0F, this.hover(var18 - 33.0F, var11, 40.0F, var7) ? 1.0F : 0.45F * var15.hoverAnim);
+               } else {
+                  this.d.toggle(var18 - 28.0F, var11 + var7 / 2.0F, 28.0F, var15.switchAnim, Theme.on());
+               }
+
                this.click(var18 - 33.0F, var11, 40.0F, var7, (var2x, var3x, var4x) -> {
                   if (var2x == 0) {
                      sound(var15.enabled() ? 0.85F : 1.15F);
@@ -735,7 +740,8 @@ public class ClickGui extends UiScreen {
                   var14.why != null ? Draw.mix(Theme.on(), Theme.muted(), 0.35F) : Theme.muted()
                );
             this.click(var3, var11, var4 - (var15.switchable ? 46 : 0), var7, (var2x, var3x, var4x) -> {
-               if (var2x == 1 && var15.switchable) {
+               // Ein Spiel startet auch der zweite Klick auf seine Zeile
+               if (var15.switchable && (var2x == 1 || var2x == 0 && var15.opens() && var15 == sel)) {
                   sound(var15.enabled() ? 0.85F : 1.15F);
                   var15.toggle();
                } else {
@@ -771,6 +777,35 @@ public class ClickGui extends UiScreen {
       this.edges(left, var5, var4, var6, this.list);
       this.list.end(var2.size() * var7, var6, this.dt);
       this.list.bar(this.d, left + var4 + 1.0F, var5 + 2.0F, var6 - 4.0F);
+   }
+
+   /** Der kleine Knopf zum Starten, den ein Spiel statt des Schalters hat. */
+   private void play(float x, float y, float lit) {
+      this.d.round(x - 14.0F, y - 9.0F, 28.0F, 18.0F, 5.0F, Draw.mix(Theme.field(), Theme.on(), 0.1F + 0.75F * lit));
+      this.d.border(x - 13.6F, y - 8.6F, 27.2F, 17.2F, 5.0F, 0.8F, Draw.fade(Theme.on(), 0.45F + 0.55F * lit));
+      int c = lit > 0.7F ? Theme.on(Theme.on()) : Theme.on();
+      this.d.poly(c, x - 3.4F, y - 4.8F, x + 5.2F, y, x - 3.4F, y + 4.8F);
+   }
+
+   /** Der große Knopf zum Starten bei einem Spiel. */
+   private void start(Module m, float x, float y, float w) {
+      float h = 38.0F;
+      boolean over = this.hover(x, y, w, h);
+      float wave = 0.5F + 0.5F * (float)Math.sin(System.currentTimeMillis() % 2400L / 2400.0 * Math.PI * 2.0);
+      int a = Theme.method() ? Theme.plate() : Draw.mix(Theme.bg(), Theme.on(), 0.4F);
+      int low = Draw.mix(a, Theme.on(), over ? 0.42F : 0.14F), high = Draw.mix(a, Theme.on(), over ? 0.66F : 0.34F);
+      this.d.glow(x + 4.0F, y + 4.0F, w - 8.0F, h - 8.0F, 8.0F, 12.0F + 4.0F * wave, Draw.fade(Theme.on(), over ? 0.4F : 0.12F + 0.1F * wave));
+      this.d.roundV(x, y, w, h, 8.0F, high, low);
+      this.d.frame(x + 0.6F, y + 0.6F, w - 1.2F, h - 1.2F, 8.0F, 1.1F, over ? 1.0F : 0.8F);
+      String t = Lang.t("Spielen");
+      int c = Theme.on(low);
+      float cx = x + w / 2.0F, cy = y + h / 2.0F, half = this.d.width(t, H) / 2.0F;
+      this.d.text(t, cx + 9.0F, cy, H, c, 0.5F);
+      this.d.poly(c, cx - half - 8.0F, cy - 6.5F, cx - half + 3.5F, cy, cx - half - 8.0F, cy + 6.5F);
+      this.click(x, y, w, h, (b, p, q) -> {
+         sound(1.15F);
+         m.toggle();
+      });
    }
 
    /** Das angewählte Modul: links eine Spitze, darüber zwei schräge helle Flächen. */
@@ -837,7 +872,7 @@ public class ClickGui extends UiScreen {
       float var3 = 441.3F;
       float var4 = this.oy + 128.5F;
       boolean var5 = var1.allowed();
-      String var6 = !var1.switchable
+      String var6 = !var1.switchable || var1.opens()
          ? ""
          : (
             !var1.enabled()
@@ -859,7 +894,7 @@ public class ClickGui extends UiScreen {
       });
       boolean var9 = var1.switchable && this.hover(var2 + var3 - 22.0F - var7, var4 - 8.0F, var7 + 4.0F, 16.0F);
       this.d.text(var6, var2 + var3 - 20.0F, var4 + 1.0F, B, var1.enabled() ? (var5 ? Theme.on() : -998308) : (var9 ? Theme.text() : Theme.muted()), 1.0F);
-      if (var1.switchable) {
+      if (var1.switchable && !var1.opens()) {
          this.click(var2 + var3 - 22.0F - var7, var4 - 8.0F, var7 + 4.0F, 16.0F, (var1x, var2x, var3x) -> {
             sound(var1.enabled() ? 0.85F : 1.15F);
             var1.toggle();
@@ -930,8 +965,21 @@ public class ClickGui extends UiScreen {
       this.col = 0;
       float var26 = this.rowY;
       boolean var27 = var1.more || !this.search.text.isBlank();
+      if (var1.opens() && this.visible(this.rowY, 46.0F)) {
+         this.start(var1, var2, this.rowY + 4.0F, var3 - 9.0F);
+      }
+
+      if (var1.opens()) {
+         this.rowY += 56.0F;
+         String best = var1.info();
+         if (!best.isEmpty()) {
+            this.d.text(best, var2 + (var3 - 9.0F) / 2.0F, this.rowY + 4.0F, B, Theme.muted(), 0.5F);
+            this.rowY += 20.0F;
+         }
+      }
+
       boolean var28 = this.block(var1.settings, var3 - 9.0F, var27 ? null : var1.hidden());
-      if (!var28) {
+      if (!var28 && !var1.opens()) {
          this.d.text(Lang.t("Dieses Modul hat keine eigenen Einstellungen."), var2, this.rowY + 8.0F, B, Theme.muted());
          this.rowY += 22.0F;
       }
@@ -940,7 +988,7 @@ public class ClickGui extends UiScreen {
          this.moreRow(var1, var3 - 9.0F);
       }
 
-      if (var1.switchable || var1.category == Category.HUD) {
+      if (var1.switchable && !var1.opens() || var1.category == Category.HUD) {
          this.block(var1.general, var3 - 9.0F, null);
       }
 

@@ -26,7 +26,8 @@ public final class Umzug {
       {"\"Wüstenhimmel\"", "\"Method-Himmel\""},
       {"\"Höhe der Dünen\"", "\"Höhe der Kristalle\""},
       {"\"Karawane, Palmen und Festung\"", "\"Polarlicht und Funkeln\""},
-      {"\"Bei Regen Sandsturm\"", "\"Bei Regen trüber Himmel\""}
+      {"\"Bei Regen Sandsturm\"", "\"Bei Regen trüber Himmel\""},
+      {"\"Falkenflug\"", "\"Flappy Falke\""}
    };
 
    private Umzug() {
@@ -41,6 +42,7 @@ public final class Umzug {
          Path home = Path.of(System.getProperty("user.home", ".")), old = home.resolve("." + OLD), now = home.resolve("." + NEW);
          copy(old.resolve("favoriten.txt"), now.resolve("favoriten.txt"));
          copy(old.resolve("stil.txt"), now.resolve("stil.txt"));
+         copy(old.resolve("rekorde.txt"), now.resolve("rekorde.txt"));
       } catch (IOException | RuntimeException e) {
          MethodClient.LOG.warn("Die alten Einstellungen konnten nicht übernommen werden", e);
       }
@@ -65,8 +67,18 @@ public final class Umzug {
 
       Files.createDirectories(to.getParent());
       String s = Files.readString(from);
+      // In der Liste der Favoriten steht in jeder Zeile ein Name, ohne Anführungszeichen
+      boolean list = to.endsWith("favoriten.txt");
+      if (list) {
+         s = "\"" + s.replace("\n", "\"\n\"") + "\"";
+      }
+
       for (String[] w : WORDS) {
          s = s.replace(w[0], w[1]);
+      }
+
+      if (list) {
+         s = s.replace("\"", "");
       }
 
       Files.writeString(to, s);

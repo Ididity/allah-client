@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -37,17 +38,14 @@ public final class Minigame {
       private float partyY;
 
       Game(String title, Module mod) {
-         super(title, null);
+         super(title, from());
          this.mod = mod;
       }
 
-      @Override
-      public void removed() {
-         if (this.mod != null && this.mod.active()) {
-            this.mod.set(false, false);
-         }
-
-         super.removed();
+      /** Mit Esc geht es dahin zurück, wo man herkam: ins Menü oder direkt ins Spiel. */
+      private static Screen from() {
+         Screen s = mc.gui.screen();
+         return s instanceof Game g ? g.parent : (s instanceof UiScreen ? s : null);
       }
 
       float[] frame(float w, float h) {
@@ -1179,7 +1177,7 @@ public final class Minigame {
       private final TextBox who = new TextBox(32);
       private final TextBox stake = new TextBox(32);
       private int focus = -1;
-      private final String[] games = {"Coinflip", "Blackjack", "Snake", "Falkenflug", "Glücksrad"};
+      private final String[] games = {"Coinflip", "Blackjack", "Snake", "Flappy Falke", "Glücksrad"};
       private int game;
       private String status = "";
 

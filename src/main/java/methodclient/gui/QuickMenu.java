@@ -449,9 +449,9 @@ public class QuickMenu extends UiScreen {
       });
    }
 
-   /** Linksklick öffnet das Modul im großen Menü, Rechtsklick schaltet es an oder aus. */
+   /** Linksklick öffnet das Modul im großen Menü, Rechtsklick schaltet es an oder aus. Ein Spiel geht immer sofort los. */
    private void press(Module m, int button) {
-      if (button == 1 && m.switchable) {
+      if ((button == 1 || m.opens()) && m.switchable) {
          sound(m.enabled() ? 0.85F : 1.15F);
          m.toggle();
       } else {

@@ -59,8 +59,7 @@ public abstract class UiScreen extends Screen {
       this.last = now;
       this.open = Math.min(1.0F, this.open + this.dt * 4.6F * speed());
       this.d = new Draw(ctx, delta, this.ratio());
-      this.mx = (float)(Compat.mouseX() * mc.getWindow().getWidth() / mc.getWindow().getScreenWidth() / this.d.ratio);
-      this.my = (float)(Compat.mouseY() * mc.getWindow().getHeight() / mc.getWindow().getScreenHeight() / this.d.ratio);
+      this.mouse();
       this.hits.clear();
       this.clip = null;
       this.tip = null;
@@ -78,6 +77,11 @@ public abstract class UiScreen extends Screen {
       }
 
       this.d.end();
+   }
+
+   private void mouse() {
+      this.mx = (float)(Compat.mouseX() * mc.getWindow().getWidth() / mc.getWindow().getScreenWidth() / this.d.ratio);
+      this.my = (float)(Compat.mouseY() * mc.getWindow().getHeight() / mc.getWindow().getScreenHeight() / this.d.ratio);
    }
 
    protected static float speed() {
@@ -193,6 +197,9 @@ public abstract class UiScreen extends Screen {
          return true;
       }
 
+      // Da klicken, wo die Maus jetzt ist, und nicht, wo sie beim letzten Bild war
+      this.mouse();
+
       for (int i = this.hits.size() - 1; i >= 0; i--) {
          UiScreen.Hit h = this.hits.get(i);
          if (!(this.mx < h.x) && !(this.my < h.y) && !(this.mx >= h.x + h.w) && !(this.my >= h.y + h.h)) {
@@ -216,8 +223,7 @@ public abstract class UiScreen extends Screen {
    @Override
    public boolean mouseDragged(MouseButtonEvent c, double dx, double dy) {
       if (this.drag != null && this.d != null) {
-         this.mx = (float)(Compat.mouseX() * mc.getWindow().getWidth() / mc.getWindow().getScreenWidth() / this.d.ratio);
-         this.my = (float)(Compat.mouseY() * mc.getWindow().getHeight() / mc.getWindow().getScreenHeight() / this.d.ratio);
+         this.mouse();
          this.drag.on.at(this.dragButton, this.mx, this.my);
          return true;
       } else {

@@ -5,15 +5,15 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Die Regeln vom Falkenflug: Schwerkraft, Säulen und Punkte, in den Maßen vom Spielfeld.
+ * Die Regeln von Flappy Falke: Schwerkraft, Säulen und Punkte, in den Maßen vom Spielfeld.
  * Hier kommt nichts von Minecraft vor, darum lässt sich das Spiel auch ohne prüfen.
  */
 public final class Flight {
-   public static final float W = 396.0F;
+   public static final float W = 520.0F;
    public static final float H = 300.0F;
    /** Ab hier ist Sand. */
    public static final float FLOOR = 274.0F;
-   public static final float START_X = 104.0F;
+   public static final float START_X = 128.0F;
    static final double START_Y = 128.0;
    /** So groß ist der Falke, wenn es um Treffer geht. Etwas kleiner, als er aussieht. */
    public static final float R = 7.2F;
@@ -170,7 +170,7 @@ public final class Flight {
       float reach = last == null ? 30.0F : Math.min(95.0F, 60.0F + n);
       float a = Math.max(gap / 2.0F + 26.0F, from - reach);
       float b = Math.min(FLOOR - gap / 2.0F - 22.0F, from + reach);
-      return new Column(n, last == null ? W + 40.0F : last.x + APART, a + (b - a) * this.random.nextFloat(), gap);
+      return new Column(n, last == null ? START_X + 332.0F : last.x + APART, a + (b - a) * this.random.nextFloat(), gap);
    }
 
    static float gap(int n) {

@@ -24,14 +24,15 @@ public final class Backdrop {
 
    private static boolean moved;
 
-   /** Rückt den Spruch im Startbildschirm an die Ecke vom Wort, damit er keinen Buchstaben verdeckt. */
+   /** Rückt den Spruch im Startbildschirm an die Ecke vom Wort, damit er keinen Buchstaben verdeckt. In der Wüste passt der Platz von Minecraft. */
    public static void splash(GuiGraphicsExtractor c, int w) {
-      // In der Wüste steht das Wort weiter unten, da passt der Platz von Minecraft
       if (Client.TitleLook.background(true) && !Theme.sand()) {
-         float x = Math.min(w - 52.0F, SCENE.endX * w + 12.0F);
-         float y = Math.max(20.0F, SCENE.endY * c.guiHeight() - 10.0F);
+         // METHOD ist ein Buchstabe länger, da ist neben dem Wort kein Platz mehr, nur noch darüber
+         float k = Theme.method() ? 0.74F : 1.0F;
+         float x = Math.min(w - (Theme.method() ? 62.0F : 52.0F), SCENE.endX * w + 12.0F);
+         float y = Math.max(Theme.method() ? 25.0F : 20.0F, SCENE.endY * c.guiHeight() - (Theme.method() ? 23.0F : 10.0F));
          c.pose().pushMatrix();
-         c.pose().translate(x - w / 2.0F - 123.0F, y - 69.0F);
+         c.pose().translate(x, y).scale(k, k).translate(-w / 2.0F - 123.0F, -69.0F);
          moved = true;
       }
    }

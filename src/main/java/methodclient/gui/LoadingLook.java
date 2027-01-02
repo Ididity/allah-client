@@ -66,12 +66,12 @@ public final class LoadingLook {
    /** Im Stil Method ist der ganze Bildschirm das Logo. Das Wort schreibt sich von selbst, so weit wie geladen ist. */
    private static void logo(Draw d, float p, boolean fonts) {
       int plate = Theme.plate(), ink = Icons.ink();
-      float cx = d.w / 2.0F, cy = d.h * 0.46F;
+      float cx = d.w / 2.0F, cy = d.h * 0.44F;
       d.gradV(0.0F, 0.0F, d.w, d.h, Draw.mix(plate, -1, 0.035F), Hue.dark(plate, 0.74F));
       float wide = Math.min(d.w * 0.44F, d.h * 0.9F);
       float done = Math.min(1.0F, p / 0.94F);
       Pen.METHOD.center(d, cx, cy, wide, ink, done);
-      float y = cy + wide * 0.27F;
+      float y = cy + wide * 0.355F;
       float w = wide * 0.86F, x = cx - w / 2.0F;
       d.round(x, y, w, 3.0F, 1.5F, Draw.fade(ink, 0.28F));
       if (p > 0.012F) {

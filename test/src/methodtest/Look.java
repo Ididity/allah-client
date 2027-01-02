@@ -79,6 +79,18 @@ final class Look {
 
       c.waitTicks(3);
 
+      if (PARTS.contains("bunt")) {
+         // Der Startbildschirm in allen Farben
+         for (int i = 0; i < 8; i++) {
+            int k = i;
+            c.runOnClient(mc -> setting("Menü und Design", "Farbe", k));
+            c.waitTicks(1);
+            shot(c, "farbe-titel" + i);
+         }
+
+         c.runOnClient(mc -> setting("Menü und Design", "Farbe", 0));
+      }
+
       if (PARTS.contains("laden")) {
          for (float p : new float[]{0.18F, 0.45F, 0.8F, 1.0F}) {
             c.runOnClient(mc -> mc.gui.setScreen(new Loading(p)));
@@ -136,6 +148,32 @@ final class Look {
             c.waitTicks(12);
             shot(c, "himmel" + i);
          }
+      }
+
+      if (PARTS.contains("bunt")) {
+         // Das Menü in allen Farben, dazu die Einstellungen mit der Farbwahl und das Fenster für die eigene Farbe
+         c.runOnClient(mc -> mc.gui.setScreen(new ClickGui()));
+
+         for (int i = 0; i < 8; i++) {
+            int k = i;
+            c.runOnClient(mc -> {
+               setting("Menü und Design", "Farbe", k);
+               set(mc.gui.screen(), "grow", 1.0F);
+               set(mc.gui.screen(), "open", 1.0F);
+            });
+            c.waitTicks(1);
+            shot(c, "farbe-menue" + i);
+         }
+
+         c.runOnClient(mc -> setting("Menü und Design", "Farbe", 0));
+         c.runOnClient(mc -> ClickGui.show(module("Menü und Design")));
+         c.waitTicks(4);
+         c.runOnClient(mc -> {
+            set(mc.gui.screen(), "grow", 1.0F);
+            set(mc.gui.screen(), "open", 1.0F);
+         });
+         c.waitTicks(2);
+         shot(c, "einstellungen");
       }
 
       if (PARTS.contains("menue")) {

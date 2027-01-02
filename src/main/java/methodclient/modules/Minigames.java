@@ -1,20 +1,21 @@
 package methodclient.modules;
 
 import methodclient.core.Category;
+import methodclient.core.Lang;
 import methodclient.core.Module;
 import methodclient.gui.FalconScreen;
 import methodclient.gui.Minigame;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 
-/** Der Minigames-Tab: jedes Spiel ist ein Modul, das beim Einschalten seinen Bildschirm öffnet. */
+/** Der Minigames-Tab: jedes Spiel ist ein Modul, das statt eines Schalters einen Bildschirm öffnet. */
 public final class Minigames {
    static final Minecraft mc = Minecraft.getInstance();
 
    private Minigames() {
    }
 
-   /** Beim Einschalten öffnet sich der Spiel-Bildschirm; beim Schließen geht das Modul wieder aus. */
+   /** Öffnet den Spiel-Bildschirm, auch im Startbildschirm ohne Welt. Ein- oder ausgeschaltet ist so ein Modul nie. */
    public abstract static class Launcher extends Module {
       protected Launcher(String name, String desc) {
          super(name, Category.MINIGAMES, true, desc);
@@ -23,7 +24,12 @@ public final class Minigames {
       protected abstract Screen screen();
 
       @Override
-      public void onEnable() {
+      public boolean opens() {
+         return true;
+      }
+
+      @Override
+      protected void launch() {
          mc.gui.setScreen(this.screen());
       }
    }
@@ -90,13 +96,18 @@ public final class Minigames {
 
    public static class Falcon extends Launcher {
       public Falcon() {
-         super("Falkenflug", "Flattere mit dem Falken durch die Lücken zwischen den Säulen. Jede Säule gibt einen Punkt.");
-         this.words = "Flappy Bird Flappybird Vogel Falke Falcon Flight fliegen";
+         super("Flappy Falke", "Flattere mit dem Falken durch die Lücken zwischen den Säulen. Jede Säule gibt einen Punkt.");
+         this.words = "Flappy Bird Flappybird Vogel Falcon Falkenflug Flight fliegen";
       }
 
       @Override
       protected Screen screen() {
          return new FalconScreen(this);
+      }
+
+      @Override
+      public String info() {
+         return FalconScreen.best() > 0 ? Lang.f("Bestes: %s", FalconScreen.best()) : "";
       }
    }
 
