@@ -36,6 +36,12 @@ public class Probe implements FabricClientGameTest {
          System.out.println("[PROBE] ENDE Fehler=0");
          return;
       }
+
+      if (Boolean.getBoolean("probe.flug")) {
+         Games.pictures(c);
+         return;
+      }
+
       if (!Boolean.getBoolean("probe.combo")) this.menus(c);
       this.world(c);
    }
