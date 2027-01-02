@@ -329,6 +329,31 @@ final class Look {
          }
       }
 
+      // Liegt die Modul-Liste unter den Trank-Symbolen von Minecraft, und rückt sie danach wieder hoch?
+      if (PARTS.contains("symbole")) {
+         String[][] todo = {{}, {"strength", "speed"}, {"slowness", "weakness", "poison"}};
+         float[] rows = {0.0F, 25.0F, 51.0F};
+
+         for (int i = 0; i < 4; i++) {
+            if (i < 3) {
+               for (String t : todo[i]) {
+                  w.getServer().runCommand("effect give @p minecraft:" + t + " 200");
+               }
+            } else {
+               w.getServer().runCommand("effect clear @p");
+            }
+
+            c.waitTicks(30);
+            float[] at = c.computeOnClient(mc -> {
+               methodclient.modules.Hud.Element e = Modules.get(methodclient.modules.Hud.ModuleList.class);
+               return new float[]{e.y * methodclient.render.Draw.ratio(), (float)mc.getWindow().getGuiScale()};
+            });
+            float need = i < 3 ? rows[i] * at[1] : 0.0F;
+            System.out.println("[PROBE] " + (at[0] >= need && (need > 0.0F || at[0] < 20.0F * at[1]) ? "OK  " : "FAIL") + " Modul-Liste bei " + Math.round(at[0]) + " Pixel, Symbole bis " + Math.round(need));
+            shot(c, "symbole" + i);
+         }
+      }
+
       if (PARTS.contains("hud")) {
          for (String s : new String[]{"give @a netherite_sword", "give @a obsidian 64", "give @a end_crystal 64", "give @a totem_of_undying", "execute at @p run summon zombie ~3 ~ ~3"}) {
             w.getServer().runCommand(s);

@@ -558,7 +558,7 @@ public final class Client {
          this.header("Größe");
          this.size = this.num("Menü-Größe", 100.0, 70.0, 140.0, 5.0, "%");
          this.hudSize = this.num("Größe aller Anzeigen im Spiel", 100.0, 60.0, 200.0, 5.0, "%");
-         this.dodge = this.bool("Anzeigen weichen sich gegenseitig aus", true).tip("Auch dem Chat und der Hotbar");
+         this.dodge = this.bool("Anzeigen weichen sich gegenseitig aus", true).tip("Auch dem Chat, der Hotbar und den Trank-Symbolen");
          this.header("Menü");
          this.back = this.mode("Hintergrund", 0, "Spiel abgedunkelt", "Landschaft", "Nichts");
          this.dark = this.num("Abdunkeln", 45.0, 0.0, 90.0, 5.0, "%").when(() -> !this.back.is(2));

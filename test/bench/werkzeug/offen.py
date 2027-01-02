@@ -11,6 +11,7 @@ else:
     w=glob.glob(f'{S}/run/{v}*/saves/New World')[0]; shutil.copytree(w,d+'/saves/welt')
 for o in [f'{S}/run/{v}/options.txt']+glob.glob(f'{S}/run/{v}*/options.txt'):
     if os.path.exists(o): shutil.copy(o,d); break
+sys.path.insert(0,S+'/tools'); from friedlich import friedlich; friedlich(d+'/saves/welt')
 q=d+'/options.txt'; t=open(q).read() if os.path.exists(q) else ''; neu={'graphicsPreset':'"custom"','renderDistance':'2','simulationDistance':'5','maxFps':'260','enableVsync':'false','particles':'2','mipmapLevels':'0','pauseOnLostFocus':'false','renderClouds':'"false"','ao':'false','entityShadows':'false','inactivityFpsLimit':'"minimized"','tutorialStep':'none','onboardAccessibility':'false'}
 t='\n'.join(l for l in t.splitlines() if l.split(':')[0] not in neu)+'\n'+'\n'.join(f'{k}:{w}' for k,w in neu.items())+'\n'; open(q,'w').write(t)
 libs=glob.glob(f'{S}/mc/{v}/libs/**/*.jar',recursive=True)+[f'{S}/mc/{v}/client.jar']

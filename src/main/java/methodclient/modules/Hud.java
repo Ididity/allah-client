@@ -108,6 +108,24 @@ public final class Hud {
             TAKEN.add(new float[]{var0.w / 2.0F - var6 * var5, var0.h - var7 * var5, (var6 + 91.0F) * var5, var7 * var5});
          }
 
+         // Die Trank-Symbole von Minecraft oben rechts: gute in der ersten Reihe, schlechte in der zweiten, jedes 25 breit
+         if (!Render.NoRender.on(n -> n.effects)) {
+            int good = 0, bad = 0;
+
+            for (MobEffectInstance e : var2.player.getActiveEffects()) {
+               if (e.showIcon() && e.getEffect().value().isBeneficial()) {
+                  good++;
+               } else if (e.showIcon()) {
+                  bad++;
+               }
+            }
+
+            if (good + bad > 0) {
+               float wide = (Math.max(good, bad) * 25.0F + 1.0F) * var5;
+               TAKEN.add(new float[]{var0.w - wide, 0.0F, wide, (bad > 0 ? 51.0F : 25.0F) * var5});
+            }
+         }
+
          if (var1 != null) {
             TAKEN.add(new float[]{var1.x, var1.y, var1.w * var1.scale(), var1.h * var1.scale()});
          }
