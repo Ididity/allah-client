@@ -11,9 +11,10 @@ import methodclient.gui.ClickGui;
 import methodclient.gui.IntroScreen;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 
-/** Nur Bilder vom Aussehen, ohne Prüfungen: -Dprobe.look=titel,intro,menue,himmel,hud,schirme,cyber */
+/** Nur Bilder vom Aussehen, ohne Prüfungen: -Dprobe.look=titel,intro,laden,menue,himmel,hud,schirme,spiele, dazu cyber oder allah für den Stil und farbe0 bis farbe7 */
 final class Look {
    private static final List<String> PARTS = Arrays.asList(System.getProperty("probe.look", "").split(","));
    private static int n;
@@ -68,8 +69,25 @@ final class Look {
    }
 
    static void before(ClientGameTestContext c) {
-      if (PARTS.contains("cyber")) {
-         c.runOnClient(mc -> setting("Menü und Design", "Stil", 1));
+      style(c, PARTS.contains("cyber") ? 1 : (PARTS.contains("allah") ? 2 : 0));
+
+      for (String s : PARTS) {
+         if (s.startsWith("farbe")) {
+            c.runOnClient(mc -> setting("Menü und Design", "Farbe", Integer.parseInt(s.substring(5))));
+         }
+      }
+
+      c.waitTicks(3);
+
+      if (PARTS.contains("laden")) {
+         for (float p : new float[]{0.18F, 0.45F, 0.8F, 1.0F}) {
+            c.runOnClient(mc -> mc.gui.setScreen(new Loading(p)));
+            c.waitTicks(1);
+            shot(c, "laden" + Math.round(p * 100.0F));
+         }
+
+         c.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen()));
+         c.waitTicks(5);
       }
 
       if (PARTS.contains("titel")) {
@@ -86,11 +104,34 @@ final class Look {
       }
    }
 
+   private static void style(ClientGameTestContext c, int i) {
+      c.runOnClient(mc -> setting("Menü und Design", "Stil", i));
+   }
+
+   /** Der Ladebildschirm, angehalten bei einem bestimmten Stand. */
+   private static final class Loading extends Screen {
+      private final float p;
+
+      private Loading(float p) {
+         super(net.minecraft.network.chat.Component.literal("Laden"));
+         this.p = p;
+      }
+
+      @Override
+      public void extractRenderState(GuiGraphicsExtractor g, int x, int y, float delta) {
+         methodclient.gui.LoadingLook.paint(g, this.p, 1.0F);
+      }
+
+      @Override
+      public void extractBackground(GuiGraphicsExtractor g, int x, int y, float delta) {
+      }
+   }
+
    static void world(ClientGameTestContext c, TestSingleplayerContext w) {
       if (PARTS.contains("himmel")) {
          for (int i = 0; i < 3; i++) {
             int k = i;
-            c.runOnClient(mc -> setting("Kristall-Himmel", "Motiv", k + 1));
+            c.runOnClient(mc -> setting("Method-Himmel", "Motiv", k + 1));
             w.getServer().runCommand("execute as @p at @s run tp @s ~ ~ ~ 20 -12");
             c.waitTicks(12);
             shot(c, "himmel" + i);

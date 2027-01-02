@@ -20,7 +20,8 @@ public class SkyScreen extends UiScreen {
    private static final Draw.Font S = Draw.Font.SMALL;
    private static final int PW = 240;
    private static final int PH = 135;
-   private static final Identifier[] OWN = new Identifier[8];
+   private static final Identifier[] OWN = new Identifier[Theme.STYLES.length * 4];
+   private static final int[] TINT = new int[4];
    private final Scroll scroll = new Scroll();
 
    public SkyScreen(Screen parent) {
@@ -137,10 +138,15 @@ public class SkyScreen extends UiScreen {
 
    /** Kleines Bild vom eigenen Himmel, einmal ausgerechnet statt als Datei mitgeliefert. */
    private static Identifier own(int k) {
-      int at = Theme.cyber() ? k + 4 : k;
-      if (OWN[at] == null) {
+      int at = Theme.style() * 4 + k;
+      // Im Stil Method gehört zu jeder Farbe ein eigenes Bild
+      if (OWN[at] == null || Theme.method() && TINT[k] != Theme.plate()) {
+         if (Theme.method()) {
+            TINT[k] = Theme.plate();
+         }
+
          SkyDome.Look l = new SkyDome.Look();
-         l.cyber = Theme.cyber();
+         l.style = Theme.style();
          l.day = k == 0 || k == 2 ? 1.0F : 0.0F;
          l.dawn = k == 1 ? 1.0F : 0.0F;
          l.night = k == 3 ? 1.0F : 0.0F;

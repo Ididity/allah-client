@@ -86,7 +86,7 @@ public final class JoinAnimation {
             Backdrop.button(g, w);
             Draw d = new Draw(g, 0.0F, Draw.ratio());
             float k = Backdrop.unit(g, d);
-            d.text(w.getMessage().getString(), (w.getX() + w.getWidth() / 2.0F) * k, (w.getY() + w.getHeight() / 2.0F) * k, Draw.Font.BOLD, Theme.cyber() ? 0xFFDFF5FF : Theme.text(), 0.5F);
+            d.text(w.getMessage().getString(), (w.getX() + w.getWidth() / 2.0F) * k, (w.getY() + w.getHeight() / 2.0F) * k, Draw.Font.BOLD, Theme.pick(Theme.text(), 0xFFDFF5FF, IntroScreen.IVORY), 0.5F);
             d.end();
          }
       }
@@ -130,7 +130,7 @@ public final class JoinAnimation {
       SCENE.dust = a.wind.value;
       IntroScreen.scene(d, SCENE, Math.min(0.999F, p), time);
       if (note != null) {
-         d.text(Lang.t(note), d.w / 2.0F, d.h - 22.0F, Draw.Font.BODY, Draw.fade(Theme.cyber() ? 0xFF8FDFFF : Theme.second(), 0.85F), 0.5F);
+         d.text(Lang.t(note), d.w / 2.0F, d.h - 22.0F, Draw.Font.BODY, Draw.fade(Theme.pick(Theme.second(), 0xFF8FDFFF, IntroScreen.HONEY), 0.85F), 0.5F);
       }
 
       d.end();

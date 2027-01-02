@@ -2,10 +2,11 @@ package methodclient.gui;
 
 import methodclient.core.Lang;
 import methodclient.render.Draw;
+import methodclient.render.Hue;
 import methodclient.render.Icons;
 import methodclient.render.Theme;
 
-/** Malt Spielkarten: im Kristall-Stil hell wie Eis, im Cyber-Stil als leuchtende Karten. */
+/** Malt Spielkarten: im Stil Method hell mit der gewählten Farbe, im Cyber-Stil leuchtend, im Stil Allah auf Papier mit Goldrand. */
 final class Cards {
    static final float W = 50.0F;
    static final float H = 70.0F;
@@ -59,7 +60,11 @@ final class Cards {
          return suit < 2 ? 0xFFFF7AC0 : 0xFF72E0FF;
       }
 
-      return suit < 2 ? 0xFFD63F5B : 0xFF12405E;
+      if (Theme.sand()) {
+         return suit < 2 ? 0xFFBE3527 : 0xFF2B2118;
+      }
+
+      return suit < 2 ? (Theme.grey() ? 0xFFC23B2E : Draw.mix(Theme.on(), 0xFF000000, 0.2F)) : Draw.mix(Theme.bg(), 0xFF000000, 0.15F);
    }
 
    /** Zeichen mit Mitte x/y und Größe s. */
@@ -125,8 +130,8 @@ final class Cards {
          d.glow(x + 2.0F, y + 2.0F, W - 4.0F, H - 4.0F, 5.0F, 8.0F, Draw.fade(c, 0.3F));
       }
 
-      d.roundV(x, y, W, H, 5.0F, neon ? 0xFF1A2152 : 0xFFF8FDFF, neon ? 0xFF0B0F2C : 0xFFCFE6F2);
-      d.border(x + 0.5F, y + 0.5F, W - 1.0F, H - 1.0F, 5.0F, 1.0F, neon ? Draw.fade(c, 0.9F) : 0xFF6FAFD0);
+      d.roundV(x, y, W, H, 5.0F, Theme.pick(Draw.mix(-1, Theme.second(), 0.06F), 0xFF1A2152, 0xFFFFF9EA), Theme.pick(Draw.mix(-1, Theme.second(), 0.34F), 0xFF0B0F2C, 0xFFF1E1C0));
+      d.border(x + 0.5F, y + 0.5F, W - 1.0F, H - 1.0F, 5.0F, 1.0F, Theme.pick(Draw.mix(Theme.on(), Theme.second(), 0.3F), Draw.fade(c, 0.9F), 0xFFB48A46));
       float cx = x + W / 2.0F;
       float cy = y + H / 2.0F;
 
@@ -172,7 +177,7 @@ final class Cards {
 
    /** Bube, Dame, König: Wappen mit Buchstabe, dazu Krone oder Helmbusch. */
    private static void figure(Draw d, int rank, int suit, float x, float y, int c, boolean neon) {
-      int gold = neon ? Draw.mix(Theme.second(), -1, 0.25F) : 0xFF3E9FD0;
+      int gold = Theme.pick(Theme.on(), Draw.mix(Theme.second(), -1, 0.25F), 0xFFC8952F);
       float w = 24.0F;
       float h = 38.0F;
       d.roundV(x - w / 2.0F, y - h / 2.0F, w, h, 3.0F, Draw.fade(c, neon ? 0.2F : 0.13F), Draw.fade(c, neon ? 0.07F : 0.05F));
@@ -200,10 +205,9 @@ final class Cards {
    }
 
    static void rear(Draw d, float x, float y) {
-      boolean neon = Theme.cyber();
-      int line = Theme.on();
-      d.roundV(x, y, W, H, 5.0F, neon ? 0xFF171D4C : Theme.facet(0.26F), neon ? 0xFF090C26 : Theme.facet(0.06F));
-      d.border(x + 0.5F, y + 0.5F, W - 1.0F, H - 1.0F, 5.0F, 1.0F, Draw.mix(Theme.on(), Theme.second(), 0.5F));
+      int line = Theme.sand() ? 0xFFD9A84E : Theme.on();
+      d.roundV(x, y, W, H, 5.0F, Theme.pick(Draw.mix(Theme.plate(), -1, 0.06F), 0xFF171D4C, 0xFF6B2E1E), Theme.pick(Hue.dark(Theme.plate(), 0.55F), 0xFF090C26, 0xFF3C170F));
+      d.border(x + 0.5F, y + 0.5F, W - 1.0F, H - 1.0F, 5.0F, 1.0F, Theme.sand() ? 0xFFE4C07A : Draw.mix(Theme.on(), Theme.second(), 0.5F));
       d.border(x + 4.0F, y + 4.0F, W - 8.0F, H - 8.0F, 3.0F, 0.7F, Draw.fade(line, 0.65F));
       float cx = x + W / 2.0F;
       float cy = y + H / 2.0F;
@@ -217,7 +221,7 @@ final class Cards {
          d.line(cx - r * 0.88F, cy, cx, cy - r * 1.25F, 0.7F, c);
       }
 
-      d.circle(cx, cy, 11.0F, neon ? 0xFF10153C : Theme.facet(0.1F));
+      d.circle(cx, cy, 11.0F, Theme.pick(Hue.dark(Theme.plate(), 0.3F), 0xFF10153C, 0xFF4B1E13));
       d.ring(cx, cy, 11.0F, 0.8F, line);
       Icons.mark(d, cx - 7.5F, cy - 7.5F, 15.0F, line);
    }

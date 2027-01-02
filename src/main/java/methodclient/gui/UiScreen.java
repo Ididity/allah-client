@@ -251,7 +251,7 @@ public abstract class UiScreen extends Screen {
    }
 
    private static void dim(GuiGraphicsExtractor ctx, float a) {
-      ctx.fill(0, 0, ctx.guiWidth(), ctx.guiHeight(), Draw.fade(Theme.cyber() ? 0xFF060818 : 0xFF04090F, a));
+      ctx.fill(0, 0, ctx.guiWidth(), ctx.guiHeight(), Draw.fade(Theme.pick(0xFF0B0908, 0xFF060818, 0xFF0D0805), a));
    }
 
    @Override

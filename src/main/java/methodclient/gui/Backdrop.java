@@ -26,7 +26,8 @@ public final class Backdrop {
 
    /** Rückt den Spruch im Startbildschirm an die Ecke vom Wort, damit er keinen Buchstaben verdeckt. */
    public static void splash(GuiGraphicsExtractor c, int w) {
-      if (Client.TitleLook.background(true)) {
+      // In der Wüste steht das Wort weiter unten, da passt der Platz von Minecraft
+      if (Client.TitleLook.background(true) && !Theme.sand()) {
          float x = Math.min(w - 52.0F, SCENE.endX * w + 12.0F);
          float y = Math.max(20.0F, SCENE.endY * c.guiHeight() - 10.0F);
          c.pose().pushMatrix();

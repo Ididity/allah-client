@@ -22,7 +22,7 @@ public final class Scene {
    public float endX = 0.78F;
    public float endY = 0.16F;
    private static final float NEAR = 0.06F;
-   // Kamera und Licht für CrystalScene und CyberScene
+   // Kamera und Licht für CrystalScene, CyberScene und DesertScene
    Draw d;
    float camX;
    float camY;
@@ -179,6 +179,8 @@ public final class Scene {
          : (this.p < 1.0F ? lerp(-3.6F, 4.2F, ss(seg(this.p, 0.7F, 0.93F))) : -4.4F + (float)(this.time % 9.0) * 1.5F);
       if (Theme.cyber()) {
          CyberScene.paint(this);
+      } else if (Theme.sand()) {
+         DesertScene.paint(this);
       } else {
          CrystalScene.paint(this);
       }
@@ -213,6 +215,10 @@ public final class Scene {
       return o.toArray(new float[0][]);
    }
 
+   /** Ein Buchstabe: Breite, Umrisse (außen gegen den Uhrzeigersinn, Löcher mit ihm) und geschliffene Flächen. Ecken mit dritter Zahl 1 liegen auf dem Grat. */
    record Glyph(float width, float[][][] outline, float[][][] faces) {
+      Glyph(float width, float[][] outline, float[][][] faces) {
+         this(width, new float[][][]{outline}, faces);
+      }
    }
 }

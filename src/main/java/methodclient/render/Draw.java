@@ -30,8 +30,10 @@ public final class Draw {
    public final float partial;
    private float held;
    private final long now = System.currentTimeMillis();
-   /** Im Cyber-Stil eine andere Schrift und andere Formen. */
+   /** Jeder Stil hat eine eigene Schrift und eigene Formen. */
    private final boolean neon = Theme.cyber();
+   private final boolean sand = Theme.sand();
+   private static final float[][] EDGE_N = new float[][]{{-1.0F, 0.0F}, {0.0F, -1.0F}, {1.0F, 0.0F}, {0.0F, 1.0F}};
    private static final int[][] EDGES = new int[][]{{0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7}, {7, 6}, {6, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
    private static final int[][] FACES = new int[][]{{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
 
@@ -166,7 +168,7 @@ public final class Draw {
    }
 
    public void pill(float x, float y, float w, float h, int l, int r) {
-      this.form(x, y, w, h, h / 2.0F, (a, b) -> mix(l, r, (a - x) / w), this.neon ? 4 : 1);
+      this.form(x, y, w, h, h / 2.0F, (a, b) -> mix(l, r, (a - x) / w), this.neon ? 4 : (this.sand ? 2 : 1));
    }
 
    public void form(float x, float y, float w, float h, float r, Draw.Paint p, int style) {
@@ -304,6 +306,22 @@ public final class Draw {
          boolean low = k >= 2;
          float X = right ? x + w : x;
          float Y = low ? y + h : y;
+         if (style == 0) {
+            // Nach innen geschwungen wie ein alter Bilderrahmen
+            o.add(new float[]{X + (k == 1 ? -r : (k == 3 ? r : 0.0F)), Y + (k == 0 ? r : (k == 2 ? -r : 0.0F)), EDGE_N[k][0], EDGE_N[k][1]});
+
+            for (int s = 0; s <= seg; s++) {
+               double t = Math.PI / 2.0 * (k + 1) - Math.PI / 2.0 * s / seg;
+               float c = (float)Math.cos(t);
+               float i = (float)Math.sin(t);
+               o.add(new float[]{X + c * r, Y + i * r, -c, -i});
+            }
+
+            int e = (k + 1) % 4;
+            o.add(new float[]{X + (k == 0 ? r : (k == 2 ? -r : 0.0F)), Y + (k == 1 ? r : (k == 3 ? -r : 0.0F)), EDGE_N[e][0], EDGE_N[e][1]});
+            continue;
+         }
+
          // 4: nur links oben und rechts unten angeschnitten
          float q = style != 4 ? r : ((k & 1) == 0 ? Math.min(r * 1.3F, Math.min(w, h) * 0.6F) : 0.0F);
          float cx = right ? X - q : X + q;
@@ -435,6 +453,22 @@ public final class Draw {
          return;
       }
 
+      if (this.sand) {
+         int light = mix(c, -1, 0.82F);
+         int dark = mix(c, -16777216, 0.34F);
+         float hx = cx - r * 0.3F;
+         float hy = cy - r * 0.36F;
+         this.fill(this.shape(r * 2.0F, r * 2.0F, r, 2, false), cx - r, cy - r, hx, hy, (x, y) -> {
+            if (x == hx && y == hy) {
+               return light;
+            }
+
+            float t = ((x - cx) * 0.55F + (y - cy) * 0.83F) / r;
+            return t < 0.0F ? mix(c, light, -t * 0.55F) : mix(c, dark, t);
+         });
+         return;
+      }
+
       this.gem(cx, cy, r * 1.14F, r * 1.26F, c);
    }
 
@@ -472,6 +506,11 @@ public final class Draw {
    public void toggle(float x, float cy, float w, float t, int onColor) {
       if (this.neon) {
          this.lever(x, cy, w, t, onColor);
+         return;
+      }
+
+      if (this.sand) {
+         this.bead(x, cy, w, t, onColor);
          return;
       }
 
@@ -513,6 +552,68 @@ public final class Draw {
          this.batch.quad(x1 - nx * i, y1 - ny * i, c1, x1 + nx * i, y1 + ny * i, c1, x2 + nx * i, y2 + ny * i, c2, x2 - nx * i, y2 - ny * i, c2);
          this.batch.quad(x1 + nx * i, y1 + ny * i, c1, x1 + nx * o, y1 + ny * o, z1, x2 + nx * o, y2 + ny * o, z2, x2 + nx * i, y2 + ny * i, c2);
          this.batch.quad(x1 - nx * i, y1 - ny * i, c1, x1 - nx * o, y1 - ny * o, z1, x2 - nx * o, y2 - ny * o, z2, x2 - nx * i, y2 - ny * i, c2);
+      }
+   }
+
+   /**
+    * Ein Strich mit dem Stift: an jeder Stelle so dick wie angegeben, an beiden Enden rund. n: wie viele Punkte, part: wie weit das letzte Stück schon ist.
+    * Die Punkte werden mal k genommen und nach ox und oy geschoben.
+    */
+   void pen(float[] x, float[] y, float[] w, int n, float part, float ox, float oy, float k, int c) {
+      int full = this.a(c);
+      if (full >>> 24 == 0 || n < 2) {
+         return;
+      }
+
+      int z = full & 0xFFFFFF;
+      float half = this.px / 2.0F, lx = 0.0F, ly = 0.0F, lnx = 0.0F, lny = 0.0F, lw = 0.0F;
+
+      for (int i = 0; i < n; i++) {
+         float X = x[i], Y = y[i], W = w[i];
+         int a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+         float dx = x[b] - x[a], dy = y[b] - y[a];
+         if (i == n - 1 && part < 1.0F) {
+            X = x[i - 1] + (X - x[i - 1]) * part;
+            Y = y[i - 1] + (Y - y[i - 1]) * part;
+            W = w[i - 1] + (W - w[i - 1]) * part;
+         }
+
+         float l = (float)Math.max(1.0E-5, Math.hypot(dx, dy)), nx = -dy / l, ny = dx / l;
+         X = ox + X * k;
+         Y = oy + Y * k;
+         W = W * k / 2.0F;
+         if (i > 0) {
+            float in = Math.max(0.0F, W - half), out = W + half, lin = Math.max(0.0F, lw - half), lout = lw + half;
+            this.batch.quad(lx - lnx * lin, ly - lny * lin, full, lx + lnx * lin, ly + lny * lin, full, X + nx * in, Y + ny * in, full, X - nx * in, Y - ny * in, full);
+            this.batch.quad(lx + lnx * lin, ly + lny * lin, full, lx + lnx * lout, ly + lny * lout, z, X + nx * out, Y + ny * out, z, X + nx * in, Y + ny * in, full);
+            this.batch.quad(lx - lnx * lin, ly - lny * lin, full, lx - lnx * lout, ly - lny * lout, z, X - nx * out, Y - ny * out, z, X - nx * in, Y - ny * in, full);
+         }
+
+         if (i == 0 || i == n - 1) {
+            this.cap(X, Y, i == 0 ? nx : -nx, i == 0 ? ny : -ny, W, half, full, z);
+         }
+
+         lx = X;
+         ly = Y;
+         lnx = nx;
+         lny = ny;
+         lw = W;
+      }
+   }
+
+   /** Das runde Ende: ein halber Kreis von der einen Seite zur anderen. */
+   private void cap(float x, float y, float nx, float ny, float r, float half, int full, int z) {
+      float in = Math.max(0.0F, r - half), out = r + half, a = nx, b = ny;
+      int n = 7;
+
+      for (int i = 1; i <= n; i++) {
+         double t = Math.PI * i / n;
+         float c = (float)Math.cos(t), s = (float)Math.sin(t);
+         float e = nx * c - ny * s, f = nx * s + ny * c;
+         this.batch.quad(x, y, full, x + a * in, y + b * in, full, x + e * in, y + f * in, full, x, y, full);
+         this.batch.quad(x + a * in, y + b * in, full, x + a * out, y + b * out, z, x + e * out, y + f * out, z, x + e * in, y + f * in, full);
+         a = e;
+         b = f;
       }
    }
 
@@ -567,6 +668,28 @@ public final class Draw {
          .quad(sx - ax * in, sy - ay * in, c1, sx - ax * out, sy - ay * out, z1, ex - bx * out, ey - by * out, z2, ex - bx * in, ey - by * in, c2);
    }
 
+   /** Der Schalter im Stil Allah: eine Perle auf einem Faden. */
+   private void bead(float x, float cy, float w, float t, int onColor) {
+      this.line(x, cy, x + w, cy, 1.3F, mix(Theme.line(), mix(onColor, Theme.bg(), 0.2F), t));
+      float r = 5.2F;
+      float kx = x + r + (w - r * 2.0F) * t;
+      if (t > 0.02F) {
+         this.orb(kx, cy, 13.0F, fade(onColor, 0.42F * t));
+      }
+
+      if (t < 0.98F) {
+         this.circle(kx, cy, r - 0.5F, Theme.deep());
+         this.ring(kx, cy, r - 0.5F, 1.0F, mix(Theme.dim(), onColor, t));
+      }
+
+      if (t > 0.02F) {
+         float old = this.alpha;
+         this.alpha *= t;
+         this.pearl(kx, cy, r, onColor);
+         this.alpha = old;
+      }
+   }
+
    /** Der Schalter im Cyber-Stil: eckige Schiene, eckiger Riegel. */
    private void lever(float x, float cy, float w, float t, int onColor) {
       float h = 11.0F;
@@ -603,6 +726,21 @@ public final class Draw {
       for (Draw.Line q : l) {
          this.stroke(q, x, y, width, c);
       }
+   }
+
+   private static final HashMap<String, Identifier> IMAGES = new HashMap<>();
+
+   /** Die gezeichneten Bilder der Reiter im Stil Allah. */
+   public void image(String name, float x, float y, float size, int tint) {
+      this.batch.flush(this.ctx);
+      float need = size * this.ratio;
+      int res = need <= 72.0F ? 64 : (need <= 144.0F ? 128 : 192);
+      Identifier id = IMAGES.computeIfAbsent(name + "_" + res, n -> Identifier.fromNamespaceAndPath("methodclient", "textures/gui/icons/" + n + ".png"));
+      Matrix3x2fStack m = this.ctx.pose();
+      m.pushMatrix();
+      m.translate(x, y).scale(size / res, size / res);
+      this.ctx.blit(RenderPipelines.GUI_TEXTURED, id, 0, 0, 0.0F, 0.0F, res, res, res, res, this.a(tint));
+      m.popMatrix();
    }
 
    /** Der Kopf eines Spielers von vorne, mit Haar- und Helmschicht vom Skin. */
@@ -680,16 +818,15 @@ public final class Draw {
       return step(r) * whole(r) / r;
    }
 
-   /** Welche der fertigen Schriftgrößen passt, in Vierteln: 2 bis 16. */
+   /** Welche der fertigen Schriftgrößen passt, in Vierteln: 2 bis 16. Dazu 17 im Cyber-Stil und 34 im Stil Allah. */
    private int grade() {
-      return Math.round(step(this.held > 0.0F ? this.held : this.ratio) * 4.0F) + (this.neon ? 17 : 0);
+      return Math.round(step(this.held > 0.0F ? this.held : this.ratio) * 4.0F) + (this.neon ? 17 : (this.sand ? 34 : 0));
    }
 
-   /** Ab 17 die Schrift vom Cyber-Stil. */
    private static Style style(Draw.Font f, int g) {
       Style s = f.styles[g];
       if (s == null) {
-         String id = g < 17 ? f.id + "_" + g * 25 : "neon_" + f.id + "_" + (g - 17) * 25;
+         String id = new String[]{"", "neon_", "sand_"}[g / 17] + f.id + "_" + g % 17 * 25;
          s = f.styles[g] = Style.EMPTY.withFont(new Resource(Identifier.fromNamespaceAndPath("methodclient", id)));
       }
 
@@ -1020,10 +1157,10 @@ public final class Draw {
       final String id;
       public final float size;
       final float half;
-      final Style[] styles = new Style[34];
+      final Style[] styles = new Style[51];
       @SuppressWarnings("unchecked")
-      final HashMap<String, Draw.Word>[] words = new HashMap[34];
-      final Draw.Letter[][] letters = new Draw.Letter[34][];
+      final HashMap<String, Draw.Word>[] words = new HashMap[51];
+      final Draw.Letter[][] letters = new Draw.Letter[51][];
 
       Font(String id, float size, float cap) {
          this.id = id;

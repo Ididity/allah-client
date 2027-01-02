@@ -112,7 +112,7 @@ public class Plugins extends Module {
          bad.isEmpty() ? -6501489 : -998308
       );
       if (!quiet) {
-         MutableComponent c = Component.literal("[" + Theme.brand() + "] ").withStyle(ChatFormatting.AQUA).append(Component.literal("Plugins (" + this.found.size() + "): ").withStyle(ChatFormatting.WHITE));
+         MutableComponent c = Component.literal("[" + Theme.brand() + "] ").withStyle(Theme.cyber() ? ChatFormatting.AQUA : ChatFormatting.GOLD).append(Component.literal("Plugins (" + this.found.size() + "): ").withStyle(ChatFormatting.WHITE));
          int i = 0;
 
          for (String n : this.found) {

@@ -147,7 +147,7 @@ public final class Visual {
       public final Setting.Str pack;
 
       public OwnSky() {
-         super("Kristall-Himmel", Category.RENDER, true, "Eigener Himmel im Kristall-Stil: Kristallkämme am Horizont, Polarlicht und eine Sonne mit Eisring.");
+         super("Method-Himmel", Category.RENDER, true, "Eigener Himmel in deiner Farbe: Kristallkämme am Horizont, Polarlicht und eine Sonne mit Ring.");
          this.words = "Sky Skybox Himmel Selector Texturenpaket";
          this.action("Himmel aussuchen", "Sky Selector", () -> mc.gui.setScreen(new methodclient.gui.SkyScreen(mc.gui.screen())));
          this.pack = this.str("Himmel aus Paket", "", 200).when(() -> false);
@@ -210,7 +210,7 @@ public final class Visual {
          l.clouds = this.cirrus.f() / 100.0F;
          l.lights = this.lights.value;
          l.meteors = this.meteors.value;
-         l.cyber = Theme.cyber();
+         l.style = Theme.style();
          SkyDome.detail = this.quality.value;
          l.time = System.currentTimeMillis() % 86400000L / 1000.0;
          l.turn = (float)Math.toRadians((this.turn.get() + this.spin.get() * l.time / 60.0) % 360.0);
@@ -287,7 +287,7 @@ public final class Visual {
    }
 
    public static class HitEffects extends Module {
-      private final Setting.Mode hit = this.mode("Bei jedem Treffer", 1, "Nichts", "Eissplitter", "Seelenfeuer", "Krit-Sterne", "Glut");
+      private final Setting.Mode hit = this.mode("Bei jedem Treffer", 1, "Nichts", "Splitter", "Seelenfeuer", "Krit-Sterne", "Glut");
       private final Setting.Mode kill;
       private final Setting.Mode tone;
       private final Setting.Num amount = this.num("Menge", 10.0, 1.0, 60.0, 1.0, "").when(() -> !this.hit.is(0));

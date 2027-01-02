@@ -7,17 +7,36 @@ import java.util.Random;
 import methodclient.render.Draw;
 import methodclient.render.Theme;
 
-/** Das Bild im Kristall-Stil: eine Eisfläche in der Nacht, große Kristalle, Polarlicht und das Wort METHOD aus geschliffenem Kristall. Kamera und Ablauf kommen von Scene. */
+/** Das Bild im Stil Method: eine gebrochene Fläche in der Nacht, große Kristalle, Polarlicht und das Wort METHOD aus geschliffenem Stein, alles im Ton der gewählten Farbe. Kamera und Ablauf kommen von Scene. */
 final class CrystalScene {
    /** Wie weit der Grat in der Mitte der Buchstaben nach vorn steht. */
    private static final float RIDGE = 0.085F;
    private static final float DEPTH = 0.3F;
 
-   /** Ein Buchstabe: Breite, Umriss gegen den Uhrzeigersinn, geschliffene Flächen. Ecken mit dritter Zahl 1 liegen auf dem Grat. */
-   private record Glyph(float width, float[][] outline, float[][][] faces) {
+   /** Derselbe Buchstabe, schmaler und ein wenig niedriger. Das Wort ist lang und die Schrift vom Logo auch schmal. */
+   private static Scene.Glyph slim(Scene.Glyph g) {
+      return new Scene.Glyph(g.width() * SLIM, slim(g.outline()), slim(g.faces()));
    }
 
-   private static final Glyph M = new Glyph(
+   private static float[][][] slim(float[][][] all) {
+      float[][][] o = new float[all.length][][];
+
+      for (int i = 0; i < o.length; i++) {
+         o[i] = new float[all[i].length][];
+
+         for (int j = 0; j < o[i].length; j++) {
+            float[] p = all[i][j];
+            o[i][j] = p.length > 2 ? new float[]{p[0] * SLIM, p[1] * LOW, p[2]} : new float[]{p[0] * SLIM, p[1] * LOW};
+         }
+      }
+
+      return o;
+   }
+
+   private static final float SLIM = 0.8F;
+   private static final float LOW = 0.95F;
+
+   private static final Scene.Glyph M = new Scene.Glyph(
       1.0F,
       new float[][]{
          {0.0F, 0.0F}, {0.2F, 0.0F}, {0.2F, 0.6F}, {0.5F, 0.21F}, {0.8F, 0.6F}, {0.8F, 0.0F}, {1.0F, 0.0F}, {1.0F, 0.85F}, {0.9F, 1.06F}, {0.76F, 0.97F}, {0.5F, 0.61F},
@@ -38,7 +57,7 @@ final class CrystalScene {
          {{0.9F, 0.0F, 1.0F}, {1.0F, 0.0F}, {1.0F, 0.85F}, {0.9F, 0.86F, 1.0F}}
       }
    );
-   private static final Glyph E = new Glyph(
+   private static final Scene.Glyph E = new Scene.Glyph(
       0.68F,
       new float[][]{
          {0.0F, 0.0F}, {0.56F, 0.0F}, {0.68F, 0.09F}, {0.58F, 0.19F}, {0.2F, 0.19F}, {0.2F, 0.4F}, {0.46F, 0.4F}, {0.57F, 0.5F}, {0.46F, 0.6F}, {0.2F, 0.6F}, {0.2F, 0.81F},
@@ -63,7 +82,7 @@ final class CrystalScene {
          {{0.0F, 0.88F}, {0.1F, 0.905F, 1.0F}, {0.1F, 1.0F}}
       }
    );
-   private static final Glyph T = new Glyph(
+   private static final Scene.Glyph T = new Scene.Glyph(
       0.84F,
       new float[][]{{0.32F, 0.0F}, {0.52F, 0.0F}, {0.52F, 0.8F}, {0.72F, 0.8F}, {0.84F, 0.91F}, {0.72F, 1.02F}, {0.12F, 1.02F}, {0.0F, 0.91F}, {0.12F, 0.8F}, {0.32F, 0.8F}},
       new float[][][]{
@@ -78,7 +97,7 @@ final class CrystalScene {
          {{0.13F, 0.91F, 1.0F}, {0.12F, 0.8F}, {0.32F, 0.8F}, {0.42F, 0.91F, 1.0F}}
       }
    );
-   private static final Glyph H = new Glyph(
+   private static final Scene.Glyph H = new Scene.Glyph(
       0.8F,
       new float[][]{
          {0.0F, 0.0F}, {0.2F, 0.0F}, {0.2F, 0.4F}, {0.6F, 0.4F}, {0.6F, 0.0F}, {0.8F, 0.0F}, {0.8F, 0.85F}, {0.72F, 1.06F}, {0.6F, 0.9F}, {0.6F, 0.6F}, {0.2F, 0.6F}, {0.2F, 0.9F},
@@ -99,9 +118,38 @@ final class CrystalScene {
          {{0.7F, 0.87F, 1.0F}, {0.8F, 0.85F}, {0.72F, 1.06F}}
       }
    );
-   private static final Glyph[] WORD = new Glyph[]{M, E, T, H};
+   private static final Scene.Glyph O = ring(
+      0.84F,
+      new float[][]{{0.2F, 0.0F}, {0.64F, 0.0F}, {0.84F, 0.2F}, {0.84F, 0.8F}, {0.64F, 1.0F}, {0.2F, 1.0F}, {0.0F, 0.8F}, {0.0F, 0.2F}},
+      new float[][]{{0.24F, 0.1F}, {0.6F, 0.1F}, {0.74F, 0.24F}, {0.74F, 0.76F}, {0.6F, 0.9F}, {0.24F, 0.9F}, {0.1F, 0.76F}, {0.1F, 0.24F}},
+      new float[][]{{0.28F, 0.2F}, {0.56F, 0.2F}, {0.64F, 0.28F}, {0.64F, 0.72F}, {0.56F, 0.8F}, {0.28F, 0.8F}, {0.2F, 0.72F}, {0.2F, 0.28F}}
+   );
+   private static final Scene.Glyph D = ring(
+      0.8F,
+      new float[][]{{0.0F, 0.0F}, {0.52F, 0.0F}, {0.8F, 0.26F}, {0.8F, 0.74F}, {0.52F, 1.0F}, {0.0F, 1.0F}},
+      new float[][]{{0.1F, 0.1F}, {0.48F, 0.1F}, {0.7F, 0.3043F}, {0.7F, 0.6957F}, {0.48F, 0.9F}, {0.1F, 0.9F}},
+      new float[][]{{0.2F, 0.2F}, {0.44F, 0.2F}, {0.6F, 0.3486F}, {0.6F, 0.6514F}, {0.44F, 0.8F}, {0.2F, 0.8F}}
+   );
+   private static final Scene.Glyph[] WORD = new Scene.Glyph[]{slim(M), slim(E), slim(T), slim(H), slim(O), slim(D)};
    private static final float[] POS = new float[WORD.length];
-   private static final float GAP = 0.19F;
+   private static final float GAP = 0.155F;
+
+   /** Ein Buchstabe mit Loch: außen, Grat und innen mit gleich vielen Ecken, alle gegen den Uhrzeigersinn. */
+   private static Scene.Glyph ring(float width, float[][] out, float[][] top, float[][] in) {
+      int n = out.length;
+      float[][][] faces = new float[n * 2][][];
+      float[][] hole = new float[n][];
+
+      for (int i = 0; i < n; i++) {
+         int j = (i + 1) % n;
+         float[] a = {top[i][0], top[i][1], 1.0F}, b = {top[j][0], top[j][1], 1.0F};
+         faces[i] = new float[][]{out[i], out[j], b, a};
+         faces[n + i] = new float[][]{a, b, in[j], in[i]};
+         hole[i] = in[n - 1 - i];
+      }
+
+      return new Scene.Glyph(width, new float[][][]{out, hole}, faces);
+   }
 
    /** Ein Stück einer geschliffenen Fläche: Ecken (x y z), dazu Helligkeit der Fläche, Mitte der ganzen Fläche und ein Zufallswert für den Aufbau. */
    private record Cell(float[][] p, float tone, float cx, float cy, float lot, int face) {
@@ -116,7 +164,6 @@ final class CrystalScene {
    /** Das Eis: Ecken der Dreiecke (x z) mal drei, Helligkeit, Zufall. */
    private static final float[][] ICE;
    private static final float[][] CRACKS;
-   private static final int DEEP = 0x02060B;
 
    private CrystalScene() {
    }
@@ -137,9 +184,14 @@ final class CrystalScene {
       return a + (b - a) * t;
    }
 
-   /** Die Hauptfarbe, hell und dunkel. So passt das Bild auch zu den anderen Farben im Menü. */
+   /** Die Hauptfarbe, hell und dunkel. So passt das Bild zu jeder Farbe, die jemand aussucht. */
    private static int on() {
       return Theme.on();
+   }
+
+   /** Gemischt ist das Bild in Blau wie Eis. Hier wird daraus derselbe Farbton wie bei der gewählten Farbe. */
+   private static int ice(int c) {
+      return Theme.ice(c);
    }
 
    static void paint(Scene s) {
@@ -167,22 +219,22 @@ final class CrystalScene {
 
       if (s.vignette) {
          d.ellipse(
-            d.w / 2.0F, d.h * 0.52F, d.w * 0.74F, d.w * 0.74F, new float[]{d.h * 0.45F / (d.w * 0.74F), 0.75F, 1.0F}, new int[]{al(DEEP, 0.0F), al(DEEP, 0.3F), al(DEEP, 0.74F)}
+            d.w / 2.0F, d.h * 0.52F, d.w * 0.74F, d.w * 0.74F, new float[]{d.h * 0.45F / (d.w * 0.74F), 0.75F, 1.0F}, new int[]{al(ice(0x02060B), 0.0F), al(ice(0x02060B), 0.3F), al(ice(0x02060B), 0.74F)}
          );
       }
 
       float dark = title ? 0.0F : 1.0F - Scene.ss(Scene.seg(s.p, 0.0F, 0.07F));
       if (dark > 0.0F) {
-         d.rect(0.0F, 0.0F, d.w, d.h, al(DEEP, dark));
+         d.rect(0.0F, 0.0F, d.w, d.h, al(ice(0x02060B), dark));
       }
    }
 
    private static void sky(Scene s, Draw d, float hz, float glow) {
       int on = on();
-      int top = mix(0x02050A, mix(0x050B14, on, 0.02F), glow);
-      int high = mix(0x040910, mix(0x081521, on, 0.07F), glow);
-      int low = mix(0x07111B, mix(0x0E2536, on, 0.16F), glow);
-      int rim = mix(0x0C1E2C, mix(0x1A4458, on, 0.34F), glow);
+      int top = mix(ice(0x02050A), mix(ice(0x050B14), on, 0.02F), glow);
+      int high = mix(ice(0x040910), mix(ice(0x081521), on, 0.07F), glow);
+      int low = mix(ice(0x07111B), mix(ice(0x0E2536), on, 0.16F), glow);
+      int rim = mix(ice(0x0C1E2C), mix(ice(0x1A4458), on, 0.34F), glow);
       float h = Math.max(1.0F, hz);
       d.gradV(0.0F, Math.min(0.0F, hz - h), d.w, h * 0.42F, top, high);
       d.gradV(0.0F, h * 0.42F, d.w, h * 0.34F, high, low);
@@ -200,7 +252,7 @@ final class CrystalScene {
                float b = Scene.rnd(i + 600);
                float t = (0.2F + 0.8F * b * b) * (0.72F + 0.28F * (float)Math.sin(s.time * (1.0 + b * 1.6) + i)) * (0.35F + 0.65F * s.wake) * cl((hz - y) / (d.h * 0.12F));
                float r = (0.4F + 0.75F * b * b) * Math.max(1.0F, s.k);
-               int c = al(i % 3 == 0 ? mix(on, 0xFFFFFF, 0.55F) : 0xF4FAFF, t);
+               int c = al(i % 3 == 0 ? mix(on, 0xFFFFFF, 0.55F) : ice(0xF4FAFF), t);
                d.rect(x - r, y - r, r * 2.0F, r * 2.0F, c);
                if (b > 0.9F) {
                   // Die hellsten funkeln wie geschliffen
@@ -214,7 +266,7 @@ final class CrystalScene {
 
       // Polarlicht: wenige, lange Vorhänge in derselben Farbe
       for (int b = 0; b < 3; b++) {
-         int c = mix(on, b == 1 ? 0xFFFFFF : (b == 0 ? 0x1FA98F : 0x2A6BD8), b == 1 ? 0.25F : 0.3F);
+         int c = mix(on, b == 1 ? 0xFFFFFF : (b == 0 ? ice(0x1FA98F) : ice(0x2A6BD8)), b == 1 ? 0.25F : 0.3F);
          float base = hz * (0.5F + 0.15F * b);
          float tall = hz * (0.44F + 0.06F * b);
          float px = 0.0F, py = 0.0F, pa = 0.0F, pt = 0.0F;
@@ -251,7 +303,7 @@ final class CrystalScene {
    /** Der Boden: gebrochenes Eis aus großen Flächen, mit Rissen und dem Widerschein vom Himmel. */
    private static void ice(Scene s, Draw d, float hz, float glow) {
       int on = on();
-      int far = mix(0x0A1822, mix(0x173A4C, on, 0.22F), glow), near = mix(0x03070B, 0x050D14, glow);
+      int far = mix(ice(0x0A1822), mix(ice(0x173A4C), on, 0.22F), glow), near = mix(ice(0x03070B), ice(0x050D14), glow);
       d.gradV(0.0F, hz, d.w, (d.h - hz) * 0.35F, far, mix(far, near, 0.72F));
       d.gradV(0.0F, hz + (d.h - hz) * 0.35F, d.w, (d.h - hz) * 0.65F + 1.0F, mix(far, near, 0.72F), near);
 
@@ -325,7 +377,7 @@ final class CrystalScene {
 
       float lean = 0.34F * r;
       float[] tip = new float[]{t[0] + ax * h + lean * (float)Math.cos(turn), ay * h, t[1] + az * h + lean * (float)Math.sin(turn)};
-      int haze = mix(0x0A1822, mix(0x1B4358, on, 0.28F), glow);
+      int haze = mix(ice(0x0A1822), mix(ice(0x1B4358), on, 0.28F), glow);
       float fog = t[7] * 0.86F;
       float pulse = 0.5F + 0.5F * (float)Math.sin(s.time * 0.6 + id * 1.7);
       float lit = (0.08F + 0.16F * pulse) * glow;
@@ -382,7 +434,7 @@ final class CrystalScene {
          return 1.0F;
       }
 
-      float from = 0.05F + 0.085F * li + 0.1F * lot;
+      float from = 0.05F + 0.055F * li + 0.1F * lot;
       return Scene.out(Scene.seg(s.p, from, from + 0.16F));
    }
 
@@ -414,13 +466,14 @@ final class CrystalScene {
 
    private static void letters(Scene s, float glow, boolean title) {
       int on = on();
-      Integer[] order = new Integer[]{0, 1, 2, 3};
-      Arrays.sort(order, (a, b) -> Float.compare(Math.abs(POS[b] + WORD[b].width / 2.0F - s.camX), Math.abs(POS[a] + WORD[a].width / 2.0F - s.camX)));
+      Integer[] order = new Integer[WORD.length];
+      Arrays.setAll(order, i -> i);
+      Arrays.sort(order, (a, b) -> Float.compare(Math.abs(POS[b] + WORD[b].width() / 2.0F - s.camX), Math.abs(POS[a] + WORD[a].width() / 2.0F - s.camX)));
 
-      s.end(POS[3] + WORD[3].width, 1.0F);
+      s.end(POS[WORD.length - 1] + WORD[WORD.length - 1].width(), 1.0F);
 
       for (int li : order) {
-         Glyph g = WORD[li];
+         Scene.Glyph g = WORD[li];
          float ox = POS[li];
          float whole = ready(s, title, li, 1.0F);
          if (whole > 0.5F) {
@@ -479,17 +532,18 @@ final class CrystalScene {
    }
 
    /** Die Dicke der Buchstaben: nur die Seiten, die man von hier aus sieht. */
-   private static void sides(Scene s, Glyph g, float ox, float glow, float a) {
+   private static void sides(Scene s, Scene.Glyph g, float ox, float glow, float a) {
       int on = on();
       List<float[]> all = new ArrayList<>();
-      float[][] o = g.outline;
 
-      for (int i = 0; i < o.length; i++) {
-         float[] p = o[i], q = o[(i + 1) % o.length];
-         float nx = q[1] - p[1], ny = p[0] - q[0], len = (float)Math.hypot(nx, ny);
-         float vx = s.camX - ox - (p[0] + q[0]) / 2.0F, vy = s.camY - (p[1] + q[1]) / 2.0F;
-         if (len > 1.0E-5F && nx * vx + ny * vy > 0.0F) {
-            all.add(new float[]{vx * vx + vy * vy, p[0], p[1], q[0], q[1], ny / len});
+      for (float[][] o : g.outline()) {
+         for (int i = 0; i < o.length; i++) {
+            float[] p = o[i], q = o[(i + 1) % o.length];
+            float nx = q[1] - p[1], ny = p[0] - q[0], len = (float)Math.hypot(nx, ny);
+            float vx = s.camX - ox - (p[0] + q[0]) / 2.0F, vy = s.camY - (p[1] + q[1]) / 2.0F;
+            if (len > 1.0E-5F && nx * vx + ny * vy > 0.0F) {
+               all.add(new float[]{vx * vx + vy * vy, p[0], p[1], q[0], q[1], ny / len});
+            }
          }
       }
 
@@ -529,7 +583,7 @@ final class CrystalScene {
 
       for (int i = 0; i < WORD.length; i++) {
          POS[i] = x;
-         x += WORD[i].width + GAP;
+         x += WORD[i].width() + GAP;
       }
 
       for (int i = 0; i < POS.length; i++) {
@@ -625,11 +679,11 @@ final class CrystalScene {
    }
 
    /** Teilt die Flächen in kleine Stücke, damit Verlauf und Glanz weich laufen. Die Tiefe kommt aus der Ebene der Fläche. */
-   private static Cell[] cells(Glyph g, int li) {
+   private static Cell[] cells(Scene.Glyph g, int li) {
       List<Cell> out = new ArrayList<>();
 
-      for (int k = 0; k < g.faces.length; k++) {
-         float[][] f = g.faces[k];
+      for (int k = 0; k < g.faces().length; k++) {
+         float[][] f = g.faces()[k];
          float[] a = f[0], b = f[1], c = f[2];
          float ux = b[0] - a[0], uy = b[1] - a[1], uz = depth(b) - depth(a), vx = c[0] - a[0], vy = c[1] - a[1], vz = depth(c) - depth(a);
          float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -678,10 +732,10 @@ final class CrystalScene {
       return out.toArray(new Cell[0]);
    }
 
-   private static float[][] ridges(Glyph g) {
+   private static float[][] ridges(Scene.Glyph g) {
       List<float[]> out = new ArrayList<>();
 
-      for (float[][] f : g.faces) {
+      for (float[][] f : g.faces()) {
          for (int i = 0; i < f.length; i++) {
             float[] a = f[i], b = f[(i + 1) % f.length];
             boolean twice = false;

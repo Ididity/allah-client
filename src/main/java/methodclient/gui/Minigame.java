@@ -259,7 +259,7 @@ public final class Minigame {
          float cos = (float)Math.cos(angle);
          float flat = Math.max(0.02F, Math.abs(cos));
          boolean face = cos >= 0.0F == this.from;
-         int base = face ? Theme.on() : (Theme.cyber() ? Theme.second() : Theme.facet(0.34F));
+         int base = face ? Theme.on() : Theme.pick(Theme.facet(0.34F), Theme.second(), Draw.mix(Theme.on(), 0xFF7A3D1C, 0.42F));
          int rim = Draw.mix(base, 0xFF000000, 0.45F);
          float thick = r * 0.12F * (float)Math.abs(Math.sin(angle));
          float side = Math.sin(angle) * cos > 0.0 ? 1.0F : -1.0F;
@@ -295,7 +295,7 @@ public final class Minigame {
 
    // ============ Glücksrad ============
    public static class Wheel extends Game {
-      private static final float[] EIS = new float[]{0.5F, 0.16F, 0.62F, 0.28F};
+      private static final int[] SAND = new int[]{0xFFE0A93F, 0xFF8C4A24, 0xFFC9793A, 0xFF5E3018};
       private static final int[] NEON = new int[]{0xFF2A7CF0, 0xFF6A3FE0, 0xFF1FA8E0, 0xFFA04FF0};
       private final String[] seg = {"x2", "x0", "x1.5", "Niete", "x3", "x1", "x5", "x0.5"};
       private double angle = 0.4;
@@ -362,7 +362,7 @@ public final class Minigame {
          }
 
          int n = this.seg.length;
-         int[] cols = Theme.cyber() ? NEON : new int[]{Theme.facet(EIS[0]), Theme.facet(EIS[1]), Theme.facet(EIS[2]), Theme.facet(EIS[3])};
+         int[] cols = Theme.pick(new int[]{Theme.facet(0.5F), Theme.facet(0.16F), Theme.facet(0.62F), Theme.facet(0.28F)}, NEON, SAND);
          if (Theme.cyber()) {
             this.d.orb(cx, cy, r * 1.45F, Draw.fade(Theme.on(), 0.22F));
          }
@@ -388,7 +388,7 @@ public final class Minigame {
             this.d.fan(p, c);
          }
 
-         int gold = Theme.cyber() ? Draw.mix(Theme.on(), -1, 0.35F) : Theme.facet(0.9F);
+         int gold = Theme.pick(Theme.facet(0.9F), Draw.mix(Theme.on(), -1, 0.35F), 0xFFF0CD86);
 
          for (int i = 0; i < n; i++) {
             double a0 = this.angle + i * (Math.PI * 2.0 / n);
@@ -401,7 +401,7 @@ public final class Minigame {
             this.d.back();
          }
 
-         this.d.ring(cx, cy, r + 3.0F, 6.0F, Theme.cyber() ? 0xFF141A44 : Theme.facet(0.12F));
+         this.d.ring(cx, cy, r + 3.0F, 6.0F, Theme.pick(Theme.facet(0.12F), 0xFF141A44, 0xFF6B3A1C));
          this.d.ring(cx, cy, r + 6.2F, 1.2F, gold);
          this.d.ring(cx, cy, r, 1.2F, gold);
 
@@ -831,12 +831,16 @@ public final class Minigame {
          float y = o[1] + 54.0F;
          float w = 426.0F;
          float h = 244.0F;
-         boolean neon = Theme.cyber();
-         this.d.roundV(x, y, w, h, 10.0F, neon ? 0xFF0D1236 : Draw.mix(Theme.raised(), Theme.on(), 0.16F), neon ? 0xFF080B22 : Draw.mix(Theme.deep(), Theme.on(), 0.07F));
-         this.d.border(x + 0.5F, y + 0.5F, w - 1.0F, h - 1.0F, 10.0F, 1.2F, Draw.fade(Theme.on(), 0.55F));
-         this.d.ellipse(cx, y + h / 2.0F, 190.0F, 110.0F, new float[]{0.0F, 1.0F}, new int[]{Draw.fade(Theme.second(), 0.1F), 0});
-         this.d.line(x + 70.0F, y + h / 2.0F - 14.0F, x + w - 90.0F, y + h / 2.0F - 14.0F, 0.8F, Draw.fade(Theme.on(), 0.25F));
-         this.d.line(x + 70.0F, y + h / 2.0F + 14.0F, x + w - 90.0F, y + h / 2.0F + 14.0F, 0.8F, Draw.fade(Theme.on(), 0.25F));
+         // Der Tisch: im Stil Allah grüner Filz mit Goldrand
+         int edge = Theme.sand() ? 0xFFD9A84E : Theme.on();
+         this.d.roundV(
+            x, y, w, h, 10.0F,
+            Theme.pick(Draw.mix(Theme.raised(), Theme.on(), 0.16F), 0xFF0D1236, 0xFF2C4A35), Theme.pick(Draw.mix(Theme.deep(), Theme.on(), 0.07F), 0xFF080B22, 0xFF1B3024)
+         );
+         this.d.border(x + 0.5F, y + 0.5F, w - 1.0F, h - 1.0F, 10.0F, 1.2F, Draw.fade(edge, 0.55F));
+         this.d.ellipse(cx, y + h / 2.0F, 190.0F, 110.0F, new float[]{0.0F, 1.0F}, new int[]{Draw.fade(Theme.sand() ? 0xFFFFF1C9 : Theme.second(), 0.1F), 0});
+         this.d.line(x + 70.0F, y + h / 2.0F - 14.0F, x + w - 90.0F, y + h / 2.0F - 14.0F, 0.8F, Draw.fade(edge, 0.25F));
+         this.d.line(x + 70.0F, y + h / 2.0F + 14.0F, x + w - 90.0F, y + h / 2.0F + 14.0F, 0.8F, Draw.fade(edge, 0.25F));
       }
 
       /** Der Stapel. Beim Mischen teilt er sich und schiebt sich wieder ineinander. */
@@ -1102,9 +1106,19 @@ public final class Minigame {
             return;
          }
 
+         if (Theme.sand()) {
+            // Ein Apfel
+            int c = 0xFFD8402F;
+            this.d.circle(x, y + 0.8F, 6.2F * k, c);
+            this.d.circle(x - 2.0F * k, y - 1.6F * k, 1.7F * k, Draw.mix(c, -1, 0.7F));
+            this.d.line(x, y - 4.6F * k, x + 1.6F * k, y - 8.2F * k, 1.4F, 0xFF6B3F1D);
+            this.d.ellipse(x + 4.2F * k, y - 7.4F * k, 3.0F * k, 1.6F * k, new float[]{0.0F, 1.0F}, new int[]{0xFF7FB04A, 0xFF5C8C33});
+            return;
+         }
+
          boolean neon = Theme.cyber();
-         int c = neon ? 0xFFFF6FC4 : 0xFFF25C7C;
-         this.d.orb(x, y, 17.0F * k, Draw.fade(c, neon ? 0.5F : 0.36F));
+         int c = neon ? 0xFFFF6FC4 : Theme.second();
+         this.d.orb(x, y, 17.0F * k, Draw.fade(c, neon ? 0.5F : 0.3F));
          if (neon) {
             this.d.circle(x, y, 6.2F * k, c);
             this.d.circle(x - 2.0F * k, y - 1.6F * k, 1.7F * k, Draw.mix(c, -1, 0.7F));

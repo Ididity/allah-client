@@ -1,8 +1,10 @@
 package methodclient.core;
 
 import methodclient.MethodClient;
+import methodclient.modules.Client;
 import methodclient.modules.Hud;
 import methodclient.modules.Pvp;
+import methodclient.render.Theme;
 import methodclient.util.Targets;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -198,9 +200,11 @@ public final class Config {
 
    private static String told = "";
 
-   /** Die Windows-App zeigt denselben Stil wie der Client. Sie liest ihn aus einer Datei neben den Favoriten. */
+   /** Die Windows-App sieht aus wie der Client. Stil und Farbe liest sie aus einer Datei neben den Favoriten. */
    private static void style() {
-      String s = methodclient.render.Theme.cyber() ? "cyber" : "kristall";
+      Client.Menu m = Modules.get(Client.Menu.class);
+      boolean rainbow = m.tint.value == Theme.OWN && m.paint.rainbow;
+      String s = Theme.pick("method " + (rainbow ? "regenbogen" : String.format("#%06X", Theme.plate() & 0xFFFFFF)), "cyber", "wueste");
       if (!s.equals(told)) {
          told = s;
          write(() -> {

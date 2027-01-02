@@ -1110,7 +1110,7 @@ public final class Hud {
             float var6 = this.dark.f() / 100.0F;
             float var7 = Math.min(this.round.f(), Math.min(var4, var5) / 3.0F);
             int var8 = Draw.fade((this.ownBg.value ? this.bgColor.get() : Theme.deep()) | 0xFF000000, var6);
-            int var9 = this.shape.is(0) ? Theme.corners() : this.shape.value - 1;
+            int var9 = this.shape.is(0) ? Theme.corners() : (this.shape.is(1) ? Theme.corner() : this.shape.value - 1);
             if (this.soft.value) {
                var1.glow(var2 + 1.0F, var3 + 1.0F, var4 - 2.0F, var5 - 2.0F, var7, 7.0F, Draw.fade(1879048192, var6));
             }
@@ -1874,7 +1874,10 @@ public final class Hud {
       private long last;
       // Eine Farbe je Kategorie, in ihrer Reihenfolge
       private static final int[] CAT = new int[]{
-         0xFFF27E93, 0xFF7FDBFF, 0xFFF0B36A, 0xFF5FE0D0, 0xFF86E08C, 0xFFE59BE0, 0xFFC9B08A, 0xFFEAF6FC, 0xFF6FA8F5, 0xFFB7CCDA, 0xFF8FA9BB, 0xFFB8ECFF
+         0xFFF2786A, 0xFFF3A65A, 0xFFE9C46A, 0xFF7CC6C0, 0xFF93C47D, 0xFFD99AC5, 0xFFC7A27C, 0xFFF1E9DF, 0xFF8FB3E0, 0xFFCDBFB0, 0xFFA99F95, 0xFFF9C4A4
+      };
+      private static final int[] SAND = new int[]{
+         -892868, -2512912, -998308, -10499656, -6501489, -1534582, -1458590, -528675, -8407351, -2569556, -4215152, -927325
       };
       private static final int[] NEON = new int[]{
          0xFFFF7AA8, 0xFFB47CFF, 0xFFFFB070, 0xFF5CD6FF, 0xFF7CF0C8, 0xFFFF8CF0, 0xFF6F9BFF, 0xFFEAF2FF, 0xFF8FB4FF, 0xFFB9C8F2, 0xFF9A8CFF, 0xFFE0C6FF
@@ -1945,7 +1948,7 @@ public final class Hud {
                case 0 -> Theme.wave(-var11 * 0.06F);
                case 1 -> this.ink();
                case 2 -> this.own.get();
-               default -> (Theme.cyber() ? NEON : CAT)[var12.category.ordinal() % CAT.length];
+               default -> Theme.pick(CAT, NEON, SAND)[var12.category.ordinal() % CAT.length];
             };
             if (!var12.allowed()) {
                var18 = Theme.dim();
@@ -2696,7 +2699,7 @@ public final class Hud {
 
       public Watermark() {
          super("Wasserzeichen", "Das Method-Client-Logo oben im Bild.", 0.8, 1.4, true);
-         this.logo = this.bool("Kristall-Logo", true);
+         this.logo = this.bool("Logo davor", true);
          this.fps = this.bool("FPS", true);
          this.ping = this.bool("Ping", false);
          this.server = this.bool("Server", true);

@@ -5,6 +5,10 @@ import java.util.EnumMap;
 import java.util.Map;
 
 public final class Icons {
+   /** Das Zeichen im Stil Allah: Auge, Sonne und Dünen. */
+   private static final Path DUNE = Path.of(
+      "M7.3 14.4C7.5 11.4 9.5 9.6 12 9.6C14.5 9.6 16.5 11.4 16.7 14.4M1.5 17.4C6.5 13 10 14.6 13.5 16.8C16.5 18.6 20 18 22.5 15.2M12 7.2V5.4M7 8.9L5.8 7.6M17 8.9L18.2 7.6"
+   );
    /** Das Zeichen im Cyber-Stil: ein Sechseck, das ein C bildet. */
    private static final Path HEX = Path.of("M20.7 9.6V7L12 2L3.3 7V17L12 22L20.7 17V14.4M16.2 10L12 7.5L7.8 10V14L12 16.5L16.2 14M12 12H20.7");
    public static final Path STYLE = Path.of("M4 8H19M19 8L15.5 4.5M19 8L15.5 11.5M20 16H5M5 16L8.5 12.5M5 16L8.5 19.5");
@@ -22,26 +26,44 @@ public final class Icons {
    public static final Path RESET = Path.of("M5 5V10H10M5.6 9.6C7 6.5 9.3 5 12.4 5C16.4 5 19.5 8 19.5 12C19.5 16 16.4 19 12.4 19C9.3 19 7 17.6 5.8 15.2");
    public static final Path PLUS = Path.of("M12 5V19M5 12H19");
 
-   /** Die Arten von Modulen als geschliffene Steine, gerechnet von test/bench/werkzeug/zeichen.py. */
+   /** Die Arten von Modulen im Stil Method als geschliffene Steine, gerechnet von test/bench/werkzeug/zeichen.py. */
    private static final Map<Category, Facets.Gem> GEMS = new EnumMap<>(Category.class);
-   private static final Facets.Gem MARK;
    /** Im Cyber-Stil als Leuchtlinien: erst die Hauptform, dann die zweite Farbe. */
    private static final Map<Category, Path[]> LINES = new EnumMap<>(Category.class);
 
    private Icons() {
    }
 
-   /** Das Zeichen vom Client: im Kristall-Stil ein M aus Splittern, im Cyber-Stil das Sechseck. c: die Farbe. */
+   /** Das Zeichen vom Client: im Stil Method die orange Platte mit der Handschrift, sonst eine Linienzeichnung in der Farbe c. Bei Method zählt von c nur die Deckkraft. */
    public static void mark(Draw d, float x, float y, float size, int c) {
-      if (Theme.cyber()) {
-         d.icon(HEX, x, y, size, Math.max(1.0F, size * 0.052F), c);
+      if (Theme.method()) {
+         float old = d.alpha;
+         d.alpha *= (c >>> 24) / 255.0F;
+         plate(d, x, y, size, 1.0F);
+         d.alpha = old;
          return;
       }
 
-      float old = d.alpha;
-      d.alpha *= (c >>> 24) / 255.0F;
-      MARK.paint(d, x, y, size, c, 0.5F, glint(0.0F));
-      d.alpha = old;
+      boolean neon = Theme.cyber();
+      d.icon(neon ? HEX : DUNE, x, y, size, Math.max(1.0F, size * (neon ? 0.052F : 0.042F)), c);
+   }
+
+   /** Die Platte vom Logo in der gewählten Farbe. Groß steht der ganze Name darauf, klein nur das m. done 0 bis 1: wie weit er schon geschrieben ist. */
+   public static void plate(Draw d, float x, float y, float size, float done) {
+      int c = Theme.plate();
+      d.form(x, y, size, size, size * 0.045F, c, 2);
+      d.border(x + 0.3F, y + 0.3F, size - 0.6F, size - 0.6F, size * 0.045F, 0.6F, Draw.fade(Draw.mix(c, Theme.on(), 0.55F), 0.7F), 2);
+      if (size * d.ratio < 42.0F) {
+         Pen.M.center(d, x + size * 0.505F, y + size * 0.5F, size * 0.6F, ink(), done);
+      } else {
+         Pen.METHOD.center(d, x + size * 0.5F, y + size * 0.48F, size * 0.72F, ink(), done);
+      }
+   }
+
+   /** Die Farbe vom Stift: fast schwarz. Ist die Platte selbst fast schwarz, schreibt er hell. */
+   public static int ink() {
+      int c = Theme.plate();
+      return Hue.of(c)[0] < 0.27 ? Theme.on() : Hue.dark(c, 0.08F);
    }
 
    /** Alle paar Sekunden läuft ein Glanz über die Symbole. off verschiebt ihn, damit nicht alle gleichzeitig blitzen. */
@@ -51,7 +73,12 @@ public final class Icons {
 
    /** Das Bild einer Modul-Art. lit: 0 normal bis 1 hell. */
    public static void category(Draw d, Category c, float x, float y, float size, float lit) {
-      if (!Theme.cyber()) {
+      if (Theme.sand()) {
+         d.image(c.name().toLowerCase(java.util.Locale.ROOT), x, y, size, Draw.fade(-1, 0.84F + 0.16F * lit));
+         return;
+      }
+
+      if (Theme.method()) {
          float q = size * 0.84F;
          GEMS.get(c).paint(d, x + (size - q) / 2.0F, y + (size - q) / 2.0F, q, Draw.mix(Draw.mix(Theme.on(), Theme.muted(), 0.3F), Theme.on(), lit), lit, glint(c.ordinal() * 0.083F));
          return;
@@ -82,14 +109,6 @@ public final class Icons {
    }
 
    static {
-      MARK = new Facets.Gem(
-         String.join(
-            "",
-            "84:1.6,22,4.5,23.2,4.3,8.2,1.6,6.6 24:4.5,23.2,6.9,21.4,6.9,11.4,4.3,8.2 95:1.6,6.6,4.3,8.2,3.9,0.9 72:3.9,0.9,4.3,8.2,12,15,12,10.6 ",
-            "14:4.3,8.2,6.9,11.4,12,19.6,12,15 30:22.4,22,19.5,23.2,19.7,8.2,22.4,6.6 85:19.5,23.2,17.1,21.4,17.1,11.4,19.7,8.2 49:22.4,6.6,19.7,8.2,20.1,0.9 ",
-            "91:20.1,0.9,19.7,8.2,12,15,12,10.6 99:19.7,8.2,17.1,11.4,12,19.6,12,15"
-         )
-      );
       gem(
          Category.COMBAT,
          "98:7.99,13.24,16.73,4.5,18.12,5.88,9.38,14.62 14:10.76,16.01,19.5,7.27,18.12,5.88,9.38,14.62 98:16.73,4.5,21.47,2.53,18.12,5.88 ",

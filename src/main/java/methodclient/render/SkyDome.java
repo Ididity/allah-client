@@ -6,7 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
-/** Der eigene Himmel: Farbverlauf, Sterne, Wolken und die Hilfen für beide Stile. Was darin steht, malen CrystalDome und CyberDome. */
+/** Der eigene Himmel: Farbverlauf, Sterne, Wolken und die Hilfen für alle Stile. Was darin steht, malen CrystalDome, CyberDome und DesertDome. */
 public final class SkyDome {
    private static final float[] STOPS = new float[]{-90.0F, -20.0F, -3.0F, 0.0F, 5.0F, 12.0F, 24.0F, 45.0F, 90.0F};
    private static final int SEG = 720;
@@ -51,7 +51,7 @@ public final class SkyDome {
 
    static int finish(SkyDome.Look l, int c) {
       if (l.rain > 0.0F) {
-         c = mix(c, l.cyber ? CyberDome.rain(l) : CrystalDome.rain(l), l.rain * 0.82F);
+         c = mix(c, l.cyber() ? CyberDome.rain(l) : (l.sand() ? DesertDome.rain(l) : CrystalDome.rain(l)), l.rain * 0.82F);
       }
 
       return l.bright == 1.0F
@@ -66,14 +66,14 @@ public final class SkyDome {
    }
 
    public static int horizon(SkyDome.Look l) {
-      return 0xFF000000 | finish(l, l.cyber ? CyberDome.horizon(l) : CrystalDome.horizon(l));
+      return 0xFF000000 | finish(l, l.cyber() ? CyberDome.horizon(l) : (l.sand() ? DesertDome.horizon(l) : CrystalDome.horizon(l)));
    }
 
    private static int sky(SkyDome.Look l, float x, float y, float z, float el) {
       float d = x * l.sx + y * l.sy + z * l.sz;
       float n = d * 0.5F + 0.5F;
       float up = el < 0.0F ? Math.max(0.0F, 1.0F + el / 25.0F) : 1.0F;
-      return finish(l, l.cyber ? CyberDome.sky(l, el, n, up) : CrystalDome.sky(l, el, n, up));
+      return finish(l, l.cyber() ? CyberDome.sky(l, el, n, up) : (l.sand() ? DesertDome.sky(l, el, n, up) : CrystalDome.sky(l, el, n, up)));
    }
 
    private static double[] band(double a, double off) {
@@ -157,9 +157,9 @@ public final class SkyDome {
    }
 
    private static void live(SkyDome.Look l, SkyDome.Sink o) {
-      if (l.cyber) {
+      if (l.cyber()) {
          CyberDome.live(l, o);
-      } else {
+      } else if (!l.sand()) {
          CrystalDome.live(l, o);
       }
    }
@@ -168,12 +168,16 @@ public final class SkyDome {
    static final int DOME = 0;
    static final int THINGS = 1;
    static final int FAR = 2;
-   static final int NEAR = 3;
-   private static final int PARTS = 4;
+   static final int WALK = 3;
+   static final int NEAR = 4;
+   static final int PASS = 5;
+   private static final int PARTS = 6;
 
    private static void build(SkyDome.Look l, SkyDome.Sink o, int part) {
-      if (l.cyber) {
+      if (l.cyber()) {
          CyberDome.build(l, o, part);
+      } else if (l.sand()) {
+         DesertDome.build(l, o, part);
       } else {
          CrystalDome.build(l, o, part);
       }
@@ -379,7 +383,7 @@ public final class SkyDome {
    }
 
    static void clouds(SkyDome.Look l, SkyDome.Sink o, float clear) {
-      int lit = finish(l, l.cyber ? three(l, 0xF1F6FF, 0xD2C2FF, 0x3A3F9A) : CrystalDome.cloud(l));
+      int lit = finish(l, l.cyber() ? three(l, 0xF1F6FF, 0xD2C2FF, 0x3A3F9A) : (l.sand() ? DesertDome.cloud(l) : CrystalDome.cloud(l)));
       float k = (0.4F * l.day + 0.5F * l.dawn + 0.22F * l.night) * l.clouds * clear;
       Random r = new Random(5L);
 
@@ -442,7 +446,7 @@ public final class SkyDome {
       rim(l, o, az, el, s, c, p);
    }
 
-   private static void rim(SkyDome.Look l, SkyDome.Sink o, float az, float el, float s, int c, float[] p) {
+   static void rim(SkyDome.Look l, SkyDome.Sink o, float az, float el, float s, int c, float[] p) {
       int n = p.length / 2;
       int z = c & 16777215;
       float area = 0.0F;
@@ -610,7 +614,7 @@ public final class SkyDome {
    }
 
    /** Ein Faden für alle Himmel. */
-   private static final methodclient.util.Worker POOL = new methodclient.util.Worker("Kristall-Himmel", Thread.MIN_PRIORITY);
+   private static final methodclient.util.Worker POOL = new methodclient.util.Worker("Method-Himmel", Thread.MIN_PRIORITY);
 
    /** Das Neurechnen dauert länger als ein Bild. Darum nebenher und nur, was sich wirklich geändert hat, und gezeichnet wird so lange das Fertige von vorher. */
    public static final class Cache {
@@ -705,6 +709,7 @@ public final class SkyDome {
 
          boolean move = switch (i) {
             case THINGS -> d > 0.0F || l.night > 0.02F && l.stars > 0.0F;
+            case WALK, PASS -> l.sand() && l.lights && l.detail >= 2;
             default -> l.turn != this.of[i].turn;
          };
          return move || age > (i == THINGS ? 400000000L : 1000000000L) && (d > 0.0F || i == THINGS && l.clouds > 0.0F);
@@ -730,8 +735,10 @@ public final class SkyDome {
       public boolean lights = true;
       public boolean meteors = true;
       public boolean mist = true;
-      /** Neon-Stadt statt Kristallen. */
-      public boolean cyber;
+      /** Wessen Himmel das ist, in der Reihenfolge von Theme.STYLES. */
+      public int style;
+      /** Im Stil Method die gewählte Farbe, nach ihr richtet sich die ganze Landschaft. */
+      public int tint = Theme.plate();
       public double time;
       public float turn;
       public float px = 0.0013F;
@@ -741,10 +748,19 @@ public final class SkyDome {
          return this.detail;
       }
 
+      boolean cyber() {
+         return this.style == Theme.CYBER;
+      }
+
+      boolean sand() {
+         return this.style == Theme.SAND;
+      }
+
       private float[] values() {
          return new float[]{
             this.day, this.dawn, this.night, this.sx, this.sy, this.sz, this.bright, this.rain, this.peaks, this.stars, this.sun, this.moon, this.clouds, this.turn, this.px,
-            (this.lights ? 1 : 0) + (this.meteors ? 2 : 0) + (this.mist ? 4 : 0) + this.detail * 8 + (this.cyber ? 64 : 0)
+            (this.lights ? 1 : 0) + (this.meteors ? 2 : 0) + (this.mist ? 4 : 0) + this.detail * 8 + this.style * 64,
+            (this.tint >> 16 & 0xFF) / 64.0F, (this.tint >> 8 & 0xFF) / 64.0F, (this.tint & 0xFF) / 64.0F
          };
       }
 
@@ -779,7 +795,8 @@ public final class SkyDome {
          l.lights = this.lights;
          l.meteors = this.meteors;
          l.mist = this.mist;
-         l.cyber = this.cyber;
+         l.style = this.style;
+         l.tint = this.tint;
          l.time = this.time;
          l.turn = this.turn;
          l.px = this.px;
