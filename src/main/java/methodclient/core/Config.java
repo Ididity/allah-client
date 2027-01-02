@@ -156,7 +156,8 @@ public final class Config {
                }
 
                boolean var6 = var5.has("an") && var5.get("an").getAsBoolean();
-               if (var4.rules.keyMode.is(1) && !var4.key.none()) {
+               // Ein Spiel soll nicht aufgehen, nur weil es in einem alten Profil noch auf "an" stand
+               if (var4.opens() || var4.rules.keyMode.is(1) && !var4.key.none()) {
                   var6 = false;
                }
 

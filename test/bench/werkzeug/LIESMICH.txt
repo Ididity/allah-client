@@ -4,3 +4,10 @@ die .py-Dateien gehören in den Unterordner tools. b1.sh baut nur 26.4.1, b.sh a
 Eine Version freigeben: fertig19.sh baut alles und legt es beiseite, alles19.sh prüft genau diese Dateien (als Mod in fünf Versionen, injiziert in vier, dazu Stun Slam),
 exe19.sh und gotest19.sh bauen und prüfen das Programm, hoch19.sh nimmt es nur auf, wenn alles sauber war, online19.sh vergleicht danach das Hochgeladene.
 livekampf.sh kämpft im injizierten Spiel, reden.sh spricht im echten Spiel mit der KI, wine.sh startet Windows-Programme.
+
+Für den Method Client (2.0.0):
+bau.sh [Version] baut mit Prüf-Mod, die Mods landen in bau/ und nicht in dist. alle200.sh baut alle Versionen und die Dateien zum Einweben.
+foto.sh name teile [Version] macht nur Bilder vom Aussehen (Teile stehen oben in Look.java), flug.sh name stil spielt Flappy Falke im Startbildschirm, blatt2.py legt Bilder nebeneinander.
+offen.py startet ein echtes Vanilla-Spiel, injiziert und lässt es offen (TITEL=1: im Startbildschirm), taste.sh schickt echte Tasten und Klicks hinein. beide.py prüft den alten und den neuen Client im selben Spiel.
+livetest200.sh bereitet die Prüfung im injizierten Spiel vor, schnell200.sh prüft dann die Dateien aus fertig200 (fünf Mal als Mod, vier Mal injiziert).
+exe200.sh baut die Programme und schaut nach, ob genau diese Dateien drinstecken, appwin20.py öffnet das Fenster unter Wine und wechselt dabei Farbe und Stil.

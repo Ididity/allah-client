@@ -23,14 +23,14 @@ for n in names:
 inj=len(sys.argv)>2 and sys.argv[2]=='inj'; extra=os.environ.get('X','').split()
 if inj:
     h=f'{d}/home'; os.makedirs(h+'/.minecraft'); open(h+'/.minecraft/launcher_profiles.json','w').write('{"profiles":{}}')
-    subprocess.check_call([P+'/dist/MethodInjector-linux','-minecraft',h+'/.minecraft','-install',v])
+    subprocess.check_call([P+'/dist/MethInjector-linux','-minecraft',h+'/.minecraft','-install',v])
     vj=json.load(open(f'{h}/.minecraft/versions/method-client-{v}/method-client-{v}.json')); assert vj['inheritsFrom']==v and vj['mainClass'].endswith('KnotClient')
     n2=[f"{S}/fl/{l['name'].split(':')[1]}-{l['name'].split(':')[2]}.jar" for l in vj['libraries']]; assert sorted(n2)==sorted(cp),(n2,cp); cp=n2
     extra=vj['arguments']['jvm']+['-Dfabric.addMods='+d+'/mods/probe.jar:'+d+'/mods/'+os.path.basename(g),'-Dprobe.sky=true']
 cp+=[x for x in glob.glob(f'{S}/mc/{v}/libs/**/*.jar',recursive=True) if not re.match(r'asm(-\w+)?-\d',os.path.basename(x))]+[f'{S}/mc/{v}/client.jar']
 java='/usr/lib/jvm/java-'+('21' if v[0]=='1' else '25')+'-openjdk-amd64/bin/java'
 e=dict(os.environ,LIBGL_ALWAYS_SOFTWARE='1',SDL_AUDIODRIVER='dummy',SDL_VIDEO_X11_FORCE_EGL='1',SDL_VIDEO_FORCE_EGL='1'); e.pop('JAVA_TOOL_OPTIONS',None)
-cmd=['xvfb-run','-a','-s','-screen 0 1280x720x24',java,'-Xmx2500M','-Dfabric.client.gametest=true','-Dfabric.client.gametest.disableNetworkSynchronizer=true',f'-Dorg.lwjgl.system.SharedLibraryExtractPath={d}/natives','-Dmixin.debug.verbose=false',*extra,'--enable-native-access=ALL-UNNAMED','-cp',':'.join(cp),'net.fabricmc.loader.impl.launch.knot.KnotClient','--username','Test','--version',v,'--gameDir',d,'--assetsDir',d+'/assets','--assetIndex',ai,'--uuid','00000000000000000000000000000000','--accessToken','0','--width','854','--height','480']
+cmd=['xvfb-run','-a','-s','-screen 0 %sx24'%os.environ.get('GROSS','1280x720'),java,'-Xmx2500M','-Dfabric.client.gametest=true','-Dfabric.client.gametest.disableNetworkSynchronizer=true',f'-Dorg.lwjgl.system.SharedLibraryExtractPath={d}/natives','-Dmixin.debug.verbose=false',*extra,'--enable-native-access=ALL-UNNAMED','-cp',':'.join(cp),'net.fabricmc.loader.impl.launch.knot.KnotClient','--username','Test','--version',v,'--gameDir',d,'--assetsDir',d+'/assets','--assetIndex',ai,'--uuid','00000000000000000000000000000000','--accessToken','0','--width',os.environ.get('GROSS','854x480').split('x')[0],'--height',os.environ.get('GROSS','854x480').split('x')[1]]
 t=time.time()
 with open(f'{d}/out.log','w') as o:
     p=subprocess.Popen(cmd,cwd=d,stdout=o,stderr=subprocess.STDOUT,env=e,start_new_session=True)
