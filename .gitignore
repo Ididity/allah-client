@@ -4,8 +4,10 @@ versions/*/build/
 versions/*/run/
 dist/*
 !dist/mods/
-!dist/MethodInjector.exe
-!dist/method.json
+# Der Method Client ist noch nicht veröffentlicht. Zum Veröffentlichen diese drei Zeilen ändern: erst "!" davor, die dritte ganz weg
+dist/MethodInjector.exe
+dist/method.json
+dist/mods/method-client-*.jar
 !dist/AllahInjector.exe
 !dist/version.json
 injector/data/
