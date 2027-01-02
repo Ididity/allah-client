@@ -272,6 +272,12 @@ public class LiveTest extends io.netty.channel.ChannelDuplexHandler {
          System.out.println("[PROBE] Sprint: Server " + Act.sprints() + ", ich " + p.isSprinting() + ", vor " + p.input.hasForwardImpulse() + ", Tempo " + p.getDeltaMovement().horizontalDistance());
       }
 
+      // Kommt er lange nicht los: Was hält ihn fest?
+      if (!fast && asked % 60 == 0) {
+         System.out.println("[PROBE] kommt nicht los: Hunger " + p.getFoodData().getFoodLevel() + ", benutzt " + p.isUsingItem() + ", Boden " + p.onGround() + ", Wasser " + p.isInWater() + ", fliegt " + p.getAbilities().flying + "/" + p.isFallFlying()
+            + ", stößt an " + p.horizontalCollision + ", sitzt " + p.isPassenger() + ", Ort " + p.position() + ", Tempo " + p.getDeltaMovement() + ", Tasten " + p.input.keyPresses + ", FPS " + Minecraft.getInstance().getFps() + ", Bild " + Minecraft.getInstance().gui.screen());
+      }
+
       if (!fast) {
          free();
          fast = Act.dash();

@@ -93,7 +93,7 @@ public final class Compat {
    }
 
    public static boolean keyDown(int key) {
-      return InputConstants.isKeyDown(mc.getWindow(), key);
+      return key > 0 && InputConstants.isKeyDown(mc.getWindow(), key); // 0 ist „keine Taste“, danach zu fragen schreibt jedes Mal einen Fehler ins Protokoll
    }
 
    public static boolean buttonDown(int button) {

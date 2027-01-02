@@ -13,3 +13,4 @@ livetest200.sh bereitet die Prüfung im injizierten Spiel vor, schnell200.sh pr�
 exe200.sh baut die Programme und schaut nach, ob genau diese Dateien drinstecken, appwin20.py öffnet das Fenster unter Wine und wechselt dabei Farbe und Stil.
 friedlich.py stellt die kopierte Testwelt auf friedlich, sonst erschlägt nachts ein Zombie die Figur vor der ersten Prüfung.
 hoch200.sh legt alles zum Veröffentlichen bereit (mit „nur-pruefen“ schaut es nur nach), online200.sh vergleicht danach das Hochgeladene.
+winjava.py holt das Windows-Java vom Launcher, win200.py klickt damit unter Wine in der App auf Injizieren und Entfernen, gotest200.sh prüft das Programm.

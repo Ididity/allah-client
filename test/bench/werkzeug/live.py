@@ -1,11 +1,11 @@
 import json,sys,os,re,glob,subprocess,shutil,time,random
 v,kind=sys.argv[1:3]
 S='@ABLAGE@'; P='/home/user/allah-client'
-d=f'{S}/live/{v}-{kind}'; shutil.rmtree(d,ignore_errors=True)
+d=f'{S}/live/{v}-{kind}'+os.environ.get('ZUSATZ',''); shutil.rmtree(d,ignore_errors=True)
 for x in('mods','assets/indexes','natives','saves','shots'): os.makedirs(f'{d}/{x}')
 j=json.load(open(f'{S}/mc/{v}/version.json')); ai=j['assetIndex']['id']; open(f'{d}/assets/indexes/{ai}.json','w').write('{"objects":{}}')
 shutil.copytree(f'{S}/run/{v}/saves/New World',d+'/saves/welt'); o=f'{S}/run/{v}/options.txt'
-sys.path.insert(0,S+'/tools'); from friedlich import friedlich; friedlich(d+'/saves/welt')  # kampf stellt selbst auf schwer
+sys.path.insert(0,S+'/tools'); from friedlich import friedlich; os.environ.get('NORMAL') or friedlich(d+'/saves/welt')  # kampf stellt selbst auf schwer
 if os.path.exists(o): shutil.copy(o,d)
 if os.environ.get('KAMPF') and not os.environ.get('LANGSAM'):
     q=d+'/options.txt'; t=open(q).read() if os.path.exists(q) else ''; neu={'graphicsPreset':'"custom"','renderDistance':'2','simulationDistance':'5','maxFps':'260','enableVsync':'false','particles':'2','mipmapLevels':'0','pauseOnLostFocus':'false','renderClouds':'"false"','ao':'false','entityShadows':'false','inactivityFpsLimit':'"minimized"'}
@@ -45,7 +45,9 @@ try:
     if att('inject').startswith('on'):
         time.sleep(4); shot('injiziert'); (test('on') if not os.environ.get('KURZ') else 0); time.sleep(3); shot('module'); test('haken'); test('menu'); time.sleep(3); shot('menue'); test('cyber'); time.sleep(3); shot('cyber-menue'); test('karten'); time.sleep(4); shot('cyber-karten'); test('zu'); time.sleep(2); shot('cyber-welt'); test('rein'); att('status')
         att('eject'); time.sleep(3); test('off'); test('rein'); shot('entfernt')
-        att('inject'); time.sleep(3); test('again'); test('pause'); time.sleep(3); shot('pause'); att('eject'); time.sleep(2); shot('pause-entfernt'); test('rein'); att('status')
+        att('inject'); time.sleep(3); test('again')
+        if os.environ.get('NUR')=='again': raise Genug
+        test('pause'); time.sleep(3); shot('pause'); att('eject'); time.sleep(2); shot('pause-entfernt'); test('rein'); att('status')
         att('inject'); time.sleep(3); test('leave'); test('off'); test('rein'); att('status'); say('Merkdatei', os.path.exists(f'{LO}/off-{g.pid}')); att('inject'); time.sleep(3); test('again'); att('eject')
         os.path.exists(f'{LO}/off-{g.pid}') and os.remove(f'{LO}/off-{g.pid}')
     ow=subprocess.Popen(['sleep','300']); af=f'{os.path.dirname(LO)}/app-{g.pid}'; open(af,'w').write(str(ow.pid)); att('inject'); time.sleep(3); att('status'); ow.kill(); ow.wait(); tt=time.time()
