@@ -11,3 +11,5 @@ foto.sh name teile [Version] macht nur Bilder vom Aussehen (Teile stehen oben in
 offen.py startet ein echtes Vanilla-Spiel, injiziert und lässt es offen (TITEL=1: im Startbildschirm), taste.sh schickt echte Tasten und Klicks hinein. beide.py prüft den alten und den neuen Client im selben Spiel.
 livetest200.sh bereitet die Prüfung im injizierten Spiel vor, schnell200.sh prüft dann die Dateien aus fertig200 (fünf Mal als Mod, vier Mal injiziert).
 exe200.sh baut die Programme und schaut nach, ob genau diese Dateien drinstecken, appwin20.py öffnet das Fenster unter Wine und wechselt dabei Farbe und Stil.
+friedlich.py stellt die kopierte Testwelt auf friedlich, sonst erschlägt nachts ein Zombie die Figur vor der ersten Prüfung.
+hoch200.sh legt alles zum Veröffentlichen bereit (mit „nur-pruefen“ schaut es nur nach), online200.sh vergleicht danach das Hochgeladene.

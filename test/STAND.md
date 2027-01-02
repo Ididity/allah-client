@@ -20,18 +20,11 @@ Gewünscht am 2. Januar: Name „Method Client“, neues Aussehen im Orange vom 
 
 Flappy Falke (früher Falkenflug): Die Regeln stehen in `gui/Flight.java` ohne Minecraft, gemalt wird in `gui/FalconScreen.java`. `test/spiel/FlightTest.java` beweist mit einer Suche, dass jede Strecke zu schaffen ist (dauert einige Minuten). `-Dprobe.flug=true` startet das Spiel im Startbildschirm aus dem Menü heraus, spielt alle Tageszeiten und macht Bilder in jedem Stil. Der Fehler in 1.9.23: Minispiele gingen nur auf, wenn man schon in einer Welt war. Im Startbildschirm sprang nur der Schalter um. Jetzt öffnen sie sofort (`Module.opens`), und in der Liste steht ein Startknopf statt eines Schalters.
 
-#### Text für die README beim Veröffentlichen
+#### So geht 2.0.0 online (erst wenn der Nutzer das sagt)
 
-Überschrift „Method Client“, `dist/MethodInjector.exe`, Reiter „MethodAFK“, Ordner `%LOCALAPPDATA%\Programs\Method Client`, in „Startbildschirm“ und „Weitere Module“ die Namen aus dem neuen Stil. Dazu:
-
-> ## Neu in 2.0.0
->
-> - Aus dem Allah Client wird der Method Client, mit neuem Logo und neuem Aussehen: geschliffene Kristalle statt Wüste, im Menü, in allen Anzeigen, im Startbildschirm, am Himmel und in der App
-> - Farbwechsler: Unten links im großen Menü auf „Farbe“ klicken. Es gibt acht Farben zum Anklicken, dazu eine eigene und einen Regenbogen. Der ganze Client richtet sich sofort danach, auch der Himmel, die Landschaft und die App
-> - Das alte Aussehen ist noch da: unten rechts im großen Menü durchschalten zwischen „Method“, „Cyber“ und „Allah“
-> - Neue Animationen: Beim Laden schreibt sich das Logo von selbst, beim Start und beim Beitreten setzt sich METHOD aus Splittern zusammen, Meldungen kommen mit einem Stein, der sich dreht
-> - „Falkenflug“ heißt jetzt „Flappy Falke“, hat ein größeres Feld und in jedem Stil eine eigene Welt. Behoben: Im Startbildschirm ging das Spiel gar nicht auf, nur der Schalter sprang um. Das betraf alle Minispiele. Jetzt haben sie einen Startknopf und gehen überall sofort auf, mit Esc geht es zurück ins Menü. Der Rekord bleibt
-> - Einstellungen, Favoriten, Freunde und Konten vom Allah Client werden beim ersten Start übernommen
+1. `hoch200.sh` (in `test/bench/werkzeug`) prüft zuerst, ob jede Prüfung zu genau diesem Quellcode sauber war, sonst bricht es ab. Danach legt es die Mods, die App und `test/README-2.0.0.md` als README an ihren Platz, macht `AllahInjector.exe` und `version.json` zu Kopien der neuen Dateien und hebt die Sperre in der `.gitignore` auf.
+2. Commit und push, danach `online200.sh`: lädt alles wie ein Nutzer herunter und vergleicht.
+3. Im Abschnitt „Stand“ oben eintragen, dass 2.0.0 online ist.
 
 ## Was noch offen ist
 
